@@ -29,7 +29,7 @@ orbital WsClientOrbital {
     ending : boolean @description "The peer's close frame was received; the connection closes once the answering close frame is written." = false
   }
 
-  trait WsClient -> WsConnection [optimistic] {
+  trait WsClient -> WsConnection {
     initial: closed
 
     config {
@@ -150,7 +150,7 @@ orbital WsClientOrbital {
         (set @entity.closing false)
         (set @entity.ending false)
         (os/tcp-connect @config.host @config.port { serverName: @config.serverName, alpn: @config.alpn } { key: "connect" emit: { success: WC_CONNECTED, failure: WC_IO_FAILED } })
-      WS_OPEN -> connecting when (and @config.dynamicHost (not (default @payload.tls false)) (!= (default @payload.host "") "") (validate/pattern (default @payload.host "") @config.hostPattern) (>= (default @payload.port 0) 1) (<= (default @payload.port 0) 65535) (= (math/mod (default @payload.port 0) 1) 0) (validate/pattern @payload.path @config.pathPattern) (array/every (default @payload.headers []) (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.reservedHeaders (str/lower @h.name)))))))
+      WS_OPEN -> connecting when (and @config.dynamicHost (not (default @payload.tls false)) (!= (default @payload.host "") "") (validate/pattern (default @payload.host "") @config.hostPattern) (!= @payload.port null) (>= (default @payload.port 0) 1) (<= (default @payload.port 0) 65535) (= (math/mod (default @payload.port 0) 1) 0) (validate/pattern @payload.path @config.pathPattern) (array/every (default @payload.headers []) (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.reservedHeaders (str/lower @h.name)))))))
         (set @entity.sock -1)
         (set @entity.host @payload.host)
         (set @entity.port @payload.port)
@@ -168,7 +168,7 @@ orbital WsClientOrbital {
         (set @entity.closing false)
         (set @entity.ending false)
         (os/tcp-connect (default @payload.host "") (default @payload.port 0) { key: "connect" emit: { success: WC_CONNECTED, failure: WC_IO_FAILED } })
-      WS_OPEN -> connecting when (and @config.dynamicHost (default @payload.tls false) (!= (default @payload.host "") "") (validate/pattern (default @payload.host "") @config.hostPattern) (>= (default @payload.port 0) 1) (<= (default @payload.port 0) 65535) (= (math/mod (default @payload.port 0) 1) 0) (validate/pattern @payload.path @config.pathPattern) (array/every (default @payload.headers []) (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.reservedHeaders (str/lower @h.name)))))))
+      WS_OPEN -> connecting when (and @config.dynamicHost (default @payload.tls false) (!= (default @payload.host "") "") (validate/pattern (default @payload.host "") @config.hostPattern) (!= @payload.port null) (>= (default @payload.port 0) 1) (<= (default @payload.port 0) 65535) (= (math/mod (default @payload.port 0) 1) 0) (validate/pattern @payload.path @config.pathPattern) (array/every (default @payload.headers []) (fn h (and (validate/pattern @h.name @config.tokenPattern) (validate/pattern @h.value @config.valuePattern) (not (array/includes @config.reservedHeaders (str/lower @h.name)))))))
         (set @entity.sock -1)
         (set @entity.host @payload.host)
         (set @entity.port @payload.port)
@@ -199,7 +199,7 @@ orbital WsClientOrbital {
       WS_CLOSE -> connecting
         (emit WS_FAILED { error: "the connection is not open", kind: "refused" })
       WC_CONNECTED -> handshaking
-        (set @entity.sock @payload.sock)
+        (set @entity.sock @payload.value.sock)
         (random-bytes 16 { key: "key" emit: { success: WC_KEYED, failure: WC_RANDOM_FAILED } })
       WC_IO_FAILED -> closed
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
@@ -229,8 +229,8 @@ orbital WsClientOrbital {
         (set @entity.sock -1)
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
       WC_READ -> handshaking
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (set @entity.eof @payload.eof)
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (set @entity.eof @payload.value.eof)
         (emit WC_ADVANCE {})
       WC_WANT -> handshaking when (not @entity.eof)
         (os/recv @entity.sock @config.recvBytes { key: "read" emit: { success: WC_READ, failure: WC_IO_FAILED } })
@@ -294,7 +294,7 @@ orbital WsClientOrbital {
         (set @entity.busy true)
         (random-bytes 4 { key: "mask" emit: { success: WC_MASKED, failure: WC_RANDOM_FAILED } })
 
-      WC_MASKED -> open
+      WC_MASKED -> open when (> (array/len @entity.queue) 0)
         (set @entity.wire (let ((mask (default (bytes/from-base64 (str/concat (str/replaceAll (str/replaceAll @payload.value "-" "+") "_" "/") "==")) (bytes/from-string "")))
                                     (item (array/first @entity.queue)))
                                 (let ((d @item.data)
@@ -332,8 +332,8 @@ orbital WsClientOrbital {
         (emit WS_FAILED { error: @payload.error, kind: (if (array/includes ["denied", "unsupported", "timeout", "tls"] @payload.kind) @payload.kind "io") })
 
       WC_READ -> open
-        (set @entity.buf (bytes/concat [@entity.buf, @payload.data]))
-        (set @entity.eof @payload.eof)
+        (set @entity.buf (bytes/concat [@entity.buf, @payload.value.data]))
+        (set @entity.eof @payload.value.eof)
         (emit WC_ADVANCE {})
       WC_WANT -> open when (not @entity.eof)
         (os/recv @entity.sock @config.recvBytes { key: "read" emit: { success: WC_READ, failure: WC_IO_FAILED } })
@@ -462,7 +462,7 @@ orbital WsClientOrbital {
         @description "The connection or a request failed: kind refused (nothing written), handshake (the server did not upgrade), protocol (a frame broke RFC 6455, a message passed maxMessage or a text message was not UTF-8), denied, unsupported, timeout, tls or io."
         @tier "primary"
       WC_RANDOM_FAILED {
-        error : string
+        error : string!
       }
         @description "Internal: a random-bytes draw failed."
         @tier "internal"
@@ -477,25 +477,23 @@ orbital WsClientOrbital {
         @description "Internal: the four mask bytes of the frame at the head of the queue, base64url."
         @tier "internal"
       WC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
         @description "Internal: the os/tcp-connect answer."
         @tier "internal"
       WC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "Internal: one os/send answer."
         @tier "internal"
       WC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "Internal: one os/recv answer."
         @tier "internal"
       WC_IO_FAILED {
-        error : string
-        kind : string
+        error : string!
+        kind : string!
       }
         @description "Internal: a socket or random-bytes operation failed."
         @tier "internal"
@@ -559,7 +557,7 @@ orbital WsClientOrbital {
       }
         @description "Start the close handshake with a close frame (code 1000 when none; reason at most 123 bytes)."
       WC_RANDOM_FAILED {
-        error : string
+        error : string!
       }
       WC_KEYED {
         value : string!
@@ -568,19 +566,17 @@ orbital WsClientOrbital {
         value : string!
       }
       WC_CONNECTED {
-        sock : number!
-        alpn : string
+        value : { sock : number!  alpn : string }!
       }
       WC_SENT {
-        bytes : number!
+        value : { bytes : number! }!
       }
       WC_READ {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
       WC_IO_FAILED {
-        error : string
-        kind : string
+        error : string!
+        kind : string!
       }
       WC_SOCK_CLOSED {
       }

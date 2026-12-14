@@ -1,0 +1,354 @@
+{
+  "atom": "agent/atoms/std-agent-web-search-api.lolo",
+  "trait": "AgentWebSearchApi",
+  "note": "the keyed JSON search API tool of an agent loop (G-CROSS-1004): the defaults speak the Brave Search API; host answers are played as the next step's event.",
+  "cases": [
+    {
+      "id": "a search sends one GET of the path with the query, keyed for the client",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "WEB_SEARCH",
+          "from": "ready",
+          "entity": {
+            "id": "s",
+            "callId": "",
+            "query": ""
+          },
+          "payload": {
+            "key": "tool-call:c1",
+            "query": " erlang otp release "
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SEARCH_API_HTTP_SEND",
+                "payload": {
+                  "key": "search",
+                  "method": "GET",
+                  "target": "/res/v1/web/search?q=erlang%20otp%20release",
+                  "headers": [
+                    {
+                      "name": "accept",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an empty query fails the call before anything is sent",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "WEB_SEARCH",
+          "from": "ready",
+          "entity": {
+            "id": "s",
+            "callId": "",
+            "query": ""
+          },
+          "payload": {
+            "key": "tool-call:c1",
+            "query": "  "
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the query is empty"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEARCH_API_HTTP_SEND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a second search while one is in flight fails without a send",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "WEB_SEARCH",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "key": "tool-call:c2",
+            "query": "other"
+          },
+          "expect": {
+            "fired": true,
+            "state": "searching",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c2",
+                  "error": "a search for \"erlang otp release\" is in flight; wait for it"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEARCH_API_HTTP_SEND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a 200 answer is walked down resultsPath and answered as title, address and snippet",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_ANSWERED",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "status": 200,
+            "body": "{\"type\":\"search\",\"web\":{\"results\":[{\"title\":\"Erlang/OTP 28\",\"url\":\"https://www.erlang.org/news/180\",\"description\":\"OTP 28 is released.\"},{\"title\":\"Downloads\",\"url\":\"https://www.erlang.org/downloads\",\"description\":\"\"}]}}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "search: erlang otp release\n\nErlang/OTP 28 → https://www.erlang.org/news/180\nOTP 28 is released.\n\nDownloads → https://www.erlang.org/downloads"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an empty list of results answers no results",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_ANSWERED",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "status": 200,
+            "body": "{\"web\":{\"results\":[]}}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "search: erlang otp release\n\nno results"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an answer with no list at resultsPath fails the call",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_ANSWERED",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "status": 200,
+            "body": "{\"query\":{\"original\":\"x\"}}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the search API's answer has no list of results at web.results"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an answer that is not JSON fails the call",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_ANSWERED",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "status": 200,
+            "body": "<html>challenge</html>"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the search API's answer has no list of results at web.results"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a status other than 200 fails the call with the status and body",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_ANSWERED",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "status": 401,
+            "body": "{\"type\":\"ErrorResponse\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the search API answered 401: {\"type\":\"ErrorResponse\"}"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an unreachable API fails the call naming the kind",
+      "defaults": [
+        "SearchApiHttp",
+        "SearchApiTimeout",
+        "SearchApiHttpFrame"
+      ],
+      "steps": [
+        {
+          "event": "SEARCH_API_UNREACHABLE",
+          "from": "searching",
+          "entity": {
+            "id": "s",
+            "callId": "c1",
+            "query": "erlang otp release"
+          },
+          "payload": {
+            "error": "connection refused",
+            "kind": "connect"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "the search API could not be reached (connect): connection refused"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

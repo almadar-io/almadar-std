@@ -41,7 +41,7 @@ orbital OrbLintInboundAnswerForeignOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintInboundAnswerForeign -> OrbLintInboundAnswerForeignRun [optimistic] {
+  trait OrbLintInboundAnswerForeign -> OrbLintInboundAnswerForeignRun {
     initial: ready
 
     state ready {
@@ -71,7 +71,7 @@ orbital OrbLintInboundAnswerForeignOrbital {
                                                       (or (= @lev @ans) (= @lev (str/concat @k "." @ans)))
                                                       (and (= (object/get @src "trait" "") @k) (= @lev @ans)))))))))))))
                                 (array/map @emitters (fn k
-                                  { code: @config.codes.inboundAnswerForeign.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" @tn ")].stateMachine.events[" @ei "]"), message: (str/concat "trait '" @k "' emits '" @ans "', the answer of '" @tn "''s inbound hook '" @hook "', but only '" @tn "''s own emit answers the hook, so that emit never reaches the caller"), suggestion: (str/concat "Relay it: in '" @tn "' add `listens { " @k "." @ans " -> <RELAYED> }` and an arm on <RELAYED> that emits '" @ans "' with the payload's status and body"), severity: "error" })))))))))))))))))))))
+                                  (let ((f : OrbFinding { code: @config.codes.inboundAnswerForeign.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" @tn ")].stateMachine.events[" @ei "]"), message: (str/concat "trait '" @k "' emits '" @ans "', the answer of '" @tn "''s inbound hook '" @hook "', but only '" @tn "''s own emit answers the hook, so that emit never reaches the caller"), suggestion: (str/concat "Relay it: in '" @tn "' add `listens { " @k "." @ans " -> <RELAYED> }` and an arm on <RELAYED> that emits '" @ans "' with the payload's status and body"), severity: "error" })) @f))))))))))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "inbound-answer-foreign", scope: @entity.scope, findings: @entity.findings })

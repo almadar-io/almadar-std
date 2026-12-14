@@ -512,7 +512,7 @@ orbital ModalEditorOrbital {
     listens {
       Macros.REPLAY_KEY -> KEY
       KEY {
-        editorId : string
+        editorId : string!
         key : string!
         code : string
         ctrl : boolean!
@@ -523,14 +523,14 @@ orbital ModalEditorOrbital {
       }
         @description "One physical keydown, delivered by the host's keyboard router. The host decides preventDefault from config.keymap; the command line accepts only keys config.keymap captures in COMMAND."
       EDITOR_FOCUS {
-        editorId : string
+        editorId : string!
       }
         @description "The host focused a different editor surface. Every state re-emits its own SET_MODE so the newly focused editor's mode indicator and caret style start correct."
     }
 
     emits {
       SET_MODE -> external {
-        editorId : string
+        editorId : string!
         mode : string
         caret : string
         keys : [string]
@@ -538,14 +538,14 @@ orbital ModalEditorOrbital {
         @description "Mode + caret instruction for the editor surface (bar | block), with the keys the mode captures (from `keymap`), so an editor with `onKey` captures exactly those. Also the fact a realization reads to drive a mode indicator."
         @tier "primary"
       MOTION -> external {
-        editorId : string
+        editorId : string!
         motion : string
         count : number
       }
         @description "Move the caret (or extend the selection in VISUAL) by a closed motion name, `count` times."
         @tier "primary"
       OPERATE -> external {
-        editorId : string
+        editorId : string!
         operator : string
         motion : string
         count : number
@@ -554,79 +554,79 @@ orbital ModalEditorOrbital {
         @description "Apply a config-declared operator (delete | yank | change | put | put-before | undo | redo | join | toggle-case | indent | dedent | replace) over the range a motion describes; `line` for doubled operators, `selection` in VISUAL, and a fixed `right` placeholder for the point operators (put | put-before | undo | redo) which the editor ignores."
         @tier "primary"
       TYPE -> external {
-        editorId : string
+        editorId : string!
         text : string
       }
         @description "Text typed while inserting (a printable key, Enter as a newline, Tab as tabText)."
         @tier "primary"
       BACKSPACE -> external {
-        editorId : string
+        editorId : string!
       }
         @description "Backspace pressed while inserting."
         @tier "secondary"
       SELECT_REGISTER -> external {
-        editorId : string
+        editorId : string!
         name : string
       }
         @description "The next yank, delete or put uses this register (typed after the register key)."
         @tier "secondary"
       MARK_SET -> external {
-        editorId : string
+        editorId : string!
         name : string
       }
         @description "Remember the cursor under the mark name typed after the mark key."
         @tier "secondary"
       MARK_JUMP -> external {
-        editorId : string
+        editorId : string!
         name : string
         exact : boolean
       }
         @description "Return to a mark: its exact column, or its line's first non-blank."
         @tier "secondary"
       SEARCH -> external {
-        editorId : string
+        editorId : string!
         pattern : string
         forward : boolean
       }
         @description "The search line typed after the forward or backward search key."
         @tier "secondary"
       SEARCH_NEXT -> external {
-        editorId : string
+        editorId : string!
         reverse : boolean
       }
         @description "Repeat the last search in its own direction, or reversed."
         @tier "secondary"
       CMDLINE_CHANGED -> external {
-        editorId : string
+        editorId : string!
         kind : string
         text : string
       }
         @description "The command or search line as typed so far; kind is the key that opened it, empty once it closes."
         @tier "secondary"
       MACRO_RECORD -> internal {
-        editorId : string
+        editorId : string!
         register : string
       }
         @tier "internal"
       MACRO_STOP -> internal {
-        editorId : string
+        editorId : string!
         key : string
       }
         @tier "internal"
       MACRO_PLAY -> internal {
-        editorId : string
+        editorId : string!
         register : string
         count : number
       }
         @tier "internal"
       INSERT_TEXT -> external {
-        editorId : string
+        editorId : string!
         text : string
       }
         @description "Insert literal text at the caret (e.g. the newline `o`/`O` insert before entering INSERT, or the replacement char `r` inserts)."
         @tier "secondary"
       EX_COMMAND -> external {
-        editorId : string
+        editorId : string!
         name : string
         args : string
       }
@@ -869,7 +869,7 @@ orbital ModalEditorOrbital {
 
     emits {
       REPLAY_KEY -> external {
-        editorId : string
+        editorId : string!
         key : string!
         code : string
         ctrl : boolean!
@@ -886,7 +886,7 @@ orbital ModalEditorOrbital {
       Modes.MACRO_STOP -> MACRO_STOP
       Modes.MACRO_PLAY -> MACRO_PLAY
       KEY {
-        editorId : string
+        editorId : string!
         key : string!
         code : string
         ctrl : boolean!
@@ -896,11 +896,11 @@ orbital ModalEditorOrbital {
         repeat : boolean
       }
         @description "Every keydown; recorded while a macro register is recording."
-      MACRO_RECORD { editorId : string  register : string! }
+      MACRO_RECORD { editorId : string!  register : string! }
         @description "Start recording keys into a register, replacing what it held."
-      MACRO_STOP { editorId : string  key : string! }
+      MACRO_STOP { editorId : string!  key : string! }
         @description "Stop recording; the stop key itself is not kept."
-      MACRO_PLAY { editorId : string  register : string!  count : number! }
+      MACRO_PLAY { editorId : string!  register : string!  count : number! }
         @description "Queue a register's keys count times; a tick replays them one per dispatch."
     }
   }

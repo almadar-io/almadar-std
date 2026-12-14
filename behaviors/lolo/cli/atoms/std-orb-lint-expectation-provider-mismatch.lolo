@@ -40,7 +40,7 @@ orbital OrbLintExpectationProviderMismatchOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintExpectationProviderMismatch -> OrbLintExpectationProviderMismatchRun [optimistic] {
+  trait OrbLintExpectationProviderMismatch -> OrbLintExpectationProviderMismatchRun {
     initial: ready
 
     state ready {
@@ -83,7 +83,7 @@ orbital OrbLintExpectationProviderMismatchOrbital {
     (if (= @pv null) []
       (let ((e (object/get @pv "e")))
         (if (and (!= @nm "") (not (object/get @pv "id")))
-          [{ code: @config.codes.sExpectationProviderMismatch.code, path: @base, message: (str/concat "`" @on "` expects `" @nm "` to be the [identity] entity, but `" (object/get @pv "on") "` provides `" @nm "` without the [identity] tag — `@user` will never resolve to it."), suggestion: (str/concat "Tag `" @nm "` [identity] in `" (object/get @pv "on") "`, or change the expectation to `expects entity " @nm "`."), severity: "error" }]
+          [{ code: @config.codes.sExpectationProviderMismatch.code, path: @base, message: (str/concat "`" @on "` expects `" @nm "` to be the [identity] entity, but `" (object/get @pv "on") "` provides `" @nm (quote "` without the [identity] tag — `@user` will never resolve to it.")), suggestion: (str/concat "Tag `" @nm "` [identity] in `" (object/get @pv "on") "`, or change the expectation to `expects entity " @nm "`."), severity: "error" }]
           (array/flatten (array/map (array/filter (object/get @x "shape" []) (fn f (!= (object/get @f "name" "") "")))
   (fn f (let ((actual (array/find (object/get @e "fields" []) (fn a (= (object/get @a "name" "") (object/get @f "name" ""))))))
     (if (= @actual null) []

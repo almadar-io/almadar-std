@@ -1,0 +1,86 @@
+app std-rasm-copy [
+  version: "0.1.0",
+  description: "std-rasm-copy — copies text to the reader's clipboard from a Rasm page, whose painted text cannot be selected. COPY (routed from a pressable's action) asks the client host's `ClipboardWrite` contract on the generic host ask (EXEC-DIST-13b) with the `text` knob; the host's reply moves the atom to copied, a refusal or an unanswered contract to failed, and each outcome is announced (COPIED, COPY_FAILED) so the composer can relabel its control. An empty `text` asks nothing and fails at once."
+]
+;; @capabilities "copy a text to the clipboard from a Rasm page, copy button, copy prompt"
+
+orbital RasmCopyOrbital {
+  entity RasmCopyRun [runtime] {
+    id : string!
+    error : string @description "Why the last copy failed, empty after a copy that worked." = ""
+  }
+
+  trait RasmCopy -> RasmCopyRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      COPY -> failed when (= @config.text "")
+        (set @entity.error "there is no text to copy")
+        (emit COPY_FAILED { id: @config.id, error: "there is no text to copy" })
+      COPY -> asking when (!= @config.text "")
+        (host/ask "ClipboardWrite" { text: @config.text } { emit: { success: CLIPBOARD_WRITTEN, failure: CLIPBOARD_REFUSED } })
+    }
+
+    state asking {
+      INIT -> asking
+      CLIPBOARD_WRITTEN -> copied when @payload.written
+        (set @entity.error "")
+        (emit COPIED { id: @config.id })
+      CLIPBOARD_WRITTEN -> failed when (not @payload.written)
+        (set @entity.error "the host did not write the clipboard")
+        (emit COPY_FAILED { id: @config.id, error: "the host did not write the clipboard" })
+      CLIPBOARD_REFUSED -> failed
+        (set @entity.error @payload.error)
+        (emit COPY_FAILED { id: @config.id, error: @payload.error })
+    }
+
+    state copied {
+      INIT -> copied
+      COPY -> failed when (= @config.text "")
+        (set @entity.error "there is no text to copy")
+        (emit COPY_FAILED { id: @config.id, error: "there is no text to copy" })
+      COPY -> asking when (!= @config.text "")
+        (host/ask "ClipboardWrite" { text: @config.text } { emit: { success: CLIPBOARD_WRITTEN, failure: CLIPBOARD_REFUSED } })
+    }
+
+    state failed {
+      INIT -> failed
+      COPY -> failed when (= @config.text "")
+        (set @entity.error "there is no text to copy")
+        (emit COPY_FAILED { id: @config.id, error: "there is no text to copy" })
+      COPY -> asking when (!= @config.text "")
+        (host/ask "ClipboardWrite" { text: @config.text } { emit: { success: CLIPBOARD_WRITTEN, failure: CLIPBOARD_REFUSED } })
+    }
+
+    emits {
+      COPIED -> external { id : string! }
+        @description "The host wrote the text to the clipboard."
+      COPY_FAILED -> external { id : string!  error : string! }
+        @description "The text was not copied: no text, a refusal, or a host that does not answer ClipboardWrite."
+      CLIPBOARD_WRITTEN { written : boolean! }
+        @description "Internal: the host's ClipboardWrite reply."
+        @tier "internal"
+      CLIPBOARD_REFUSED { error : string! }
+        @description "Internal: the ask was refused or unanswered."
+        @tier "internal"
+    }
+
+    listens {
+      COPY { }
+        @description "Copy the text; route a pressable's action here."
+        @synonyms "copy, copy to clipboard, copy prompt"
+    }
+
+    config {
+      id : string = ""
+        @label "Id"
+        @description "Names this copy control in COPIED and COPY_FAILED, so a composer with several tells them apart."
+      text : string = ""
+        @label "Text"
+        @description "The text COPY puts on the clipboard."
+    }
+  }
+
+  page boot as RasmCopyStart -> RasmCopy
+}

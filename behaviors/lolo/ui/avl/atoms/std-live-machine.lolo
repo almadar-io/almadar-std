@@ -76,7 +76,7 @@ orbital LiveMachineOrbital {
   }
 
 
-  trait LiveMachine -> @rebindable LiveMachineView [optimistic] {
+  trait LiveMachine -> @rebindable LiveMachineView {
     initial: describing
 
     ;; a trait value always has its name, a described machine an initial state and the guard finds the fired index, so the empty fallbacks are never read
@@ -89,14 +89,14 @@ orbital LiveMachineOrbital {
       INIT -> idle when (not (validate/required @config.subject))
         (render-ui main { type: empty-state, title: (i18n/t "diagram.empty") })
       DESCRIBED -> idle
-        (set @entity.subject ?result)
-        (set @entity.transitions ?result.machine.stateMachine.transitions)
-        (set @entity.sourceText ?result.source.text)
-        (set @entity.sourceLines ?result.source.transitions)
+        (set @entity.subject ?value)
+        (set @entity.transitions ?value.machine.stateMachine.transitions)
+        (set @entity.sourceText ?value.source.text)
+        (set @entity.sourceLines ?value.source.transitions)
         (set @entity.highlight null)
-        (set @entity.active (object/get (default (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))) { name: "", isInitial: true }) name))
+        (set @entity.active (object/get (default (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))) { name: "", isInitial: true }) name))
         (set @entity.fired -1)
-        (set @entity.visited [(object/get (default (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))) { name: "", isInitial: true }) name)])
+        (set @entity.visited [(object/get (default (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))) { name: "", isInitial: true }) name)])
         (render-ui main @config.view)
       SUBJECT -> describing
         (set @entity.current { behavior: ?behavior, trait: ?trait })
@@ -147,7 +147,7 @@ orbital LiveMachineOrbital {
 
     emits {
       DESCRIBED {
-        result : DescribedSubject!
+        value : DescribedSubject!
       }
         @tier "internal"
       DESCRIBE_FAILED {
@@ -174,7 +174,7 @@ orbital LiveMachineOrbital {
       }
         @description "Transitions a running program took, in order, by trait name; the ones of the drawn trait that fired move the view to the last one's target."
       DESCRIBED {
-        result : DescribedSubject!
+        value : DescribedSubject!
       }
         @tier "internal"
       DESCRIBE_FAILED {
@@ -547,7 +547,7 @@ orbital LiveMachineOrbital {
   }
 
   ;; one state, so its server copy always takes DESCRIBE whatever the client-run view has seen
-  trait LiveMachineSource -> LiveMachineSourceView [optimistic] {
+  trait LiveMachineSource -> LiveMachineSourceView {
     initial: idle
 
     state idle {
@@ -555,13 +555,13 @@ orbital LiveMachineOrbital {
       DESCRIBE -> idle
         (behavior/describe { behavior: ?behavior, trait: ?trait } { emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       DESCRIBED -> idle
-        (emit SOURCE { trait: ?result.value.trait, text: ?result.source.text, lines: ?result.source.transitions })
+        (emit SOURCE { trait: ?value.value.trait, text: ?value.source.text, lines: ?value.source.transitions })
       DESCRIBE_FAILED -> idle
         (emit SOURCE_FAILED { error: ?error })
       READ_TREE -> idle
         (program/self { mounted: true, guest: ?guest, emit: { success: GUEST_MOUNTED, failure: GUEST_MOUNT_FAILED } })
       GUEST_MOUNTED -> idle
-        (emit GUEST_TREE { tree: ?result })
+        (emit GUEST_TREE { tree: ?value })
       GUEST_MOUNT_FAILED -> idle
         (emit TREE_FAILED { error: ?error })
     }
@@ -586,7 +586,7 @@ orbital LiveMachineOrbital {
       }
         @tier "internal"
       GUEST_MOUNTED -> internal {
-        result : MountedOrbital!
+        value : MountedOrbital!
       }
         @tier "internal"
       GUEST_MOUNT_FAILED -> internal {
@@ -604,7 +604,7 @@ orbital LiveMachineOrbital {
       }
         @tier "internal"
       DESCRIBED {
-        result : DescribedSourceOf!
+        value : DescribedSourceOf!
       }
         @tier "internal"
       DESCRIBE_FAILED {
@@ -616,7 +616,7 @@ orbital LiveMachineOrbital {
       }
         @tier "internal"
       GUEST_MOUNTED {
-        result : MountedOrbital!
+        value : MountedOrbital!
       }
         @tier "internal"
       GUEST_MOUNT_FAILED {

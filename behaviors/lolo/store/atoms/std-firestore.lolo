@@ -93,7 +93,7 @@ orbital FirestoreOrbital {
   type FsNullValue = { nullValue : RowCell? }
   type IndexPath = { fields : [string]!, orderBy : string?, nearest : IndexNearest? }
   type FsReadAsk = { key : string!, entityType : string!, id : string!, collection : string? }
-  type FsListAsk = { key : string!, entityType : string!, collection : string? }
+  type FsListAsk = { key : string!, entityType : string!, collection : string?, limit : number? }
   type FsQueryAsk = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string?, indexes : [IndexPath]?, projectId : string?, databaseId : string?, root : string? }
   type FsWriteAsk = { key : string!, batch : RowWriteBatch!, collections : (Map string string)?, indexes : (Map string [IndexPath])? }
 
@@ -147,6 +147,10 @@ orbital FirestoreOrbital {
     askDatabase : string @description "The database the query ask in flight names in place of the databaseId knob; empty when it names none" = ""
     projectId : string @description "The project this ask uses: the knob, or FIRESTORE_PROJECT_ID under fromEnv" = ""
     databaseId : string @description "The database this ask uses: the knob, or FIRESTORE_DATABASE_ID under fromEnv" = ""
+    envRead : boolean @description "True once the Firestore settings were read from the environment (fromEnv); later asks use the held values, so no ask crosses to the host for them" = false
+    envProject : string @description "FIRESTORE_PROJECT_ID as read once, trimmed; empty when unset" = ""
+    envDatabase : string @description "FIRESTORE_DATABASE_ID as read once, trimmed; empty when unset" = ""
+    envAuth : string @description "FIRESTORE_AUTH as read once, trimmed; empty when unset" = ""
     authMode : FirestoreAuth @description "The auth mode this ask uses: the knob, or FIRESTORE_AUTH under fromEnv" = "service-account"
   }
 
@@ -340,19 +344,28 @@ orbital FirestoreOrbital {
         (set @entity.databaseId (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase))
         (set @entity.authMode @config.auth)
         (emit FS_GO { })
-      FS_ENV -> busy when @config.fromEnv
+      FS_ENV -> busy when (and @config.fromEnv (not @entity.envRead))
         (os/getenv "FIRESTORE_PROJECT_ID" { emit: { success: FS_ENV_PROJECT, failure: FS_ENV_FAILED } })
+      FS_ENV -> busy when (and @config.fromEnv @entity.envRead)
+        (set @entity.projectId (if (= @entity.envProject "") (if (= @entity.askProject "") @config.projectId @entity.askProject) @entity.envProject))
+        (set @entity.databaseId (if (= @entity.envDatabase "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) @entity.envDatabase))
+        (set @entity.authMode (default (as @entity.envAuth FirestoreAuth) @config.auth))
+        (emit FS_GO { })
       FS_ENV_PROJECT -> busy
-        (set @entity.projectId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askProject "") @config.projectId @entity.askProject) (str/trim (default @payload.value ""))))
+        (set @entity.envProject (str/trim (default @payload.value.value "")))
+        (set @entity.projectId (if (= @entity.envProject "") (if (= @entity.askProject "") @config.projectId @entity.askProject) @entity.envProject))
         (os/getenv "FIRESTORE_DATABASE_ID" { emit: { success: FS_ENV_DATABASE, failure: FS_ENV_FAILED } })
       FS_ENV_DATABASE -> busy
-        (set @entity.databaseId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) (str/trim (default @payload.value ""))))
+        (set @entity.envDatabase (str/trim (default @payload.value.value "")))
+        (set @entity.databaseId (if (= @entity.envDatabase "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) @entity.envDatabase))
         (os/getenv "FIRESTORE_AUTH" { emit: { success: FS_ENV_AUTH, failure: FS_ENV_FAILED } })
-      FS_ENV_AUTH -> busy when (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value "")))
-        (set @entity.authMode (if (= (str/trim (default @payload.value "")) "") @config.auth (as (str/trim (default @payload.value "")) FirestoreAuth)))
+      FS_ENV_AUTH -> busy when (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value.value "")))
+        (set @entity.envAuth (str/trim (default @payload.value.value "")))
+        (set @entity.envRead true)
+        (set @entity.authMode (default (as @entity.envAuth FirestoreAuth) @config.auth))
         (emit FS_GO { })
-      FS_ENV_AUTH -> ready when (not (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value ""))))
-        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value "")) "\" is not token, service-account or metadata") })
+      FS_ENV_AUTH -> ready when (not (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value.value ""))))
+        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value.value "")) "\" is not token, service-account or metadata") })
       FS_ENV_FAILED -> ready
         (emit STORE_FAILED { key: @entity.key, message: (str/concat "the Firestore settings could not be read from the environment: " @payload.error) })
 
@@ -393,7 +406,7 @@ orbital FirestoreOrbital {
         (set @entity.collection (default (array/last (str/split @entity.rowsPath "/")) ""))
         (set @entity.parentSuffix (str/join (array/map (array/take (str/split @entity.rowsPath "/") (- (array/len (str/split @entity.rowsPath "/")) 1)) (fn s (str/encode-uri-component @s))) "/"))
         (set @entity.suffix (if (= @entity.parentSuffix "") ":runQuery" (str/concat "/" @entity.parentSuffix ":runQuery")))
-        (set @entity.body { structuredQuery: { from: [{ collectionId: @entity.collection }] } })
+        (set @entity.body (let ((fl (default @payload.limit -1))) (if (>= @fl 0) { structuredQuery: { from: [{ collectionId: @entity.collection }], limit: @fl } } { structuredQuery: { from: [{ collectionId: @entity.collection }] } })))
         (emit FS_SEND { })
 
       FS_ROWS_QUERY -> ready when (!= (math/mod (array/len (array/filter (str/split (default @payload.root @config.root) "/") (fn s (!= @s "")))) 2) 0)
@@ -574,8 +587,8 @@ orbital FirestoreOrbital {
         (emit FS_APPLY { })
       FS_APPLY -> busy
         (set @entity.tables0 (array/map @entity.entities (fn ent { entityType: @ent, rows: (array/reduce (array/filter @entity.touched (fn t (= @t.entityType @ent))) [] (fn rows t (let ((d (array/find @entity.docs (fn dd (= @dd.name (str/concat "projects/" @entity.projectId "/databases/" @entity.databaseId "/documents/" (str/concat (let ((ck (let ((dc (object/get @entity.writeCollections @ent ""))) (if (!= @dc "") @dc @ent)))) (if (= @config.root "") @ck (str/concat @config.root "/entities/" @ck "/rows"))) "/" (str/replaceAll (str/replaceAll @t.id "%" "%25") "/" "%2F")))))))) (if (= @d null) @rows (let ((r (object/set (default @d.fields {}) "id" @t.id))) (if (= @r null) @rows (array/append @rows @r))))))) })))
-        (set @entity.run (array/reduce @entity.batch.ops { tables: @entity.tables0, outcomes: [], halted: false } (fn acc op (if @acc.halted @acc (let ((et (object/get @op "entityType" ""))) (let ((tbl (let ((tb (array/find @acc.tables (fn t (= @t.entityType @et))))) (if (= @tb null) [] @tb.rows)))) (let ((id (if (!= (object/get @op "id" "") "") (object/get @op "id" "") (object/get (object/get @op "data" {}) "id" "")))) (let ((ex (array/find @tbl (fn r (= (object/get @r "id" "") @id))))) (let ((guard (object/get @op "guard" null))) (let ((out (if (and (= (object/get @op "id" "") "") (= @id "") (or (= @op.kind "create") (= @op.kind "upsert"))) { kind: "failed", message: (str/concat @op.kind " needs a string id") } (if (= @op.kind "create") (if (!= @ex null) { kind: "duplicate-id" } { kind: "created", row: (object/set @op.data "id" @id) }) (if (= @op.kind "upsert") (if (!= @ex null) (let ((r0 (object/set @op.data "id" @id))) (if (= @r0 null) { kind: "failed", message: "the row could not be built from the operation data" } { kind: "updated", row: (if (!= (object/get @ex "createdAt" null) null) (object/set @r0 "createdAt" (object/get @ex "createdAt" null)) @r0) })) { kind: "created", row: (object/set @op.data "id" @id) }) (if (= @ex null) { kind: "not-found" } (if (and (!= @guard null) (!= (row/matches @guard @ex) true)) { kind: "refused" } (if (= @op.kind "update") (let ((m (object/merge @ex @op.data))) (if (= @m null) { kind: "failed", message: "the row could not be built from the operation data" } (let ((r0 (object/set @m "id" @id))) (if (= @r0 null) { kind: "failed", message: "the row could not be built from the operation data" } (if (!= @guard null) { kind: "updated", row: @r0, before: @ex } { kind: "updated", row: @r0 }))))) (if (!= @guard null) { kind: "deleted", before: @ex } { kind: "deleted" }))))))))) (let ((ok (or (= @out.kind "created") (= @out.kind "updated") (= @out.kind "deleted")))) { tables: (array/map @acc.tables (fn t (if (= @t.entityType @et) { entityType: @et, rows: (if (not @ok) @tbl (if (= @out.kind "deleted") (array/filter @tbl (fn r (!= (object/get @r "id" "") @id))) (if (= @ex null) (array/append @tbl @out.row) (array/map @tbl (fn r (if (= (object/get @r "id" "") @id) @out.row @r)))))) } @t))), outcomes: (array/append @acc.outcomes @out), halted: (not @ok) })))))))))))
-        (set @entity.run (if (and @entity.run.halted (= @entity.batch.onFailure "atomic")) { tables: @entity.tables0, outcomes: (array/append (array/map (array/take @entity.run.outcomes (- (array/len @entity.run.outcomes) 1)) (fn o { kind: "rolled-back" })) (array/last @entity.run.outcomes)), halted: true } @entity.run))
+        (set @entity.run (array/reduce @entity.batch.ops { tables: @entity.tables0, outcomes: [], halted: false } (fn acc op (if @acc.halted @acc (let ((et (object/get @op "entityType" ""))) (let ((tbl (let ((tb (array/find @acc.tables (fn t (= @t.entityType @et))))) (if (= @tb null) [] @tb.rows)))) (let ((id (if (!= (object/get @op "id" "") "") (object/get @op "id" "") (object/get (object/get @op "data" {}) "id" "")))) (let ((ex (array/find @tbl (fn r (= (object/get @r "id" "") @id))))) (let ((guard (object/get @op "guard" null))) (let ((out : RowWriteOutcome (if (and (= (object/get @op "id" "") "") (= @id "") (or (= @op.kind "create") (= @op.kind "upsert"))) { kind: "failed", message: (str/concat @op.kind " needs a string id") } (if (= @op.kind "create") (if (!= @ex null) { kind: "duplicate-id" } { kind: "created", row: (object/set @op.data "id" @id) }) (if (= @op.kind "upsert") (if (!= @ex null) (let ((r0 (object/set @op.data "id" @id))) (if (= @r0 null) { kind: "failed", message: "the row could not be built from the operation data" } { kind: "updated", row: (if (!= (object/get @ex "createdAt" null) null) (object/set @r0 "createdAt" (object/get @ex "createdAt" null)) @r0) })) { kind: "created", row: (object/set @op.data "id" @id) }) (if (= @ex null) { kind: "not-found" } (if (and (!= @guard null) (!= (row/matches @guard @ex) true)) { kind: "refused" } (if (= @op.kind "update") (let ((m (object/merge @ex @op.data))) (if (= @m null) { kind: "failed", message: "the row could not be built from the operation data" } (let ((r0 (object/set @m "id" @id))) (if (= @r0 null) { kind: "failed", message: "the row could not be built from the operation data" } (if (!= @guard null) { kind: "updated", row: @r0, before: @ex } { kind: "updated", row: @r0 }))))) (if (!= @guard null) { kind: "deleted", before: @ex } { kind: "deleted" }))))))))) (let ((cr (as @out CreatedOutcome)) (up (as @out UpdatedOutcome)) (dl (as @out DeletedOutcome))) (let ((orow : Row (if (!= @cr null) @cr.row (if (!= @up null) @up.row {}))) (ok (or (!= @cr null) (!= @up null) (!= @dl null)))) { tables: (array/map @acc.tables (fn t (if (= @t.entityType @et) { entityType: @et, rows: (if (not @ok) @tbl (if (!= @dl null) (array/filter @tbl (fn r (!= (object/get @r "id" "") @id))) (if (= @ex null) (array/append @tbl @orow) (array/map @tbl (fn r (if (= (object/get @r "id" "") @id) @orow @r)))))) } @t))), outcomes: (array/append @acc.outcomes @out), halted: (not @ok) }))))))))))))
+        (set @entity.run (if (and @entity.run.halted (= @entity.batch.onFailure "atomic")) { tables: @entity.tables0, outcomes: (array/append (array/map (array/take @entity.run.outcomes (- (array/len @entity.run.outcomes) 1)) (fn o (let ((rb : RowWriteOutcome { kind: "rolled-back" })) @rb))) (array/last @entity.run.outcomes)), halted: true } @entity.run))
         (set @entity.writes (if (and @entity.run.halted (= @entity.batch.onFailure "atomic")) [] (array/flatten (array/map @entity.tables0 (fn tb0 (let ((before @tb0.rows)) (let ((after (let ((ta (array/find @entity.run.tables (fn t (= @t.entityType @tb0.entityType))))) (if (= @ta null) [] @ta.rows)))) (array/concat (array/map (array/filter @before (fn r (not (array/some @after (fn a (= @a.id @r.id)))))) (fn r { delete: (str/concat "projects/" @entity.projectId "/databases/" @entity.databaseId "/documents/" (str/concat (let ((ck (let ((dc (object/get @entity.writeCollections @tb0.entityType ""))) (if (!= @dc "") @dc @tb0.entityType)))) (if (= @config.root "") @ck (str/concat @config.root "/entities/" @ck "/rows"))) "/" (str/replaceAll (str/replaceAll (object/get (default (as @r RowIdRec) { id: "" }) "id" "") "%" "%25") "/" "%2F"))) })) (array/map (array/filter @after (fn a (let ((b (array/find @before (fn r (= @r.id @a.id))))) (or (= @b null) (not (object/equals @b @a)))))) (fn a { update: { fields: (object/merge (object/mapValues @a (fn c (default (tree/fold @c (fn (n k) (if (= @n null) { nullValue: @n } (if (validate/array @n) (if (= (array/len @n) 0) { arrayValue: {} } { arrayValue: { values: (array/map @k (fn x (default @x (let ((nv : FsNullValue { nullValue: null })) @nv)))) } }) (if (validate/object @n) { mapValue: { fields: (object/mapValues @k (fn x (default @x (let ((nv : FsNullValue { nullValue: null })) @nv)))) } } (if (validate/string @n) { stringValue: @n } (if (validate/boolean @n) { booleanValue: @n } (if (and (= (math/floor @n) @n) (< (math/abs @n) 9223372036854775000.0)) { integerValue: (str/concat @n) } { doubleValue: @n }))))))) "RowCell") (let ((nv : FsNullValue { nullValue: null })) @nv)))) (array/reduce (object/get @entity.vectors @tb0.entityType []) { } (fn acc f (let ((v (object/get @a @f null))) (if (validate/array @v) (object/set @acc @f { mapValue: { fields: { __type__: { stringValue: "__vector__" }, value: { arrayValue: { values: (array/map (default (as @v VectorCells) []) (fn x { doubleValue: @x })) } } } } }) @acc))))), name: (str/concat "projects/" @entity.projectId "/databases/" @entity.databaseId "/documents/" (str/concat (let ((ck (let ((dc (object/get @entity.writeCollections @tb0.entityType ""))) (if (!= @dc "") @dc @tb0.entityType)))) (if (= @config.root "") @ck (str/concat @config.root "/entities/" @ck "/rows"))) "/" (str/replaceAll (str/replaceAll (object/get (default (as @a RowIdRec) { id: "" }) "id" "") "%" "%25") "/" "%2F"))) } }))))))))))
         (emit FS_APPLIED { })
       FS_APPLIED -> ready when (and (= (array/len @entity.writes) 0) (= @entity.tx ""))
@@ -663,6 +676,7 @@ orbital FirestoreOrbital {
         key : string!
         entityType : string!
         collection : string?
+        limit : number?
       }
         @tier "internal"
       FS_ROWS_QUERY -> internal {
@@ -742,15 +756,15 @@ orbital FirestoreOrbital {
 
     listens {
       FS_ENV_PROJECT {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_DATABASE {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_AUTH {
-        value : string?
+        value : { value : string? }!
       }
         @tier "internal"
       FS_ENV_FAILED {
@@ -784,7 +798,7 @@ orbital FirestoreOrbital {
       FirestoreTokenHttp.FS_TOKEN_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
       FirestoreTokenHttp.FS_TOKEN_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
       FirestoreTimeout.TIMED_OUT -> FS_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
-      ROW_READ -> input {
+      ROW_READ {
         key : string!
         entityType : string!
         id : string!
@@ -792,14 +806,15 @@ orbital FirestoreOrbital {
       }
         @description "Read one row of an entity type by id."
         @tier "internal"
-      ROW_LIST -> input {
+      ROW_LIST {
         key : string!
         entityType : string!
         collection : string?
+        limit : number?
       }
         @description "List every row of an entity type."
         @tier "internal"
-      ROWS_QUERY -> input {
+      ROWS_QUERY {
         key : string!
         entityType : string!
         query : RowQuery!
@@ -812,7 +827,7 @@ orbital FirestoreOrbital {
       }
         @description "A query ask; answered as a structured Firestore query when Firestore can run it, else STORE_UNSUPPORTED. projectId, databaseId and root, when given, stand in for the knobs of the same name for this ask (fromEnv still reads the environment over them), so std-store-copy reads each app where its own binding declares."
         @tier "internal"
-      ROWS_ENSURE_INDEXES -> input {
+      ROWS_ENSURE_INDEXES {
         key : string!
         entityType : string!
         collection : string?
@@ -820,7 +835,7 @@ orbital FirestoreOrbital {
       }
         @description "Declare the index paths of an entity type. Firestore indexes are created by the deployment (orb firestore-indexes), never by the driver, and each query or write verb carries the paths it needs, so the driver only answers."
         @tier "internal"
-      ROWS_WRITE -> input {
+      ROWS_WRITE {
         key : string!
         batch : RowWriteBatch!
         collections : (Map string string)?

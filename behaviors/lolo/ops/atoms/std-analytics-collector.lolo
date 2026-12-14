@@ -8,7 +8,7 @@ uses Lifecycle from "std/behaviors/std-lifecycle"
 uses Stats from "std/behaviors/std-analytics-stats"
 type AnalyticsProps = Map string (string | number | boolean)
 type AnalyticsBeacon = { n : string!, d : string!, u : string!, r : string, w : number, p : AnalyticsProps }
-type AnalyticsDraft = { ts : number!, name : string!, domain : string!, path : string!, referrer : string?, screenWidth : number?, props : AnalyticsProps?, ip : string!, ua : string! }
+type AnalyticsDraft = { ts : number!, name : string!, domain : string!, path : string!, referrer : string?, screenWidth : number?, props : AnalyticsProps?, ip : string!, ua : string!, country : string? }
 orbital AnalyticsCollectorOrbital {
   config {
     keepDays : number = 90
@@ -18,9 +18,17 @@ orbital AnalyticsCollectorOrbital {
       @tier "policy"
   }
 
+  entity AnalyticsRetentionLog [runtime] {
+    id : string!
+    headId : string = ""
+    headStatus : string = ""
+  }
+
   entity AnalyticsEvent [persistent: analyticsEvents] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     ts : number! @description "When the beacon arrived, in epoch milliseconds."
     name : string! @description "The event name; pageview for a page visit."
@@ -35,16 +43,10 @@ orbital AnalyticsCollectorOrbital {
 
   entity AnalyticsSalt [persistent: analyticsSalt] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The UTC day, YYYY-MM-DD."
     salt : string! @description "The day's random salt."
     createdAt : number? @description "When the salt was drawn, in epoch milliseconds."
-  }
-
-  entity AnalyticsRetentionLog [runtime] {
-    id : string!
-    headId : string = ""
-    headStatus : string = ""
   }
 
   entity AnalyticsCollector [runtime] {
@@ -54,7 +56,7 @@ orbital AnalyticsCollectorOrbital {
     pending : AnalyticsDraft? @description "The beacon waiting for the day's salt; its IP is held in memory only."
   }
 
-  trait AnalyticsIntake -> AnalyticsCollector [optimistic] {
+  trait AnalyticsIntake -> AnalyticsCollector {
     initial: ready
 
     config {
@@ -72,6 +74,11 @@ orbital AnalyticsCollectorOrbital {
         @description "The sites beacons may be reported under; an empty list accepts every site."
         @synonyms "allowed domains, sites, hostnames"
         @tier "domain"
+      countryHeader : string = ""
+        @label "Country header"
+        @description "Lower-case name of the request header a trusted CDN or proxy in front of the collector sets to the visitor's two-letter country code (for example cf-ipcountry); it is stored upper-cased as the event's country. Empty stores no country."
+        @synonyms "geo header, cdn country header"
+        @tier "infra"
     }
 
     state ready {
@@ -92,11 +99,12 @@ orbital AnalyticsCollectorOrbital {
             screenWidth: (if (validate/pattern (json/stringify @b.w) "^-?[0-9]") @b.w null),
             props: (if (str/startsWith (json/stringify @b.p) "{") @b.p null),
             ip: (str/trim (default (array/first (str/split (object/get (default @payload.headers {}) "x-forwarded-for" "") ",")) "")),
-            ua: (object/get (default @payload.headers {}) "user-agent" "")
+            ua: (object/get (default @payload.headers {}) "user-agent" ""),
+            country: (if (and (!= @config.countryHeader "") (validate/pattern (default (object/get (default @payload.headers {}) @config.countryHeader "") "") "^[A-Za-z]{2}$")) (str/upper (object/get (default @payload.headers {}) @config.countryHeader "")) null)
           } }))
 
       BEACON_ACCEPTED -> ready when (= @entity.saltDay (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"))
-        (persist create AnalyticsEvent { ts: @payload.draft.ts, name: @payload.draft.name, domain: @payload.draft.domain, path: @payload.draft.path, referrer: @payload.draft.referrer, screenWidth: @payload.draft.screenWidth, props: @payload.draft.props, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" @payload.draft.ip ":" @payload.draft.ua ":" @payload.draft.domain) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
+        (persist create AnalyticsEvent { ts: @payload.draft.ts, name: @payload.draft.name, domain: @payload.draft.domain, path: @payload.draft.path, referrer: @payload.draft.referrer, screenWidth: @payload.draft.screenWidth, props: @payload.draft.props, country: @payload.draft.country, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" @payload.draft.ip ":" @payload.draft.ua ":" @payload.draft.domain) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
       BEACON_ACCEPTED -> ready when (!= @entity.saltDay (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"))
         (set @entity.pending @payload.draft)
         (fetch AnalyticsSalt { id: (time/format (time/add @config.epoch @payload.draft.ts "ms") "YYYY-MM-DD"), emit: { success: SALT_LOADED, failure: SALT_ABSENT } })
@@ -133,7 +141,7 @@ orbital AnalyticsCollectorOrbital {
         (render-ui @config.statusSlot { type: typography, variant: caption, role: status, content: (str/concat "Beacon not stored: " @payload.error) })
 
       SALT_READY -> ready
-        (persist create AnalyticsEvent { ts: (default @entity.pending.ts (time/diff @now @config.epoch "ms")), name: @entity.pending.name, domain: @entity.pending.domain, path: @entity.pending.path, referrer: @entity.pending.referrer, screenWidth: @entity.pending.screenWidth, props: @entity.pending.props, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" (default @entity.pending.ip "") ":" (default @entity.pending.ua "") ":" (default @entity.pending.domain "")) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
+        (persist create AnalyticsEvent { ts: (default @entity.pending.ts (time/diff @now @config.epoch "ms")), name: @entity.pending.name, domain: @entity.pending.domain, path: @entity.pending.path, referrer: @entity.pending.referrer, screenWidth: @entity.pending.screenWidth, props: @entity.pending.props, country: @entity.pending.country, visitorId: (default (hash/sha 256 (str/concat @entity.salt ":" (default @entity.pending.ip "") ":" (default @entity.pending.ua "") ":" (default @entity.pending.domain "")) "hex") "") } { emit: { success: EVENT_RECORDED, failure: EVENT_UNRECORDED } })
         (set @entity.pending null)
 
       EVENT_RECORDED -> ready

@@ -1238,6 +1238,687 @@
           }
         }
       ]
+    },
+    {
+      "id": "a run's stop bounds are taken from its start",
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "idle",
+          "event": "LOAD_START",
+          "payload": {
+            "key": "r",
+            "steps": [
+              1,
+              2
+            ],
+            "stepMs": 1000,
+            "thinkMs": 0,
+            "journey": [
+              {
+                "label": "p",
+                "method": "POST",
+                "path": "/x/{client}",
+                "body": "{\"c\":\"{client}\"}"
+              }
+            ],
+            "prefix": "",
+            "stream": false,
+            "stopP95Ms": 500,
+            "stopErrorRate": 0.05
+          },
+          "expect": {
+            "state": "spawning",
+            "entity": {
+              "stopP95Ms": 500,
+              "stopErrorRate": 0.05,
+              "bounded": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a run that names no stop bound never stops on one",
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "idle",
+          "event": "LOAD_START",
+          "payload": {
+            "key": "r",
+            "steps": [
+              1
+            ],
+            "stepMs": 1000,
+            "thinkMs": 0,
+            "journey": [
+              {
+                "label": "p",
+                "method": "POST",
+                "path": "/x/{client}",
+                "body": "{\"c\":\"{client}\"}"
+              }
+            ],
+            "prefix": "",
+            "stream": false
+          },
+          "expect": {
+            "state": "spawning",
+            "entity": {
+              "stopP95Ms": 0,
+              "stopErrorRate": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step whose p95 passes the stop bound marks the run bounded",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 10,
+        "stopP95Ms": 90
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a step at the p95 bound is not past it",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 10,
+        "stopP95Ms": 100
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a zero p95 bound never stops a slow step",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 10,
+        "stopP95Ms": 0
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step whose errors pass the error share marks the run bounded",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 8,
+        "http5xx": 1,
+        "transport": 1,
+        "stopErrorRate": 0.1
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: errors at the error share are not past it",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 9,
+        "http5xx": 1,
+        "stopErrorRate": 0.1
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: with a zero error share any error bounds the run",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "samples": [
+          10,
+          20,
+          30,
+          40,
+          50,
+          60,
+          70,
+          80,
+          90,
+          100
+        ],
+        "ok": 9,
+        "http4xx": 1,
+        "stopErrorRate": 0
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "entity": {
+              "bounded": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "continuing a bounded run before its last step stops every user",
+      "entity": {
+        "runKey": "r",
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "",
+        "stream": false,
+        "identities": [],
+        "vusUp": 2,
+        "steps": [
+          2,
+          4
+        ],
+        "bounded": true
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "pausing",
+          "event": "LOAD_CONTINUE",
+          "payload": {
+            "key": "r"
+          },
+          "expect": {
+            "state": "halting",
+            "emits": [
+              {
+                "event": "VU_HALT"
+              }
+            ],
+            "neverEmits": [
+              "VU_SPAWN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a summary gives per step the runs, min, median and max of p50, p95 and rps, and the summed requests, ok answers and errors",
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "idle",
+          "event": "LOAD_SUMMARIZE",
+          "payload": {
+            "key": "r",
+            "results": [
+              {
+                "step": 0,
+                "vus": 10,
+                "requests": 100,
+                "ok": 100,
+                "http4xx": 0,
+                "http5xx": 0,
+                "transport": 0,
+                "rps": 10,
+                "p50": 30,
+                "p90": 90,
+                "p95": 90,
+                "p99": 90,
+                "max": 90
+              },
+              {
+                "step": 1,
+                "vus": 20,
+                "requests": 200,
+                "ok": 190,
+                "http4xx": 10,
+                "http5xx": 0,
+                "transport": 0,
+                "rps": 20,
+                "p50": 60,
+                "p90": 300,
+                "p95": 300,
+                "p99": 300,
+                "max": 300
+              },
+              {
+                "step": 0,
+                "vus": 10,
+                "requests": 100,
+                "ok": 98,
+                "http4xx": 2,
+                "http5xx": 0,
+                "transport": 0,
+                "rps": 12,
+                "p50": 20,
+                "p90": 70,
+                "p95": 70,
+                "p99": 70,
+                "max": 70
+              },
+              {
+                "step": 1,
+                "vus": 20,
+                "requests": 200,
+                "ok": 200,
+                "http4xx": 0,
+                "http5xx": 0,
+                "transport": 0,
+                "rps": 19,
+                "p50": 50,
+                "p90": 200,
+                "p95": 200,
+                "p99": 200,
+                "max": 200
+              },
+              {
+                "step": 0,
+                "vus": 10,
+                "requests": 100,
+                "ok": 100,
+                "http4xx": 0,
+                "http5xx": 0,
+                "transport": 0,
+                "rps": 11,
+                "p50": 40,
+                "p90": 110,
+                "p95": 110,
+                "p99": 110,
+                "max": 110
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LOAD_SUMMARY",
+                "payload": {
+                  "key": "r",
+                  "summary": [
+                    {
+                      "step": 0,
+                      "vus": 10,
+                      "runs": 3,
+                      "p50Min": 20,
+                      "p50Median": 30,
+                      "p50Max": 40,
+                      "p95Min": 70,
+                      "p95Median": 90,
+                      "p95Max": 110,
+                      "rpsMin": 10,
+                      "rpsMedian": 11,
+                      "rpsMax": 12,
+                      "requests": 300,
+                      "ok": 298,
+                      "errors": 2
+                    },
+                    {
+                      "step": 1,
+                      "vus": 20,
+                      "runs": 2,
+                      "p50Min": 50,
+                      "p50Median": 50,
+                      "p50Max": 60,
+                      "p95Min": 200,
+                      "p95Median": 200,
+                      "p95Max": 300,
+                      "rpsMin": 19,
+                      "rpsMedian": 19,
+                      "rpsMax": 20,
+                      "requests": 400,
+                      "ok": 390,
+                      "errors": 10
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a summary of no results is empty",
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "idle",
+          "event": "LOAD_SUMMARIZE",
+          "payload": {
+            "key": "r",
+            "results": []
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LOAD_SUMMARY",
+                "payload": {
+                  "key": "r",
+                  "summary": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge: a step no request of any run answered ok sums to zero ok",
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "idle",
+          "event": "LOAD_SUMMARIZE",
+          "payload": {
+            "key": "r",
+            "results": [
+              {
+                "step": 0,
+                "vus": 20,
+                "requests": 20,
+                "ok": 0,
+                "http4xx": 0,
+                "http5xx": 0,
+                "transport": 20,
+                "rps": 0.5,
+                "p50": 2,
+                "p90": 3,
+                "p95": 3,
+                "p99": 4,
+                "max": 4
+              },
+              {
+                "step": 0,
+                "vus": 20,
+                "requests": 20,
+                "ok": 0,
+                "http4xx": 0,
+                "http5xx": 0,
+                "transport": 20,
+                "rps": 0.5,
+                "p50": 2,
+                "p90": 3,
+                "p95": 3,
+                "p99": 4,
+                "max": 4
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LOAD_SUMMARY",
+                "payload": {
+                  "key": "r",
+                  "summary": [
+                    {
+                      "step": 0,
+                      "vus": 20,
+                      "runs": 2,
+                      "p50Min": 2,
+                      "p50Median": 2,
+                      "p50Max": 2,
+                      "p95Min": 3,
+                      "p95Median": 3,
+                      "p95Max": 3,
+                      "rpsMin": 0.5,
+                      "rpsMedian": 0.5,
+                      "rpsMax": 0.5,
+                      "requests": 40,
+                      "ok": 0,
+                      "errors": 40
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -32,7 +32,7 @@ orbital MlSimilarityOrbital {
     matchScore       : float     = 0
     matchMargin      : float     = 0
     reason           : string    = ""
-    request          : DecisionRequest = { candidate: "", key: "", accepted: [], categories: [] }
+    request          : DecisionRequest? = { candidate: "", key: "", accepted: [], categories: [] }
     status           : "idle" | "embedding" | "resolved" = idle
   }
 
@@ -128,7 +128,7 @@ orbital MlSimilarityOrbital {
         (set @entity.candidates ?candidates)
         (set @entity.request ?request)
         (set @entity.status embedding)
-        (emit LLM_EMBED { texts: (array/prepend ?candidates ?query) })
+        (emit LLM_EMBED { texts: (array/prepend ?candidates ?query), key: "embed" })
 
       COMPARE -> resolved when (== (array/len ?candidates) 0)
         (set @entity.query ?query)
@@ -227,6 +227,7 @@ orbital MlSimilarityOrbital {
     emits {
       LLM_EMBED -> external {
         texts : [string]!
+        key : string!
       }
         @description "Ask std-llm to embed the query (index 0) followed by the candidates"
         @tier "secondary"
@@ -247,7 +248,7 @@ orbital MlSimilarityOrbital {
 
       SIMILARITY_ABSTAINED -> external {
         reason : string!
-        request : DecisionRequest
+        request : DecisionRequest?
       }
         @description "No confident match — reason is one of: empty candidate list, below floor, thin margin, embedding unavailable. request echoes the originating request untouched so the next rung can project its own inputs out of it"
         @tier "primary"

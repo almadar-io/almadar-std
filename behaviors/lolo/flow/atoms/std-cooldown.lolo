@@ -17,7 +17,7 @@ orbital CooldownOrbital {
     initial: ready
 
     state ready {
-      START -> cooling
+      START -> cooling when (>= @config.defaultDurationMs 0)
         @ensures (and @entity.active (= @entity.remainingMs @config.defaultDurationMs))
         (set @entity.remainingMs @config.defaultDurationMs)
         (set @entity.active true)
@@ -61,7 +61,7 @@ orbital CooldownOrbital {
     config {
       defaultDurationMs : number = 3000
         @label "Default cooldown duration (ms)"
-        @description "Milliseconds the cooldown runs when START is received without an explicit durationMs payload."
+        @description "Milliseconds the cooldown runs when START is received without an explicit durationMs payload. Must be >= 0: with a negative value START does nothing and the action stays ready."
         @synonyms "cooldown time, duration, delay, recharge time, wait time"
         @tier "domain"
     }

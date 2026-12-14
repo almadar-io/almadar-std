@@ -132,7 +132,7 @@ orbital VerifyPushesOrbital {
     }
   }
 
-  trait VerifyPushes -> PushRun [optimistic] {
+  trait VerifyPushes -> PushRun {
     initial: ready
 
     config {
@@ -159,7 +159,7 @@ orbital VerifyPushesOrbital {
     state reading {
       INIT -> reading
       PUSHES_PROGRAM -> opening
-        (program/open @payload.result.program { declared: true } { emit: { success: PUSHES_OPENED, failure: PUSHES_FAILED } })
+        (program/open @payload.value.program { declared: true } { emit: { success: PUSHES_OPENED, failure: PUSHES_FAILED } })
       PUSHES_FAILED -> ready
         (emit VERIFY_PUSHES_ANSWERED { status: 500, body: (str/concat "verify-pushes: " (default @payload.error "")) })
     }
@@ -167,17 +167,17 @@ orbital VerifyPushesOrbital {
     state opening {
       INIT -> opening
       PUSHES_OPENED -> navigating
-        (program/navigate { guest: @payload.result.guest, route: @entity.route } { emit: { success: PUSHES_NAVIGATED, failure: PUSHES_FAILED } })
+        (program/navigate { guest: @payload.value.guest, route: @entity.route } { emit: { success: PUSHES_NAVIGATED, failure: PUSHES_FAILED } })
       PUSHES_FAILED -> ready
         (emit VERIFY_PUSHES_ANSWERED { status: 500, body: (str/concat "verify-pushes: " (default @payload.error "")) })
     }
 
     state navigating {
       INIT -> navigating
-      PUSHES_NAVIGATED -> ready when (= (default @payload.result.route "") "")
+      PUSHES_NAVIGATED -> ready when (= (default @payload.value.route "") "")
         (emit VERIFY_PUSHES_ANSWERED { status: 500, body: (str/concat "verify-pushes: the program shows no page at " @entity.route) })
-      PUSHES_NAVIGATED -> connecting when (!= (default @payload.result.route "") "")
-        (set @entity.runs (array/unique (array/concat @payload.result.page (array/map @payload.result.rendered (fn p (object/get @p "trait"))))))
+      PUSHES_NAVIGATED -> connecting when (!= (default @payload.value.route "") "")
+        (set @entity.runs (array/unique (array/concat @payload.value.page (array/map @payload.value.rendered (fn p (object/get @p "trait"))))))
         (emit CDP_CONNECT { })
       PUSHES_FAILED -> ready
         (emit VERIFY_PUSHES_ANSWERED { status: 500, body: (str/concat "verify-pushes: " (default @payload.error "")) })
@@ -301,11 +301,11 @@ orbital VerifyPushesOrbital {
       VERIFY_PUSHES_START { file : string!, cwd : string!, url : string!, route : string! }
         @description "Check the pushes of the served page against the traits the route runs."
       VerifyPushesCli.VERIFY_PUSHES_START -> VERIFY_PUSHES_START
-      PUSHES_PROGRAM { result : PushesResolved! }
+      PUSHES_PROGRAM { value : PushesResolved! }
         @description "The program read resolved."
-      PUSHES_OPENED { result : PushesOpened! }
+      PUSHES_OPENED { value : PushesOpened! }
         @description "The program opened as a guest."
-      PUSHES_NAVIGATED { result : PushesNavigated! }
+      PUSHES_NAVIGATED { value : PushesNavigated! }
         @description "The kernel's answer for the route: the page's traits and what it rendered."
       PUSHES_CONNECTED { browser : string! }
         @description "std-cdp's CDP_CONNECTED."

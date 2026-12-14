@@ -578,8 +578,8 @@ orbital WorkspaceOrbital {
       WS_R_NEXT -> working when (< @entity.rcursor (array/len @entity.rpaths))
         (os/read-file (str/concat @config.root "/" @entity.wsRel "/" (default (if (>= @entity.rcursor 0) (array/nth @entity.rpaths @entity.rcursor) null) "")) { emit: { success: WS_R_GOT, failure: WS_R_ERR } })
       WS_R_GOT -> working
-        (set @entity.stdoutBytes @payload.data)
-        (set @entity.rdata (array/append @entity.rdata @payload.data))
+        (set @entity.stdoutBytes @payload.value.data)
+        (set @entity.rdata (array/append @entity.rdata @payload.value.data))
         (set @entity.rcursor (+ @entity.rcursor 1))
         (emit WS_R_NEXT { })
       WS_R_ERR -> working when (== @entity.rstage "read")
@@ -674,7 +674,7 @@ orbital WorkspaceOrbital {
       WS_WALK_START -> working when (!= @entity.wcur "")
         (os/list-dir (str/concat @config.root "/" @entity.wsRel "/" @entity.wcur) { emit: { success: WS_WALK_LISTED, failure: WS_WALK_ERR } })
       WS_WALK_LISTED -> working
-        (set @entity.wstack (array/concat (array/map (array/sort (array/filter (array/filter (array/map @payload.entries (fn e (object/get @e name ""))) (fn n (!= @n ""))) (fn n (not (and (== @entity.wcur "") (== @n ".git")))))) (fn n { path: (if (== @entity.wcur "") @n (str/concat @entity.wcur "/" @n)), kind: (object/get (default (array/find @payload.entries (fn e (== (object/get @e name) @n))) {}) kind "file") })) @entity.wstack))
+        (set @entity.wstack (array/concat (array/map (array/sort (array/filter (array/filter (array/map @payload.value.entries (fn e (object/get @e name ""))) (fn n (!= @n ""))) (fn n (not (and (== @entity.wcur "") (== @n ".git")))))) (fn n { path: (if (== @entity.wcur "") @n (str/concat @entity.wcur "/" @n)), kind: (object/get (default (array/find @payload.value.entries (fn e (== (object/get @e name) @n))) {}) kind "file") })) @entity.wstack))
         (set @entity.wstarted true)
         (emit WS_WALK_NEXT { })
       WS_WALK_ERR -> working when (and (not @entity.wstarted) (== @payload.kind "not-found") (== @entity.wfor "tree"))
@@ -692,7 +692,7 @@ orbital WorkspaceOrbital {
       WS_WALK_NEXT -> working when (and (> (array/len @entity.wstack) 0) (!= (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) kind "") "dir"))
         (os/stat (str/concat @config.root "/" @entity.wsRel "/" (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) path "")) { emit: { success: WS_WALK_STATED, failure: WS_WALK_ERR } })
       WS_WALK_STATED -> working
-        (set @entity.wnodes (array/append @entity.wnodes { id: (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) path ""), path: (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) path ""), type: "file", size: @payload.size }))
+        (set @entity.wnodes (array/append @entity.wnodes { id: (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) path ""), path: (object/get (default (array/first @entity.wstack) { path: "", kind: "" }) path ""), type: "file", size: @payload.value.size }))
         (set @entity.wstack (array/drop @entity.wstack 1))
         (emit WS_WALK_NEXT { })
       WS_WALK_DONE -> working when (== @entity.wfor "tree")
@@ -962,7 +962,7 @@ orbital WorkspaceOrbital {
       WS_W_DONE -> internal { }
         @tier "internal"
       WS_R_GOT -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       WS_R_ERR -> internal {
@@ -973,7 +973,7 @@ orbital WorkspaceOrbital {
       WS_W_MKDIR_OK -> internal { }
         @tier "internal"
       WS_W_WROTE -> internal {
-        bytes : number
+        value : { bytes : number }!
       }
         @tier "internal"
       WS_W_ERR -> internal {
@@ -989,12 +989,11 @@ orbital WorkspaceOrbital {
       }
         @tier "internal"
       WS_WALK_LISTED -> internal {
-        entries : [WalkEntry]!
+        value : { entries : [WalkEntry]! }!
       }
         @tier "internal"
       WS_WALK_STATED -> internal {
-        kind : string
-        size : number!
+        value : { kind : string  size : number! }!
       }
         @tier "internal"
       WS_WALK_ERR -> internal {

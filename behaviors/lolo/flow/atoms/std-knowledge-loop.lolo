@@ -84,6 +84,60 @@ orbital KnowledgeLoopOrbital {
     }
   }
 
+  trait MeasureDifferenceButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: MEASURE_DIFFERENCE
+      icon: git-compare
+      label: "Measure the difference"
+      variant: primary
+    }
+  }
+
+  trait FormGuessButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: FORM_GUESS
+      icon: lightbulb
+      label: "Form a guess"
+      variant: primary
+    }
+  }
+
+  trait ExtrapolateButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: EXTRAPOLATE
+      icon: trending-up
+      label: "Predict"
+      variant: primary
+    }
+  }
+
+  trait StripToEssentialsButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: STRIP_TO_ESSENTIALS
+      icon: filter
+      label: "Strip to essentials"
+      variant: primary
+    }
+  }
+
+  trait FindCauseButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: FIND_AND_CONTROL_CAUSE
+      icon: crosshair
+      label: "Find and control the cause"
+      variant: primary
+    }
+  }
+
+  trait CombineButton = Button.traits.ButtonRender -> KnowledgeClaim {
+    config {
+      action: COMBINE_WITH_TRUSTED
+      icon: layers
+      label: "Combine with trusted knowledge"
+      variant: primary
+    }
+  }
+
   trait ChooseNextTargetButton = Button.traits.ButtonRender -> KnowledgeClaim {
     config {
       action: CHOOSE_NEXT_TARGET
@@ -93,7 +147,7 @@ orbital KnowledgeLoopOrbital {
     }
   }
 
-  trait KnowledgeLoop -> @rebindable KnowledgeClaim [optimistic] {
+  trait KnowledgeLoop -> @rebindable KnowledgeClaim {
     initial: varying
 
     state varying {
@@ -116,6 +170,12 @@ orbital KnowledgeLoopOrbital {
       CHANGE_CONDITION -> comparing
         (set @entity.title (default (object/get ?data title) @entity.title))
         (set @entity.candidateStructure (default (object/get ?data candidateStructure) @entity.candidateStructure))
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.MeasureDifferenceButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state comparing {
@@ -134,6 +194,12 @@ orbital KnowledgeLoopOrbital {
           type: stack
         })
       MEASURE_DIFFERENCE -> hypothesizing
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.FormGuessButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state hypothesizing {
@@ -152,6 +218,12 @@ orbital KnowledgeLoopOrbital {
           type: stack
         })
       FORM_GUESS -> predicting
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.ExtrapolateButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state predicting {
@@ -202,6 +274,12 @@ orbital KnowledgeLoopOrbital {
       SURVIVED -> generalizing when (not @config.requireIndependentVerification)
         (set @entity.survivedFalsification true)
         (set @entity.independentChecksAgree true)
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.StripToEssentialsButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       SURVIVED -> verifying when @config.requireIndependentVerification
         (set @entity.survivedFalsification true)
         (emit VerificationRequested { title: @entity.title, candidateStructure: @entity.candidateStructure })
@@ -218,6 +296,12 @@ orbital KnowledgeLoopOrbital {
         }))
       FAILED -> hypothesizing
         (set @entity.survivedFalsification false)
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.FormGuessButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state verifying {
@@ -237,8 +321,20 @@ orbital KnowledgeLoopOrbital {
         })
       CHECKS_AGREE -> generalizing
         (set @entity.independentChecksAgree true)
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.StripToEssentialsButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       CHECKS_DISAGREE -> hypothesizing
         (set @entity.independentChecksAgree false)
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.FormGuessButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state generalizing {
@@ -257,6 +353,12 @@ orbital KnowledgeLoopOrbital {
           type: stack
         })
       STRIP_TO_ESSENTIALS -> isolating
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.FindCauseButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state isolating {
@@ -275,6 +377,12 @@ orbital KnowledgeLoopOrbital {
           type: stack
         })
       FIND_AND_CONTROL_CAUSE -> composing
+        (render-ui main {
+          children: [@trait.LoopTitle, @trait.LoopDivider, { type: "detail-panel", entity: @entity, title: "Current claim", fields: ["title", "candidateStructure", "survivedFalsification", "independentChecksAgree", "reliabilityScore", "nextTarget"] }, @trait.CombineButton]
+          direction: vertical
+          gap: md
+          type: stack
+        })
     }
 
     state composing {

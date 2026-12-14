@@ -1,0 +1,123 @@
+{
+ "atom": "ops/atoms/std-analytics-collector.lolo",
+ "trait": "AnalyticsIntake",
+ "note": "The country the collector stores comes only from the request header the countryHeader knob names (a trusted CDN header); no knob, no header or a value that is not two letters stores none.",
+ "cases": [
+  {
+   "id": "a-configured-country-header-is-stored-upper-cased",
+   "steps": [
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/\"}",
+      "headers": {
+       "x-forwarded-for": "1.2.3.4",
+       "user-agent": "t",
+       "cf-ipcountry": "si"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "EVENT_RECORDED",
+        "payload": {
+         "country": "SI"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "countryHeader": "cf-ipcountry"
+   }
+  },
+  {
+   "id": "control-no-header-configured-stores-no-country",
+   "steps": [
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/\"}",
+      "headers": {
+       "x-forwarded-for": "1.2.3.4",
+       "user-agent": "t",
+       "cf-ipcountry": "si"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "EVENT_RECORDED",
+        "payload": {
+         "country": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-configured-header-the-request-lacks-stores-no-country",
+   "steps": [
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/\"}",
+      "headers": {
+       "x-forwarded-for": "1.2.3.4",
+       "user-agent": "t"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "EVENT_RECORDED",
+        "payload": {
+         "country": null
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "countryHeader": "cf-ipcountry"
+   }
+  },
+  {
+   "id": "control-a-header-value-that-is-not-a-country-code-stores-no-country",
+   "steps": [
+    {
+     "event": "BEACON_RECEIVED",
+     "from": "ready",
+     "payload": {
+      "rawBody": "{\"n\": \"pageview\", \"d\": \"a.example\", \"u\": \"/\"}",
+      "headers": {
+       "x-forwarded-for": "1.2.3.4",
+       "user-agent": "t",
+       "cf-ipcountry": "XX1"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "EVENT_RECORDED",
+        "payload": {
+         "country": null
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "countryHeader": "cf-ipcountry"
+   }
+  }
+ ]
+}

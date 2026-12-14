@@ -1,0 +1,120 @@
+app std-rasm-trend-indicator [
+  version: "0.1.0",
+  description: "std-rasm-trend-indicator — a trend arrow with its signed percentage on the Rasm canvas. The arrow (up, down or flat) and the figure paint in the look `<look>/positive`, `/negative` or `/flat`: up is positive unless `invert` is set. With no direction (none) it paints nothing. The optional label follows at the reading end."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmTrendIndicatorOrbital {
+  entity RasmTrendIndicatorRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmTrendIndicator -> RasmTrendIndicatorRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TREND_INDICATOR_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TREND_INDICATOR_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TREND_INDICATOR_PAINT { n: @entity.paints })
+      TREND_INDICATOR_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look "/" (if (= @config.direction "flat") "flat" (if (= (= @config.direction "up") (not @config.invert)) "positive" "negative"))) null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((s (if (= @config.size "sm") 12 (if (= @config.size "lg") 20 16))) (cy (+ @r.y (/ @r.h 2)))) (let ((fw (if @config.showValue (+ @s 6) 0))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if (and (!= @config.direction "none") (validate/required @config.label)) [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if @rtl (- (+ @r.x @r.w) (+ (+ @s (+ @fw (+ (if @config.showValue 40 0) 6))) 0)) (+ @r.x (+ @s (+ @fw (+ (if @config.showValue 40 0) 6))))), y: @cy, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+            nodes: (let ((out : [node] (if (= @config.direction "none") [] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":arrow"), shape: path, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 0 @s)) (+ @r.x 0)), y: (- @cy (/ @s 2)), z: @config.z }, d: (if (= @config.direction "up") "M12 4 L21 15 L3 15 Z" (if (= @config.direction "down") "M12 20 L3 9 L21 9 Z" "M4 12 L16 12 M12 7 L18 12 L12 17")), scale: (/ @s 24), fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (if @config.showValue [{ type: draw-text, id: (str/concat @config.id ":value"), text: (str/concat (if (> @config.value 0) "+" "") (str/concat (math/round @config.value) "%")), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @s 6) 0)) (+ @r.x (+ @s 6))), y: @cy, z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }] []))))) @out)
+          }))))
+      TREND_INDICATOR_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      TREND_INDICATOR_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+    }
+
+    config {
+      id : string = "trend-indicator"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "trend-indicator"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      value : number = 0
+        @label "value"
+        @description "The change in percent; shown with its sign when showValue."
+        @tier "domain"
+      direction : "up" | "down" | "flat" | "none" = "none"
+        @label "direction"
+        @description "The arrow; none paints nothing."
+        @tier "domain"
+      showValue : boolean = true
+        @label "showValue"
+        @description "Paints the signed percentage after the arrow."
+        @tier "domain"
+      invert : boolean = false
+        @label "invert"
+        @description "A falling value is the good one: up paints negative and down positive."
+        @tier "domain"
+      size : "sm" | "md" | "lg" = "md"
+        @label "size"
+        @description "The arrow size: 12, 16 or 20 px."
+        @tier "domain"
+      label : MessageKey
+        @label "label"
+        @description "The catalog key of the text after the figure; none paints no text."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTrendIndicatorStart -> RasmTrendIndicator
+}

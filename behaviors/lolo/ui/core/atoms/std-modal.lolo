@@ -38,6 +38,30 @@ orbital ModalRecordOrbital {
       readonly : boolean
     }
 
+    type ModalRelationOption = {
+      value : string!
+      label : string!
+      description : string
+      disabled : boolean
+      scope : string
+    }
+
+    type ModalRelationField = {
+      field : string!
+      entity : string!
+      labelField : string!
+    }
+
+    type ModalOptionCell = string | number | boolean | [ModalOptionCell?] | Map string ModalOptionCell?
+
+    type ModalOptionRow = Map string ModalOptionCell?
+
+    type ModalOptionsLoaded = Event { data : [ModalOptionRow]!, key : string! } "Internal: the rows of one relation field's target entity; key is the field name."
+
+    type ModalOptionsFailed = Event { error : string, code : string, key : string! } "Internal: the rows of one relation field's target entity could not be read."
+
+    type ModalAskNext = Event { remaining : number } "Internal: ask for the next relation field's options."
+
     type ModalSection = {
       id : string!
       title : string!
@@ -56,10 +80,13 @@ orbital ModalRecordOrbital {
     name : string @description "A user-facing identifier for the modal." @synonyms "title, label, identifier"
     description : string @description "A textual explanation of the modal's content or function." @synonyms "details, explanation, notes, summary"
     status : "active" | "inactive" | "pending" @description "Current operational state of the record." @synonyms "state, condition, flag" = active
-    seedRow : ModalRecord @intrinsic @description "The row an edit-mode OPEN pre-fills from when its payload carries no row. Stashed by SEED — hosts route the surface's loaded event here (e.g. a document look's RecordItemLoaded) so scalar-only action events ({ id }) can still open a fully seeded settings form."
+    seedRow : ModalRecord? @intrinsic @description "The row an edit-mode OPEN pre-fills from when its payload carries no row. Stashed by SEED — hosts route the surface's loaded event here (e.g. a document look's RecordItemLoaded) so scalar-only action events ({ id }) can still open a fully seeded settings form."
     formRow : ModalRecord @intrinsic @description "The row the open form shows."
     pendingRow : ModalRecord @intrinsic @description "What the form submitted while its save is being decided (awaitSave); a refused save reopens the form with it."
     saveError : string @intrinsic @description "The reason the last save was refused (awaitSave); empty when none." = ""
+    relationsData : Map string [ModalRelationOption] @intrinsic @description "The options of each relation field, field name to options, filled by RELATION_OPTIONS (config.relationFields names which field each answer belongs to)." = {}
+    relationPlan : [ModalRelationField] @intrinsic @description "Scratch: the relation fields the form picks from, config.relationFields when given, else the entity's relation fields the form lists." = []
+    askQueue : [ModalRelationField] @intrinsic @description "Scratch: relation fields whose options have not been asked for yet." = []
     saveInFlight : boolean @intrinsic @description "Whether a submitted save is still being decided (awaitSave)." = false
     createdAt : string
   }
@@ -90,6 +117,31 @@ orbital ModalRecordOrbital {
 
     state closed {
       INIT -> closed
+        (set @entity.relationsData @config.relationsData)
+        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (array/includes @config.fields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (if (= @r.display "") "id" @r.display) }))))
+        (set @entity.askQueue @entity.relationPlan)
+        (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
+      ModalOptionsLoaded -> closed
+        (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
+              (scopeField (object/get @config.relationScopes ?key "")))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) ""))
+                  (scope (default (as (object/get @d @scopeField "") string) ""))
+                  (option { value: @id, label: (if (= @text "") @id @text) }))
+              (if (= @scope "") @option (object/set @option "scope" @scope))))))))
+      ModalOptionsFailed -> closed
+        (notify error (str/concat (i18n/t "loadFailedShort") " " (default ?error "")))
+      ModalAskNext -> closed when (> (array/len @entity.askQueue) 0)
+        (let ((head : ModalRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch ModalRecord {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: ModalOptionsFailed, success: ModalOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
       SAVE -> closed
       ModalRecordLoadFailed -> closed
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
@@ -110,7 +162,7 @@ orbital ModalRecordOrbital {
         (when (validate/required ?id) (set @entity.id ?id))
         ;; no stashed seed row pre-fills nothing
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData }))
     }
 
     state open {
@@ -124,7 +176,18 @@ orbital ModalRecordOrbital {
       OPEN -> open when (and @config.reopenOnOpen (or (= @config.mode create) (validate/required ?row)))
         (when (validate/required ?id) (set @entity.id ?id))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData }))
+      ModalOptionsLoaded -> open
+        (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
+              (scopeField (object/get @config.relationScopes ?key "")))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) ""))
+                  (scope (default (as (object/get @d @scopeField "") string) ""))
+                  (option { value: @id, label: (if (= @text "") @id @text) }))
+              (if (= @scope "") @option (object/set @option "scope" @scope))))))))
+      ModalOptionsFailed -> open
+        (notify error (str/concat (i18n/t "loadFailedShort") " " (default ?error "")))
       ;; a refetch echo while the modal is open refreshes the stash in place
       SEED -> open
         (set @entity.seedRow ?row)
@@ -147,7 +210,7 @@ orbital ModalRecordOrbital {
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))
-        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), mode: @config.mode }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), mode: @config.mode }))
+        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }))
     }
 
     emits {
@@ -163,6 +226,7 @@ orbital ModalRecordOrbital {
         rowText : Map string string
         error : string!
         mode : "create" | "edit"!
+        relations : Map string [ModalRelationOption]
       }
         @description "The form changed: whether it is open, the row it shows, the same row's fields as text by name (rowText, for a view that does not bind the entity), the reason a save was refused (empty when none) and the mode, for a view to draw; a closed scene is drawn as nothing."
         @tier "presentation"
@@ -173,6 +237,24 @@ orbital ModalRecordOrbital {
       ModalRecordLoaded
         @description "Signals that the modal's data has been successfully loaded."
         @synonyms "loaded, data ready, populated"
+        @tier "internal"
+      ModalOptionsLoaded {
+        data : [ModalOptionRow]!
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity."
+        @tier "internal"
+      ModalOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity could not be read."
+        @tier "internal"
+      ModalAskNext {
+        remaining : number
+      }
+        @description "Internal: ask for the next relation field's options."
         @tier "internal"
     }
 
@@ -187,8 +269,20 @@ orbital ModalRecordOrbital {
         @description "A request to display the modal window."
         @synonyms "show, display, present, reveal"
         @tier "domain"
+      ModalOptionsLoaded {
+        data : [ModalOptionRow]!
+        key : string!
+      }
+      ModalOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+      ModalAskNext {
+        remaining : number
+      }
       SEED {
-        row : ModalRecord
+        row : ModalRecord!
       }
         @description "Stash the row an edit-mode OPEN will pre-fill from. Hosts route the owning surface's loaded event here (e.g. RecordItemLoaded from a document look) so an OPEN carrying only { id } still opens a fully seeded form."
         @synonyms "preload row, stash record, seed form, prefill"
@@ -243,6 +337,26 @@ orbital ModalRecordOrbital {
         @description "The success message shown when an awaited save is confirmed (awaitSave). Empty says Added. in create mode and Saved. in edit mode."
         @synonyms "success message, saved toast, confirmation text"
         @tier "presentation"
+      fields : [field @entity] = []
+        @label "Which fields does the form show?"
+        @description "The entity fields the form edits; a relation field among them gets its options read from its target entity unless relationFields names the pickers."
+        @synonyms "form fields, inputs, editable fields, field list"
+        @tier "domain"
+      relationFields : [ModalRelationField] = []
+        @label "Which relation fields does the form pick from?"
+        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields`, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."
+        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
+        @tier "domain"
+      relationsData : Map string [ModalRelationOption] = {}
+        @label "Which options are authored for a relation field?"
+        @description "Options written in the app, field name to [{ value, label }], the starting options of the form; the rows read for a field replace its options. Use it for a short fixed list that needs no ask."
+        @synonyms "fixed options, static options, authored options"
+        @tier "domain"
+      relationScopes : Map string string = {}
+        @label "Which field of a related row does each relation option carry?"
+        @description "A relation field to the field of its related row that each of its options carries as `scope` (a project's clientId), for relationOptions to read."
+        @synonyms "option scope, dependent options, cascading select"
+        @tier "presentation"
       maxRows : number = 500
         @label "Most rows per load"
         @description "Most rows one load reads."
@@ -272,6 +386,7 @@ orbital ModalRecordOrbital {
             entity: (default ?row {})
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
+            relationsData: (default ?relations {})
             relationOptions: @config.relationOptions
             fieldOverrides: @config.fieldOverrides
             sections: @config.sections
@@ -302,6 +417,7 @@ orbital ModalRecordOrbital {
             error: { message: ?error }
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
+            relationsData: (default ?relations {})
             relationOptions: @config.relationOptions
             fieldOverrides: @config.fieldOverrides
             sections: @config.sections
@@ -331,6 +447,7 @@ orbital ModalRecordOrbital {
         row : ModalRecord?
         error : string!
         mode : "create" | "edit"!
+        relations : Map string [ModalRelationOption]
       }
         @description "The scene to draw."
         @tier "presentation"
@@ -368,7 +485,7 @@ orbital ModalRecordOrbital {
         @description "Heading displayed at the top of the modal."
         @synonyms "modal title, dialog heading, panel title, form title"
         @tier "presentation"
-      fields : [string] = []
+      fields : [field @entity] = []
         @label "Which fields appear in the form?"
         @description "Entity fields rendered as inputs inside the modal form."
         @synonyms "form fields, inputs, editable fields, field list"

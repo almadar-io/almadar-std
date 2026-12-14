@@ -6,14 +6,14 @@ orbital MlLabelCaptureOrbital {
 
   entity LabeledExample [persistent: ml_labels] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @key
     input : string @description "The input that was judged, as JSON text." = ""
     verdict : string @description "The verdict/output produced by the rung, as JSON text." = ""
     source : string @description "Which rung produced the verdict." = ""
     outcome : string @description "The observed ground-truth outcome, once known, as JSON text." = ""
     sink : string @description "Named destination this example is attributed to." = ""
-    recordedAt : number = 0
+    recordedAt : instant? = null
   }
 
   trait LabelCaptureListener (i : Type = string, v : Type = string, o : Type = string) -> @rebindable LabeledExample {
@@ -26,7 +26,7 @@ orbital MlLabelCaptureOrbital {
         (set @entity.source "")
         (set @entity.outcome "")
         (set @entity.sink "")
-        (set @entity.recordedAt 0)
+        (set @entity.recordedAt null)
       CAPTURE -> idle
         (set @entity.input (json/stringify ?input))
         (set @entity.verdict (json/stringify ?verdict))

@@ -157,7 +157,7 @@ orbital OrbCompleteOrbital {
     }
   }
 
-  trait CompleteEngine -> CompleteRun [optimistic] {
+  trait CompleteEngine -> CompleteRun {
     initial: idle
 
     state idle {
@@ -183,36 +183,36 @@ orbital OrbCompleteOrbital {
       INIT -> loading
       COMPLETE_FAILED -> idle
         (emit COMPLETE_ANSWERED { status: 500, body: (str/concat "orb complete: " (default @payload.error "")) })
-      COMPLETE_CHUNK -> loading when (not @payload.eof)
-        (set @entity.stdinData (bytes/concat [@entity.stdinData @payload.data]))
+      COMPLETE_CHUNK -> loading when (not @payload.value.eof)
+        (set @entity.stdinData (bytes/concat [@entity.stdinData @payload.value.data]))
         (os/stdin-read 65536 { key: "stdin" emit: { success: COMPLETE_CHUNK, failure: COMPLETE_FAILED } })
-      COMPLETE_CHUNK -> loading when @payload.eof
-        (emit COMPLETE_SOURCE { data: (bytes/concat [@entity.stdinData @payload.data]) })
-      COMPLETE_SOURCE -> loading when (= (bytes/to-string @payload.data) null)
+      COMPLETE_CHUNK -> loading when @payload.value.eof
+        (emit COMPLETE_SOURCE { value: { data: (bytes/concat [@entity.stdinData @payload.value.data]) } })
+      COMPLETE_SOURCE -> loading when (= (bytes/to-string @payload.value.data) null)
         (emit COMPLETE_FAILED { error: "the source file is not valid text" })
-      COMPLETE_SOURCE -> loading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.source (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.source @text)))
+      COMPLETE_SOURCE -> loading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.source (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.source @text)))
         (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/package.json" } { key: "manifest" emit: { success: COMPLETE_MANIFEST, failure: COMPLETE_FAILED } })
-      COMPLETE_MANIFEST -> loading when (= (bytes/to-string @payload.data) null)
+      COMPLETE_MANIFEST -> loading when (= (bytes/to-string @payload.value.data) null)
         (emit COMPLETE_FAILED { error: "the installed @almadar/core package.json is not valid text" })
-      COMPLETE_MANIFEST -> idle when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (or (= (json/parse @text CoreManifest) null) (= (object/get (json/parse @text CoreManifest) "orbLanguage") null) (= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary") null) (= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns") null))))
+      COMPLETE_MANIFEST -> idle when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (or (= (json/parse @text CoreManifest) null) (= (object/get (json/parse @text CoreManifest) "orbLanguage") null) (= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary") null) (= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns") null))))
         (emit COMPLETE_ANSWERED { status: 500, body: "orb complete: the installed @almadar/core declares no orbLanguage vocabulary and patterns" })
-      COMPLETE_MANIFEST -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text CoreManifest) null) (!= (object/get (json/parse @text CoreManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary") null) (!= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns") null)))
-        (set @entity.vocabularyPath (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.vocabularyPath (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary"))))
-        (set @entity.patternsPath (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.patternsPath (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns"))))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit COMPLETE_FAILED { error: "the installed @almadar/core package.json is not valid text" }) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary")) } { key: "vocabulary" emit: { success: COMPLETE_VOCABULARY, failure: COMPLETE_FAILED } })))
-      COMPLETE_VOCABULARY -> loading when (= (bytes/to-string @payload.data) null)
+      COMPLETE_MANIFEST -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text CoreManifest) null) (!= (object/get (json/parse @text CoreManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary") null) (!= (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns") null)))
+        (set @entity.vocabularyPath (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.vocabularyPath (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary"))))
+        (set @entity.patternsPath (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.patternsPath (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "patterns"))))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit COMPLETE_FAILED { error: "the installed @almadar/core package.json is not valid text" }) (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse @text CoreManifest) "orbLanguage") "vocabulary")) } { key: "vocabulary" emit: { success: COMPLETE_VOCABULARY, failure: COMPLETE_FAILED } })))
+      COMPLETE_VOCABULARY -> loading when (= (bytes/to-string @payload.value.data) null)
         (emit COMPLETE_FAILED { error: "the installed @almadar/core vocabulary is not valid text" })
-      COMPLETE_VOCABULARY -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (= (json/parse @text Vocabulary) null)))
+      COMPLETE_VOCABULARY -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (= (json/parse @text Vocabulary) null)))
         (emit COMPLETE_FAILED { error: "the installed @almadar/core vocabulary is not a vocabulary" })
-      COMPLETE_VOCABULARY -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text Vocabulary) null)))
-        (set @entity.effects (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.effects (object/get (json/parse @text Vocabulary) "effects"))))
-        (set @entity.types (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.types (object/get (json/parse @text Vocabulary) "types"))))
+      COMPLETE_VOCABULARY -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text Vocabulary) null)))
+        (set @entity.effects (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.effects (object/get (json/parse @text Vocabulary) "effects"))))
+        (set @entity.types (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.types (object/get (json/parse @text Vocabulary) "types"))))
         (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" @entity.patternsPath) } { key: "patterns" emit: { success: COMPLETE_PATTERNS, failure: COMPLETE_FAILED } })
-      COMPLETE_PATTERNS -> loading when (= (bytes/to-string @payload.data) null)
+      COMPLETE_PATTERNS -> loading when (= (bytes/to-string @payload.value.data) null)
         (emit COMPLETE_FAILED { error: "the installed @almadar/core patterns registry is not valid text" })
-      COMPLETE_PATTERNS -> loading when (!= (bytes/to-string @payload.data) null)
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit COMPLETE_FAILED { error: "the installed @almadar/core patterns registry is not valid text" }) (let ((reg (json/parse @text PatternsRegistry))) (if (= @reg null) (emit COMPLETE_FAILED { error: "the installed @almadar/core patterns registry is not a patterns registry" }) (emit COMPLETE_RUN { source: @entity.source, offset: @entity.offset, effects: @entity.effects, types: @entity.types, rows: (let ((pats (object/get @reg "patterns"))) (array/map (object/keys @pats) (fn p { pattern: @p, tag: (str/join (array/map (str/split @p "-") (fn s (str/concat (str/upper (str/slice @s 0 1)) (str/slice @s 1 (str/len @s))))) ""), props: (object/keys (default (object/get (object/get @pats @p) "propsSchema") {})) }))) })))))
+      COMPLETE_PATTERNS -> loading when (!= (bytes/to-string @payload.value.data) null)
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit COMPLETE_FAILED { error: "the installed @almadar/core patterns registry is not valid text" }) (let ((reg (json/parse @text PatternsRegistry))) (if (= @reg null) (emit COMPLETE_FAILED { error: "the installed @almadar/core patterns registry is not a patterns registry" }) (emit COMPLETE_RUN { source: @entity.source, offset: @entity.offset, effects: @entity.effects, types: @entity.types, rows: (let ((pats (object/get @reg "patterns"))) (array/map (object/keys @pats) (fn p { pattern: @p, tag: (str/join (array/map (str/split @p "-") (fn s (str/concat (str/upper (str/slice @s 0 1)) (str/slice @s 1 (str/len @s))))) ""), props: (object/keys (default (object/get (object/get @pats @p) "propsSchema") {})) }))) })))))
       COMPLETE_RUN -> loading
         (set @entity.source @payload.source)
         (set @entity.offset @payload.offset)
@@ -261,9 +261,9 @@ orbital OrbCompleteOrbital {
       COMPLETE_DESCRIBE_FAILED -> loading
         (emit COMPLETE_CTX { context: "none", prefix: @entity.word, candidates: [] })
       COMPLETE_DESCRIBED -> loading
-        (let ((nv : DescValue {}) (nd : DescOrbital {}) (nt : DescTrait {}) (ec : DescConfig {})) (emit COMPLETE_CTX { context: @entity.ctx, prefix: @entity.word, candidates: (array/sort (array/reduce (array/filter (if (= @entity.ctx "trait-ref") (array/map (array/flatten (array/map (default (object/get @payload.result "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t { label: (object/get @t "trait" ""), kind: "trait", detail: @entity.alias })) (if (= @entity.ctx "orbital-ref") (array/map (default (object/get @payload.result "orbitals") []) (fn o { label: (object/get (default (object/get @o "value") @nv) "orbital" ""), kind: "orbital", detail: @entity.alias })) (if (= @entity.member "traits") (array/map (object/keys (default (object/get (default (array/find (array/flatten (array/map (default (object/get @payload.result "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t (= (object/get @t "trait") @entity.name))) @nt) "config") @ec)) (fn k { label: @k, kind: "config-key", detail: (object/get (object/get (default (object/get (default (array/find (array/flatten (array/map (default (object/get @payload.result "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t (= (object/get @t "trait") @entity.name))) @nt) "config") @ec) @k) "type") })) (if (= @entity.member "orbitals") (array/map (object/keys (default (object/get (default (array/find (default (object/get @payload.result "orbitals") []) (fn o (= (object/get (default (object/get @o "value") @nv) "orbital") @entity.name))) @nd) "config") @ec)) (fn k { label: @k, kind: "config-key", detail: (object/get (object/get (default (object/get (default (array/find (default (object/get @payload.result "orbitals") []) (fn o (= (object/get (default (object/get @o "value") @nv) "orbital") @entity.name))) @nd) "config") @ec) @k) "type") })) [])))) (fn c (str/startsWith (str/lower (object/get @c "label")) (str/lower @entity.word)))) [] (fn a c (if (array/some @a (fn x (= (object/get @x "label") (object/get @c "label")))) @a (array/append @a @c)))) "label" "asc") }))
+        (let ((nv : DescValue {}) (nd : DescOrbital {}) (nt : DescTrait {}) (ec : DescConfig {})) (emit COMPLETE_CTX { context: @entity.ctx, prefix: @entity.word, candidates: (array/sort (array/reduce (array/filter (if (= @entity.ctx "trait-ref") (array/map (array/flatten (array/map (default (object/get @payload.value "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t { label: (object/get @t "trait" ""), kind: "trait", detail: @entity.alias })) (if (= @entity.ctx "orbital-ref") (array/map (default (object/get @payload.value "orbitals") []) (fn o { label: (object/get (default (object/get @o "value") @nv) "orbital" ""), kind: "orbital", detail: @entity.alias })) (if (= @entity.member "traits") (array/map (object/keys (default (object/get (default (array/find (array/flatten (array/map (default (object/get @payload.value "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t (= (object/get @t "trait") @entity.name))) @nt) "config") @ec)) (fn k { label: @k, kind: "config-key", detail: (object/get (object/get (default (object/get (default (array/find (array/flatten (array/map (default (object/get @payload.value "orbitals") []) (fn o (array/map (default (object/get @o "traits") []) (fn t @t))))) (fn t (= (object/get @t "trait") @entity.name))) @nt) "config") @ec) @k) "type") })) (if (= @entity.member "orbitals") (array/map (object/keys (default (object/get (default (array/find (default (object/get @payload.value "orbitals") []) (fn o (= (object/get (default (object/get @o "value") @nv) "orbital") @entity.name))) @nd) "config") @ec)) (fn k { label: @k, kind: "config-key", detail: (object/get (object/get (default (object/get (default (array/find (default (object/get @payload.value "orbitals") []) (fn o (= (object/get (default (object/get @o "value") @nv) "orbital") @entity.name))) @nd) "config") @ec) @k) "type") })) [])))) (fn c (str/startsWith (str/lower (object/get @c "label")) (str/lower @entity.word)))) [] (fn a c (if (array/some @a (fn x (= (object/get @x "label") (object/get @c "label")))) @a (array/append @a @c)))) "label" "asc") }))
       COMPLETE_PACKAGES -> loading
-        (set @entity.packages @payload.result)
+        (set @entity.packages @payload.value)
         (emit COMPLETE_PKG_NEXT { })
       COMPLETE_PKG_NEXT -> loading when (and (< @entity.pcursor (array/len @entity.packages)) (!= (array/nth @entity.packages @entity.pcursor) null))
         (os/read-file { anchor: "cwd" path: (os/path-join (os/path-relative @entity.cwd (object/get (array/nth @entity.packages @entity.pcursor) "root")) "package.json") } { key: "pkgmanifest" emit: { success: COMPLETE_PKG_MANIFEST, failure: COMPLETE_FAILED } })
@@ -273,17 +273,17 @@ orbital OrbCompleteOrbital {
         (emit COMPLETE_DIR_NEXT { })
       COMPLETE_PKG_NEXT -> loading when (and (>= @entity.pcursor (array/len @entity.packages)) (not (array/some @entity.packages (fn p (= (object/get @p "prefix") "almadar-std")))))
         (emit COMPLETE_CTX { context: "none", prefix: @entity.word, candidates: [] })
-      COMPLETE_PKG_MANIFEST -> loading when (= (bytes/to-string @payload.data) null)
+      COMPLETE_PKG_MANIFEST -> loading when (= (bytes/to-string @payload.value.data) null)
         (emit COMPLETE_FAILED { error: "a package manifest is not valid text" })
-      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (= (json/parse @text CompletePackageManifest) null)))
+      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (= (json/parse @text CompletePackageManifest) null)))
         (emit COMPLETE_FAILED { error: "a package manifest is not a package manifest" })
-      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "")))
+      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "")))
         (emit COMPLETE_CTX { context: "none", prefix: @entity.word, candidates: [] })
-      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (!= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "") (!= (array/nth @entity.packages @entity.pcursor) null)))
-        (set @entity.trees (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.trees (array/append @entity.trees { dir: (os/path-join (os/path-relative @entity.cwd (object/get (array/nth @entity.packages @entity.pcursor) "root")) (object/get (json/parse @text CompletePackageManifest) "orb.source" "")), pre: (if (= (object/get (array/nth @entity.packages @entity.pcursor) "prefix") "almadar-std") "std/behaviors/" (str/concat (object/get (array/nth @entity.packages @entity.pcursor) "prefix") "/")) }))))
+      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (!= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "") (!= (array/nth @entity.packages @entity.pcursor) null)))
+        (set @entity.trees (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.trees (array/append @entity.trees { dir: (os/path-join (os/path-relative @entity.cwd (object/get (array/nth @entity.packages @entity.pcursor) "root")) (object/get (json/parse @text CompletePackageManifest) "orb.source" "")), pre: (if (= (object/get (array/nth @entity.packages @entity.pcursor) "prefix") "almadar-std") "std/behaviors/" (str/concat (object/get (array/nth @entity.packages @entity.pcursor) "prefix") "/")) }))))
         (set @entity.pcursor (+ @entity.pcursor 1))
         (emit COMPLETE_PKG_NEXT { })
-      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (!= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "") (= (array/nth @entity.packages @entity.pcursor) null)))
+      COMPLETE_PKG_MANIFEST -> loading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text CompletePackageManifest) null) (!= (object/get (json/parse @text CompletePackageManifest) "orb.source" "") "") (= (array/nth @entity.packages @entity.pcursor) null)))
         (emit COMPLETE_FAILED { error: "the package cursor points at no package" })
       COMPLETE_DIR_NEXT -> loading when (and (< @entity.dcursor (array/len @entity.trees)) (!= (array/nth @entity.trees @entity.dcursor) null))
         (os/list-dir { anchor: "cwd" path: (object/get (array/nth @entity.trees @entity.dcursor) "dir") } { key: "dir" emit: { success: COMPLETE_DIR_LISTED, failure: COMPLETE_FAILED } })
@@ -292,8 +292,8 @@ orbital OrbCompleteOrbital {
       COMPLETE_DIR_NEXT -> loading when (>= @entity.dcursor (array/len @entity.trees))
         (emit COMPLETE_CTX { context: "import-path", prefix: @entity.word, candidates: (let ((none : [Cand] [])) (array/reduce (array/sort @entity.imports "label" "asc") @none (fn a c (if (and (> (array/len @a) 0) (= (object/get (array/last @a) "label") (object/get @c "label"))) @a (array/append @a @c))))) })
       COMPLETE_DIR_LISTED -> loading when (!= (array/nth @entity.trees @entity.dcursor) null)
-        (set @entity.imports (let ((added : [Cand] (array/filter (array/map (array/filter @payload.entries (fn e (and (= (object/get @e "kind") "file") (str/endsWith (object/get @e "name") ".lolo") (> (str/len (object/get @e "name")) 5)))) (fn e { label: (str/concat (object/get (array/nth @entity.trees @entity.dcursor) "pre") (str/slice (object/get @e "name") 0 (- (str/len (object/get @e "name")) 5))), kind: "import-path", detail: (str/slice (object/get @e "name") 0 (- (str/len (object/get @e "name")) 5)) })) (fn c (str/startsWith (str/lower (object/get @c "label")) (str/lower @entity.word)))))) (array/concat @entity.imports @added)))
-        (set @entity.trees (array/concat @entity.trees (array/map (array/filter @payload.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { dir: (os/path-join (object/get (array/nth @entity.trees @entity.dcursor) "dir") (object/get @e "name")), pre: (object/get (array/nth @entity.trees @entity.dcursor) "pre") }))))
+        (set @entity.imports (let ((added : [Cand] (array/filter (array/map (array/filter @payload.value.entries (fn e (and (= (object/get @e "kind") "file") (str/endsWith (object/get @e "name") ".lolo") (> (str/len (object/get @e "name")) 5)))) (fn e { label: (str/concat (object/get (array/nth @entity.trees @entity.dcursor) "pre") (str/slice (object/get @e "name") 0 (- (str/len (object/get @e "name")) 5))), kind: "import-path", detail: (str/slice (object/get @e "name") 0 (- (str/len (object/get @e "name")) 5)) })) (fn c (str/startsWith (str/lower (object/get @c "label")) (str/lower @entity.word)))))) (array/concat @entity.imports @added)))
+        (set @entity.trees (array/concat @entity.trees (array/map (array/filter @payload.value.entries (fn e (= (object/get @e "kind") "dir"))) (fn e { dir: (os/path-join (object/get (array/nth @entity.trees @entity.dcursor) "dir") (object/get @e "name")), pre: (object/get (array/nth @entity.trees @entity.dcursor) "pre") }))))
         (set @entity.dcursor (+ @entity.dcursor 1))
         (emit COMPLETE_DIR_NEXT { })
       COMPLETE_DIR_LISTED -> loading when (= (array/nth @entity.trees @entity.dcursor) null)
@@ -329,7 +329,7 @@ orbital OrbCompleteOrbital {
         @description "Internal: the analysed completion, before any behavior lookup."
         @tier "internal"
       COMPLETE_DESCRIBED {
-        result : Described!
+        value : Described!
       }
         @description "behavior/describe: the used behavior's contract."
         @tier "internal"
@@ -346,17 +346,17 @@ orbital OrbCompleteOrbital {
         @description "The completion: its context, the partial word and the candidates."
         @tier "internal"
       COMPLETE_PACKAGES {
-        result : [CompletePackage]!
+        value : [CompletePackage]!
       }
         @description "behavior/packages: the installed behavior packages."
         @tier "internal"
       COMPLETE_PKG_MANIFEST {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: an installed package.json."
         @tier "internal"
       COMPLETE_DIR_LISTED {
-        entries : [CompleteEntry]!
+        value : { entries : [CompleteEntry]! }!
       }
         @description "os/list-dir: one directory of a package .lolo tree."
         @tier "internal"
@@ -374,28 +374,27 @@ orbital OrbCompleteOrbital {
         @description "A read failed."
         @tier "internal"
       COMPLETE_CHUNK {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "os/stdin-read: one chunk of the source on standard input."
         @tier "internal"
       COMPLETE_SOURCE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the source."
         @tier "internal"
       COMPLETE_MANIFEST {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed @almadar/core package.json."
         @tier "internal"
       COMPLETE_VOCABULARY {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed vocabulary."
         @tier "internal"
       COMPLETE_PATTERNS {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed patterns registry."
         @tier "internal"

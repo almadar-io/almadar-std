@@ -1,227 +1,485 @@
 {
- "atom": "../ui/core/atoms/std-calendar.lolo",
- "trait": "CalendarEventCalendarModel",
- "note": "The calendar model: SELECT_DAY sets the range and refetches with a filter that reads the row's start column as an instant; a load announces CALENDAR_SCENE with rowWhen applied; caps, failures and RETRY announce their phases.",
- "cases": [
-  {
-   "id": "select-day-sets-the-range-and-fetches-rows-with-a-readable-start",
-   "steps": [
+  "atom": "../ui/core/atoms/std-calendar.lolo",
+  "trait": "CalendarEventCalendarModel",
+  "note": "The calendar model: SELECT_DAY sets the range and refetches with a filter that reads the row's start column as an instant; a load announces CALENDAR_SCENE with rowWhen applied; caps, failures and RETRY announce their phases.",
+  "cases": [
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "month-view",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month" },
-     "event": "SELECT_DAY",
-     "payload": { "value": "week" },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "effects": [
-       { "type": "set", "arg0": "@entity.selectedRange", "arg1": "@payload.value" },
-       {
-        "type": "fetch",
-        "arg0": "CalendarEvent",
-        "arg1": {
-         "emit": { "failure": "CalendarEventLoadFailed", "success": "CalendarEventLoaded" },
-         "include": [],
-         "limit": 1000,
-         "filter": [
-          "and",
-          [
-           "and",
-           ["or", ["not", ["validate/required", "@config.scopeField"]], ["=", ["object/get", "@entity", "@config.scopeField"], "@user.id"]],
-           ["or", ["not", ["validate/required", "@config.parentField"]], ["=", ["object/get", "@entity", "@config.parentField"], "@entity.calendarParentId"]]
-          ],
-          [
-           "let",
-           [["t", ["as", ["object/get", "@entity", "date"], "{\"version\":1,\"name\":\"CalendarInstant\",\"type\":{\"kind\":\"instant\"}}"]]],
-           [
-            "and",
-            ["validate/required", "@t"],
-            [
-             "time/isAfter",
-             "@t",
-             [
-              "if",
-              ["=", "@payload.value", "week"],
-              ["time/subtract", ["time/now"], 1, "week"],
-              [
-               "if",
-               ["=", "@payload.value", "3months"],
-               ["time/subtract", ["time/now"], 3, "month"],
-               [
-                "if",
-                ["=", "@payload.value", "year"],
-                ["time/subtract", ["time/now"], 1, "year"],
-                ["time/subtract", ["time/now"], 1, "month"]
-               ]
-              ]
-             ]
+      "id": "select-day-sets-the-range-and-fetches-rows-with-a-readable-start",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "month-view",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "SELECT_DAY",
+          "payload": {
+            "value": "week"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.selectedRange",
+                "arg1": "@payload.value"
+              },
+              {
+                "type": "fetch",
+                "arg0": "CalendarEvent",
+                "arg1": {
+                  "emit": {
+                    "failure": "CalendarEventLoadFailed",
+                    "success": "CalendarEventLoadedFetched"
+                  },
+                  "limit": 1000,
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "not",
+                          [
+                            "validate/required",
+                            null
+                          ]
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            null
+                          ],
+                          "@user.id"
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "not",
+                          [
+                            "validate/required",
+                            null
+                          ]
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            null
+                          ],
+                          "@entity.calendarParentId"
+                        ]
+                      ]
+                    ],
+                    [
+                      "let",
+                      [
+                        [
+                          "t",
+                          [
+                            "as",
+                            [
+                              "object/get",
+                              "@entity",
+                              "date"
+                            ],
+                            "{\"version\":1,\"name\":\"CalendarInstant\",\"type\":{\"kind\":\"instant\"}}"
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "validate/required",
+                          "@t"
+                        ],
+                        [
+                          "time/isAfter",
+                          "@t",
+                          [
+                            "if",
+                            [
+                              "=",
+                              "@payload.value",
+                              "week"
+                            ],
+                            [
+                              "time/subtract",
+                              [
+                                "time/now"
+                              ],
+                              1,
+                              "week"
+                            ],
+                            [
+                              "if",
+                              [
+                                "=",
+                                "@payload.value",
+                                "3months"
+                              ],
+                              [
+                                "time/subtract",
+                                [
+                                  "time/now"
+                                ],
+                                3,
+                                "month"
+                              ],
+                              [
+                                "if",
+                                [
+                                  "=",
+                                  "@payload.value",
+                                  "year"
+                                ],
+                                [
+                                  "time/subtract",
+                                  [
+                                    "time/now"
+                                  ],
+                                  1,
+                                  "year"
+                                ],
+                                [
+                                  "time/subtract",
+                                  [
+                                    "time/now"
+                                  ],
+                                  1,
+                                  "month"
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                }
+              }
             ]
-           ]
-          ]
-         ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "row-when-narrows-the-rows-the-scene-carries",
-   "note": "rowWhen is evaluated per loaded row with @item bound; the loaded scene carries only the rows it keeps, so every view and every look reads the same narrowed rows",
-   "config": { "rowWhen": ["!=", "@item.status", "inactive"] },
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "loading",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month" },
-     "event": "CalendarEventLoaded",
-     "payload": {
-      "data": [
-       { "id": "1", "name": "a", "status": "active", "date": "2026-12-05T09:00:00.000Z" },
-       { "id": "2", "name": "b", "status": "inactive", "date": "2026-12-06T09:00:00.000Z" }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "month-view",
-      "emits": [
-       {
-        "event": "CALENDAR_SCENE",
-        "payload": {
-         "phase": "loaded",
-         "data": [{ "id": "1", "name": "a", "status": "active", "date": "2026-12-05T09:00:00.000Z" }],
-         "selectedRange": "month",
-         "weekAnchor": null,
-         "error": ""
+      "id": "row-when-narrows-the-rows-the-scene-carries",
+      "note": "rowWhen is evaluated per loaded row with @item bound; the loaded scene carries only the rows it keeps, so every view and every look reads the same narrowed rows",
+      "config": {
+        "rowWhen": [
+          "!=",
+          "@item.status",
+          "inactive"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "loading",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              },
+              {
+                "id": "2",
+                "name": "b",
+                "status": "inactive",
+                "date": "2026-12-06T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "month-view",
+            "emits": [
+              {
+                "event": "CALENDAR_SCENE",
+                "payload": {
+                  "phase": "loaded",
+                  "data": [
+                    {
+                      "id": "1",
+                      "name": "a",
+                      "status": "active",
+                      "date": "2026-12-05T09:00:00.000Z"
+                    }
+                  ],
+                  "selectedRange": "month",
+                  "weekAnchor": null,
+                  "error": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-default-row-when-keeps-every-row",
-   "note": "control: left at its default true, the scene carries every loaded row",
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "loading",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month" },
-     "event": "CalendarEventLoaded",
-     "payload": {
-      "data": [
-       { "id": "1", "name": "a", "status": "active", "date": "2026-12-05T09:00:00.000Z" },
-       { "id": "2", "name": "b", "status": "inactive", "date": "2026-12-06T09:00:00.000Z" }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "month-view",
-      "emits": [
-       {
-        "event": "CALENDAR_SCENE",
-        "payload": {
-         "phase": "loaded",
-         "data": [
-          { "id": "1", "name": "a", "status": "active", "date": "2026-12-05T09:00:00.000Z" },
-          { "id": "2", "name": "b", "status": "inactive", "date": "2026-12-06T09:00:00.000Z" }
-         ],
-         "selectedRange": "month",
-         "weekAnchor": null,
-         "error": ""
+      "id": "control-the-default-row-when-keeps-every-row",
+      "note": "control: left at its default true, the scene carries every loaded row",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "loading",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              },
+              {
+                "id": "2",
+                "name": "b",
+                "status": "inactive",
+                "date": "2026-12-06T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "month-view",
+            "emits": [
+              {
+                "event": "CALENDAR_SCENE",
+                "payload": {
+                  "phase": "loaded",
+                  "data": [
+                    {
+                      "id": "1",
+                      "name": "a",
+                      "status": "active",
+                      "date": "2026-12-05T09:00:00.000Z"
+                    },
+                    {
+                      "id": "2",
+                      "name": "b",
+                      "status": "inactive",
+                      "date": "2026-12-06T09:00:00.000Z"
+                    }
+                  ],
+                  "selectedRange": "month",
+                  "weekAnchor": null,
+                  "error": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-load-announces-the-failed-phase-with-its-error",
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "loading",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month" },
-     "event": "CalendarEventLoadFailed",
-     "payload": { "error": "boom", "code": "X" },
-     "expect": {
-      "fired": true,
-      "state": "error",
-      "emits": [
-       {
-        "event": "CALENDAR_SCENE",
-        "payload": { "phase": "failed", "data": [], "selectedRange": "month", "weekAnchor": null, "error": "boom" }
-       }
+      "id": "a-second-facet-keeps-the-first",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "month-view",
+          "entity": {
+            "id": "e",
+            "calendarFilterSelections": [
+              {
+                "field": "projectId",
+                "value": "p1"
+              }
+            ]
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "CalendarEvent",
+            "field": "assignee",
+            "value": "u1"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "calendarFilterSelections": [
+                {
+                  "field": "projectId",
+                  "value": "p1"
+                },
+                {
+                  "field": "assignee",
+                  "value": "u1"
+                }
+              ]
+            }
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-load-over-the-cap-is-refused-and-announces-no-rows",
-   "note": "control for the loaded case: more rows than maxRows are refused through CalendarEventLoadFailed, never shown in part",
-   "config": { "maxRows": 1 },
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "loading",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month" },
-     "event": "CalendarEventLoaded",
-     "payload": { "data": [{ "id": "1", "name": "a", "status": "active", "date": "2026-12-05T09:00:00.000Z" }], "totalCount": 5 },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "emits": [{ "event": "CalendarEventLoadFailed", "payload": { "error": "CalendarEvent has 5 events, over the maxRows cap of 1", "code": "CALENDAR_OVER_CAP" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "retry-reads-again-and-announces-loading",
-   "steps": [
-    {
-     "trait": "CalendarEventCalendarModel",
-     "from": "error",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month", "calendarParentId": "" },
-     "event": "RETRY",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "emits": [
-       {
-        "event": "CALENDAR_SCENE",
-        "payload": { "phase": "loading", "data": [], "selectedRange": "month", "weekAnchor": null, "error": "" }
-       }
+      "id": "a-failed-load-announces-the-failed-phase-with-its-error",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "loading",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "CalendarEventLoadFailed",
+          "payload": {
+            "error": "boom",
+            "code": "X"
+          },
+          "expect": {
+            "fired": true,
+            "state": "error",
+            "emits": [
+              {
+                "event": "CALENDAR_SCENE",
+                "payload": {
+                  "phase": "failed",
+                  "data": [],
+                  "selectedRange": "month",
+                  "weekAnchor": null,
+                  "error": "boom"
+                }
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-week-move-refetches-and-announces-only-the-loaded-moved-week",
-   "note": "control for retry: moving the week keeps the drawn timeline until the next load, so the only scene is the loaded one for the moved week (the read's follow-up runs in the same golden cascade)",
-   "now": 1700000000000,
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendarModel",
-     "from": "month-view",
-     "entity": { "id": "c", "name": "n", "selectedRange": "month", "calendarParentId": "" },
-     "event": "CALENDAR_NEXT_WEEK",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "emits": [{ "event": "CALENDAR_SCENE", "payload": { "phase": "loaded", "data": [], "selectedRange": "month", "weekAnchor": "2023-11-14T22:13:20.000Z", "error": "" } }]
-     }
+      "id": "a-load-over-the-cap-is-refused-and-announces-no-rows",
+      "note": "control for the loaded case: more rows than maxRows are refused through CalendarEventLoadFailed, never shown in part",
+      "config": {
+        "maxRows": 1
+      },
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "loading",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 5
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "CalendarEventLoadFailed",
+                "payload": {
+                  "error": "CalendarEvent has 5 events, over the maxRows cap of 1",
+                  "code": "CALENDAR_OVER_CAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "retry-reads-again-and-announces-loading",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "error",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month",
+            "calendarParentId": ""
+          },
+          "event": "RETRY",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "CALENDAR_SCENE",
+                "payload": {
+                  "phase": "loading",
+                  "data": [],
+                  "selectedRange": "month",
+                  "weekAnchor": null,
+                  "error": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-week-move-refetches-and-announces-only-the-loaded-moved-week",
+      "note": "control for retry: moving the week keeps the drawn timeline until the next load, so the only scene is the loaded one for the moved week (the read's follow-up runs in the same golden cascade)",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "CalendarEventCalendarModel",
+          "from": "month-view",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month",
+            "calendarParentId": ""
+          },
+          "event": "CALENDAR_NEXT_WEEK",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "CALENDAR_SCENE",
+                "payload": {
+                  "phase": "loaded",
+                  "data": [],
+                  "selectedRange": "month",
+                  "weekAnchor": "2023-11-14T22:13:20.000Z",
+                  "error": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

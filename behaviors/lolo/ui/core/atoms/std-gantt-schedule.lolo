@@ -3,15 +3,23 @@ app std-gantt-schedule [
   locales: [en, ar, sl],
   description: "std-gantt-schedule — GENERIC Gantt/timeline atom split into a model and a web view. TaskGanttScheduleModel fetches a task collection on INIT (scoped by the page's :id when parentField is set), applies the std-filter selection, keeps the rows and the zoom, and announces every change as GANTT_SCENE { scene }. TaskGanttSchedule draws the scene as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, a today marker and optional week/month/quarter zoom buttons; it hands the zoom and Retry presses back as ZOOM_PRESSED and RETRY_PRESSED. Fully rebindable: a host overrides the model's linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit. No Rasm view yet: the kit has no timeline atom."
 ]
+type GanttZoom = "week" | "month" | "quarter"
 type GanttLinkSpec = { from : string!, to : string! }
 type GanttFilterSelection = { field : string!, value : string! }
 orbital GanttScheduleOrbital {
   type BarColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
-    type TaskLoaded = Event { data : [GanttItem] } "Fired when GanttItem finishes loading; payload.data holds the tasks"
+    type IncludeRows = Event { rows : [GanttItem]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [GanttItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
+    type TaskLoaded = Event { data : [GanttItem]! } "Fired when GanttItem finishes loading; payload.data holds the tasks"
+
+    type TaskLoadedFetched = Event { data : [GanttItem]! } "Internal: the rows as the store read them, before any relation is attached."
 
     type TaskLoadFailed = Event { error : string, code : string } "Fired when GanttItem fails to load"
 
   entity GanttItem [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     id : string!
     title : string @description "task label shown on the bar" @synonyms "name, label, summary, subject" = ""
     start : datetime @description "task start timestamp the bar is placed from" @synonyms "starts, begins, start date, from"
@@ -21,18 +29,18 @@ orbital GanttScheduleOrbital {
     ganttParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     rows : [GanttItem] @intrinsic @description "The loaded rows, kept so a zoom change redraws without reading again." = []
     filterSelections : [GanttFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the chart reloads the rows matching all of them." = []
-    zoom : "week" | "month" | "quarter" @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
+    zoom : GanttZoom @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
   }
 
   type GanttSceneView = {
     phase : "chart" | "failed"!
     rows : [GanttItem]!
-    zoom : "week" | "month" | "quarter"!
+    zoom : GanttZoom!
     zoomable : boolean!
     error : string!
   }
 
-  trait TaskGanttScheduleModel -> @rebindable GanttItem [optimistic] {
+  trait TaskGanttScheduleModel -> @rebindable GanttItem {
     @description "The Gantt schedule mechanism with no drawing: it fetches the task rows on INIT (scoped to the page's :id when parentField is set), reloads them on RETRY and on the composed std-filter's selection, keeps the rows and the zoom, and announces every change as GANTT_SCENE, which a view draws."
     initial: loading
 
@@ -41,10 +49,15 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
+      TaskLoadedFetched -> loading when @config.relationsIncluded
+        (emit IncludeRows { rows: ?data })
+      TaskLoadedFetched -> loading
+        (emit TaskLoaded { data: ?data })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
         (emit GANTT_SCENE { scene: { phase: "chart", rows: ?data, zoom: @entity.zoom, zoomable: @config.zoomable, error: "" } })
@@ -57,28 +70,31 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
         })
-      SET_ZOOM -> chart when @config.zoomable
+      SET_ZOOM -> chart when (and @config.zoomable (!= ?zoom null))
         (set @entity.zoom ?zoom)
         (emit GANTT_SCENE { scene: { phase: "chart", rows: @entity.rows, zoom: ?zoom, zoomable: @config.zoomable, error: "" } })
       APPLY_FILTERS -> chart
         (set @entity.filterSelections ?selections)
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))
         })
+      TaskLoadedFetched -> chart when @config.relationsIncluded
+        (emit IncludeRows { rows: ?data })
+      TaskLoadedFetched -> chart
+        (emit TaskLoaded { data: ?data })
+      RowsIncluded -> chart when @config.relationsIncluded
+        (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
         (emit GANTT_SCENE { scene: { phase: "chart", rows: ?data, zoom: @entity.zoom, zoomable: @config.zoomable, error: "" } })
@@ -91,20 +107,24 @@ orbital GanttScheduleOrbital {
         (set @entity.ganttParentId (default ?id ""))
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
-          emit: { failure: TaskLoadFailed, success: TaskLoaded }
-          include: @config.include
+          emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
         })
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [GanttItem]!
+      }
+      TaskLoadedFetched {
+        data : [GanttItem]!
+      }
       TaskLoaded
         @description "Indicates that schedule tasks have been successfully retrieved."
         @synonyms "loaded, fetched, retrieved, populated"
@@ -121,6 +141,12 @@ orbital GanttScheduleOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [GanttItem]!
+      }
+      TaskLoadedFetched {
+        data : [GanttItem]!
+      }
       TaskGanttSchedule.ZOOM_PRESSED -> SET_ZOOM
       TaskGanttSchedule.RETRY_PRESSED -> RETRY
       APPLY_FILTERS {
@@ -130,7 +156,7 @@ orbital GanttScheduleOrbital {
         @synonyms "filters applied, filter by person, filter by project, filter by status"
         @tier "presentation"
       SET_ZOOM {
-        zoom : "week" | "month" | "quarter"
+        zoom : GanttZoom?
       }
         @description "A zoom button was pressed: the chart redraws at that scale."
         @synonyms "zoom, week view, month view, quarter view"
@@ -146,15 +172,15 @@ orbital GanttScheduleOrbital {
     }
 
     config {
-      parentField : field @entity
+      parentField : (field @entity)?
         @label "Which field ties these rows to the page's record?"
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through RETRY, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
         @tier "policy"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch, so field mappings can use dot-paths like assignee.name. Empty = no hydration, the default."
-        @synonyms "relation hydration, populate relations, joined fields"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       maxRows : number = 500
         @label "Most rows per load"
@@ -215,9 +241,9 @@ orbital GanttScheduleOrbital {
               children: [{
                 barClickEvent: @config.onBarClick
                 dayWidth: (if ?scene.zoomable (if (= ?scene.zoom "week") 48 (if (= ?scene.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: @config.durationField
+                durationField: (as @config.durationField string)
                 endField: @config.endField
-                groupField: @config.groupField
+                groupField: (as @config.groupField string)
                 links: @config.links
                 rangeEnd: @config.rangeEnd
                 rangeStart: @config.rangeStart
@@ -341,7 +367,7 @@ orbital GanttScheduleOrbital {
         @description "Row column holding the end timestamp each bar is placed to. When a row has no end, durationField (days) is used instead."
         @synonyms "end column, due field, finish field"
         @tier "presentation"
-      durationField : field @entity number
+      durationField : (field @entity number)?
         @label "Duration field"
         @description "Row column holding the task length in days, used when the row has no end value. Unset = bars always read endField."
         @synonyms "duration column, length field, days field"
@@ -356,7 +382,7 @@ orbital GanttScheduleOrbital {
         @description "Bar colour for each exact status value, e.g. {blocked: danger, complete: success}. Unmapped statuses are primary bars."
         @synonyms "status colours, bar colours, colour map"
         @tier "presentation"
-      groupField : field @entity string
+      groupField : (field @entity string)?
         @label "Group field"
         @description "Row column rows are grouped under header rows by (e.g. team, project). Unset (default) = flat list, no group headers."
         @synonyms "group column, swimlane field, section field"
@@ -406,7 +432,7 @@ orbital GanttScheduleOrbital {
         @label "Empty schedule icon"
         @description "Icon shown above the empty title."
         @tier "presentation"
-      filterTrait : trait
+      filterTrait : trait?
         @label "Filter bar"
         @description "Optional std-filter trait drawn between the header and the chart; route its FILTERS_APPLIED to the model's APPLY_FILTERS. Unset draws no filter bar."
         @synonyms "filters, filter bar, filter by person, filter by project, filter by status"

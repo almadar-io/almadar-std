@@ -167,7 +167,9 @@ orbital ServiceNodeOrbital {
     initial: closed
 
     state closed {
-      INIT -> closed
+      INIT -> refused when (<= @config.failureThreshold 0)
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: 0, successCount: 0, threshold: @config.failureThreshold } })
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -189,7 +191,7 @@ orbital ServiceNodeOrbital {
     }
 
     state open {
-      INIT -> closed
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -204,7 +206,7 @@ orbital ServiceNodeOrbital {
     }
 
     state halfOpen {
-      INIT -> closed
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -223,6 +225,11 @@ orbital ServiceNodeOrbital {
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
         (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+    }
+
+    state refused {
+      INIT -> refused
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: 0, successCount: 0, threshold: @config.failureThreshold } })
     }
 
     ticks {
@@ -259,7 +266,7 @@ orbital ServiceNodeOrbital {
     config {
       failureThreshold : number = 5
         @label "Failure threshold"
-        @description "Number of consecutive failures before the circuit opens and starts rejecting requests."
+        @description "Number of consecutive failures before the circuit opens and starts rejecting requests. Must be > 0: a value of 0 or less leaves the breaker refused, shown open and counting nothing."
         @synonyms "open trigger, failure count"
         @tier "domain"
       cooldownMs : number = 30000

@@ -1,9 +1,8 @@
 app stream-ticket-spec [
   version: "1.0.0",
-  description: "Design contract for single-use stream tickets: a ticket is a std-opaque-token (32 CSPRNG bytes in base64url, stored only as its SHA-256), minted for the client of an authenticated request, valid for a bounded time (60 seconds unless a knob names another) and spent by its first take. A request arriving while one is in flight is queued in arrival order and answered exactly once; beyond the queue bound it is refused busy. A forged, expired or already spent ticket names nobody. The Rust values it replaces: a minted ticket names its viewer once; a second take, a forged ticket and a short draw are refused."
+  description: "Design contract for single-use stream tickets: a ticket is a std-opaque-token (32 CSPRNG bytes in base64url, stored only as its SHA-256), minted for the client of an authenticated request, valid for a bounded time (60 seconds unless a knob names another) and spent by its first take. Each request is its own row, keyed by the composer (one per mint request, one per presented ticket), answered exactly once and back at its defaults once answered, so it ends; a second request under a key in flight is refused busy. A forged, expired or already spent ticket names nobody. The Rust values it replaces: a minted ticket names its viewer once; a second take, a forged ticket and a short draw are refused."
 ]
 
-type StreamTicketJob = { kind : "mint" | "take", requestId : number, ticket : string, clientId : string }
 orbital StreamTicketSpec {
   expects entity StreamTicket [persistent] {
     id : string!
@@ -12,14 +11,13 @@ orbital StreamTicketSpec {
   }
   expects entity StreamTicketRun [runtime] {
     id : string!
-    queue : [StreamTicketJob] = []
-    @invariant (>= (array/len @entity.queue) 0)
+    ticket : string = ""
+    mintRequest : number = 0
   }
   expects trait StreamTicketer {
     state idle {
-      MINT_TICKET -> idle
-      TAKE_TICKET -> idle
-      TICKET_PUMP -> minting
+      MINT_TICKET -> minting
+      TAKE_TICKET -> taking
     }
     state minting {
       MINT_TICKET -> minting

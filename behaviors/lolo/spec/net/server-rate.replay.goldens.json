@@ -1,0 +1,412 @@
+{
+ "atom": "net/organisms/std-http-server.lolo",
+ "trait": "ServerRateLimiter",
+ "note": "The rate limiter's keyed edge (ServerRouter.RATE_REQUEST -> REQUEST per ip-<ip>): each client address is its own row, and the verdict reaches only the asking request's router row (req-<requestId>).",
+ "cases": [
+  {
+   "id": "two-clients-keep-their-own-windows",
+   "defaults": [
+    "ServerRateLimiter"
+   ],
+   "steps": [
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-1",
+      "req": {
+       "requestId": 1,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "A",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 1,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 1,
+         "ip": "A"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 1,
+         "remaining": 299
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 1
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-2",
+      "req": {
+       "requestId": 2,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "A",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 2,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 2,
+         "ip": "A"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 2,
+         "remaining": 298
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 2
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-3",
+      "req": {
+       "requestId": 3,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "B",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 3,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 3,
+         "ip": "B"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 3,
+         "remaining": 299
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 3
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-4",
+      "req": {
+       "requestId": 4,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "A",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 4,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 4,
+         "ip": "A"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 4,
+         "remaining": 297
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 4
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-5",
+      "req": {
+       "requestId": 5,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "B",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 5,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 5,
+         "ip": "B"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 5,
+         "remaining": 298
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 5
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-client-without-an-address-is-admitted-uncounted",
+   "defaults": [
+    "ServerRateLimiter"
+   ],
+   "steps": [
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-6",
+      "req": {
+       "requestId": 6,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 6,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 6,
+         "ip": ""
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 6,
+         "remaining": 300,
+         "counted": false
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 6,
+         "rateHeaders": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "from": "routing",
+     "entity": {
+      "id": "req-7",
+      "req": {
+       "requestId": 7,
+       "method": "GET",
+       "path": "/api/x",
+       "query": "",
+       "authorization": "",
+       "ip": "A",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "event": "HTTP_DECIDED",
+     "payload": {
+      "requestId": 7,
+      "verdict": "ok",
+      "status": 200,
+      "responseHeaders": [],
+      "compress": "none"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "RATE_REQUEST",
+        "payload": {
+         "requestId": 7,
+         "ip": "A"
+        }
+       },
+       {
+        "event": "ADMITTED",
+        "payload": {
+         "requestId": 7,
+         "remaining": 299
+        }
+       },
+       {
+        "event": "ROUTE_REQUEST",
+        "payload": {
+         "requestId": 7
+        }
+       }
+      ],
+      "emitCounts": {
+       "ADMITTED": 1,
+       "ROUTE_REQUEST": 1,
+       "THROTTLED": 0
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

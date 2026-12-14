@@ -1,0 +1,414 @@
+{
+  "atom": "cli/atoms/std-orb-lint-client-oracle.lolo",
+  "trait": "OrbLintClientOracle",
+  "note": "Expected findings are the code, path, message and suggestion the rule reports. ORB_S_INTERNAL_TIER_INPUT reds an input declared tier internal that its trait does not also emit as an internal emit, and passes the same event as a local listen, an input tiered domain, and an input whose internal tier is the trait's own internal emit.",
+  "cases": [
+    {
+      "id": "an-input-event-tiered-internal-is-reported",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Store",
+                  "entity": {
+                    "name": "Row",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Fetcher",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "ROW_READ",
+                            "input": true,
+                            "tier": "internal"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ROW_READ",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "str/len",
+                                  "@config.prefix"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-oracle",
+                  "findings": [
+                    {
+                      "code": "ORB_S_INTERNAL_TIER_INPUT",
+                      "path": "orbitals.Store.traits.Fetcher",
+                      "message": "Event 'ROW_READ' of trait 'Fetcher' is declared an external input but is `@tier \"internal\"`: it is plumbing for the program's own traits, yet any outside client may send it",
+                      "suggestion": "Declare 'ROW_READ' as a local listen (`EVENT { fields }`) and reach it by a composed route",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        }
+      ]
+    },
+    {
+      "id": "control-the-same-event-as-a-local-listen-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Store",
+                  "entity": {
+                    "name": "Row",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Fetcher",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "ROW_READ",
+                            "input": false,
+                            "tier": "internal"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ROW_READ",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "str/len",
+                                  "@config.prefix"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-oracle",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        }
+      ]
+    },
+    {
+      "id": "control-an-input-tiered-domain-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Store",
+                  "entity": {
+                    "name": "Row",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Fetcher",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "ROW_READ",
+                            "input": true,
+                            "tier": "domain"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ROW_READ",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "str/len",
+                                  "@config.prefix"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-oracle",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        }
+      ]
+    },
+    {
+      "id": "edge-an-input-listen-without-a-tier-is-not-a-finding-when-its-emit-is-internal",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Store",
+                  "entity": {
+                    "name": "Row",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Fetcher",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "ROW_READ",
+                            "input": true,
+                            "tier": "internal"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "ROW_READ",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "str/len",
+                                  "@config.prefix"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "emits": [
+                        {
+                          "event": "ROW_READ",
+                          "tier": "internal",
+                          "scope": "internal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-oracle",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientOracle"
+        }
+      ]
+    }
+  ]
+}

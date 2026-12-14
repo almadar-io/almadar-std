@@ -7,7 +7,6 @@ app std-dev-personas [
 uses Spec from "almadar-std/dev-personas"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
-uses Binding from "std/behaviors/std-identity-binding"
 uses Bearer from "std/behaviors/std-bearer-verify"
 type HttpHeader = { name : string!, value : string! }
 type PersonaSignInBody = { id : string }
@@ -16,7 +15,8 @@ type IssuerSession = { idToken : string!, refreshToken : string!, expiresIn : nu
 orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity DevPersona [persistent: dev_personas] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that deletes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string @description "Shown on the persona switcher."
     email : email @description "Shown on the persona switcher; never sent to the issuer."
@@ -58,7 +58,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
       serverName: @config.issuerHost
     }
     listens {
-      PersonaBearer.BV_GET -> HTTP_SEND
+      PersonaBearerKeys.BV_GET -> HTTP_SEND
       PersonaKeysFrame.FRAME_EVENT -> HC_FRAME_EVENT
       PersonaKeysFrame.FRAME_DRAINED -> HC_DRAINED
       PersonaKeysFrame.FRAME_FAILED -> HC_FRAME_FAILED
@@ -67,32 +67,94 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
 
   trait PersonaBearer = Bearer.traits.BearerVerifier {
     config {
+      refuseFutureIssue: false
+    }
+    listens {
+      DevPersonas.PERSONA_VERIFY_ASK -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      PersonaBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+
+  trait PersonaBearerKeys = Bearer.traits.BearerKeys {
+    config {
       issuer: @config.devIssuer
       audience: @config.devIssuerApp
       jwksPath: @config.jwksPath
       jwksMethod: "POST"
       keysFormat: "jwks"
-      refuseFutureIssue: false
     }
     listens {
-      DevPersonas.PERSONA_VERIFY_ASK -> BEARER_VERIFY
+      PersonaBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
       PersonaKeys.HTTP_REPLIED -> JWKS_RAW
       PersonaKeys.HTTP_FAILED -> JWKS_UNREACHABLE
     }
   }
 
-  ;; renamed so a viewer's bare BEARER_PRESENT never reaches the persona binding
-  trait PersonaBinding = Binding.traits.IdentityBinder {
-    events {
-      BEARER_PRESENT: PERSONA_BEARER_PRESENT
+  ;; not a binder: a program's one identity binder answers every ask, so this trait only hands DevPersonas the answers to its own (requestId 0) asks
+  trait PersonaBinding -> @rebindable DevPersona {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BINDER_BOUND -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_BOUND { requestId: 0, subject: (default @payload.subject "") })
+      BINDER_BOUND -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_REFUSED -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_REFUSED { requestId: 0, reason: @payload.reason })
+      BINDER_REFUSED -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_ANONYMOUS -> ready when (= (default @payload.requestId 0) 0)
+        (emit IDENTITY_ANONYMOUS { requestId: 0 })
+      BINDER_ANONYMOUS -> ready when (!= (default @payload.requestId 0) 0)
+      BINDER_VERIFY_ASKED -> ready
+        (emit BEARER_VERIFY { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization "") })
     }
-    config {
-      identityEntity: DevPersona
+
+    emits {
+      IDENTITY_BOUND -> external {
+        requestId : number
+        subject : string
+      }
+        @description "The program's identity binder signed the persona's ask in; DevPersonas answers PERSONA_SIGNED_IN."
+        @tier "internal"
+      IDENTITY_REFUSED -> external {
+        requestId : number
+        reason : string!
+      }
+        @description "The program's identity binder refused the persona's ask with this reason."
+        @tier "internal"
+      IDENTITY_ANONYMOUS -> external {
+        requestId : number
+      }
+        @description "The program's identity binder answered the persona's ask anonymous."
+        @tier "internal"
+      BEARER_VERIFY -> external {
+        requestId : number
+        authorization : string
+      }
+        @description "The binder's verify ask, forwarded to DevPersonas (BINDER_VERIFY_ASKED), for a program whose only verifier of persona tokens is DevPersonas; a program with a std-bearer-verify does not wire it."
+        @tier "internal"
     }
+
     listens {
-      DevPersonas.PERSONA_BEARER -> PERSONA_BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
-      DevPersonas.PERSONA_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
-      DevPersonas.PERSONA_REFUSED -> REFUSED_SEEN per (str/concat "bind-" @payload.requestId)
+      BINDER_BOUND {
+        requestId : number
+        subject : string
+      }
+        @description "Internal: the program's identity binder's IDENTITY_BOUND; a composer names its binder as the source (<Binder>.IDENTITY_BOUND -> BINDER_BOUND)."
+      BINDER_REFUSED {
+        requestId : number
+        reason : string!
+      }
+        @description "Internal: the program's identity binder's IDENTITY_REFUSED."
+      BINDER_ANONYMOUS {
+        requestId : number
+      }
+        @description "Internal: the program's identity binder's IDENTITY_ANONYMOUS."
+      BINDER_VERIFY_ASKED {
+        requestId : number
+        authorization : string
+      }
+        @description "Internal: optional, wired as <Binder>.BEARER_VERIFY -> BINDER_VERIFY_ASKED only by a program whose verifier is DevPersonas (no std-bearer-verify of its own); forwards the ask to DevPersonas."
     }
   }
 
@@ -103,9 +165,9 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
       INIT -> ready when (= @config.autoSignIn "")
       INIT -> ready when (!= @config.autoSignIn "")
         (os/getenv "ALMADAR_DEV_ISSUER" { key: "auto" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
-      AUTO_HOST -> ready when (= (default @payload.value "") @config.issuer)
+      AUTO_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (fetch DevPersona { limit: @config.maxRows emit: { success: AUTO_ROWS failure: AUTO_ROWS_FAILED } })
-      AUTO_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+      AUTO_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
       AUTO_FAILED -> ready
       AUTO_ROWS -> ready
         (emit AUTO_RESOLVED { id: (let ((byId (array/find @payload.data (fn r (= (default @r.id "") @config.autoSignIn)))) (byRole (array/find @payload.data (fn r (= (default @r.role "") @config.autoSignIn))))) (default (object/get (default @byId (default @byRole {})) "id") "")) })
@@ -118,9 +180,9 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
 
       PERSONA_ACT_AS -> ready
         (os/getenv "ALMADAR_DEV_ISSUER" { key: (str/concat "act" @config.keySeparator (default @payload.clientId "") @config.keySeparator @payload.persona) emit: { success: ACT_HOST failure: ACT_HOST_FAILED } })
-      ACT_HOST -> ready when (= (default @payload.value "") @config.issuer)
+      ACT_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (emit DP_POST { key: @payload.key, method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: (default (array/nth (str/split @payload.key @config.keySeparator) 2) "") })), stream: "none" })
-      ACT_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+      ACT_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONA_SIGN_IN_REFUSED { error: "persona sign-in refused: ALMADAR_DEV_ISSUER does not name the development issuer", kind: "no-dev-issuer" })
       ACT_HOST_FAILED -> ready
         (emit PERSONA_SIGN_IN_REFUSED { error: "persona sign-in refused: ALMADAR_DEV_ISSUER could not be read", kind: "no-dev-issuer" })
@@ -129,9 +191,9 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         (emit PERSONA_BEARER { requestId: 0, authorization: (str/concat "Bearer " @payload.token), clientId: (default @payload.clientId ""), self: (= (default @payload.clientId "") "") })
       PERSONA_VERIFY -> ready
         (os/getenv "ALMADAR_DEV_ISSUER" { key: (default @payload.authorization "") emit: { success: VERIFY_HOST failure: VERIFY_HOST_FAILED } })
-      VERIFY_HOST -> ready when (= (default @payload.value "") @config.issuer)
+      VERIFY_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (emit PERSONA_VERIFY_ASK { requestId: 0, authorization: (default @payload.key "") })
-      VERIFY_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+      VERIFY_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONA_REFUSED { requestId: 0, reason: "no-dev-issuer" })
       VERIFY_HOST_FAILED -> ready
         (emit PERSONA_REFUSED { requestId: 0, reason: "no-dev-issuer" })
@@ -150,9 +212,9 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         (emit PERSONAS_CALLED { rawBody: "" })
       PERSONAS_CALLED -> ready
         (os/getenv "ALMADAR_DEV_ISSUER" { key: "list" emit: { success: PERSONAS_HOST failure: PERSONAS_FAILED } })
-      PERSONAS_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+      PERSONAS_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONAS_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }) })
-      PERSONAS_HOST -> ready when (= (default @payload.value "") @config.issuer)
+      PERSONAS_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (fetch DevPersona { limit: @config.maxRows emit: { success: PERSONAS_ROWS failure: PERSONAS_FAILED } })
       PERSONAS_ROWS -> ready when (> @payload.totalCount (array/len @payload.data))
         (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
@@ -168,9 +230,9 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         (emit PERSONA_SIGN_IN_ANSWERED { status: 400, body: (json/stringify { success: false, error: "expected { id }" }) })
       SIGN_IN_CALLED -> ready when (!= (default (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") "") "")
         (os/getenv "ALMADAR_DEV_ISSUER" { key: (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") emit: { success: SIGN_IN_HOST failure: SIGN_IN_FAILED } })
-      SIGN_IN_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+      SIGN_IN_HOST -> ready when (!= (default @payload.value.value "") @config.issuer)
         (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }) })
-      SIGN_IN_HOST -> ready when (= (default @payload.value "") @config.issuer)
+      SIGN_IN_HOST -> ready when (= (default @payload.value.value "") @config.issuer)
         (fetch DevPersona { id: @payload.key emit: { success: SIGN_IN_ROW failure: SIGN_IN_ROW_MISSED } })
       SIGN_IN_ROW -> ready
         (emit DP_POST { key: (str/concat "answer" @config.keySeparator "" @config.keySeparator @payload.data.id), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.data.id })), stream: "none" })
@@ -222,7 +284,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "The answer of the persona-sign-in hook, an HTTP-shaped answer (status, JSON text body) a composed client trait may read."
         @tier "essential"
       PERSONAS_HOST -> internal {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on a list."
         @tier "internal"
@@ -238,7 +300,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: reading the environment or the rows failed."
         @tier "internal"
       SIGN_IN_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string!
       }
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on a sign-in, keyed by the persona id."
@@ -274,7 +336,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: the development issuer's answer to one persona-sign-in call, with the purpose (answer: the hook; act: a session sign-in), the clientId and the persona id its key carried."
         @tier "internal"
       AUTO_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string
       }
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER at a session's start (autoSignIn)."
@@ -303,7 +365,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: the id of the identity row autoSignIn resolved to (an id match, else the first row of that role), or empty when none matched."
         @tier "internal"
       ACT_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string!
       }
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on an act-as, keyed by the call key."
@@ -341,7 +403,7 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
         @description "Internal: the token was refused: no-dev-issuer when ALMADAR_DEV_ISSUER does not name the development issuer, else PersonaBearer's reason."
         @tier "internal"
       VERIFY_HOST -> internal {
-        value : string
+        value : { value : string }!
         key : string
       }
         @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on the binder's verify ask, keyed by the authorization header."
@@ -507,5 +569,5 @@ orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", 
       @tier "infra"
   }
 
-  page boot as DevPersonasOrbitalStart -> DevPersonas, PersonaBinding, PersonaBearer, PersonaKeys, PersonaKeysFrame, PersonaHttp, PersonaHttpFrame
+  page boot as DevPersonasOrbitalStart -> DevPersonas, PersonaBinding, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame, PersonaHttp, PersonaHttpFrame
 }

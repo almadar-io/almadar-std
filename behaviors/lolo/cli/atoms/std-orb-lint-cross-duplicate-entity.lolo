@@ -14,7 +14,8 @@ type CrossDupEntity = { name : string, collection : string, persistence : string
 type CrossDupOrbital = { name : string, entity : CrossDupEntity, auxiliaryEntities : [CrossDupEntity] }
 type CrossDupDecl = { orb : string!, owned : boolean!, name : string!, collection : string!, persistence : string!, fields : [CrossDupField]! }
 type CrossDupFit = { c : CrossDupDecl!, w : CrossDupDecl! }
-type CrossDupProgram = { orbitals : [CrossDupOrbital] }
+type CrossDupLazy = { orbital : string!, name : string! }
+type CrossDupProgram = { orbitals : [CrossDupOrbital], lazyEntities : [CrossDupLazy] }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintCrossDuplicateEntityCodes = { xDuplicateEntity : LintCodeDecl, xCollectionEnumMismatch : LintCodeDecl }
@@ -28,7 +29,7 @@ orbital OrbLintCrossDuplicateEntityOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintCrossDuplicateEntity -> OrbLintCrossDuplicateEntityRun [optimistic] {
+  trait OrbLintCrossDuplicateEntity -> OrbLintCrossDuplicateEntityRun {
     initial: ready
 
     state ready {
@@ -43,6 +44,11 @@ orbital OrbLintCrossDuplicateEntityOrbital {
                       (if (validate/object (object/get @o "entity" {})) [{ orb: (default @o.name ""), owned: true, name: (default @o.entity.name ""), collection: (default @o.entity.collection ""), persistence: (default @o.entity.persistence ""), fields: (default @o.entity.fields []) }] [])
                       (array/map (default @o.auxiliaryEntities []) (fn a { orb: (default @o.name ""), owned: false, name: (default @a.name ""), collection: (default @a.collection ""), persistence: (default @a.persistence ""), fields: (default @a.fields []) }))))))))
               (array/concat
+                (array/flatten (array/map (array/unique (array/map (object/get @payload.program "lazyEntities" []) (fn e (object/get @e "name")))) (fn nm
+                  (let ((places (array/unique (array/concat (array/map (array/filter @orbitals (fn o (= (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null) @nm))) (fn o (default (object/get @o "name") ""))) (array/unique (array/map (array/filter (object/get @payload.program "lazyEntities" []) (fn e (= (object/get @e "name") @nm))) (fn e (object/get @e "orbital"))))))))
+                    (if (or (< (array/len @places) 2) (array/includes @dupNames @nm))
+                      []
+                      [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals the compile folds into one program (lazy pages included): [" (str/join (array/map @places (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals, lazy pages included; name each page's entity after its orbital", severity: "error" })) @f)])))))
                 (let ((ownedFindings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (let ((owners (array/map @orbitals (fn o (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null)))))
             (array/flatten (array/map (array/range 0 (array/len @owners)) (fn oi
@@ -50,7 +56,7 @@ orbital OrbLintCrossDuplicateEntityOrbital {
                 (if (or (= @nm null) (!= (array/first (array/filter (array/range 0 (array/len @owners)) (fn j (= (array/nth @owners @j) @nm)))) @oi) (< (array/len (array/filter @owners (fn x (= @x @nm)))) 2))
                   []
                   (let ((places (array/map (array/filter @orbitals (fn o (= (if (validate/object (object/get @o "entity" {})) (object/get (object/get @o "entity" {}) "name" "") null) @nm))) (fn o (str/concat "\"" (default (object/get @o "name") "") "\"")))))
-                    [{ code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals: [" (str/join @places ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" }]))))))))))
+                    [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals: [" (str/join @places ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)]))))))))))
                   @ownedFindings)
                 (array/flatten (array/map (array/unique (array/map @ents (fn x @x.name))) (fn nm
                   (let ((group (array/filter @ents (fn x (= @x.name @nm)))))
@@ -64,7 +70,7 @@ orbital OrbLintCrossDuplicateEntityOrbital {
                       (fn x @x.orb)))))
                       (if (or (array/includes @dupNames @nm) (= (array/len @involved) 0))
                         []
-                        [{ code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals with different shapes: [" (str/join (array/map @involved (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" }]))))))
+                        [(let ((f : OrbFinding { code: @config.codes.xDuplicateEntity.code, path: "orbitals", message: (str/concat "Entity '" @nm "' is defined in multiple orbitals with different shapes: [" (str/join (array/map @involved (fn o (str/concat "\"" @o "\""))) ", ") "]"), suggestion: "Each entity name must be unique across all orbitals", severity: "error" })) @f)]))))))
                 (let ((hits (array/flatten (array/map (array/range 0 (array/len @ents)) (fn j
                     (let ((b (array/nth @ents @j)))
                       (if (or (!= @b.persistence "persistent") (= @b.collection ""))
@@ -83,7 +89,7 @@ orbital OrbLintCrossDuplicateEntityOrbital {
                       (if (array/some (array/slice @hits 0 @k) (fn e (and (= @e.c @h.c) (= @e.f @h.f))))
                         []
                         (let ((onlyA (array/sort (array/filter (default @h.av []) (fn v (not (array/includes (default @h.bv []) @v)))))) (onlyB (array/sort (array/filter (default @h.bv []) (fn v (not (array/includes (default @h.av []) @v)))))))
-                          [{ code: @config.codes.xCollectionEnumMismatch.code, path: "orbitals", message: (str/concat "entities '" @h.an "' and '" @h.bn "' share collection '" @h.c "' but declare field '" @h.f "' with different enum values: " (if (= (array/len @onlyA) 0) "(none)" (str/join @onlyA ", ")) " versus " (if (= (array/len @onlyB) 0) "(none)" (str/join @onlyB ", "))), suggestion: "Give both declarations the same value set, or keep one owner entity for the collection", severity: "error", validValues: (array/sort (array/unique (array/concat (default @h.av []) (default @h.bv [])))), entity: @h.bn, field: @h.f }])))))))))))))
+                          [(let ((f : OrbFinding { code: @config.codes.xCollectionEnumMismatch.code, path: "orbitals", message: (str/concat "entities '" @h.an "' and '" @h.bn "' share collection '" @h.c "' but declare field '" @h.f "' with different enum values: " (if (= (array/len @onlyA) 0) "(none)" (str/join @onlyA ", ")) " versus " (if (= (array/len @onlyB) 0) "(none)" (str/join @onlyB ", "))), suggestion: "Give both declarations the same value set, or keep one owner entity for the collection", severity: "error", validValues: (array/sort (array/unique (array/concat (default @h.av []) (default @h.bv [])))), entity: @h.bn, field: @h.f })) @f)])))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "cross-duplicate-entity", scope: @entity.scope, findings: @entity.findings })

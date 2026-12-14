@@ -1,0 +1,98 @@
+{
+ "atom": "spec/flow/queue-server-writes.lolo",
+ "orbital": "QueueWrites",
+ "trait": "QueueAsker",
+ "note": "G-CROSS-1175: std-queue writes its job and claim rows only from the program's steps (@create server on QueueClaim and on the composer's job entity). An ask from a route page, delivered to the boot page's producer and consumer, creates the job and leases it with a claim; a route page's trait that writes a claim itself is refused.",
+ "cases": [
+  {
+   "id": "an-ask-delivered-to-the-boot-producer-and-consumer-writes-the-job-and-its-claim",
+   "steps": [
+    {
+     "trait": "QueueAsker",
+     "from": "idle",
+     "entity": {
+      "id": "a"
+     },
+     "event": "ASK_ENQUEUE",
+     "payload": {},
+     "session": "s1",
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@x",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "JOB_ENQUEUED",
+        "payload": {
+         "jobId": "j1",
+         "position": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "QueueAsker",
+     "from": "idle",
+     "entity": {
+      "id": "a"
+     },
+     "event": "ASK_DEQUEUE",
+     "payload": {},
+     "session": "s1",
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@x",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "JOB_DEQUEUED"
+       }
+      ],
+      "neverEmits": [
+       "QUEUE_ERROR"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-route-trait-writing-a-claim-itself-is-refused",
+   "steps": [
+    {
+     "trait": "QueueAsker",
+     "from": "idle",
+     "entity": {
+      "id": "a"
+     },
+     "event": "MAKE_CLAIM",
+     "payload": {},
+     "session": "s1",
+     "identity": {
+      "id": "u1",
+      "name": "U",
+      "email": "u@x",
+      "role": "member"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "ASKER_REFUSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "ASKER_WROTE"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

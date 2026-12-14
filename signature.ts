@@ -67,8 +67,8 @@ export function mapOf(key: OperatorTypeRef, value: OperatorTypeRef): Tagged<'map
 }
 
 /** `(P…) -> R` */
-export function fn(params: OperatorTypeRef[], returns: OperatorTypeRef): Tagged<'fn'> {
-  return { kind: 'fn', params, returns };
+export function fn(params: OperatorTypeRef[], returns: OperatorTypeRef, exact?: boolean): Tagged<'fn'> {
+  return exact ? { kind: 'fn', params, returns, exact } : { kind: 'fn', params, returns };
 }
 
 export function union(...of: OperatorTypeRef[]): Tagged<'union'> {

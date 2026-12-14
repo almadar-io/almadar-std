@@ -258,6 +258,7 @@ export const MATH_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 0,
     description: 'Random number between 0 (inclusive) and 1 (exclusive)',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [],
     example: '["math/random"] // => 0.7234...',
@@ -270,6 +271,7 @@ export const MATH_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Random integer in range [min, max] (inclusive)',
     hasSideEffects: false,
+    drawsEntropy: true,
     failable: {},
     returnType: nullable('int'),
     params: [

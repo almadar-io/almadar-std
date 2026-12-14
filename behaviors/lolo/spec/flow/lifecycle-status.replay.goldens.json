@@ -1,0 +1,51 @@
+{
+ "atom": "spec/flow/lifecycle-status-fixture.lolo",
+ "trait": "JobSweep",
+ "note": "Runs std-lifecycle through spec/flow/lifecycle-status-fixture.lolo, composed with `:: s JobStatus` so LifecycleTransitioned carries the Job status union and the receiver's LifecycleTransitioned payload is typed by the same union.",
+ "cases": [
+  {
+   "id": "aged-row-transitions-with-typed-status",
+   "steps": [
+    {
+     "trait": "JobSweep",
+     "event": "ScanRecordsLoaded",
+     "payload": {
+      "data": [{ "id": "j1", "status": "open", "createdAt": "1970-01-01T00:00:00.001Z" }],
+      "totalCount": 1
+     },
+     "from": "idle",
+     "expect": {
+      "state": "scanning",
+      "emits": [
+       { "event": "LifecycleTransitioned", "payload": { "entityId": "j1", "status": "expired" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty-scan-stays-silent",
+   "steps": [
+    {
+     "trait": "JobSweep",
+     "event": "ScanRecordsLoaded",
+     "payload": { "data": [], "totalCount": 0 },
+     "from": "idle",
+     "expect": { "state": "idle", "neverEmits": ["LifecycleTransitioned"] }
+    }
+   ]
+  },
+  {
+   "id": "receiver-takes-the-typed-status",
+   "steps": [
+    {
+     "trait": "JobTransitionReceiver",
+     "event": "LifecycleTransitioned",
+     "payload": { "entityId": "j1", "status": "expired" },
+     "from": "idle",
+     "expect": { "state": "idle" }
+    }
+   ]
+  }
+ ]
+}

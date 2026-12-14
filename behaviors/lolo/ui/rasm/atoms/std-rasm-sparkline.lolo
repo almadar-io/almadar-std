@@ -1,0 +1,112 @@
+app std-rasm-sparkline [
+  version: "0.1.0",
+  description: "std-rasm-sparkline — a tiny trend line on the Rasm canvas: the `data` values drawn as one stroked path across the placed rect, scaled between their smallest and largest, from the reading start (mirrored under rtl), optionally with the area under it filled. The stroke comes from the look sparkline/<variant>/idle; auto picks success for a series ending at or above its start and error for one ending below. Fewer than two values paint nothing."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmSparklineOrbital {
+  entity RasmSparklineRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmSparkline -> RasmSparklineRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SPARKLINE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SPARKLINE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SPARKLINE_PAINT { n: @entity.paints })
+      SPARKLINE_PAINT -> ready when (and (!= @entity.rect null) (> (array/len @config.data) 1))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (n (array/len @config.data)) (first (default (array/nth @config.data 0) 0)) (lo (array/reduce @config.data (default (array/nth @config.data 0) 0) (fn a v (math/min (default @a 0) @v)))) (hi (array/reduce @config.data (default (array/nth @config.data 0) 0) (fn a v (math/max (default @a 0) @v)))) (last (default (array/nth @config.data (- (array/len @config.data) 1)) 0)))
+          (let ((span (math/max 0.000001 (- @hi @lo))) (tone (if (= @config.variant "auto") (if (>= @last @first) "success" "error") @config.variant)))
+            (let ((lk (default (object/get @entity.looks (str/concat "sparkline/" @tone "/idle") null) {})) (pts (array/map (array/range @n) (fn i (let ((fx (default (/ @i (- @n 1)) 0)) (vv (default (array/nth @config.data @i) 0))) { x: (* @r.w (if @rtl (- 1 @fx) @fx)), y: (* @r.h (- 1 (default (/ (- @vv @lo) @span) 0))) })))))
+              (let ((line (str/join (array/map (array/range @n) (fn i (let ((p (array/nth @pts @i))) (str/concat (if (= @i 0) "M " "L ") @p.x " " @p.y)))) " ")))
+                (emit RASM_PAINT {
+                  id: @config.id,
+                  z: @config.z,
+                  texts: [],
+                  nodes: (array/concat (if @config.area [{ type: draw-shape, id: (str/concat @config.id ":area"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat @line " L " (if @rtl 0 @r.w) " " @r.h " L " (if @rtl @r.w 0) " " @r.h " Z"), scale: 1, fill: @lk.fill, hit: false }] [])
+                    [{ type: draw-shape, id: (str/concat @config.id ":line"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, d: @line, scale: 1, fill: "rgba(0,0,0,0)", stroke: @lk.stroke, strokeWidth: @config.strokeWidth, hit: false }])
+                })))))
+      SPARKLINE_PAINT -> ready when (or (= @entity.rect null) (<= (array/len @config.data) 1))
+    }
+
+    emits {
+      SPARKLINE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+    }
+
+    config {
+      id : string = "sparkline"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      data : [number] = []
+        @label "Data"
+        @description "The values, spread evenly across the placed rect from the reading start and scaled between the smallest and the largest."
+        @tier "domain"
+      variant : "auto" | "primary" | "success" | "warning" | "error" | "info" | "muted" = "auto"
+        @label "Variant"
+        @description "The look sparkline/<variant>/idle whose stroke draws the line; auto takes success when the last value is at or above the first and error when it is below."
+        @tier "presentation"
+      strokeWidth : number = 2
+        @label "Stroke width"
+        @description "The line width in px."
+        @tier "presentation"
+      area : boolean = false
+        @label "Area"
+        @description "On, the area under the line is filled with the look fill."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmSparklineStart -> RasmSparkline
+}

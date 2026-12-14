@@ -55,7 +55,7 @@ orbital VectorSourcesOrbital {
       USER_STORE_NEEDED -> idle when (== @entity.envDir "")
         (os/read-file (str/concat "~/.almadar/vectors/" (os/path-base @payload.path)) { key: @payload.path emit: { success: SRC_USER_READ, failure: SRC_USER_ABSENT } })
       SRC_USER_READ -> idle
-        (emit USER_STORE_READ { data: @payload.data })
+        (emit USER_STORE_READ { data: @payload.value.data })
       SRC_USER_ABSENT -> idle when (== @payload.kind "not-found")
         (emit USER_STORE_READ { data: (bytes/from-string "") })
       SRC_USER_ABSENT -> idle when (!= @payload.kind "not-found")
@@ -66,14 +66,14 @@ orbital VectorSourcesOrbital {
       INIT -> envs
       ;; a key is held only as set or unset: this row reaches the viewer's frame, and the embed asks read the key as a credential
       SRC_SECRET -> envs
-        (emit SRC_ENV { key: (default @payload.key ""), value: (if (!= (default @payload.value "") "") "set" "") })
+        (emit SRC_ENV { key: (default @payload.key ""), value: { value: (if (!= (default @payload.value.value "") "") "set" "") } })
       SRC_FAILED -> idle
         (emit SOURCES_REFUSED { code: "ORB_VECTOR_ENV", detail: (str/concat "cannot read the environment: " @payload.error) })
       SRC_ENV -> envs when (< @entity.idx 8)
-        (set @entity.vars (default (object/merge @entity.vars (default (object/fromEntries [[(default @payload.key ""), (default @payload.value "")]]) {})) @entity.vars))
+        (set @entity.vars (default (object/merge @entity.vars (default (object/fromEntries [[(default @payload.key ""), (default @payload.value.value "")]]) {})) @entity.vars))
         (set @entity.idx (+ @entity.idx 1))
       SRC_ENV -> snapshots when (>= @entity.idx 8)
-        (set @entity.vars (default (object/merge @entity.vars (default (object/fromEntries [[(default @payload.key ""), (default @payload.value "")]]) {})) @entity.vars))
+        (set @entity.vars (default (object/merge @entity.vars (default (object/fromEntries [[(default @payload.key ""), (default @payload.value.value "")]]) {})) @entity.vars))
         (set @entity.envDir (default (object/get @entity.vars "ALMADAR_VECTORS_DIR") ""))
         (set @entity.envProv (if (!= (default (object/get @entity.vars "EMBEDDING_PROVIDER") "") "") (default (object/get @entity.vars "EMBEDDING_PROVIDER") "") "openrouter"))
         (set @entity.envKey (default (object/get @entity.vars "EMBEDDING_API_KEY") ""))
@@ -105,7 +105,7 @@ orbital VectorSourcesOrbital {
       SRC_NEXT -> idle when (>= @entity.pos (array/len @entity.snaps))
         (emit SOURCES_READY { snapshots: @entity.snapshots, snapshotPaths: (array/map @entity.snaps (fn s @s.path)), userDir: @entity.userDir, userAnchor: @entity.userAnchor, providerModel: @entity.providerModel, providerKind: @entity.providerKind, embedModel: @entity.embedModel })
       SRC_SNAPSHOT_READ -> snapshots
-        (set @entity.snapshots (array/append @entity.snapshots @payload.data))
+        (set @entity.snapshots (array/append @entity.snapshots @payload.value.data))
         (set @entity.pos (+ @entity.pos 1))
         (emit SRC_NEXT { })
       SRC_SNAPSHOT_ABSENT -> snapshots when (== @payload.kind "not-found")
@@ -119,7 +119,7 @@ orbital VectorSourcesOrbital {
     emits {
       SRC_ENV -> internal {
         key : string
-        value : string
+        value : { value : string }!
       }
       SRC_NEXT -> internal { }
       SRC_PLACE -> internal { }
@@ -155,18 +155,18 @@ orbital VectorSourcesOrbital {
       }
       SRC_ENV {
         key : string
-        value : string
+        value : { value : string }!
       }
       SRC_SECRET {
         key : string
-        value : string
+        value : { value : string }!
       }
       SRC_FAILED {
         error : string!
         kind : string
       }
       SRC_SNAPSHOT_READ {
-        data : bytes!
+        value : { data : bytes! }!
         key : string
       }
       SRC_SNAPSHOT_ABSENT {
@@ -175,7 +175,7 @@ orbital VectorSourcesOrbital {
         key : string
       }
       SRC_USER_READ {
-        data : bytes!
+        value : { data : bytes! }!
         key : string
       }
       SRC_USER_ABSENT {

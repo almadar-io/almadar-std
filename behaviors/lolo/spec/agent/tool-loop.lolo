@@ -1,6 +1,6 @@
 app agent-tool-loop-spec [
   version: "1.0.0",
-  description: "Design contract for a tool loop that hands each tool's outcome back to the model. A tool call the loop dispatches stays pending in awaitingResult until the tool answers on a declared result event: TOOL_RESULT { callId, result } is appended as that call id's tool message, TOOL_FAILED { callId, error } as its failure, and the loop then moves to the next call or the next model turn. TOOL_PENDING { callId, tool } tells the tool which call it is answering. A tool declares `fireAndForget: true` in its tool config to be acknowledged as dispatched without waiting; nothing is inferred. While a guest session is attached (GuestAttached { guest }, GuestDetached), every turn also operates that guest: after the running program's tools are bound, the loop reflects the guest and, on GUEST_INPUTS_KNOWN, offers each input the guest declares as a tool; a call to one is dispatched into the guest and its dispatch answer is the tool result. Only what the guest reflected is offered or accepted."
+  description: "Design contract for a tool loop that hands each tool's outcome back to the model. A tool call the loop dispatches stays pending in awaitingResult until the tool answers on a declared result event: TOOL_RESULT { callId, result } is appended as that call id's tool message, TOOL_FAILED { callId, error } as its failure, and the loop then moves to the next call or the next model turn. A tool knows which call it answers from the key the loop fills into its CallKey field; a tool declared `receivesDue: true` also gets the turn's `dueOpen` in its input. A tool declares `fireAndForget: true` in its tool config to be acknowledged as dispatched without waiting; nothing is inferred. While a guest session is attached (GuestAttached { guest }, GuestDetached), every turn also operates that guest: after the running program's tools are bound, the loop reflects the guest and, on GUEST_INPUTS_KNOWN, offers each input the guest declares as a tool; a call to one is dispatched into the guest and its dispatch answer is the tool result. Only what the guest reflected is offered or accepted."
 ]
 
 orbital AgentToolLoopSpec {
@@ -23,9 +23,6 @@ orbital AgentToolLoopSpec {
     state awaitingResult {
       TOOL_RESULT -> running
       TOOL_FAILED -> running
-    }
-    emits {
-      TOOL_PENDING { callId : string!  tool : string! }
     }
   }
   expects page boot -> AgentToolLoop

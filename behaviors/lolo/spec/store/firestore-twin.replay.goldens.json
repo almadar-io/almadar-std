@@ -8640,8 +8640,10 @@
             "stream": "none"
           },
           "payload": {
-            "data": "SFRUUC8xLjEgMjAwIFgNCmNvbnRlbnQtbGVuZ3RoOiAyDQoNCltd",
-            "eof": false,
+            "value": {
+              "data": "SFRUUC8xLjEgMjAwIFgNCmNvbnRlbnQtbGVuZ3RoOiAyDQoNCltd",
+              "eof": false
+            },
             "key": "read"
           },
           "expect": {
@@ -10303,7 +10305,9 @@
         {
           "event": "FS_ENV_PROJECT",
           "payload": {
-            "value": "proj-a"
+            "value": {
+              "value": "proj-a"
+            }
           },
           "from": "busy",
           "expect": {
@@ -10316,7 +10320,9 @@
         {
           "event": "FS_ENV_DATABASE",
           "payload": {
-            "value": "hosted"
+            "value": {
+              "value": "hosted"
+            }
           },
           "from": "busy",
           "expect": {
@@ -10326,7 +10332,9 @@
         {
           "event": "FS_ENV_AUTH",
           "payload": {
-            "value": "token"
+            "value": {
+              "value": "token"
+            }
           },
           "from": "busy",
           "expect": {
@@ -10344,6 +10352,44 @@
                   }
                 }
               }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreTokenHttp",
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
+    },
+    {
+      "id": "from-env-a-later-ask-uses-the-held-settings-without-reading-the-environment",
+      "config": {
+        "fromEnv": true
+      },
+      "steps": [
+        {
+          "event": "FS_ENV",
+          "payload": {},
+          "from": "busy",
+          "entity": {
+            "envRead": true,
+            "envProject": "proj-a",
+            "envDatabase": "hosted",
+            "envAuth": "token",
+            "key": "k",
+            "verb": "read"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FS_GO",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
             ]
           }
         }
@@ -10388,7 +10434,9 @@
         },
         {
           "event": "FS_ENV_PROJECT",
-          "payload": {},
+          "payload": {
+            "value": {}
+          },
           "from": "busy",
           "expect": {
             "fired": true
@@ -10397,7 +10445,9 @@
         {
           "event": "FS_ENV_DATABASE",
           "payload": {
-            "value": " "
+            "value": {
+              "value": " "
+            }
           },
           "from": "busy",
           "expect": {
@@ -10406,7 +10456,9 @@
         },
         {
           "event": "FS_ENV_AUTH",
-          "payload": {},
+          "payload": {
+            "value": {}
+          },
           "from": "busy",
           "expect": {
             "fired": true,
@@ -10468,7 +10520,9 @@
         {
           "event": "FS_ENV_PROJECT",
           "payload": {
-            "value": "p"
+            "value": {
+              "value": "p"
+            }
           },
           "from": "busy",
           "expect": {
@@ -10477,7 +10531,9 @@
         },
         {
           "event": "FS_ENV_DATABASE",
-          "payload": {},
+          "payload": {
+            "value": {}
+          },
           "from": "busy",
           "expect": {
             "fired": true
@@ -10486,7 +10542,9 @@
         {
           "event": "FS_ENV_AUTH",
           "payload": {
-            "value": "magic"
+            "value": {
+              "value": "magic"
+            }
           },
           "from": "busy",
           "expect": {
@@ -10760,6 +10818,161 @@
             ],
             "neverEmits": [
               "FS_WIRE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-list-with-a-limit-asks-for-at-most-that-many-documents",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "limit": 2
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "list",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "limit": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
+    },
+    {
+      "id": "control-list-without-a-limit-asks-for-every-document",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Task"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "list",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
+    },
+    {
+      "id": "good-query-ordered-by-an-indexed-createdAt-sends-the-order-by",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "g",
+                "op": "==",
+                "value": "x"
+              },
+              "order": {
+                "field": "createdAt",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "g"
+                ],
+                "orderBy": "createdAt:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "g"
+                          },
+                          "op": "EQUAL",
+                          "value": {
+                            "stringValue": "x"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "createdAt"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
             ]
           }
         }

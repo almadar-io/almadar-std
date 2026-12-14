@@ -47,7 +47,7 @@ orbital OcrOrbital {
     }
   }
 
-  trait OcrReader -> OcrRead [optimistic] {
+  trait OcrReader -> OcrRead {
     initial: ready
 
     config {
@@ -122,8 +122,8 @@ orbital OcrOrbital {
       OCR_DIR_MADE -> rendering
         (os/realpath @config.workDir { key: "realpath", emit: { success: OCR_DIR_REAL, failure: OCR_HOST_FAILED } })
       OCR_DIR_REAL -> rendering
-        (set @entity.realDir @payload.path)
-        (emit OCR_RENDER_EXEC { stage: @entity.key, argv: ["-r" (str/concat "" @config.dpi) "-png" @entity.path (str/concat @payload.path "/" @entity.prefix)] })
+        (set @entity.realDir @payload.value.path)
+        (emit OCR_RENDER_EXEC { stage: @entity.key, argv: ["-r" (str/concat "" @config.dpi) "-png" @entity.path (str/concat @payload.value.path "/" @entity.prefix)] })
       OCR_HOST_FAILED -> ready
         (emit OCR_FAILED { key: @entity.key, error: (str/concat "the work directory could not be prepared: " (default @payload.error "unknown")), code: "ocr_command_failed" })
         (set @entity.key "")
@@ -146,7 +146,7 @@ orbital OcrOrbital {
       OCR_READ -> listing
         (emit OCR_FAILED { key: @payload.key, error: "another document is being read", code: "ocr_busy" })
       OCR_LISTED -> listing
-        (let ((mine (array/filter (array/map @payload.entries (fn en @en.name)) (fn nm (validate/pattern @nm (str/concat "^" @entity.prefix "-[0-9]+[.]png$"))))))
+        (let ((mine (array/filter (array/map @payload.value.entries (fn en @en.name)) (fn nm (validate/pattern @nm (str/concat "^" @entity.prefix "-[0-9]+[.]png$"))))))
           (let ((numbered (array/map @mine (fn nm { name: @nm, n: (str/to-number (str/replace (str/slice @nm (+ (str/len @entity.prefix) 1)) ".png" "")) }))))
             (let ((names (array/map (array/sort @numbered "n" "asc") (fn p @p.name))))
               (set @entity.cleanup (array/append @names (str/concat @entity.prefix ".list"))))))
@@ -342,11 +342,11 @@ orbital OcrOrbital {
       }
         @description "The os/mkdir answer for the work directory."
       OCR_DIR_REAL {
-        path : string!
+        value : { path : string! }!
       }
         @description "The os/realpath answer: the absolute work directory."
       OCR_LISTED {
-        entries : [OcrDirEntry]!
+        value : { entries : [OcrDirEntry]! }!
       }
         @description "The os/list-dir answer for the work directory."
       OCR_LIST_WRITTEN {

@@ -16,9 +16,9 @@ orbital AnalyticsOrbital {
     initial: active
 
     config {
-      endpoint : url
+      endpoint : url = ""
         @label "Collector endpoint"
-        @description "The analytics collector's absolute ingest URL (`POST`, text/plain); Its origin must be declared in the app egress list."
+        @description "The analytics collector's absolute ingest URL (`POST`, text/plain); Its origin must be declared in the app egress list. Empty reports nothing."
         @synonyms "analytics url, collector, stats endpoint, beacon url"
         @tier "domain"
       path : string = "/"
@@ -70,10 +70,10 @@ orbital AnalyticsOrbital {
       ANALYTICS_TRACK_FACTS -> active when (and (not (or (array/includes ["localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]", ""] @payload.hostname) (and (>= (str/len @payload.hostname) 6) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 6)) ".local")) (and (>= (str/len @payload.hostname) 10) (= (str/slice @payload.hostname (- (str/len @payload.hostname) 10)) ".localhost")))) (object/get (default (json/parse @payload.key AnalyticsCtx) {}) hasProps false))
         (os/fetch "POST" @config.endpoint { headers: [{ name: "content-type", value: "text/plain" }], body: (bytes/from-string (json/stringify { n: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) name ""), d: (if (= (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "") "") @payload.hostname (object/get (default (json/parse @payload.key AnalyticsCtx) {}) domain "")), u: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) path "/"), p: (object/get (default (json/parse @payload.key AnalyticsCtx) {}) props {}) })), timeoutMs: 10000 } { emit: { success: ANALYTICS_SENT, failure: ANALYTICS_SEND_FAILED } })
 
-      ANALYTICS_SENT -> active when (and (>= @payload.status 200) (< @payload.status 300))
+      ANALYTICS_SENT -> active when (and (>= @payload.value.status 200) (< @payload.value.status 300))
         (emit REPORTED { sent: true })
-      ANALYTICS_SENT -> active when (not (and (>= @payload.status 200) (< @payload.status 300)))
-        (emit ANALYTICS_FAILED { message: (str/concat "the collector answered " @payload.status) })
+      ANALYTICS_SENT -> active when (not (and (>= @payload.value.status 200) (< @payload.value.status 300)))
+        (emit ANALYTICS_FAILED { message: (str/concat "the collector answered " @payload.value.status) })
       ANALYTICS_SEND_FAILED -> active
         (emit ANALYTICS_FAILED { message: @payload.error })
       ANALYTICS_FACTS_FAILED -> active
@@ -120,7 +120,7 @@ orbital AnalyticsOrbital {
         key : string
       }
       ANALYTICS_SENT {
-        status : number!
+        value : { status : number! }!
       }
       ANALYTICS_SEND_FAILED {
         error : string!
@@ -151,7 +151,7 @@ orbital AnalyticsOrbital {
         key : string
       }
       ANALYTICS_SENT {
-        status : number!
+        value : { status : number! }!
       }
       ANALYTICS_SEND_FAILED {
         error : string!

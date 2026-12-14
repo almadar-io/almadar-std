@@ -2,7 +2,7 @@ app std-orb-lower [
   version: "1.0.0",
   inbound: ["cli-lower"],
   fs: { cwd: "**": [read], "/**": [read] },
-  description: "std-orb-lower — the `orb lower <FILE>...` command (spec/cli/orb-lower.lolo; port of orbital-cli lib.rs Commands::Lower). Each file is read (a relative path from the directory the command runs in) and lowered by program/read on the host, one file at a time in input order, and one compact JSON line is printed per file: { path, orb } when it lowers, { path, error } when it is unreadable or does not lower. The path is printed as given. The command itself always succeeds (status 200); no file, or an unknown flag, answers the usage (status 400, exit 2). program/read answers a stamped program (the Rust command stamps each schema). Divergence recorded in the std ledger: the host lowers the text beside a scratch path, so a relative import in a file does not resolve, and an unlowerable file's error is the host's program/read reason, not the parser's own."
+  description: "std-orb-lower — the `orb lower <FILE>...` command (spec/cli/orb-lower.lolo; port of orbital-cli lib.rs Commands::Lower). Each file is read (a relative path from the directory the command runs in) and lowered by program/read on the host, one file at a time in input order, and one compact JSON line is printed per file: { path, orb } when it lowers, { path, error } when it is unreadable or does not lower. The path is printed as given. The command answers status 200 when every file lowered and status 500 (exit 1) when any file was unreadable or did not lower, after every line is printed; no file, or an unknown flag, answers the usage (status 400, exit 2). program/read answers a stamped program (the Rust command stamps each schema). Divergence recorded in the std ledger: the host lowers the text beside a scratch path, so a relative import in a file does not resolve, and an unlowerable file's error is the host's program/read reason, not the parser's own."
 ]
 uses Spec from "almadar-std/orb-lower"
 uses Args from "std/behaviors/std-args"
@@ -17,6 +17,7 @@ orbital OrbLowerOrbital {
     files : [string] = []
     cursor : number = 0
     lines : [string] = []
+    failed : number = 0
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -25,7 +26,7 @@ orbital OrbLowerOrbital {
     }
   }
 
-  trait OrbLower -> LowerRun [optimistic] {
+  trait OrbLower -> LowerRun {
     initial: ready
 
     state ready {
@@ -92,13 +93,13 @@ orbital OrbLowerOrbital {
         @description "std-args's ARGS_PARSED."
       ArgsCli.ARGS_PARSED -> LOWER_ARGS_DONE
       LowerEngine.LOWER_ANSWERED -> LOWER_DONE
-      LOWER_DONE { status : number!  body : string!  stderr : string }
+      LOWER_DONE { status : number!  body : string!  stderr : string! }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
   }
 
-  trait LowerEngine -> LowerRun [optimistic] {
+  trait LowerEngine -> LowerRun {
     initial: idle
 
     state idle {
@@ -107,24 +108,28 @@ orbital OrbLowerOrbital {
         (set @entity.files @payload.files)
         (set @entity.cursor 0)
         (set @entity.lines [])
+        (set @entity.failed 0)
         (emit LOWER_NEXT { })
     }
 
     state reading {
       INIT -> reading
-      LOWER_NEXT -> idle when (>= @entity.cursor (array/len @entity.files))
+      LOWER_NEXT -> idle when (and (>= @entity.cursor (array/len @entity.files)) (= @entity.failed 0))
         (emit LOWER_ANSWERED { status: 200, body: (str/join @entity.lines "\n") })
+      LOWER_NEXT -> idle when (and (>= @entity.cursor (array/len @entity.files)) (> @entity.failed 0))
+        (emit LOWER_ANSWERED { status: 500, body: (str/join @entity.lines "\n") })
       LOWER_NEXT -> reading when (and (< @entity.cursor (array/len @entity.files)) (not (os/path-is-absolute (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""))))
         (os/read-file { anchor: "cwd" path: (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") } { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_FILE, failure: LOWER_UNREAD } })
       LOWER_NEXT -> reading when (and (< @entity.cursor (array/len @entity.files)) (os/path-is-absolute (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))
         (os/read-file (str/concat "/" (str/slice (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "") 1 (str/len (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) "")))) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_FILE, failure: LOWER_UNREAD } })
       LOWER_FILE -> reading
-        (program/read (bytes/to-string @payload.data) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_LOWERED, failure: LOWER_UNREAD } })
+        (program/read (bytes/to-string @payload.value.data) { key: (str/concat "lower-" @entity.cursor), emit: { success: LOWER_LOWERED, failure: LOWER_UNREAD } })
       LOWER_LOWERED -> reading
-        (set @entity.lines (array/append @entity.lines (json/stringify { path: (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""), orb: @payload.result })))
+        (set @entity.lines (array/append @entity.lines (json/stringify { path: (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""), orb: @payload.value })))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit LOWER_NEXT { })
       LOWER_UNREAD -> reading
+        (set @entity.failed (+ @entity.failed 1))
         (set @entity.lines (array/append @entity.lines (json/stringify { path: (default (if (>= @entity.cursor 0) (array/nth @entity.files @entity.cursor) null) ""), error: @payload.error })))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit LOWER_NEXT { })
@@ -143,12 +148,12 @@ orbital OrbLowerOrbital {
         @description "Internal: lower the file at the cursor."
         @tier "internal"
       LOWER_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the source file."
         @tier "internal"
       LOWER_LOWERED {
-        result : LowerJson!
+        value : LowerJson!
       }
         @description "program/read: the lowered, stamped program."
         @tier "internal"

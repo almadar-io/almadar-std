@@ -181,7 +181,7 @@ orbital OrbDiskOrbital {
     }
   }
 
-  trait OrbDisk -> OrbDiskRun [optimistic] {
+  trait OrbDisk -> OrbDiskRun {
     initial: ready
 
     state ready {
@@ -221,18 +221,20 @@ orbital OrbDiskOrbital {
 
     state measuring {
       INIT -> measuring
-      DISK_HOME -> measuring
-        (set @entity.home @payload.value)
+      DISK_HOME -> measuring when (!= ?value.value null)
+        (set @entity.home @payload.value.value)
+        (os/uname { key: "uname" emit: { success: DISK_UNAME, failure: DISK_HOST_FAILED } })
+      DISK_HOME -> measuring when (= ?value.value null)
         (os/uname { key: "uname" emit: { success: DISK_UNAME, failure: DISK_HOST_FAILED } })
       DISK_UNAME -> measuring
-        (set @entity.linux (!= @payload.sysname "Darwin"))
-        (set @entity.osName (if (!= @payload.sysname "Darwin") "linux" "darwin"))
-        (set @entity.tmpRoot (if (!= @payload.sysname "Darwin") @config.linuxTmp @config.tmp))
-        (set @entity.dfArgs (if (!= @payload.sysname "Darwin") @config.linuxDf @config.macDf))
-        (set @entity.dfOff (if (!= @payload.sysname "Darwin") 0 1))
-        (set @entity.dfMul (if (!= @payload.sysname "Darwin") 1 1024))
+        (set @entity.linux (!= @payload.value.sysname "Darwin"))
+        (set @entity.osName (if (!= @payload.value.sysname "Darwin") "linux" "darwin"))
+        (set @entity.tmpRoot (if (!= @payload.value.sysname "Darwin") @config.linuxTmp @config.tmp))
+        (set @entity.dfArgs (if (!= @payload.value.sysname "Darwin") @config.linuxDf @config.macDf))
+        (set @entity.dfOff (if (!= @payload.value.sysname "Darwin") 0 1))
+        (set @entity.dfMul (if (!= @payload.value.sysname "Darwin") 1 1024))
         (set @entity.avail (array/filter @config.items (fn it (or (= (object/get @it "os") "") (= (object/get @it "os") @entity.osName)))))
-        (set @entity.dataRoot (if (!= @payload.sysname "Darwin") "" @config.macDataRoot))
+        (set @entity.dataRoot (if (!= @payload.value.sysname "Darwin") "" @config.macDataRoot))
         (let ((found (array/map [(if (= @entity.topArg "") "/" @entity.topArg), @entity.deletePath] (fn a (let ((a1 (if (= @a "~") @entity.home (if (str/startsWith @a "~/") (str/concat @entity.home (str/slice @a 1 (str/len @a))) (if (str/startsWith @a "/") @a (str/concat @entity.cwd "/" @a))))))
                 (let ((a2 (if (and (> (str/len @a1) 1) (str/endsWith @a1 "/")) (str/slice @a1 0 (- (str/len @a1) 1)) @a1)))
                   { abs: (if (and (!= @entity.dataRoot "") (= @a2 "/")) @entity.dataRoot @a2), shown: (if (and (!= @entity.dataRoot "") (= @a2 @entity.dataRoot)) "/" (if (and (!= @entity.dataRoot "") (str/startsWith @a2 (str/concat @entity.dataRoot "/"))) (str/slice @a2 (str/len @entity.dataRoot) (str/len @a2)) @a2)) }))))))
@@ -503,7 +505,7 @@ orbital OrbDiskOrbital {
       DISK_XCRUN_RUN { stage : string!  argv : [string]! }
         @description "Internal: run xcrun."
         @tier "internal"
-      DISK_UNAME { sysname : string! }
+      DISK_UNAME { value : { sysname : string! }! }
         @description "Internal: the os/uname answer, which picks the Linux or macOS registry."
         @tier "internal"
       DISK_CHECK { }
@@ -512,7 +514,7 @@ orbital OrbDiskOrbital {
       DISK_RM_NEXT { }
         @description "Internal: remove the next path of the rm target."
         @tier "internal"
-      DISK_HOME { value : string! }
+      DISK_HOME { value : { value : string }! }
         @description "Internal: the os/getenv answer for HOME."
         @tier "internal"
       DISK_HOST_FAILED { error : string }

@@ -1,0 +1,187 @@
+app std-rasm-timer-display [
+  version: "0.1.0",
+  description: "std-rasm-timer-display — a countdown timer painted on the orbital canvas as mm:ss (or ss) on a plate, counting down once a second while running and emitting finishedEvent once at 0; the value paints in `lowLook` at or below lowThreshold. RASM_TIMER_SET { id, seconds, running } sets it. Covers the timer-display pattern (seconds, running, format, lowThreshold); `iconAsset` is an icon path here and `displayText` is not realised."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmTimerDisplayOrbital {
+  entity RasmTimerDisplayRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    seconds : number @description "The seconds left." = 0
+    running : boolean @description "Whether it counts down." = false
+  }
+
+  trait RasmTimerDisplay -> RasmTimerDisplayRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.seconds @config.seconds)
+        (set @entity.running @config.running)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+      RASM_TIMER_SET -> ready when (= ?id @config.id)
+        (set @entity.seconds ?seconds)
+        (set @entity.running ?running)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+      TIMER_TICK -> ready when (and @entity.running (> @entity.seconds 1))
+        (set @entity.seconds (- @entity.seconds 1))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+      TIMER_TICK -> ready when (and @entity.running (= @entity.seconds 1))
+        (set @entity.seconds 0)
+        (set @entity.running false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMER_DISPLAY_PAINT { n: @entity.paints })
+        (emit @config.finishedEvent { })
+      TIMER_TICK -> ready when (not @entity.running)
+      TIMER_TICK -> ready when (and @entity.running (<= @entity.seconds 0))
+      TIMER_DISPLAY_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (ctr (= @config.align "center")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (vl (if (and (> @config.lowThreshold 0) (<= @entity.seconds @config.lowThreshold)) (default (object/get @entity.looks @config.lowLook null) {}) (default (object/get @entity.looks @config.valueLook null) {}))) (ll (default (object/get @entity.looks @config.labelLook null) {})) (iw (if (!= @config.icon "") (+ @config.iconSize 8) 0)) (rw 0) (sx (if @ctr (+ @r.x (/ (+ @r.w (if @rtl (- @rw @iw) (- @iw @rw))) 2)) (if @rtl (- (+ @r.x @r.w) (+ @p @iw)) (+ @r.x (+ @p @iw))))) (tal (if @ctr "center" (if @rtl "right" "left"))) (tw (math/max 1 (- (- @r.w (* 2 @p)) (+ @iw @rw)))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat [{ id: (str/concat @config.id ":value"), key: (let ((kk (as { k: (if (= @config.format "ss") (str/concat "" @entity.seconds) (str/concat (str/padStart (str/concat "" (default (math/floor (default (/ @entity.seconds 60) 0)) 0)) 2 "0") ":" (str/padStart (str/concat "" (default (math/mod @entity.seconds 60) 0)) 2 "0"))) } RasmKey))) @kk.k), x: @sx, y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: @tw }] (if (validate/required @config.label) [{ id: (str/concat @config.id ":label"), key: (let ((kk (as { k: @config.label } RasmKey))) @kk.k), x: @sx, y: (+ @r.y (+ @p 2)), z: (+ @config.z 2), align: @tal, baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: @tw }] [])))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (if (!= @config.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p @config.iconSize)) (+ @r.x @p)), y: (+ @r.y (/ (- @r.h @config.iconSize) 2)), z: (+ @config.z 2) }, d: @config.icon, scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: @vl.textColor, strokeWidth: 1.8, hit: false }] [])))) @out)
+          }))
+      TIMER_DISPLAY_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    ticks {
+      timerTick every 1000ms in ready
+        (emit TIMER_TICK { n: 0 })
+    }
+
+    emits {
+      TIMER_DISPLAY_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      TIMER_TICK -> internal {
+        n : number!
+      }
+        @description "One second passed."
+        @tier "internal"
+      @config.finishedEvent -> external { }
+        @description "The time reached 0."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_TIMER_SET { id : string!  seconds : number!  running : boolean! }
+        @description "Take the seconds left and whether it counts down when `id` is this atom's id."
+    }
+
+    config {
+      id : string = "timer-display"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      valueLook : string = "text/numeral/idle"
+        @label "Value look"
+        @description "The theme look key of the value text."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the label text."
+        @tier "presentation"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px between the plate and its content."
+        @tier "presentation"
+      align : "start" | "center" = "center"
+        @label "Align"
+        @description "Whether the content sits centred or from the reading start."
+        @tier "presentation"
+      label : MessageKey
+        @label "Label"
+        @description "The catalog key of the label."
+        @tier "domain"
+      seconds : number = 90
+        @label "Seconds"
+        @description "The seconds shown from the start."
+        @tier "domain"
+      running : boolean = true
+        @label "Running"
+        @description "Whether it counts down from the start."
+        @tier "domain"
+      format : "mm:ss" | "ss" = "mm:ss"
+        @label "Format"
+        @description "How the time is written."
+        @tier "presentation"
+      lowThreshold : number = 0
+        @label "Low threshold"
+        @description "At or below this many seconds (above 0) the value paints in the look `lowLook`."
+        @tier "presentation"
+      lowLook : string = "text/title/idle"
+        @label "Low look"
+        @description "The theme look key of the value text at or below lowThreshold."
+        @tier "presentation"
+      finishedEvent : event = RASM_TIMER_FINISHED
+        @label "Finished event"
+        @description "The event emitted once when the time reaches 0."
+        @tier "domain"
+      icon : string = ""
+        @label "Icon"
+        @description "An SVG path on a 24-unit grid, stroked in the text colour, at the reading start of the plate."
+        @tier "presentation"
+      iconSize : number = 24
+        @label "Icon size"
+        @description "The icon size in px."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmTimerDisplayStart -> RasmTimerDisplay
+}

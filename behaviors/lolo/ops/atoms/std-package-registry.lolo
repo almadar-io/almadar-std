@@ -27,6 +27,7 @@ orbital PackageRegistryOrbital {
 
   entity PackageVersion [persistent: package_versions] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string! @key @description "name@version."
     name : string!
     version : string!
@@ -46,11 +47,11 @@ orbital PackageRegistryOrbital {
 
   trait ApiKeys = Keys.traits.ApiKeyVerifier {
     listens {
-      PackageRegistry.VERIFY_KEY -> VERIFY_KEY
+      PackageRegistry.VERIFY_KEY -> VERIFY_KEY per (str/concat "key-" (default @payload.requestId 0))
     }
   }
 
-  trait PackageRegistry -> RegistryState [optimistic] {
+  trait PackageRegistry -> RegistryState {
     initial: serving
 
     config {
@@ -191,7 +192,7 @@ orbital PackageRegistryOrbital {
             (emit REG_LANGUAGE { language: (if (= @m null) "" (if (= (object/get @m "orb") null) "" (default (object/get (object/get @m "orb") "language") ""))) })))
       REG_LANGUAGE -> serving
         (set @entity.tarRead null)
-        (persist create PackageVersion { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), name: @entity.current.name, version: @entity.current.version, integrity: @entity.current.integrity, tarball: @entity.tarball, yanked: false, language: @payload.language, publishedAt: (time/now) } { emit: { success: REGISTRY_PUBLISHED, failure: REGISTRY_STORE_REFUSED } })
+        (persist create PackageVersion { id: (str/concat @entity.current.name (str/slice "a@b" 1 2) @entity.current.version), name: @entity.current.name, version: @entity.current.version, integrity: @entity.current.integrity, tarball: (default @entity.tarball (bytes/from-string "")), yanked: false, language: @payload.language, publishedAt: (time/now) } { emit: { success: REGISTRY_PUBLISHED, failure: REGISTRY_STORE_REFUSED } })
       REGISTRY_PUBLISHED -> serving
         (set @entity.tarball (bytes/from-string ""))
         (emit RESPOND { requestId: @entity.current.requestId, status: 201, headers: [{ name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify { name: @entity.current.name, version: @entity.current.version, url: (str/concat @config.baseUrl @config.apiPrefix "/packages/" @entity.current.name "/" @entity.current.version "/tarball"), integrity: @entity.current.integrity })) })

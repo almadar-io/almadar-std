@@ -52,7 +52,7 @@ export const BEHAVIOR_OPERATORS: Record<string, StdOperatorMeta> = {
     host: 'program',
     returnType: list('CatalogEntry'),
     params: [
-      { name: 'scope', type: { kind: 'object', fields: { paths: { kind: 'array', of: 'string' }, exposure: { kind: 'array', of: 'string' } } }, description: 'Registry folders and an optional exposure filter' },
+      { name: 'scope', type: { kind: 'object', fields: { paths: { kind: 'array', of: 'string' }, exposure: { kind: 'array', of: 'string' } }, optional: ['exposure'] }, description: 'Registry folders and an optional exposure filter' },
       {
         name: 'options',
         type: openShape({ key: STRING, traits: BOOLEAN, texts: BOOLEAN, emit: openShape({ success: EVENT_KEY, failure: EVENT_KEY, cancelled: EVENT_KEY }) }),

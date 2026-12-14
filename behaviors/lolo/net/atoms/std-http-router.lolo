@@ -28,7 +28,7 @@ orbital HttpRouterOrbital {
     requestId : number @description "The stream request waiting for this ticket to be spent; 0 when the row is idle." = 0
   }
 
-  trait HttpRouterFront -> RouteRequest [optimistic] {
+  trait HttpRouterFront -> RouteRequest {
     initial: routing
 
     config {
@@ -44,11 +44,11 @@ orbital HttpRouterOrbital {
         (os/getenv "VAPID_PUBLIC_KEY" { emit: { success: VAPID_READ failure: VAPID_UNREAD } })
         (os/getenv "ORB_TICK_INVOKER" { emit: { success: INVOKER_READ failure: INVOKER_UNREAD } })
       VAPID_READ -> routing
-        (set @entity.vapidKey (default @payload.value ""))
+        (set @entity.vapidKey (default @payload.value.value ""))
       VAPID_UNREAD -> routing
         (set @entity.vapidKey "")
       INVOKER_READ -> routing
-        (set @entity.tickInvoker (default @payload.value ""))
+        (set @entity.tickInvoker (default @payload.value.value ""))
       INVOKER_UNREAD -> routing
         (set @entity.tickInvoker "")
       REQUEST_RECEIVED -> routing
@@ -93,7 +93,7 @@ orbital HttpRouterOrbital {
         @description "Internal: one request arrived; its row (id key) is opened with the request, the client address the front worked out and the program-wide VAPID key and tick invoker."
         @tier "internal"
       VAPID_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for VAPID_PUBLIC_KEY."
         @tier "internal"
@@ -104,7 +104,7 @@ orbital HttpRouterOrbital {
         @description "Internal: the os/getenv for VAPID_PUBLIC_KEY failed."
         @tier "internal"
       INVOKER_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for ORB_TICK_INVOKER."
         @tier "internal"
@@ -129,7 +129,7 @@ orbital HttpRouterOrbital {
     }
   }
 
-  trait HttpRouterTicket -> RouterTicketWait [optimistic] {
+  trait HttpRouterTicket -> RouterTicketWait {
     initial: routing
 
     state routing {
@@ -185,7 +185,7 @@ orbital HttpRouterOrbital {
     }
   }
 
-  trait HttpRouter -> RouterRequest [optimistic] {
+  trait HttpRouter -> RouterRequest {
     initial: routing
 
     config {
@@ -342,7 +342,7 @@ orbital HttpRouterOrbital {
         (set @entity.req null)
         (set @entity.wait "")
         (set @entity.ticket "")
-      TICKET_REFUSED -> routing when (and (= (default @payload.ticket "") "") (= @entity.wait "mint"))
+      TICKET_REFUSED -> routing when (and (= (default @payload.ticket "") "") (= @entity.wait "mint") (validate/number @payload.requestId))
         (emit RESPOND { requestId: @payload.requestId, status: 503, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify { error: "Stream ticket unavailable", code: "TICKET_UNAVAILABLE" })) })
         (set @entity.req null)
         (set @entity.wait "")
@@ -416,8 +416,8 @@ orbital HttpRouterOrbital {
       BEARER_VERIFIED -> routing when (and (= @entity.wait "tick") (and (= (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))) @entity.req.tickInvoker) (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (and (!= @f null) (= (as @f.value boolean) true)))))
         (program/tick { key: "tick", emit: { success: TICK_ANSWERED, failure: TICK_FAILED } })
       TICK_ANSWERED -> routing when (= @entity.wait "tick")
-        (emit RESPOND { requestId: @entity.req.requestId, status: 200, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
-        (emit REQUEST_ANSWERED { requestId: @entity.req.requestId, status: 200, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (json/stringify @payload.result) })
+        (emit RESPOND { requestId: @entity.req.requestId, status: 200, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.value)) })
+        (emit REQUEST_ANSWERED { requestId: @entity.req.requestId, status: 200, headers: (array/append (if (= @entity.req null) [] @entity.req.responseHeaders) { name: "content-type", value: "application/json" }), body: (json/stringify @payload.value) })
         (set @entity.req null)
         (set @entity.wait "")
         (set @entity.ticket "")
@@ -462,7 +462,7 @@ orbital HttpRouterOrbital {
     emits {
       TICK_ANSWERED -> internal {
         key : string!
-        result : RouterTickAnswer!
+        value : RouterTickAnswer!
       }
       TICK_FAILED -> internal {
         key : string!
@@ -637,30 +637,30 @@ orbital HttpRouterOrbital {
         window : number!
       }
       IDENTITY_BOUND {
-        requestId : number
+        requestId : number!
       }
       IDENTITY_ANONYMOUS {
-        requestId : number
+        requestId : number!
       }
       IDENTITY_REFUSED {
-        requestId : number
+        requestId : number!
         reason : string!
       }
       BEARER_VERIFIED {
-        requestId : number
+        requestId : number!
         verified : Verified!
       }
       BEARER_ANONYMOUS {
-        requestId : number
+        requestId : number!
       }
       BEARER_REFUSED {
-        requestId : number
+        requestId : number!
         reason : string!
       }
       TICKET_MINTED {
         ticket : string!
         expiresAt : instant!
-        requestId : number
+        requestId : number!
       }
       STREAM_CLOSED {
         requestId : number!

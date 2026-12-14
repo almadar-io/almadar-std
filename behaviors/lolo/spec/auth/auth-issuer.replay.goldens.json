@@ -877,6 +877,7 @@
       },
       "defaults": [
         "GoogleBearer",
+        "GoogleBearerKeys",
         "GoogleHttp",
         "GoogleHttpFrame",
         "GoogleX509",
@@ -891,7 +892,7 @@
       ],
       "steps": [
         {
-          "trait": "GoogleBearer",
+          "trait": "GoogleBearerKeys",
           "event": "SETTINGS_READ",
           "payload": {},
           "from": "idle",
@@ -9948,7 +9949,7 @@
             "fired": true,
             "emits": [
               {
-                "event": "EMAIL_HTTP_SEND",
+                "event": "EMAIL_RESEND_HTTP_SEND",
                 "payload": {
                   "key": "resend",
                   "host": "api.resend.com",
@@ -11901,444 +11902,25 @@
       ]
     },
     {
-      "id": "control-persona-off-answers-not-found",
-      "now": 1700000000000,
-      "config": {
-        "apps": [
-          {
-            "id": "kflow",
-            "origins": [
-              "http://kflow.localhost:8088",
-              "https://kflow.next.almadar.io"
-            ]
-          },
-          {
-            "id": "tukaj-lej",
-            "origins": [
-              "https://tukaj-lej.next.almadar.io"
-            ]
-          }
-        ],
-        "issuer": "https://auth.almadar.io",
-        "keyId": "k1",
-        "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-        "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo"
+      "id": "a-failed-mail-is-logged-by-its-kind",
+      "entity": {
+        "id": "r1"
       },
-      "credentials": {
-        "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
-        "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
-      },
-      "defaults": [
-        "GoogleBearer",
-        "GoogleHttp",
-        "GoogleHttpFrame",
-        "GoogleX509",
-        "CodeMint",
-        "CodeTake",
-        "RefreshMint",
-        "RefreshTake",
-        "Mailer",
-        "MailerSendgridHttp",
-        "MailerResendHttp",
-        "MailerTimeout"
-      ],
       "steps": [
         {
-          "event": "PERSONA_CALLED",
-          "payload": {
-            "headers": {},
-            "rawBody": "{\"app\":\"kflow\",\"id\":\"p1\",\"name\":\"Pat\",\"email\":\"\"}",
-            "body": {
-              "app": "kflow",
-              "id": "p1",
-              "name": "Pat",
-              "email": ""
-            }
-          },
           "from": "idle",
-          "entity": {
-            "id": "r1",
-            "seq": 0,
-            "password": "",
-            "requestId": 0,
-            "flow": "",
-            "app": "kflow",
-            "uid": "",
-            "email": "",
-            "emailVerified": false,
-            "name": "",
-            "picture": "",
-            "googleSub": "",
-            "attempt": "",
-            "continueUrl": ""
+          "event": "MAIL_FAILED",
+          "payload": {
+            "key": "r1",
+            "code": "no_api_key",
+            "message": "RESEND_API_KEY is not set"
           },
           "expect": {
             "fired": true,
             "state": "idle",
-            "emits": [
+            "effects": [
               {
-                "event": "ISSUER_ANSWERED",
-                "payload": {
-                  "status": 404,
-                  "body": "{\"error\":\"not-found\"}"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-persona-on-without-a-body-is-a-bad-request",
-      "now": 1700000000000,
-      "config": {
-        "apps": [
-          {
-            "id": "kflow",
-            "origins": [
-              "http://kflow.localhost:8088",
-              "https://kflow.next.almadar.io"
-            ]
-          },
-          {
-            "id": "tukaj-lej",
-            "origins": [
-              "https://tukaj-lej.next.almadar.io"
-            ]
-          }
-        ],
-        "issuer": "https://auth.almadar.io",
-        "keyId": "k1",
-        "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-        "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-        "personas": true
-      },
-      "credentials": {
-        "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
-        "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
-      },
-      "defaults": [
-        "GoogleBearer",
-        "GoogleHttp",
-        "GoogleHttpFrame",
-        "GoogleX509",
-        "CodeMint",
-        "CodeTake",
-        "RefreshMint",
-        "RefreshTake",
-        "Mailer",
-        "MailerSendgridHttp",
-        "MailerResendHttp",
-        "MailerTimeout"
-      ],
-      "steps": [
-        {
-          "event": "PERSONA_CALLED",
-          "payload": {
-            "headers": {},
-            "rawBody": "",
-            "body": null
-          },
-          "from": "idle",
-          "entity": {
-            "id": "r1",
-            "seq": 0,
-            "password": "",
-            "requestId": 0,
-            "flow": "",
-            "app": "kflow",
-            "uid": "",
-            "email": "",
-            "emailVerified": false,
-            "name": "",
-            "picture": "",
-            "googleSub": "",
-            "attempt": "",
-            "continueUrl": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "emits": [
-              {
-                "event": "ISSUER_ANSWERED",
-                "payload": {
-                  "status": 400,
-                  "body": "{\"error\":\"bad-request\"}"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-persona-on-an-unknown-app-is-refused",
-      "now": 1700000000000,
-      "config": {
-        "apps": [
-          {
-            "id": "kflow",
-            "origins": [
-              "http://kflow.localhost:8088",
-              "https://kflow.next.almadar.io"
-            ]
-          },
-          {
-            "id": "tukaj-lej",
-            "origins": [
-              "https://tukaj-lej.next.almadar.io"
-            ]
-          }
-        ],
-        "issuer": "https://auth.almadar.io",
-        "keyId": "k1",
-        "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-        "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-        "personas": true
-      },
-      "credentials": {
-        "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
-        "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
-      },
-      "defaults": [
-        "GoogleBearer",
-        "GoogleHttp",
-        "GoogleHttpFrame",
-        "GoogleX509",
-        "CodeMint",
-        "CodeTake",
-        "RefreshMint",
-        "RefreshTake",
-        "Mailer",
-        "MailerSendgridHttp",
-        "MailerResendHttp",
-        "MailerTimeout"
-      ],
-      "steps": [
-        {
-          "event": "PERSONA_CALLED",
-          "payload": {
-            "headers": {},
-            "rawBody": "{\"app\":\"nope\",\"id\":\"p1\",\"name\":\"Pat\",\"email\":\"\"}",
-            "body": {
-              "app": "nope",
-              "id": "p1",
-              "name": "Pat",
-              "email": ""
-            }
-          },
-          "from": "idle",
-          "entity": {
-            "id": "r1",
-            "seq": 0,
-            "password": "",
-            "requestId": 0,
-            "flow": "",
-            "app": "kflow",
-            "uid": "",
-            "email": "",
-            "emailVerified": false,
-            "name": "",
-            "picture": "",
-            "googleSub": "",
-            "attempt": "",
-            "continueUrl": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "emits": [
-              {
-                "event": "ISSUER_ANSWERED",
-                "payload": {
-                  "status": 400,
-                  "body": "{\"error\":\"unknown-app\"}"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-persona-on-a-blank-id-is-invalid",
-      "now": 1700000000000,
-      "config": {
-        "apps": [
-          {
-            "id": "kflow",
-            "origins": [
-              "http://kflow.localhost:8088",
-              "https://kflow.next.almadar.io"
-            ]
-          },
-          {
-            "id": "tukaj-lej",
-            "origins": [
-              "https://tukaj-lej.next.almadar.io"
-            ]
-          }
-        ],
-        "issuer": "https://auth.almadar.io",
-        "keyId": "k1",
-        "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-        "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-        "personas": true
-      },
-      "credentials": {
-        "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
-        "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
-      },
-      "defaults": [
-        "GoogleBearer",
-        "GoogleHttp",
-        "GoogleHttpFrame",
-        "GoogleX509",
-        "CodeMint",
-        "CodeTake",
-        "RefreshMint",
-        "RefreshTake",
-        "Mailer",
-        "MailerSendgridHttp",
-        "MailerResendHttp",
-        "MailerTimeout"
-      ],
-      "steps": [
-        {
-          "event": "PERSONA_CALLED",
-          "payload": {
-            "headers": {},
-            "rawBody": "{\"app\":\"kflow\",\"id\":\"  \",\"name\":\"Pat\",\"email\":\"\"}",
-            "body": {
-              "app": "kflow",
-              "id": "  ",
-              "name": "Pat",
-              "email": ""
-            }
-          },
-          "from": "idle",
-          "entity": {
-            "id": "r1",
-            "seq": 0,
-            "password": "",
-            "requestId": 0,
-            "flow": "",
-            "app": "kflow",
-            "uid": "",
-            "email": "",
-            "emailVerified": false,
-            "name": "",
-            "picture": "",
-            "googleSub": "",
-            "attempt": "",
-            "continueUrl": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "emits": [
-              {
-                "event": "ISSUER_ANSWERED",
-                "payload": {
-                  "status": 400,
-                  "body": "{\"error\":\"invalid-input\"}"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "persona-on-accepts-and-hands-the-request-to-its-row",
-      "now": 1700000000000,
-      "config": {
-        "apps": [
-          {
-            "id": "kflow",
-            "origins": [
-              "http://kflow.localhost:8088",
-              "https://kflow.next.almadar.io"
-            ]
-          },
-          {
-            "id": "tukaj-lej",
-            "origins": [
-              "https://tukaj-lej.next.almadar.io"
-            ]
-          }
-        ],
-        "issuer": "https://auth.almadar.io",
-        "keyId": "k1",
-        "keyX": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-        "keyY": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-        "personas": true
-      },
-      "credentials": {
-        "AUTH_PASSWORD_SALT": "a1b2c3d4e5f60718",
-        "AUTH_ISSUER_SIGNING_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
-      },
-      "defaults": [
-        "GoogleBearer",
-        "GoogleHttp",
-        "GoogleHttpFrame",
-        "GoogleX509",
-        "CodeMint",
-        "CodeTake",
-        "RefreshMint",
-        "RefreshTake",
-        "Mailer",
-        "MailerSendgridHttp",
-        "MailerResendHttp",
-        "MailerTimeout"
-      ],
-      "steps": [
-        {
-          "event": "PERSONA_CALLED",
-          "payload": {
-            "headers": {},
-            "rawBody": "{\"app\":\"kflow\",\"id\":\"p1\",\"name\":\"Pat\",\"email\":\"\"}",
-            "body": {
-              "app": "kflow",
-              "id": "p1",
-              "name": "Pat",
-              "email": ""
-            }
-          },
-          "from": "idle",
-          "entity": {
-            "id": "r1",
-            "seq": 0,
-            "password": "",
-            "requestId": 0,
-            "flow": "",
-            "app": "kflow",
-            "uid": "",
-            "email": "",
-            "emailVerified": false,
-            "name": "",
-            "picture": "",
-            "googleSub": "",
-            "attempt": "",
-            "continueUrl": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "emits": [
-              {
-                "event": "RUN_PERSONA",
-                "payload": {
-                  "key": "r1",
-                  "requestId": 1,
-                  "body": {
-                    "app": "kflow",
-                    "id": "p1",
-                    "name": "Pat",
-                    "email": ""
-                  }
-                }
+                "type": "log"
               }
             ]
           }

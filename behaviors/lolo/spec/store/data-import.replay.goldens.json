@@ -147,6 +147,262 @@
      }
     }
    ]
+  },
+  {
+   "id": "asking to mark the batch fetches its import rows",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "MARK_IMPORTED",
+     "payload": {
+      "batchId": "b1"
+     },
+     "expect": {
+      "state": "confirmed",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "ImportRow"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-mark-ask-for-another-batch-does-nothing",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "MARK_IMPORTED",
+     "payload": {
+      "batchId": "b2"
+     },
+     "expect": {
+      "neverEffects": [
+       "fetch",
+       "persist"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-fetched-rows-of-this-batch-only-are-bulk-updated",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "IMPORT_MARK_ROWS_FETCHED",
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "b2:0",
+        "batchId": "b2",
+        "rowJson": "{}",
+        "status": "staged"
+       },
+       {
+        "id": "b1:0",
+        "batchId": "b1",
+        "rowJson": "{}",
+        "status": "staged"
+       }
+      ]
+     },
+     "expect": {
+      "state": "confirmed",
+      "emits": [
+       {
+        "event": "IMPORT_MARK_FAILED",
+        "payload": {
+         "error": "Batch operation [update, ImportRow] failed: ImportRow b1:0 not found",
+         "code": "not-found"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-rows-of-another-batch-are-not-marked",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "IMPORT_MARK_ROWS_FETCHED",
+     "payload": {
+      "totalCount": 2,
+      "data": [
+       {
+        "id": "b2:0",
+        "batchId": "b2",
+        "rowJson": "{}",
+        "status": "staged"
+       },
+       {
+        "id": "b2:1",
+        "batchId": "b2",
+        "rowJson": "{}",
+        "status": "staged"
+       }
+      ]
+     },
+     "expect": {
+      "state": "confirmed",
+      "emits": [
+       {
+        "event": "IMPORT_MARKED",
+        "payload": {
+         "batchId": "b1",
+         "marked": 0
+        }
+       }
+      ],
+      "neverEffects": [
+       "persist"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-rows-already-imported-are-not-marked-again",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "IMPORT_MARK_ROWS_FETCHED",
+     "payload": {
+      "totalCount": 1,
+      "data": [
+       {
+        "id": "b1:0",
+        "batchId": "b1",
+        "rowJson": "{}",
+        "status": "imported"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IMPORT_MARKED",
+        "payload": {
+         "batchId": "b1",
+         "marked": 0
+        }
+       }
+      ],
+      "neverEffects": [
+       "persist"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-bulk-update-success-answers-import-marked",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "IMPORT_ROWS_MARKED",
+     "payload": {
+      "totalCount": 2,
+      "completedCount": 2
+     },
+     "expect": {
+      "state": "confirmed",
+      "emits": [
+       {
+        "event": "IMPORT_MARKED",
+        "payload": {
+         "batchId": "b1",
+         "marked": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "more-rows-than-the-cap-refuse-the-mark",
+   "entity": {
+    "id": "b1",
+    "sourceName": "s",
+    "status": "confirmed",
+    "rowCount": 2,
+    "errorCount": 0
+   },
+   "steps": [
+    {
+     "from": "confirmed",
+     "event": "IMPORT_MARK_ROWS_FETCHED",
+     "payload": {
+      "totalCount": 20000,
+      "data": [
+       {
+        "id": "b1:0",
+        "batchId": "b1",
+        "rowJson": "{}",
+        "status": "staged"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "IMPORT_MARK_FAILED"
+       }
+      ],
+      "neverEffects": [
+       "persist"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

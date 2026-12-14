@@ -1,0 +1,60 @@
+app lifecycle-status-fixture [
+  version: "1.0.0",
+  description: "Replay fixture for std-lifecycle: one Job entity with a literal-union status, the scheduler composed with `:: s JobStatus` so LifecycleTransitioned carries the union, and a receiver whose LifecycleTransitioned payload is typed by the same union."
+]
+orbital LifecycleStatusFixtureOrbital {
+  uses Lifecycle from "std/behaviors/std-lifecycle"
+
+  type JobStatus = "open" | "expired"
+
+  type LifecycleTransitioned = Event { entityId : string!, status : JobStatus! } "Typed receiver of the scheduler's LifecycleTransitioned."
+
+  entity SweepLog [runtime] {
+    id : string!
+    headId : string = ""
+    headStatus : string = ""
+    status : string = ""
+  }
+
+  entity Job [persistent: lifecycle_status_fixture_jobs] {
+    @read none "A test fixture: its rows are read by the test alone."
+    @create none "A test fixture: its rows are written by the test alone."
+    @update none "A test fixture: its rows are written by the test alone."
+    @delete none "A test fixture: its rows are written by the test alone."
+    id : string!
+    status : JobStatus = open
+    createdAt : instant
+    instances [{ id: "fixture-job", status: "open" }]
+  }
+
+  trait JobSweep :: s JobStatus = Lifecycle.traits.LifecycleScheduler -> SweepLog {
+    config {
+      enabled: true
+      targetEntity: Job
+      fromStatus: "open"
+      toStatus: "expired"
+      dateField: createdAt
+      ageDays: 30
+    }
+  }
+
+  entity TransitionLog [runtime] {
+    id : string!
+    status : JobStatus @intrinsic = open
+  }
+
+  trait JobTransitionReceiver -> TransitionLog {
+    initial: idle
+
+    state idle {
+      LifecycleTransitioned -> idle
+        (set @entity.status ?status)
+    }
+
+    listens {
+      JobSweep.LifecycleTransitioned -> LifecycleTransitioned
+    }
+  }
+
+  page "/lifecycle-status-fixture" as LifecycleStatusFixturePage -> JobSweep, JobTransitionReceiver
+}

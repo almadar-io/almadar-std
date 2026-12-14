@@ -601,6 +601,472 @@
           "trait": "OrbLintClientEntityServerOnly"
         }
       ]
+    },
+    {
+      "id": "control-a-client-emit-also-heard-in-a-route-orbital-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Data",
+                  "entity": {
+                    "name": "Article",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "DataStart",
+                      "protocol": "boot"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "ArticleData",
+                      "linkedEntity": "Article",
+                      "listens": [
+                        {
+                          "event": "SUBMIT",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "Front",
+                  "entity": {
+                    "name": "Visit",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "Home",
+                      "path": "/"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "Submit",
+                      "linkedEntity": "Visit",
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SUBMIT",
+                          "scope": "external"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Heard",
+                      "linkedEntity": "Visit",
+                      "listens": [
+                        {
+                          "event": "SUBMIT",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-entity-server-only",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        }
+      ]
+    },
+    {
+      "id": "control-a-server-trait-emit-heard-by-a-boot-only-orbital-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Data",
+                  "entity": {
+                    "name": "Article",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "DataStart",
+                      "protocol": "boot"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "ArticleData",
+                      "linkedEntity": "Article",
+                      "listens": [
+                        {
+                          "event": "SUBMIT",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "Front",
+                  "entity": {
+                    "name": "Visit",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "Home",
+                      "path": "/"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "Submit",
+                      "linkedEntity": "Visit",
+                      "dispatch": "server",
+                      "emits": [
+                        {
+                          "event": "SUBMIT",
+                          "scope": "external"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-entity-server-only",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        }
+      ]
+    },
+    {
+      "id": "control-a-boot-only-orbital-hosting-a-client-trait-is-carried-by-the-client-program",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Data",
+                  "entity": {
+                    "name": "Article",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "DataStart",
+                      "protocol": "boot"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "ArticleData",
+                      "linkedEntity": "Article",
+                      "listens": [
+                        {
+                          "event": "SUBMIT",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ],
+                      "dispatch": "client"
+                    }
+                  ]
+                },
+                {
+                  "name": "Front",
+                  "entity": {
+                    "name": "Visit",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "Home",
+                      "path": "/"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "Submit",
+                      "linkedEntity": "Visit",
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SUBMIT",
+                          "scope": "external"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-entity-server-only",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        }
+      ]
+    },
+    {
+      "id": "an-entity-a-carried-orbital-also-declares-is-carried-and-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Data",
+                  "entity": {
+                    "name": "Article",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "DataStart",
+                      "protocol": "boot"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "ArticleData",
+                      "linkedEntity": "Article"
+                    }
+                  ]
+                },
+                {
+                  "name": "Front",
+                  "entity": {
+                    "name": "Visit",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "pages": [
+                    {
+                      "name": "Home",
+                      "path": "/"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "Feed",
+                      "linkedEntity": "Article"
+                    },
+                    {
+                      "name": "Page",
+                      "linkedEntity": "Visit"
+                    }
+                  ],
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Article",
+                      "persistence": "persistent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "client-entity-server-only",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintClientEntityServerOnly"
+        }
+      ]
     }
   ]
 }

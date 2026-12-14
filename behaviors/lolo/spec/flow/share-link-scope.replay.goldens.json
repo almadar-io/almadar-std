@@ -289,6 +289,137 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-ask-that-arrives-while-one-is-in-flight-is-queued-under-its-key",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take",
+            "queuedKeys": [],
+            "queuedTokens": []
+          },
+          "event": "SCOPE_ASK",
+          "payload": {
+            "key": "respondent",
+            "token": "abc"
+          },
+          "expect": {
+            "state": "asking",
+            "entity": {
+              "queuedKeys": [
+                "respondent"
+              ],
+              "queuedTokens": [
+                "abc"
+              ]
+            },
+            "neverEmits": [
+              "LINK_SCOPE_RESOLVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-ask-of-the-same-key-replaces-the-queued-token",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take",
+            "queuedKeys": [
+              "respondent",
+              "x"
+            ],
+            "queuedTokens": [
+              "old",
+              "t2"
+            ]
+          },
+          "event": "SCOPE_ASK",
+          "payload": {
+            "key": "respondent",
+            "token": "new"
+          },
+          "expect": {
+            "state": "asking",
+            "entity": {
+              "queuedKeys": [
+                "x",
+                "respondent"
+              ],
+              "queuedTokens": [
+                "t2",
+                "new"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-answer-sends-the-next-queued-ask-to-the-resolver",
+      "steps": [
+        {
+          "from": "asking",
+          "entity": {
+            "id": "r",
+            "key": "take",
+            "queuedKeys": [
+              "respondent"
+            ],
+            "queuedTokens": [
+              "abc"
+            ]
+          },
+          "event": "SCOPE_RESOLVED",
+          "payload": {
+            "key": "take",
+            "id": "L1",
+            "row": {
+              "id": "L1",
+              "targetId": "c1",
+              "title": "t",
+              "status": "open",
+              "linkKind": "hub",
+              "scopeId": "c1",
+              "holderEmail": "",
+              "invitedBy": ""
+            }
+          },
+          "expect": {
+            "state": "asking",
+            "entity": {
+              "key": "respondent",
+              "queuedKeys": [],
+              "queuedTokens": []
+            },
+            "emits": [
+              {
+                "event": "LINK_SCOPE_FOUND",
+                "payload": {
+                  "key": "take",
+                  "linkId": "L1",
+                  "scopeId": "c1",
+                  "holderEmail": "",
+                  "invitedBy": ""
+                }
+              },
+              {
+                "event": "LINK_SCOPE_RESOLVE",
+                "payload": {
+                  "key": "respondent",
+                  "token": "abc"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

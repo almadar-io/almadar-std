@@ -1,0 +1,187 @@
+app std-rasm-chart [
+  version: "0.1.0",
+  description: "std-rasm-chart — a chart painted on the orbital canvas: bar (grouped or stacked), line, area, pie or donut over `series` of values per category, with a title, subtitle, baseline, category labels, an optional legend and bar values. Releasing a bar emits drillEvent with { series, index }. Covers the chart pattern (chartType, title, subtitle, series, categories as the data, showLegend, showValues, stack, drillEvent, emptyTitle as the empty state); `data` and `scatterData` row shapes, `timeAxis` and `period`, `look`, `actions`, the empty-state icon and action are not realised (gap: the owner maps rows to series and categories)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type ChartSeries = { id : string!, label : MessageKey, values : [number]! }
+
+orbital RasmChartOrbital {
+  entity RasmChartRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmChart -> RasmChartRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CHART_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CHART_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CHART_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":bar:")))
+        (let ((rest (str/split (str/slice ?id (str/len (str/concat @config.id ":bar:"))) ":")))
+          (emit @config.drillEvent { series: (default (let ((s (array/nth @config.series (default (str/to-int (default (array/nth @rest 0) "0")) 0)))) @s.id) ""), index: (default (str/to-int (default (array/nth @rest 1) "0")) 0) }))
+      CHART_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (al (default (object/get @entity.looks @config.axisLook null) {})) (th (if (or (validate/required @config.title) (validate/required @config.subtitle)) @config.titleHeight 0)) (lh (if @config.showLegend @config.legendHeight 0)) (px (+ @r.x @p)) (py (+ @r.y (+ @p @th))) (pw (math/max 1 (- @r.w (* 2 @p)))) (ph (math/max 1 (- (- @r.h (+ @th @lh)) (* 2 @p)))) (ns (array/len @config.series)) (nc (math/max 1 (array/len @config.categories))) (stacked (= @config.stack "stacked")) (maxv (math/max 0.000001 (default (array/max (if @stacked (array/map (array/range @nc) (fn c (array/sum (array/map @config.series (fn s (default (array/nth @s.values @c) 0)))))) (array/flatten (array/map @config.series (fn s @s.values))))) 1))) (gw (default (/ @pw @nc) 1)) (base (+ @py @ph)) (pie (or (= @config.chartType "pie") (= @config.chartType "donut"))) (first (default (array/nth @config.series 0) { id: "", values: [] })) (total (math/max 0.000001 (default (array/sum @first.values) 0))) (rad (/ (math/min @pw @ph) 2)))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @pw }] []) (if (validate/required @config.subtitle) [{ id: (str/concat @config.id ":subtitle"), key: (let ((kk (as { k: @config.subtitle } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y (+ @p 22)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] []) (if (and (= @ns 0) (validate/required @config.emptyTitle)) [{ id: (str/concat @config.id ":empty"), key: (let ((kk (as { k: @config.emptyTitle } RasmKey))) @kk.k), x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] []) (if (and (not @pie) (> @ns 0)) (array/map (array/range (array/len @config.categories)) (fn ci { id: (str/concat @config.id ":cat:" @ci), key: (let ((kk (as { k: (array/nth @config.categories @ci) } RasmKey))) @kk.k), x: (+ @px (+ (* @ci @gw) (/ @gw 2))), y: (+ @base 4), z: (+ @config.z 3), align: "center", baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gw 4)) })) []) (if (and @config.showLegend (> @ns 0)) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @config.series @si))) (if (validate/required @s.label) [{ id: (str/concat @config.id ":legend:" @si), key: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* @si 120) 16))) (+ @px (+ (* @si 120) 16))), y: (+ @base (+ 6 10)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: 100 }] []))))) []) (if (and @config.showValues (= @config.chartType "bar") (not @stacked)) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @config.series @si)) (bw (default (/ (* @gw 0.7) (math/max 1 @ns)) 1))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0))) { id: (str/concat @config.id ":value:" @si ":" @ci), key: (let ((kk (as { k: (str/concat "" @v) } RasmKey))) @kk.k), x: (+ (+ @px (* @ci @gw)) (+ (* @gw 0.15) (+ (* @si @bw) (/ @bw 2)))), y: (- (- @base (* @ph (default (/ @v @maxv) 0))) 4), z: (+ @config.z 3), align: "center", baseline: "bottom", color: @ll.textColor, font: @ll.font, maxWidth: @bw }))))))) [])))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (if (not @pie) [{ type: draw-shape, id: (str/concat @config.id ":baseline"), shape: rect, anchor: "top-left", position: { x: @px, y: @base, z: (+ @config.z 1) }, width: @pw, height: 1, fill: @al.stroke, hit: false }] []) (if (and (= @config.chartType "bar") (not @pie)) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @config.series @si)) (sk (default (object/get @entity.looks (default (array/nth @config.seriesLooks (default (math/mod @si (math/max 1 (array/len @config.seriesLooks))) 0)) "") null) {}))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0)) (cum (if @stacked (array/sum (array/map (array/take @config.series @si) (fn q (default (array/nth @q.values @ci) 0)))) 0)) (bw (if @stacked (* @gw 0.7) (default (/ (* @gw 0.7) (math/max 1 @ns)) 1)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @si ":" @ci), shape: rect, anchor: "top-left", position: { x: (+ (+ @px (* @ci @gw)) (+ (* @gw 0.15) (if @stacked 0 (* @si @bw)))), y: (- @base (* @ph (default (/ (+ @cum @v) @maxv) 0))), z: (+ @config.z 2) }, width: @bw, height: (* @ph (default (/ @v @maxv) 0)), fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, corners: @sk.corners, spring: @sk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }))))))) []) (if (or (= @config.chartType "line") (= @config.chartType "area")) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @config.series @si)) (sk (default (object/get @entity.looks (default (array/nth @config.seriesLooks (default (math/mod @si (math/max 1 (array/len @config.seriesLooks))) 0)) "") null) {})) (d (array/reduce (array/range @nc) "" (fn acc ci (str/concat @acc (if (= @ci 0) "M" " L") (+ @px (+ (* @ci @gw) (/ @gw 2))) " " (- @base (* @ph (default (/ (default (array/nth @s.values @ci) 0) @maxv) 0))))))) (area (= @config.chartType "area"))) [{ type: draw-shape, id: (str/concat @config.id ":line:" @si), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, d: (if @area (str/concat @d " L" (+ @px (+ (* (- @nc 1) @gw) (/ @gw 2))) " " @base " L" (+ @px (/ @gw 2)) " " @base " Z") @d), scale: 1, fill: (if @area @sk.fill "rgba(0,0,0,0)"), stroke: @sk.stroke, strokeWidth: 2, opacity: (if @area 0.6 1), hit: false }])))) []) (if @pie (array/map (array/range (array/len @first.values)) (fn ci (let ((sk (default (object/get @entity.looks (default (array/nth @config.seriesLooks (default (math/mod @ci (math/max 1 (array/len @config.seriesLooks))) 0)) "") null) {})) (v (default (array/nth @first.values @ci) 0)) (before (array/sum (array/take @first.values @ci)))) { type: draw-shape, id: (str/concat @config.id ":slice:" @ci), shape: "arc", anchor: "top-left", position: { x: (- (+ @px (/ @pw 2)) @rad), y: (- (+ @py (/ @ph 2)) @rad), z: (+ @config.z 2) }, width: (* 2 @rad), height: (* 2 @rad), startAngle: (* 6.283185307179586 (default (/ @before @total) 0)), sweep: (* 6.283185307179586 (default (/ @v @total) 0)), thickness: (if (= @config.chartType "donut") @config.donutThickness @rad), fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, hit: false }))) []) (if (and @config.showLegend (> @ns 0)) (array/map (array/range @ns) (fn si (let ((sk (default (object/get @entity.looks (default (array/nth @config.seriesLooks (default (math/mod @si (math/max 1 (array/len @config.seriesLooks))) 0)) "") null) {}))) { type: draw-shape, id: (str/concat @config.id ":swatch:" @si), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* @si 120) 12))) (+ @px (* @si 120))), y: (+ @base (+ 6 4)), z: (+ @config.z 2) }, width: 12, height: 12, fill: @sk.fill, hit: false }))) [])))) @out)
+          }))
+      CHART_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      CHART_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.drillEvent -> external {
+        series : string!
+        index : number!
+      }
+        @description "A bar was released over itself: its series id and category index."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "chart"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the axis labels, values and legend."
+        @tier "presentation"
+      axisLook : string = "diagram/edge/idle"
+        @label "Axis look"
+        @description "The theme look key of the baseline."
+        @tier "presentation"
+      seriesLooks : [string] = ["pressable/primary/idle", "pressable/secondary/idle", "diagram/node/idle", "machine/state/active"]
+        @label "Series looks"
+        @description "The look keys whose fill colours the series in turn; a fifth series starts again."
+        @tier "presentation"
+      chartType : "bar" | "line" | "area" | "pie" | "donut" = "bar"
+        @label "Chart type"
+        @description "The chart form; pie and donut read the first series."
+        @tier "domain"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title."
+        @tier "domain"
+      subtitle : MessageKey
+        @label "Subtitle"
+        @description "The catalog key of the line under the title."
+        @tier "domain"
+      categories : [MessageKey] = []
+        @label "Categories"
+        @description "The catalog keys of the categories along the baseline (the slices of a pie)."
+        @tier "domain"
+      series : [ChartSeries] = []
+        @label "Series"
+        @description "The series: an id, an optional legend label and one value per category."
+        @tier "domain"
+      showLegend : boolean = true
+        @label "Show legend"
+        @description "Paint the legend under the plot."
+        @tier "presentation"
+      showValues : boolean = false
+        @label "Show values"
+        @description "Paint the value above each bar."
+        @tier "presentation"
+      stack : "none" | "stacked" = "none"
+        @label "Stack"
+        @description "Whether the bars of one category stand side by side or on top of each other."
+        @tier "presentation"
+      donutThickness : number = 28
+        @label "Donut thickness"
+        @description "The ring thickness in px of the donut form."
+        @tier "presentation"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      titleHeight : number = 44
+        @label "Title height"
+        @description "The room in px the title and subtitle take."
+        @tier "presentation"
+      legendHeight : number = 24
+        @label "Legend height"
+        @description "The room in px the legend takes."
+        @tier "presentation"
+      drillEvent : event = RASM_CHART_DRILL
+        @label "Drill event"
+        @description "The event emitted with { series, index } when a bar is released over itself."
+        @tier "domain"
+      emptyTitle : MessageKey
+        @label "Empty title"
+        @description "The catalog key painted when there are no series."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmChartStart -> RasmChart
+}

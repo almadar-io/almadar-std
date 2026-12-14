@@ -37,7 +37,7 @@ orbital HeroNavOrbital {
         (set @entity.tiles (if (> (array/len @config.tiles) 0) @config.tiles (array/flatten (array/map (array/range 0 @config.gridHeight) (fn gy (array/map (array/range 0 @config.gridWidth) (fn gx { id: (str/concat "t-" @gx "-" @gy), x: @gx, y: @gy, passable: true })))))))
         (set @entity.movesLeft @config.moveBudget)
 
-      MOVE -> active when (and @config.running (> @entity.movesLeft 0))
+      MOVE -> active when (and @config.running (> @entity.movesLeft 0) (!= @payload.unitId null))
         (set @entity.units (array/map @entity.units (fn u (if (== @u.id @payload.unitId) (object/merge @u { position: { x: @payload.x, y: @payload.y } }) @u))))
         (set @entity.movesLeft (- @entity.movesLeft 1))
         (emit HERO_STEPPED { unitId: @payload.unitId, x: @payload.x, z: @payload.y, movesLeft: @entity.movesLeft })
@@ -62,7 +62,7 @@ orbital HeroNavOrbital {
     }
 
     listens {
-      MOVE { unitId : string, x : number!, y : number! }
+      MOVE { unitId : string?, x : number!, y : number! }
       WANDER { tick : number }
       RESTART { id : string }
     }

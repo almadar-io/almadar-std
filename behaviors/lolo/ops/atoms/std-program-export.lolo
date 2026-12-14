@@ -1,11 +1,14 @@
 app std-program-export [
   version: "1.0.0",
-  fs: { cwd: "**": [read, write] },
   description: "std-program-export — turns a program file into a runnable project for one target shell, the same generation `orb compile` performs, so an app can offer \"export as a TypeScript, Rust, Android or iOS project\". EXPORT_PROGRAM { path, output, shell } asks program/eval to generate the project: path is the .lolo or .orb file, output the directory the project is written to, shell one of config.shells. It answers PROGRAM_EXPORTED { shell, output, lines, files, warnings, nextSteps } with the report the generator printed, or PROGRAM_EXPORT_FAILED { shell, error } when the shell is not offered, a path is empty, or generation refuses (for example a program that fails validation). One export runs at a time; a request while one runs is refused, never queued silently. Paths are taken as given and resolved by the host against the directory the app runs in."
 ]
+uses Sheet from "std/behaviors/std-orb-theme-sheet"
+uses ThemesBoot from "std/behaviors/std-theme-boot"
+
+type GenerateOptions = { path : string!, output : string!, shell : string! }
 type ExportReport = {
   lines : [string]!
-  files : [string]!
+  files : number!
   warnings : [string]!
   nextSteps : [string]!
 }
@@ -18,7 +21,14 @@ orbital ProgramExportOrbital {
     status : "idle" | "exporting" = idle
   }
 
-  trait ProgramExport -> ProgramExportRun [optimistic] {
+  trait ThemeSheetExport = Sheet.traits.ThemeSheet {
+    listens {
+      ProgramExport.THEME_SHEET_GENERATE -> THEME_SHEET_GENERATE
+      Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED
+    }
+  }
+
+  trait ProgramExport -> ProgramExportRun {
     initial: idle
 
     state idle {
@@ -27,7 +37,7 @@ orbital ProgramExportOrbital {
         (set @entity.shell ?shell)
         (set @entity.output ?output)
         (set @entity.status exporting)
-        (program/eval null { generate: { path: ?path, output: ?output, shell: ?shell } } { emit: { success: EXPORT_GENERATED, failure: EXPORT_REFUSED } })
+        (emit THEME_SHEET_GENERATE { generate: { path: ?path, output: ?output, shell: ?shell } })
       EXPORT_PROGRAM -> idle when (not (array/includes @config.shells ?shell))
         (emit PROGRAM_EXPORT_FAILED { shell: ?shell, error: (str/concat "the shell '" ?shell "' is not offered; choose one of " (str/join @config.shells ", ")) })
       EXPORT_PROGRAM -> idle when (and (array/includes @config.shells ?shell) (or (== (str/len ?path) 0) (== (str/len ?output) 0)))
@@ -40,7 +50,7 @@ orbital ProgramExportOrbital {
         (emit PROGRAM_EXPORT_FAILED { shell: ?shell, error: "an export is already running; wait for it to finish" })
       EXPORT_GENERATED -> idle
         (set @entity.status idle)
-        (emit PROGRAM_EXPORTED { shell: @entity.shell, output: @entity.output, lines: ?result.lines, files: ?result.files, warnings: ?result.warnings, nextSteps: ?result.nextSteps })
+        (emit PROGRAM_EXPORTED { shell: @entity.shell, output: @entity.output, lines: ?value.lines, files: ?value.files, warnings: ?value.warnings, nextSteps: ?value.nextSteps })
       EXPORT_REFUSED -> idle
         (set @entity.status idle)
         (emit PROGRAM_EXPORT_FAILED { shell: @entity.shell, error: (default ?error "the generator refused the program") })
@@ -51,7 +61,7 @@ orbital ProgramExportOrbital {
         shell : string!
         output : string!
         lines : [string]!
-        files : [string]!
+        files : number!
         warnings : [string]!
         nextSteps : [string]!
       }
@@ -63,19 +73,20 @@ orbital ProgramExportOrbital {
       }
         @description "The export did not happen, and why."
         @tier "primary"
-      EXPORT_GENERATED {
-        result : ExportReport!
+      THEME_SHEET_GENERATE -> external {
+        generate : GenerateOptions!
       }
-        @description "Internal: program/eval generated the project."
-        @tier "internal"
-      EXPORT_REFUSED {
-        error : string
-      }
-        @description "Internal: program/eval refused to generate the project."
+        @description "Internal: ask the composed std-orb-theme-sheet to generate the project with its themes sheet."
         @tier "internal"
     }
 
     listens {
+      ThemeSheetExport.THEME_SHEET_GENERATED -> EXPORT_GENERATED
+      ThemeSheetExport.THEME_SHEET_REFUSED -> EXPORT_REFUSED
+      EXPORT_GENERATED { value : ExportReport! }
+        @description "std-orb-theme-sheet's THEME_SHEET_GENERATED: the project was generated."
+      EXPORT_REFUSED { error : string! }
+        @description "std-orb-theme-sheet's THEME_SHEET_REFUSED: the generator refused the program."
       EXPORT_PROGRAM {
         path : string!
         output : string!
@@ -92,5 +103,11 @@ orbital ProgramExportOrbital {
     }
   }
 
-  page boot as ProgramExportStart -> ProgramExport
+  page boot as ProgramExportStart -> ProgramExport, ThemeSheetExport
+}
+
+orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital {
+  listens {
+    ProgramExportOrbital.ThemeSheetExport.THEME_SHEET_BOOT -> ThemeBoot.THEME_SHEET_BOOT
+  }
 }

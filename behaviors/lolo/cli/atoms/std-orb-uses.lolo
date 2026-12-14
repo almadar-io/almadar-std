@@ -1,7 +1,7 @@
 app std-orb-uses [
   version: "1.0.0",
   inbound: ["cli-uses"],
-  fs: { cwd: "**": [read], "/**": [read] },
+  fs: { "/**": [read] },
   description: "std-orb-uses — the `orb uses <file.lolo>` command. It resolves the program at the file (a relative file is taken at the call's working directory) and answers, as one compact JSON line, the sorted absolute paths of every file the resolution read: the program's own file and each file it reaches through `uses`, at any depth, each once. The list is the kernel resolver's own (program/read { loaded: true } answers every file the resolution's loader read), so it is what `orb resolve` reads and nothing else. With --where it answers instead where each trait and transition of the resolved program is written, from the kernel's source map (program/read { inspect: true, anchors: true }): one { orbital, trait, from, event, path, line, endLine } per exact trait or transition anchor in source-map order, from and event empty for a trait, endLine the last line of its scope; a trait composed by a trait reference (`trait T = A.traits.X`, or an inline `@(…)`/JSX ref in a render) also names the line that composes it as composedAt { path, line, endLine } (the kernel's composition record), null otherwise. A program that does not resolve answers the reason, status 500; a call without exactly one file answers the usage, status 400."
 ]
 ;; @capabilities "files a program reaches through uses, the uses closure of a lolo file, which files an app is built from"
@@ -35,7 +35,7 @@ orbital OrbUsesOrbital {
     }
   }
 
-  trait OrbUses -> UsesRun [optimistic] {
+  trait OrbUses -> UsesRun {
     initial: ready
 
     state ready {
@@ -104,13 +104,13 @@ orbital OrbUsesOrbital {
         @description "std-args's ARGS_PARSED."
       ArgsCli.ARGS_PARSED -> USES_ARGS_DONE
       UsesEngine.USES_ANSWERED -> USES_DONE
-      USES_DONE { status : number!  body : string!  stderr : string }
+      USES_DONE { status : number!  body : string!  stderr : string! }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
   }
 
-  trait UsesEngine -> UsesRun [optimistic] {
+  trait UsesEngine -> UsesRun {
     initial: idle
 
     state idle {
@@ -124,9 +124,9 @@ orbital OrbUsesOrbital {
     state reading {
       INIT -> reading
       USES_FILE -> locating when @entity.located
-        (program/read (default (bytes/to-string @payload.data) "") { inspect: true, anchors: true, path: @entity.path } { key: "uses" emit: { success: USES_INSPECTED, failure: USES_REFUSED } })
+        (program/read (default (bytes/to-string @payload.value.data) "") { inspect: true, anchors: true, path: @entity.path } { key: "uses" emit: { success: USES_INSPECTED, failure: USES_REFUSED } })
       USES_FILE -> inspecting when (not @entity.located)
-        (program/read (default (bytes/to-string @payload.data) "") { loaded: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
+        (program/read (default (bytes/to-string @payload.value.data) "") { loaded: true, path: @entity.path } { key: "uses" emit: { success: USES_READ, failure: USES_REFUSED } })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }
@@ -134,7 +134,7 @@ orbital OrbUsesOrbital {
     state inspecting {
       INIT -> inspecting
       USES_READ -> idle
-        (emit USES_ANSWERED { status: 200, body: (json/stringify @payload.result.files) })
+        (emit USES_ANSWERED { status: 200, body: (json/stringify @payload.value.files) })
       USES_REFUSED -> idle
         (emit USES_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: orb uses: " (default @payload.error "")) })
     }
@@ -143,14 +143,14 @@ orbital OrbUsesOrbital {
       INIT -> locating
       USES_INSPECTED -> idle
         (emit USES_ANSWERED { status: 200, body: (json/stringify (let ((none : [UsesMatch] []) (pattern "^orbitals\\[[0-9]+\\]\\.traits\\[[0-9]+\\](\\.stateMachine\\.transitions\\[[0-9]+\\])?$"))
-          (array/flatten (array/map (array/filter ?result.sourceMap (fn a (and @a.exact (> (array/len (default (str/find-pattern @a.pointer @pattern) @none)) 0))))
+          (array/flatten (array/map (array/filter ?value.sourceMap (fn a (and @a.exact (> (array/len (default (str/find-pattern @a.pointer @pattern) @none)) 0))))
             (fn a (let ((ix (array/map (default (str/find-pattern @a.pointer "[0-9]+") @none) (fn m (default (str/to-int @m.text) 0)))))
-              (let ((o (array/nth ?result.program.orbitals (default (array/nth @ix 0) 0))))
+              (let ((o (array/nth ?value.program.orbitals (default (array/nth @ix 0) 0))))
                 (let ((t (if (= @o null) null (array/nth @o.traits (default (array/nth @ix 1) 0)))))
                   (if (= @t null) []
                     (let ((x (if (= (array/len @ix) 3) (if (= @t.stateMachine null) null (array/nth @t.stateMachine.transitions (default (array/nth @ix 2) 0))) { from: "", event: "" })))
                       (if (= @x null) []
-                        (let ((sites : [UsesSite] (array/map (array/filter (default ?result.composition []) (fn c (and (= (array/len @ix) 2) (= @c.kind "trait-reference") (!= @c.source null) (= @c.traitId (default @a.traitId "")))))
+                        (let ((sites : [UsesSite] (array/map (array/filter (default ?value.composition []) (fn c (and (= (array/len @ix) 2) (= @c.kind "trait-reference") (!= @c.source null) (= @c.traitId (default @a.traitId "")))))
                                 (fn c (let ((at : UsesSource (default @c.source { path: "", line: 0, endLine: 0 }))) { path: @at.path, line: @at.line, endLine: (default @at.scopeEndLine @at.endLine) })))))
                          (let ((place : UsesPlace { orbital: @o.name, trait: @t.name, from: @x.from, event: @x.event, path: @a.path, line: @a.line, endLine: (default @a.scopeEndLine @a.endLine), composedAt: (array/first @sites) }))
                           [@place]))))))))))))) })
@@ -167,17 +167,17 @@ orbital OrbUsesOrbital {
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       USES_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the program's source."
         @tier "internal"
       USES_READ {
-        result : UsesRead!
+        value : UsesRead!
       }
         @description "program/read loaded: every file the resolution loaded."
         @tier "internal"
       USES_INSPECTED {
-        result : UsesInspect!
+        value : UsesInspect!
       }
         @description "program/read inspect: the program and where each part of it is written."
         @tier "internal"

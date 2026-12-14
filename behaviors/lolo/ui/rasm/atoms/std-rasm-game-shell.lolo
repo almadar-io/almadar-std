@@ -1,0 +1,159 @@
+app std-rasm-game-shell [
+  version: "0.1.0",
+  description: "std-rasm-game-shell — a game screen frame painted on the orbital canvas: an optional top bar with the app name, a play area, a controls strip at the foot and an overlay over everything. It places four slot ids with RASM_PLACE: the HUD in the top bar, the addons at the top bar end, the controls in the strip and the overlay over the whole rect; the play area is the `contentSlot`. Covers the game-shell pattern (appName, showTopBar, hud, addons, controls, overlay, children); the background and HUD background assets are std-rasm-image atoms the owner places, and the font and data-theme are the surface's."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmGameShellOrbital {
+  entity RasmGameShellRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmGameShell -> RasmGameShellRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GAME_SHELL_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GAME_SHELL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GAME_SHELL_PAINT { n: @entity.paints })
+      GAME_SHELL_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (band (default (object/get @entity.looks @config.bandLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (p @config.pad) (bh (if @config.showTopBar @config.barHeight 0)) (ch @config.controlsHeight))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.appName) [{ id: (str/concat @config.id ":appName"), key: (let ((kk (as { k: @config.appName } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y (/ @bh 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (+ @config.addonsWidth (* 3 @p)))) }] []) []))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] (if @config.showTopBar [{ type: draw-shape, id: (str/concat @config.id ":bar"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: (math/max 0 @r.w), height: (math/max 0 @bh), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] []) (if (> @ch 0) [{ type: draw-shape, id: (str/concat @config.id ":controls"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (- (+ @r.y @r.h) @ch), z: (+ @config.z 1) }, width: (math/max 0 @r.w), height: (math/max 0 @ch), fill: @band.fill, stroke: @band.stroke, strokeWidth: @band.strokeWidth, corners: @band.corners, shadow: @band.shadow, material: @band.material, spring: @band.spring, hit: false }] [])))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.hudSlot "") [{ id: @config.hudSlot, rect: { x: (+ @r.x @p), y: (+ @r.y 4), w: (math/max 0 (- @r.w (+ @config.addonsWidth (* 3 @p)))), h: (math/max 0 (- @bh 8)) } }] []) (if (!= @config.addonsSlot "") [{ id: @config.addonsSlot, rect: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @config.addonsWidth))), y: (+ @r.y 4), w: (math/max 0 @config.addonsWidth), h: (math/max 0 (- @bh 8)) } }] []) (if (!= @config.contentSlot "") [{ id: @config.contentSlot, rect: { x: @r.x, y: (+ @r.y @bh), w: (math/max 0 @r.w), h: (math/max 0 (- (- @r.h @bh) @ch)) } }] []) (if (!= @config.controlsSlot "") [{ id: @config.controlsSlot, rect: { x: (+ @r.x @p), y: (- (+ @r.y @r.h) @ch), w: (math/max 0 (- @r.w (* 2 @p))), h: (math/max 0 @ch) } }] []) (if (!= @config.overlaySlot "") [{ id: @config.overlaySlot, rect: { x: @r.x, y: @r.y, w: (math/max 0 @r.w), h: (math/max 0 @r.h) } }] [])))) @out) })))
+      GAME_SHELL_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      GAME_SHELL_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "game-shell"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the content."
+        @tier "presentation"
+      bandLook : string = "panel/header/idle"
+        @label "Band look"
+        @description "The theme look key of a header or side band."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      appName : MessageKey
+        @label "App name"
+        @description "The catalog key of the app name in the top bar."
+        @tier "domain"
+      showTopBar : boolean = true
+        @label "Show top bar"
+        @description "Paint the top bar and place the HUD and addons slots."
+        @tier "presentation"
+      barHeight : number = 56
+        @label "Bar height"
+        @description "The top bar height in px."
+        @tier "presentation"
+      controlsHeight : number = 0
+        @label "Controls height"
+        @description "The controls strip height in px; 0 places no controls strip."
+        @tier "presentation"
+      addonsWidth : number = 160
+        @label "Addons width"
+        @description "The width in px of the addons slot."
+        @tier "presentation"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      hudSlot : string = ""
+        @label "Hud slot"
+        @description "The id placed in the top bar; empty places none."
+        @tier "domain"
+      addonsSlot : string = ""
+        @label "Addons slot"
+        @description "The id placed at the top bar end; empty places none."
+        @tier "domain"
+      contentSlot : string = ""
+        @label "Content slot"
+        @description "The id placed in the play area; empty places none."
+        @tier "domain"
+      controlsSlot : string = ""
+        @label "Controls slot"
+        @description "The id placed in the controls strip; empty places none."
+        @tier "domain"
+      overlaySlot : string = ""
+        @label "Overlay slot"
+        @description "The id placed over the whole rect; empty places none."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmGameShellStart -> RasmGameShell
+}

@@ -35,9 +35,21 @@ orbital AgentDraftOrbital {
   uses Md from "std/behaviors/std-rasm-markdown"
   uses Parse from "std/behaviors/std-markdown-blocks"
 
+  entity AgentDraftCall [runtime] {
+    id : string!
+    callId : string @description "The tool call the loop waits on." = ""
+    target : string = ""
+    kind : string = ""
+    title : string = ""
+    value : string = ""
+    items : [AgentDraftItem] = []
+  }
+
   entity AgentDraft [persistent: agentDrafts] {
     @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "target"], orderBy: "createdAt" }
     id : string!
     ownerId : string! @description "Whose draft this is (the real @user the assistant worked for). Every read of this atom filters on it; the binding organism scopes @read to it." @synonyms "user, owner, account"
@@ -47,16 +59,6 @@ orbital AgentDraftOrbital {
     value : string @description "The new text the change puts in place." @synonyms "new text, content, body" = ""
     items : [AgentDraftItem] @description "The listed entries of a change made of entries (modules, people), each with a label and the ids it refers to." @synonyms "entries, list" = []
     createdAt : instant! @description "When the assistant staged it." @synonyms "time, staged at"
-  }
-
-  entity AgentDraftCall [runtime] {
-    id : string!
-    callId : string @description "The tool call the loop waits on." = ""
-    target : string = ""
-    kind : string = ""
-    title : string = ""
-    value : string = ""
-    items : [AgentDraftItem] = []
   }
 
   entity AgentDraftBarData [runtime] {
@@ -81,7 +83,7 @@ orbital AgentDraftOrbital {
     docBlocks : [MarkdownBlock] @description "The markdown blocks assembled so far for the scene." = []
   }
 
-  trait AgentDraftTool -> AgentDraftCall [optimistic] {
+  trait AgentDraftTool -> AgentDraftCall {
     config {
       kinds : [string] = ["text"]
         @label "Draft kinds"
@@ -93,18 +95,23 @@ orbital AgentDraftOrbital {
         @description "Most drafts of one target read whole to replace a draft of the same kind. More than that is refused instead of keeping a second copy."
         @synonyms "draft cap"
         @tier "policy"
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives a dispatched tool call; the call id follows it."
+        @tier "policy"
     }
     initial: ready
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready
-        (set @entity.callId @payload.callId)
       DRAFT_CHANGE -> ready when (not (array/includes @config.kinds @payload.kind))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "kind must be one of: " (str/join @config.kinds ", ")) })
       DRAFT_CHANGE -> ready when (and (array/includes @config.kinds @payload.kind) (= (str/trim @payload.target) ""))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the target is empty" })
       DRAFT_CHANGE -> saving when (and (array/includes @config.kinds @payload.kind) (!= (str/trim @payload.target) ""))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.target @payload.target)
         (set @entity.kind @payload.kind)
         (set @entity.title (default @payload.title ""))
@@ -119,7 +126,6 @@ orbital AgentDraftOrbital {
 
     state saving {
       INIT -> ready
-      TOOL_PENDING -> saving
       DraftsOfTarget -> ready when (> ?totalCount (array/len ?data))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the target has " ?totalCount " drafts, over the maxDrafts cap of " @config.maxDrafts) })
       DraftsOfTarget -> saving when (and (<= ?totalCount (array/len ?data)) (> (array/len (array/filter ?data (fn d (= @d.kind @entity.kind)))) 0))
@@ -173,12 +179,8 @@ orbital AgentDraftOrbital {
     }
 
     listens {
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       DRAFT_CHANGE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         target : string! @description "What the change is for, exactly as the app names it in your instructions or page context"
         kind : string! @description "The kind of change, one of the kinds your instructions name"
         title : string! @description "One short line saying what you changed, for the person to read above the change"
@@ -194,7 +196,7 @@ orbital AgentDraftOrbital {
     }
   }
 
-  trait AgentDraftBarModel -> AgentDraftBarData [optimistic] {
+  trait AgentDraftBarModel -> AgentDraftBarData {
     @description "The draft list mechanism with no drawing: it takes the targets a page shows, reads the person's drafts of them, hands Save to the app as DRAFT_ACCEPTED, deletes the draft once the app commits (or on Discard), and announces every change to the list or to the save in flight as AGENT_DRAFT_SCENE, which any view (web, Rasm) draws."
     config {
       maxDrafts : number = 200
@@ -255,8 +257,10 @@ orbital AgentDraftOrbital {
         (persist delete AgentDraft ?id {
           emit: { success: DraftDiscarded, failure: DraftDeleteFailed }
         })
-      DraftDiscarded -> idle
+      DraftDiscarded -> idle when (!= ?id null)
         (emit DRAFT_DISCARDED { id: ?id })
+        (emit DraftsReload)
+      DraftDiscarded -> idle when (= ?id null)
         (emit DraftsReload)
       DraftDeleteFailed -> idle
         (set @entity.pendingId "")
@@ -292,37 +296,16 @@ orbital AgentDraftOrbital {
       AgentDraftBar.DISCARD_PRESSED -> DISCARD_DRAFT
       AgentDraftRasm.SAVE_PRESSED -> SAVE_DRAFT
       AgentDraftRasm.DISCARD_PRESSED -> DISCARD_DRAFT
-      DRAFT_TARGETS -> input {
-        targets : [string]!
-      }
-        @description "The targets the page shows; their drafts are drawn."
-        @tier "internal"
+      DRAFT_TARGETS { targets : [string]! }
       *.DRAFT_TARGETS -> DRAFT_TARGETS
       *.DRAFT_STAGED -> DRAFT_STAGED
       *.DRAFT_COMMITTED -> DRAFT_COMMITTED
       *.DRAFT_COMMIT_FAILED -> DRAFT_COMMIT_FAILED
       DRAFT_STAGED { target : string!, kind : string! }
-      DRAFT_COMMITTED -> input {
-        id : string!
-      }
-        @description "The app committed the saved draft."
-        @tier "internal"
-      DRAFT_COMMIT_FAILED -> input {
-        id : string!
-        error : string!
-      }
-        @description "The app could not commit the saved draft."
-        @tier "internal"
-      SAVE_DRAFT -> input {
-        id : string!
-      }
-        @description "Save was pressed on a draft."
-        @tier "internal"
-      DISCARD_DRAFT -> input {
-        id : string!
-      }
-        @description "Discard was pressed on a draft."
-        @tier "internal"
+      DRAFT_COMMITTED { id : string! }
+      DRAFT_COMMIT_FAILED { id : string!, error : string! }
+      SAVE_DRAFT { id : string! }
+      DISCARD_DRAFT { id : string! }
       DraftsLoaded { data : [AgentDraftRow]!, totalCount : number! }
       DraftsLoadFailed { error : string }
       DraftSaved { id : string }

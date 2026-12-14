@@ -19,6 +19,8 @@ orbital HttpRequestOrbital {
     page : number @description "The page in flight, from 1." = 1
     queue : [HttpReq] @description "Requests asked while another is in flight on this frame, oldest first; each starts when the one before it ends." = []
     host : string @description "With the hostEnv knob set, the host text read from that variable, sent as the host of every HTTP_SEND; empty until it is read." = ""
+    port : number @description "With the portEnv knob set, the port read from that variable, sent as the port of every HTTP_SEND; 0 until it is read." = 0
+    tls : string @description "With the tlsEnv knob set, the text read from that variable (true or false), sent as the tls of every HTTP_SEND; empty until it is read." = ""
   }
 
   trait RequestDelay = Delay.traits.Delay [server] {
@@ -79,6 +81,14 @@ orbital HttpRequestOrbital {
         @label "Host variable"
         @description "The environment variable holding the host this request's std-http-client is anchored to (its host knob written { anchor: { env: NAME } }). When set, the variable is read once and its text is sent as the host of every HTTP_SEND, which that client writes as the host header and the TLS server name; an unset or empty variable fails the request by name. Empty: no host is sent and the client's literal host is used."
         @tier "infra"
+      portEnv : string = ""
+        @label "Port variable"
+        @description "The environment variable holding the port this request's std-http-client is anchored to (its port knob written { anchor: { env: NAME } }). When set, the variable is read once and sent as the port of every HTTP_SEND, which that client writes in the host header; a variable that is unset, empty or not a port from 1 to 65535 fails the request by name. Empty: no port is sent and the client's literal port is used."
+        @tier "infra"
+      tlsEnv : string = ""
+        @label "TLS variable"
+        @description "The environment variable choosing TLS for this request's std-http-client (its tls knob written { anchor: { env: NAME } }). When set, the variable is read once; true or false is sent as the tls of every HTTP_SEND, and any other text, or an unset variable, fails the request by name. Empty: no tls is sent and the client's literal tls is used."
+        @tier "infra"
       timeoutMs : number = 300000
         @label "Request timeout"
         @description "Milliseconds one attempt (one page, one retry) may wait for its reply before the call is aborted with HTTP_CANCEL and counted as a failure of kind timeout; a request that carries its own timeoutMs overrides it, 0 sets none. The deadline is a std-delay wait."
@@ -113,14 +123,32 @@ orbital HttpRequestOrbital {
 
     state awaiting {
       INIT -> awaiting
-      HC_HOST_READ -> awaiting when (!= (default @payload.value "") "")
-        (set @entity.host (default @payload.value ""))
+      HC_HOST_READ -> awaiting when (!= (default @payload.value.value "") "")
+        (set @entity.host (default @payload.value.value ""))
         (emit HC_BUILD { n: 1 })
-      HC_HOST_READ -> ready when (= (default @payload.value "") "")
+      HC_HOST_READ -> ready when (= (default @payload.value.value "") "")
         (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the host environment variable " @config.hostEnv " is not set"), kind: "refused" })
         (emit HTTP_REQUEST_NEXT {})
       HC_HOST_UNREAD -> ready
         (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the host environment variable " @config.hostEnv " could not be read: " (default @payload.error "")), kind: "refused" })
+        (emit HTTP_REQUEST_NEXT {})
+      HC_PORT_READ -> awaiting when (and (validate/pattern (str/trim (default @payload.value.value "")) "^[0-9]{1,5}$") (>= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 1) (<= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 65535))
+        (set @entity.port (default (str/to-number (str/trim (default @payload.value.value ""))) 0))
+        (emit HC_BUILD { n: 1 })
+      HC_PORT_READ -> ready when (not (and (validate/pattern (str/trim (default @payload.value.value "")) "^[0-9]{1,5}$") (>= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 1) (<= (default (str/to-number (str/trim (default @payload.value.value ""))) 0) 65535)))
+        (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the port environment variable " @config.portEnv " is not a port from 1 to 65535: \"" (default @payload.value.value "") "\""), kind: "refused" })
+        (emit HTTP_REQUEST_NEXT {})
+      HC_PORT_UNREAD -> ready
+        (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the port environment variable " @config.portEnv " could not be read: " (default @payload.error "")), kind: "refused" })
+        (emit HTTP_REQUEST_NEXT {})
+      HC_TLS_READ -> awaiting when (array/includes ["true", "false"] (str/trim (default @payload.value.value "")))
+        (set @entity.tls (str/trim (default @payload.value.value "")))
+        (emit HC_BUILD { n: 1 })
+      HC_TLS_READ -> ready when (not (array/includes ["true", "false"] (str/trim (default @payload.value.value ""))))
+        (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the TLS environment variable " @config.tlsEnv " is not true or false: \"" (default @payload.value.value "") "\""), kind: "refused" })
+        (emit HTTP_REQUEST_NEXT {})
+      HC_TLS_UNREAD -> ready
+        (emit HTTP_REQUEST_FAILED { key: @entity.req.key, error: (str/concat "the TLS environment variable " @config.tlsEnv " could not be read: " (default @payload.error "")), kind: "refused" })
         (emit HTTP_REQUEST_NEXT {})
       HTTP_REQUEST_NEXT -> awaiting
       HTTP_REQUEST -> awaiting
@@ -128,7 +156,11 @@ orbital HttpRequestOrbital {
 
       HC_BUILD -> awaiting when (and (!= @config.hostEnv "") (= @entity.host ""))
         (os/getenv @config.hostEnv { key: "host-env", emit: { success: HC_HOST_READ, failure: HC_HOST_UNREAD } })
-      HC_BUILD -> awaiting when (not (and (!= @config.hostEnv "") (= @entity.host "")))
+      HC_BUILD -> awaiting when (and (not (and (!= @config.hostEnv "") (= @entity.host ""))) (and (!= @config.portEnv "") (= @entity.port 0)))
+        (os/getenv @config.portEnv { key: "port-env", emit: { success: HC_PORT_READ, failure: HC_PORT_UNREAD } })
+      HC_BUILD -> awaiting when (and (not (and (!= @config.hostEnv "") (= @entity.host ""))) (not (and (!= @config.portEnv "") (= @entity.port 0))) (and (!= @config.tlsEnv "") (= @entity.tls "")))
+        (os/getenv @config.tlsEnv { key: "tls-env", emit: { success: HC_TLS_READ, failure: HC_TLS_UNREAD } })
+      HC_BUILD -> awaiting when (not (or (and (!= @config.hostEnv "") (= @entity.host "")) (and (!= @config.portEnv "") (= @entity.port 0)) (and (!= @config.tlsEnv "") (= @entity.tls ""))))
         (set @entity.wire {
           key: @entity.req.key,
           method: @entity.req.method,
@@ -158,7 +190,7 @@ orbital HttpRequestOrbital {
                     (bytes/from-string "")))))),
           stream: @entity.req.stream
         })
-        (if (= @entity.host "") (emit HTTP_SEND { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream }) (emit HTTP_SEND { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream, host: @entity.host }))
+        (emit HTTP_SEND (object/merge (object/merge (object/merge { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream } (if (= @entity.host "") {} { host: @entity.host })) (if (= @entity.port 0) {} { port: @entity.port })) (if (= @entity.tls "") {} { tls: (= @entity.tls "true") })))
         (emit HC_TIMER { delayMs: (default @entity.req.timeoutMs @config.timeoutMs) })
 
       HC_TIMER -> awaiting when (> @payload.delayMs 0)
@@ -234,7 +266,7 @@ orbital HttpRequestOrbital {
       HTTP_REQUEST_CANCEL -> waiting when (!= @payload.key @entity.req.key)
         (set @entity.queue (array/filter @entity.queue (fn q (!= @q.key @payload.key))))
       RETRY_ELAPSED -> awaiting
-        (if (= @entity.host "") (emit HTTP_SEND { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream }) (emit HTTP_SEND { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream, host: @entity.host }))
+        (emit HTTP_SEND (object/merge (object/merge (object/merge { key: @entity.wire.key, method: @entity.wire.method, target: @entity.wire.target, headers: @entity.wire.headers, body: @entity.wire.body, stream: @entity.wire.stream } (if (= @entity.host "") {} { host: @entity.host })) (if (= @entity.port 0) {} { port: @entity.port })) (if (= @entity.tls "") {} { tls: (= @entity.tls "true") })))
         (emit HC_TIMER { delayMs: (default @entity.req.timeoutMs @config.timeoutMs) })
     }
 
@@ -267,8 +299,10 @@ orbital HttpRequestOrbital {
         body : bytes!
         stream : string!
         host : string?
+        port : number?
+        tls : boolean?
       }
-        @description "The wire request for std-http-client. `host` is present only with the hostEnv knob: the host text an env-anchored client writes as the host header."
+        @description "The wire request for std-http-client. `host` is present only with the hostEnv knob: the host text an env-anchored client writes as the host header. `port` and `tls` are present only with the portEnv and tlsEnv knobs, for a client whose port or tls knob is env-anchored."
         @tier "primary"
       HTTP_REQUEST_REFUSED -> external {
         key : string!
@@ -305,7 +339,7 @@ orbital HttpRequestOrbital {
       HC_LINK -> internal {
         next : string!
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : bytes!
       }
         @description "Internal: the next link of the reply, empty when there is none."
@@ -349,7 +383,7 @@ orbital HttpRequestOrbital {
         @description "Internal: build the wire request from the request in flight."
         @tier "internal"
       HC_HOST_READ -> internal {
-        value : string?
+        value : { value : string? }!
       }
         @description "Internal: the os/getenv answer for the hostEnv variable; value is absent when it is unset."
         @tier "internal"
@@ -358,6 +392,28 @@ orbital HttpRequestOrbital {
         kind : string
       }
         @description "Internal: the hostEnv variable could not be read."
+        @tier "internal"
+      HC_PORT_READ -> internal {
+        value : { value : string? }!
+      }
+        @description "Internal: the os/getenv answer for the portEnv variable; value is absent when it is unset."
+        @tier "internal"
+      HC_PORT_UNREAD -> internal {
+        error : string
+        kind : string
+      }
+        @description "Internal: the portEnv variable could not be read."
+        @tier "internal"
+      HC_TLS_READ -> internal {
+        value : { value : string? }!
+      }
+        @description "Internal: the os/getenv answer for the tlsEnv variable; value is absent when it is unset."
+        @tier "internal"
+      HC_TLS_UNREAD -> internal {
+        error : string
+        kind : string
+      }
+        @description "Internal: the tlsEnv variable could not be read."
         @tier "internal"
       RETRY_WAIT -> external {
         delayMs : number!
@@ -410,7 +466,7 @@ orbital HttpRequestOrbital {
       HTTP_REPLIED {
         key : string!
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : bytes!
       }
       HTTP_FAILED {

@@ -90,7 +90,7 @@ orbital ModelFitOrbital {
         (emit MODEL_FIT_FAILED { requestId: @entity.requestId, code: "stats_unavailable", error: "This host does not report its memory." })
       DISK_READ -> idle
         (let ((total @entity.memoryTotalGb)
-              (free (/ ?available 1073741824))
+              (free (/ ?value.available 1073741824))
               (options : [ModelOption] @config.options))
           (let ((at (array/findIndex @options (fn o (if (= @o.placement "local") (and (<= (+ @o.memoryGb @config.reserveGb) @total) (<= @o.diskGb @free)) @entity.allowRemote)))))
             (let ((passed : [ModelOption] (if (< @at 0) @options (array/take @options @at))))
@@ -157,7 +157,7 @@ orbital ModelFitOrbital {
         @description "The decision or the probe could not be made: stats_unavailable, probe_failed or busy."
         @tier "primary"
       DISK_READ {
-        available : number!
+        value : { available : number! }!
       }
       DISK_FAILED {
         error : string!

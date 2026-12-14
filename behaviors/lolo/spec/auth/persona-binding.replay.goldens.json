@@ -1,30 +1,45 @@
 {
   "atom": "auth/atoms/std-dev-personas.lolo",
   "trait": "PersonaBinding",
-  "note": "The persona binding takes only the persona sign-in's presentation: a viewer's bare BEARER_PRESENT sent into the program never reaches it (G-CROSS-731).",
+  "note": "std-dev-personas ships no binder: its PersonaBinding trait relays the program's one identity binder's answers to DevPersonas, and only for the persona's own asks (requestId 0). The binder cases moved to std-identity's PersonaBinding (spec/app/identity-persona-binding).",
   "cases": [
     {
-      "id": "a viewer's bare BEARER_PRESENT does not reach the persona binding",
+      "id": "the binder's answer to the persona's own ask is relayed as bound",
       "steps": [
         {
-          "event": "BEARER_PRESENT",
-          "payload": { "requestId": 0, "authorization": "Bearer viewer-google-token", "clientId": "viewer-session" },
-          "expect": { "fired": false }
+          "event": "BINDER_BOUND",
+          "payload": { "requestId": 0, "subject": "bob" },
+          "expect": { "fired": true, "emits": [{ "event": "IDENTITY_BOUND", "payload": { "requestId": 0, "subject": "bob" } }] }
         }
       ]
     },
     {
-      "id": "control: a persona's own presentation is verified",
+      "id": "the binder's refusal of the persona's own ask is relayed with its reason",
       "steps": [
         {
-          "event": "PERSONA_BEARER_PRESENT",
-          "payload": { "requestId": 0, "authorization": "Bearer persona-token", "clientId": "persona-session" },
-          "expect": {
-            "fired": true,
-            "emits": [
-              { "event": "BEARER_VERIFY", "payload": { "requestId": 0, "authorization": "Bearer persona-token" } }
-            ]
-          }
+          "event": "BINDER_REFUSED",
+          "payload": { "requestId": 0, "reason": "identity-no-identity" },
+          "expect": { "fired": true, "emits": [{ "event": "IDENTITY_REFUSED", "payload": { "requestId": 0, "reason": "identity-no-identity" } }] }
+        }
+      ]
+    },
+    {
+      "id": "the binder's anonymous answer to the persona's own ask is relayed",
+      "steps": [
+        {
+          "event": "BINDER_ANONYMOUS",
+          "payload": { "requestId": 0 },
+          "expect": { "fired": true, "emits": [{ "event": "IDENTITY_ANONYMOUS", "payload": { "requestId": 0 } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: the binder's answer to another consumer's ask is not relayed",
+      "steps": [
+        {
+          "event": "BINDER_BOUND",
+          "payload": { "requestId": 7, "subject": "bob" },
+          "expect": { "fired": true, "emits": [] }
         }
       ]
     }

@@ -59,7 +59,7 @@ orbital GuestReadPlanOrbital {
       skipTopics : [string] = ["spec"]
         @label "Catalog topics left out"
         @tier "domain"
-      writeHeads : [string] = ["persist", "call-service", "credential-connect", "credential-forget", "credential-mode", "credential-remove", "credential-rotate", "credential-set", "oauth-authorize", "oauth-connection-forget", "auth/consent", "auth/sign-out", "identity/sign-out", "browser/beacon", "browser/push-subscribe", "browser/tab-act", "browser/tab-apply", "browser/tab-apply-many", "browser/tab-close", "browser/tab-navigate", "browser/tab-open", "ffi/call", "kv/batch", "kv/delete", "kv/put", "llm/call-tools", "llm/compact", "llm/embed", "llm/generate", "os/append-file", "os/brightness-set", "os/chdir", "os/chmod", "os/chown", "os/copy", "os/fetch", "os/fsync", "os/hibernate", "os/kill", "os/link", "os/mkdir", "os/mktemp", "os/mmio-write", "os/remove", "os/rename", "os/rmdir", "os/send", "os/sendto", "os/setenv", "os/shutdown", "os/spawn", "os/stdout-write", "os/suspend", "os/symlink", "os/tcp-listen", "os/truncate", "os/udp-bind", "os/unsetenv", "os/utimes", "os/volume-mute", "os/volume-set", "os/write", "os/write-file", "program/dispatch", "program/eval", "program/step", "program/tick", "session/append-history", "session/write-errors", "session/write-memory", "session/write-spec", "workspace/archive-orbital", "workspace/write-file", "workspace/write-orbital", "workspace/write-plan", "workspace/write-schema"]
+      writeHeads : [string] = ["persist", "call-service", "credential-connect", "credential-forget", "credential-mode", "credential-remove", "credential-rotate", "credential-set", "auth/consent", "auth/sign-out", "identity/sign-out", "browser/beacon", "browser/push-subscribe", "browser/tab-act", "browser/tab-apply", "browser/tab-apply-many", "browser/tab-close", "browser/tab-navigate", "browser/tab-open", "ffi/call", "kv/batch", "kv/delete", "kv/put", "llm/call-tools", "llm/compact", "llm/embed", "llm/generate", "os/append-file", "os/brightness-set", "os/chdir", "os/chmod", "os/chown", "os/copy", "os/fetch", "os/fsync", "os/hibernate", "os/kill", "os/link", "os/mkdir", "os/mktemp", "os/mmio-write", "os/remove", "os/rename", "os/rmdir", "os/send", "os/sendto", "os/setenv", "os/shutdown", "os/spawn", "os/stdout-write", "os/suspend", "os/symlink", "os/tcp-listen", "os/truncate", "os/udp-bind", "os/unsetenv", "os/utimes", "os/volume-mute", "os/volume-set", "os/write", "os/write-file", "program/dispatch", "program/eval", "program/step", "program/tick", "session/append-history", "session/write-errors", "session/write-memory", "session/write-spec", "workspace/archive-orbital", "workspace/write-file", "workspace/write-orbital", "workspace/write-plan", "workspace/write-schema"]
         @label "Operators that count as a write"
         @tier "internal"
     }
@@ -71,7 +71,7 @@ orbital GuestReadPlanOrbital {
       READ_PLAN_START -> ready
         (behavior/catalog { paths: @config.paths, exposure: @config.exposure } { traits: false, emit: { success: READ_PLAN_LISTED, failure: READ_PLAN_LIST_FAILED } })
       READ_PLAN_LISTED -> ready
-        (set @entity.queue (array/map (array/filter ?result (fn e (and (= @e.level @config.level) (not (array/includes @config.skipTopics @e.topic))))) (fn e @e.behavior)))
+        (set @entity.queue (array/map (array/filter ?value (fn e (and (= @e.level @config.level) (not (array/includes @config.skipTopics @e.topic))))) (fn e @e.behavior)))
         (emit READ_PLAN_NEXT {})
       READ_PLAN_LIST_FAILED -> ready
         (emit READ_PLAN_FAILED { error: ?error })
@@ -82,7 +82,7 @@ orbital GuestReadPlanOrbital {
         (set @entity.queue (array/drop @entity.queue 1))
         (behavior/resolve { behavior: @entity.current } {} { emit: { success: READ_PLAN_RESOLVED, failure: READ_PLAN_UNRESOLVED } })
       READ_PLAN_RESOLVED -> ready
-        (emit READ_PLAN_PAGES { program: ?result })
+        (emit READ_PLAN_PAGES { program: ?value })
       READ_PLAN_UNRESOLVED -> ready
         (set @entity.unresolved (array/append @entity.unresolved { behavior: @entity.current, error: ?error }))
         (emit READ_PLAN_NEXT {})
@@ -154,13 +154,13 @@ orbital GuestReadPlanOrbital {
     listens {
       READ_PLAN_START { }
       READ_PLAN_LISTED {
-        result : [ReadCatalogEntry]!
+        value : [ReadCatalogEntry]!
       }
       READ_PLAN_LIST_FAILED {
         error : string!
       }
       READ_PLAN_RESOLVED {
-        result : ReadProgram!
+        value : ReadProgram!
       }
       READ_PLAN_UNRESOLVED {
         error : string!

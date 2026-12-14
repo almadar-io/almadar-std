@@ -78,10 +78,10 @@ orbital BehaviorCacheOrbital {
         (emit CACHE_RECORD_FAILED { key: ?key, error: "another cache ask is running" })
       CACHE_UNCATALOGED -> ready
         (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "the cache folders could not be listed: " ?error) })
-      CACHE_CATALOGED -> ready when (> (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n))))) 0)
-        (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "these cached behaviors are not in " (str/join @config.scope ", ") ": " (str/join (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n)))) ", ")) })
-      CACHE_CATALOGED -> ready when (= (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n))))) 0)
-        (set @entity.rows (array/map (array/filter ?result (fn r (and (or (= (array/len @config.include) 0) (array/includes @config.include @r.behavior)) (not (array/includes @config.exclude @r.behavior))))) (fn r { behavior: @r.behavior, level: @r.level, description: (default @r.description ""), capabilities: (default @r.capabilities []) })))
+      CACHE_CATALOGED -> ready when (> (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?value (fn r @r.behavior)) @n))))) 0)
+        (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "these cached behaviors are not in " (str/join @config.scope ", ") ": " (str/join (array/filter @config.include (fn n (not (array/includes (array/map ?value (fn r @r.behavior)) @n)))) ", ")) })
+      CACHE_CATALOGED -> ready when (= (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?value (fn r @r.behavior)) @n))))) 0)
+        (set @entity.rows (array/map (array/filter ?value (fn r (and (or (= (array/len @config.include) 0) (array/includes @config.include @r.behavior)) (not (array/includes @config.exclude @r.behavior))))) (fn r { behavior: @r.behavior, level: @r.level, description: (default @r.description ""), capabilities: (default @r.capabilities []) })))
         (emit CACHE_LISTED { key: @entity.key, rows: @entity.rows })
     }
 
@@ -110,7 +110,7 @@ orbital BehaviorCacheOrbital {
       CACHE_UNREAD -> ready
         (emit CACHE_DESCRIBE_FAILED { key: @entity.key, behavior: @entity.behavior, error: ?error })
       CACHE_READ -> ready
-        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs, header: (let ((h : BehaviorCacheDescribedHeader (default ?result.header { locales: [] }))) (if (= (default @h.theme "") "") { locales: @h.locales, inbound: (default @h.inbound []), egress: (default @h.egress []), net: (default (object/get (default @h.osGrants { net: [] }) "net" []) []) } { theme: @h.theme, locales: @h.locales, inbound: (default @h.inbound []), egress: (default @h.egress []), net: (default (object/get (default @h.osGrants { net: [] }) "net" []) []) })), orbitals: (array/map (default ?result.orbitals []) (fn o { orbital: @o.value.orbital, traits: (array/map @o.traits (fn t @t.trait)) })), traits: (array/filter (array/flatten (array/map (default ?result.orbitals []) (fn o @o.traits))) (fn t (> (array/len @t.knobs) 0))) })
+        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?value.knobs, header: (let ((h : BehaviorCacheDescribedHeader (default ?value.header { locales: [] }))) (if (= (default @h.theme "") "") { locales: @h.locales, inbound: (default @h.inbound []), egress: (default @h.egress []), net: (default (object/get (default @h.osGrants { net: [] }) "net" []) []) } { theme: @h.theme, locales: @h.locales, inbound: (default @h.inbound []), egress: (default @h.egress []), net: (default (object/get (default @h.osGrants { net: [] }) "net" []) []) })), orbitals: (array/map (default ?value.orbitals []) (fn o { orbital: @o.value.orbital, traits: (array/map @o.traits (fn t @t.trait)) })), traits: (array/filter (array/flatten (array/map (default ?value.orbitals []) (fn o @o.traits))) (fn t (> (array/len @t.knobs) 0))) })
     }
 
     emits {
@@ -179,11 +179,11 @@ orbital BehaviorCacheOrbital {
         @tier "internal"
       CACHE_UNAPPENDED { error : string! }
         @tier "internal"
-      CACHE_CATALOGED { result : [BehaviorCacheListed]! }
+      CACHE_CATALOGED { value : [BehaviorCacheListed]! }
         @tier "internal"
       CACHE_UNCATALOGED { error : string! }
         @tier "internal"
-      CACHE_READ { result : BehaviorCacheDescription! }
+      CACHE_READ { value : BehaviorCacheDescription! }
         @tier "internal"
       CACHE_UNREAD { error : string! }
         @tier "internal"

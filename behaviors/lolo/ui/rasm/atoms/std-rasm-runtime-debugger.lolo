@@ -1,0 +1,195 @@
+app std-rasm-runtime-debugger [
+  version: "0.1.0",
+  description: "std-rasm-runtime-debugger — a collapsible debug panel with a tab strip painted on the orbital canvas: each tab shows rows (key, value, depth) the owner supplies (config `tabs` or RASM_DEBUG_TABS), a tab release emits tabChangeEvent, the title row folds it. Covers the runtime-debugger pattern as a rendering (position and mode are the owner's placement, defaultCollapsed is `collapsed`, defaultTab is `defaultTab`); the live schema, describe callback, behaviour and dependency introspection are not here (gap: the owner feeds rows from std-page-trace and behavior/describe)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type DebugRow = { key : string!, value : string!, depth : number }
+type DebugTab = { id : string!, label : MessageKey!, rows : [DebugRow]! }
+
+orbital RasmRuntimeDebuggerOrbital {
+  entity RasmRuntimeDebuggerRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    tabs : [DebugTab] @description "The tabs shown." = []
+    tab : string @description "The id of the tab shown." = ""
+    open : boolean @description "Whether the rows are shown." = true
+  }
+
+  trait RasmRuntimeDebugger -> RasmRuntimeDebuggerRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.tabs @config.tabs)
+        (set @entity.tab @config.defaultTab)
+        (set @entity.open (not @config.collapsed))
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+      RASM_DEBUG_TABS -> ready when (= ?id @config.id)
+        (set @entity.tabs ?tabs)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":toggle")))
+        (set @entity.open (not @entity.open))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some @entity.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))))
+        (let ((hit (array/find @entity.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id))))))
+          (do
+            (set @entity.tab @hit.id)
+            (set @entity.paints (+ @entity.paints 1))
+            (emit RUNTIME_DEBUGGER_PAINT { n: @entity.paints })
+            (emit @config.tabChangeEvent { id: @hit.id })))
+      RUNTIME_DEBUGGER_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (kl (default (object/get @entity.looks @config.keyLook null) {})) (vl (default (object/get @entity.looks @config.valueLook null) {})) (hh @config.headerHeight) (sh (if (and @entity.open true) @config.tabHeight 0)) (cur (default (array/find @entity.tabs (fn t (= @t.id @entity.tab))) (default (array/nth @entity.tabs 0) { id: "", label: "", rows: [] }))) (rows : [DebugRow] (if @entity.open @cur.rows [])) (top (+ @r.y (+ @hh @sh))) (start (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p))) (al (default (object/get @entity.looks @config.activeLook null) {})))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: @start, y: (+ @r.y (/ @hh 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @tl.textColor, font: @tl.font, maxWidth: (math/max 1 (- @r.w (+ (* 2 @p) 60))) }] []) (if @entity.open (array/map (array/range (array/len @entity.tabs)) (fn i (let ((t (array/nth @entity.tabs @i)) (tw (default (/ @r.w (math/max 1 (array/len @entity.tabs))) 1))) { id: (str/concat @config.id ":tablabel:" @t.id), key: @t.label, x: (if @rtl (- (+ @r.x @r.w) (+ (* @i @tw) (/ @tw 2))) (+ @r.x (+ (* @i @tw) (/ @tw 2)))), y: (+ (+ @r.y @hh) (/ @config.tabHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (if (= @t.id @cur.id) @al.textColor @kl.textColor), font: @kl.font, maxWidth: (math/max 1 (- @tw 8)) }))) []) (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (array/nth @rows @i)) (ind (* (default @row.depth 0) @config.indent)) (y (+ @top (+ (* @i @config.rowHeight) (/ @config.rowHeight 2))))) [{ id: (str/concat @config.id ":key:" @i), key: (let ((kk (as { k: @row.key } RasmKey))) @kk.k), x: (if @rtl (- @start @ind) (+ @start @ind)), y: @y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @kl.textColor, font: @kl.font, maxWidth: (math/max 1 (- @config.keyWidth @ind)) }, { id: (str/concat @config.id ":value:" @i), key: (let ((kk (as { k: @row.value } RasmKey))) @kk.k), x: (if @rtl (- @start @config.keyWidth) (+ @start @config.keyWidth)), y: @y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: (math/max 1 (- (- @r.w (* 2 @p)) @config.keyWidth)) }]))))))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (if @entity.open @r.h @hh), fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":toggle"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 2) }, width: (math/max 0 (- @r.w 0)), height: @hh, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":chevron"), shape: "path", anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x (- @r.w 24)) 0)), y: (+ @r.y (/ (- @hh 24) 2)), z: (+ @config.z 3) }, d: (if @entity.open "M6 9 L12 15 L18 9" "M9 6 L15 12 L9 18"), scale: 1, fill: "rgba(0,0,0,0)", stroke: @tl.textColor, strokeWidth: 1.8, hit: false }] (if @entity.open (array/flatten (array/map (array/range (array/len @entity.tabs)) (fn i (let ((t (array/nth @entity.tabs @i)) (tw (default (/ @r.w (math/max 1 (array/len @entity.tabs))) 1))) [{ type: draw-shape, id: (str/concat @config.id ":tab:" @t.id), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @tw)) (+ @r.x (* @i @tw))), y: (+ @r.y @hh), z: (+ @config.z 2) }, width: @tw, height: @config.tabHeight, fill: (if (= @t.id @cur.id) @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: 0, hit: true, semantic: { role: "tab", labelledBy: (str/concat @config.id ":tablabel:" @t.id), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }])))) [])))) @out)
+          }))
+      RUNTIME_DEBUGGER_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      RUNTIME_DEBUGGER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.tabChangeEvent -> external {
+        id : string!
+      }
+        @description "A tab was released over itself."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+      RASM_DEBUG_TABS { id : string!  tabs : [DebugTab]! }
+        @description "Replace the tabs and their rows when `id` is this atom's id."
+    }
+
+    config {
+      id : string = "runtime-debugger"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the panel."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      keyLook : string = "text/caption/idle"
+        @label "Key look"
+        @description "The theme look key of a row key."
+        @tier "presentation"
+      valueLook : string = "text/body/idle"
+        @label "Value look"
+        @description "The theme look key of a row value."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title."
+        @tier "domain"
+      collapsed : boolean = true
+        @label "Collapsed"
+        @description "Whether the rows start hidden under the title."
+        @tier "domain"
+      rowHeight : number = 22
+        @label "Row height"
+        @description "The height in px of one row."
+        @tier "presentation"
+      headerHeight : number = 36
+        @label "Header height"
+        @description "The height in px of the title row."
+        @tier "presentation"
+      tabHeight : number = 32
+        @label "Tab height"
+        @description "The height in px of the tab strip."
+        @tier "presentation"
+      pad : number = 10
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      indent : number = 14
+        @label "Indent"
+        @description "The inset in px added per depth level."
+        @tier "presentation"
+      keyWidth : number = 140
+        @label "Key width"
+        @description "The width in px of the key column."
+        @tier "presentation"
+      tabs : [DebugTab] = []
+        @label "Tabs"
+        @description "The tabs: an id, a message key label and the rows each shows."
+        @tier "domain"
+      defaultTab : string = ""
+        @label "Default tab"
+        @description "The id of the tab shown first; empty shows the first."
+        @tier "domain"
+      tabChangeEvent : event = RASM_DEBUG_TAB_CHANGED
+        @label "Tab change event"
+        @description "The event emitted with { id } when a tab is released."
+        @tier "domain"
+      activeLook : string = "pressable/primary/idle"
+        @label "Active look"
+        @description "The theme look key of the active tab."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmRuntimeDebuggerStart -> RasmRuntimeDebugger
+}

@@ -1,0 +1,178 @@
+app std-agent-web-search-api [
+  version: "1.0.0",
+  net: { "api.search.brave.com:443": [tcp] },
+  description: "std-agent-web-search-api — the web search tool of an agent loop over a keyed JSON search API instead of a browser tab, for engines that challenge an automated browser. WEB_SEARCH { key, query } is a declared input std-agent-tool-loop dispatches; the atom reads the call id from the key (callKeyPrefix followed by the id), sends one GET of path with the query in queryParam over the composed std-http-client (the API key rides in the credential header the host fills at the boundary, so the program and the journal never hold it), reads the JSON answer, walks resultsPath to the list of results and answers TOOL_RESULT with the search phrase and each result's title, address and snippet (titleField, urlField, snippetField), so a result can be opened with std-agent-web-tools' OPEN_PAGE. No results answers that plainly. An empty query, a second search while one is in flight, a status other than 200, an answer that is not JSON or whose resultsPath is not a list, a timeout, an unreachable API and an answer over maxToolResultChars end the call with TOOL_FAILED naming the reason; nothing is truncated. The defaults speak the Brave Search API (api.search.brave.com, /res/v1/web/search, X-Subscription-Token from BRAVE_SEARCH_API_KEY, web.results with title, url and description); another engine is a composer's config: SearchApiHttp's host, serverName and credential knobs, the net grant of its host, and this trait's path and field knobs. A composer offers this WEB_SEARCH to the loop in place of std-agent-web-tools' one."
+]
+;; @capabilities "search the web through a keyed JSON search API and answer each result's title, address and snippet, as an agent tool"
+uses Spec from "almadar-std/agent-web-search-api"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses Timeout from "std/behaviors/std-timeout"
+type HttpHeader = { name : string!, value : string! }
+type SearchApiNode = string | number | boolean | [SearchApiNode?] | Map string SearchApiNode?
+type SearchApiMap = Map string SearchApiNode?
+type SearchApiList = [SearchApiNode?]
+type SearchApiHit = { title : string!, url : string!, snippet : string! }
+
+orbital AgentWebSearchApiOrbital {
+  entity AgentWebSearchApiCall [runtime] {
+    id : string!
+    callId : string @description "The tool call in flight; blank when none is." = ""
+    query : string @description "The phrase the call in flight is searching for." = ""
+  }
+
+  trait SearchApiHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      SearchApiHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait SearchApiHttp = Http.traits.HttpClient {
+    config {
+      host: "api.search.brave.com"
+      port: 443
+      tls: true
+      serverName: "api.search.brave.com"
+      credential: "BRAVE_SEARCH_API_KEY"
+      credentialHeader: "x-subscription-token"
+    }
+    listens {
+      AgentWebSearchApi.SEARCH_API_HTTP_SEND -> HTTP_SEND
+      SearchApiTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
+      SearchApiHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      SearchApiHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      SearchApiHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait SearchApiTimeout = Timeout.traits.Timeout {
+    config {
+      timeoutMs: 20000
+      cancelOnDeadline: false
+    }
+    listens {
+      AgentWebSearchApi.SEARCH_API_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      SearchApiHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
+      SearchApiHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait AgentWebSearchApi -> AgentWebSearchApiCall {
+    config {
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it."
+        @tier "policy"
+      path : string = "/res/v1/web/search"
+        @label "Search path"
+        @description "The path of the search API on SearchApiHttp's host, without the query."
+        @tier "domain"
+      queryParam : string = "q"
+        @label "Query parameter"
+        @description "The name of the query parameter that carries the search phrase."
+        @tier "domain"
+      resultsPath : [string] = ["web", "results"]
+        @label "Results path"
+        @description "The keys from the top of the JSON answer down to the list of results, one key per level."
+        @tier "domain"
+      titleField : string = "title"
+        @label "Title field"
+        @description "The field of a result that holds its title."
+        @tier "domain"
+      urlField : string = "url"
+        @label "Address field"
+        @description "The field of a result that holds its address."
+        @tier "domain"
+      snippetField : string = "description"
+        @label "Snippet field"
+        @description "The field of a result that holds its summary text."
+        @tier "domain"
+      maxToolResultChars : number = 60000
+        @label "Longest answer"
+        @description "The most characters the tool answers; a longer answer ends the call with TOOL_FAILED naming the limit, so the model never gets half a list."
+        @tier "policy"
+      searchLabel : string = "search"
+        @label "Word for the search phrase"
+        @description "The word that introduces the search phrase in the answer."
+        @tier "domain"
+      noResultsText : string = "no results"
+        @label "No results"
+        @description "What the answer says after the search phrase when the API found nothing."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      WEB_SEARCH -> ready when (== (str/trim @payload.query) "")
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: "the query is empty" })
+      WEB_SEARCH -> searching when (!= (str/trim @payload.query) "")
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.query (str/trim @payload.query))
+        (emit SEARCH_API_HTTP_SEND {
+          key: "search",
+          method: "GET",
+          target: (str/concat @config.path "?" @config.queryParam "=" (str/encode-uri-component (str/trim @payload.query))),
+          headers: [{ name: "accept", value: "application/json" }],
+          body: (bytes/from-string ""),
+          stream: "none"
+        })
+    }
+
+    state searching {
+      INIT -> ready
+      WEB_SEARCH -> searching
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: (str/concat "a search for \"" @entity.query "\" is in flight; wait for it") })
+      SEARCH_API_ANSWERED -> ready when (!= @payload.status 200)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the search API answered " @payload.status ": " @payload.body) })
+      SEARCH_API_ANSWERED -> ready when (= @payload.status 200)
+        (let ((found : SearchApiNode? (array/reduce @config.resultsPath (json/parse @payload.body SearchApiNode) (fn acc k (let ((m (as @acc SearchApiMap))) (if (= @m null) null (object/get @m @k null)))))))
+          (let ((items (as @found SearchApiList)))
+            (if (= @items null)
+              (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the search API's answer has no list of results at " (str/join @config.resultsPath ".")) })
+              (let ((hits : [SearchApiHit] (array/map @items (fn it (let ((m (default (as @it SearchApiMap) {}))) { title: (default (as (object/get @m @config.titleField null) string) ""), url: (default (as (object/get @m @config.urlField null) string) ""), snippet: (default (as (object/get @m @config.snippetField null) string) "") })))))
+                (let ((text (str/concat @config.searchLabel ": " @entity.query "\n\n" (if (= (array/len @hits) 0) @config.noResultsText (str/join (array/map @hits (fn h (str/concat @h.title " → " @h.url (if (= @h.snippet "") "" (str/concat "\n" @h.snippet))))) "\n\n")))))
+                  (if (> (str/len @text) @config.maxToolResultChars)
+                    (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the results are longer than the limit of " @config.maxToolResultChars " characters") })
+                    (emit TOOL_RESULT { callId: @entity.callId, result: @text })))))))
+      SEARCH_API_UNREACHABLE -> ready
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the search API could not be reached (" @payload.kind "): " @payload.error) })
+    }
+
+    emits {
+      TOOL_RESULT -> external {
+        callId : string!
+        result : string!
+      }
+        @description "The search's outcome, which std-agent-tool-loop hands back to the model."
+        @tier "internal"
+      TOOL_FAILED -> external {
+        callId : string!
+        error : string!
+      }
+        @description "The search failed or was refused; std-agent-tool-loop hands the reason back to the model."
+        @tier "internal"
+      SEARCH_API_HTTP_SEND { key : string!  method : string!  target : string!  headers : [HttpHeader]!  body : bytes!  stream : string! }
+        @description "Internal: the search request, for the HTTP client."
+        @tier "internal"
+    }
+
+    listens {
+      WEB_SEARCH -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
+        query : string! @description "What to search the web for, in plain words"
+      }
+        @description "Search the web for a phrase and answer each result's title, address and snippet, so a result can be opened with OPEN_PAGE. Use it when you do not have the address of the page you need."
+        @synonyms "google, search the web, look up online, find on the internet"
+      SEARCH_API_ANSWERED { status : number!  body : string! }
+        @tier "internal"
+      SEARCH_API_UNREACHABLE { error : string!  kind : string! }
+        @tier "internal"
+      SearchApiHttp.HTTP_REPLIED -> SEARCH_API_ANSWERED with { status: ?status, body: (default (bytes/to-string ?body) "") } when (= ?key "search")
+      SearchApiHttp.HTTP_FAILED -> SEARCH_API_UNREACHABLE with { error: ?error, kind: ?kind } when (= ?key "search")
+      SearchApiTimeout.TIMED_OUT -> SEARCH_API_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout" } when (= ?key "search")
+    }
+  }
+
+  page boot as AgentWebSearchApiPage -> AgentWebSearchApi, SearchApiHttp, SearchApiHttpFrame, SearchApiTimeout
+}

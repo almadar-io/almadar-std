@@ -1,0 +1,377 @@
+{
+ "atom": "spec/store/store-migration-leave.lolo",
+ "orbital": "LeaveMigrations",
+ "trait": "LeaveStartMigration",
+ "note": "G-CROSS-850: Friday's retypes declared by composing std-store-migration per entity (date, map, rename); each composition reads its own entity raw and writes the converted rows. Each write case reads the row back through a fetch and asserts the stored value.",
+ "cases": [
+  {
+   "id": "run-on-boot-starts-the-migration-when-the-boot-page-opens",
+   "steps": [
+    {
+     "trait": "LeaveStartMigration",
+     "from": "ready",
+     "entity": {
+      "id": "m"
+     },
+     "event": "INIT",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "MIGRATE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-leave-migration-writes-the-date-of-a-stored-datetime",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LeaveRequestRecord",
+          "instances": [
+           {
+            "id": "l1"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "LeaveStartMigration",
+     "from": "sampling",
+     "entity": {
+      "id": "m"
+     },
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l1"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-23T07:00:00.000Z"
+        }
+       ]
+      }
+     },
+     "session": "s1",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "LeaveReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "LEAVE_ROW_STORED",
+        "payload": {
+         "startDate": "2026-11-23"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-churn-migration-maps-an-empty-reason-to-none",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "ClientAccount",
+          "instances": [
+           {
+            "id": "c1"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ChurnReasonMigration",
+     "from": "sampling",
+     "entity": {
+      "id": "m"
+     },
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "c1"
+        },
+        {
+         "entity": "E",
+         "field": "churnReason",
+         "value": ""
+        }
+       ]
+      }
+     },
+     "session": "s1",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ChurnReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "CHURN_ROW_STORED",
+        "payload": {
+         "churnReason": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-contract-migration-moves-the-renamed-field",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "Contract",
+          "instances": [
+           {
+            "id": "k1",
+            "endsOn": "2027-06-30"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ContractEndsMigration",
+     "from": "sampling",
+     "entity": {
+      "id": "m"
+     },
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "k1"
+        },
+        {
+         "entity": "E",
+         "field": "endsOn",
+         "value": "2027-06-30"
+        }
+       ]
+      }
+     },
+     "session": "s1",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ContractReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "CONTRACT_ROW_STORED",
+        "payload": {
+         "expirationDate": "2027-06-30",
+         "endsOn": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-leave-row-already-a-date-is-left-alone",
+   "steps": [
+    {
+     "trait": "LeaveStartMigration",
+     "from": "sampling",
+     "entity": {
+      "id": "m"
+     },
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l1"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-24"
+        }
+       ]
+      }
+     },
+     "session": "s1",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

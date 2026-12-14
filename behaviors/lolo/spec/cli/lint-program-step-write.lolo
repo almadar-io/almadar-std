@@ -1,0 +1,21 @@
+app lint-program-step-write-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint program-step-write <file>`; see the atom."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintProgramStepWriteSpec {
+  expects trait OrbLintProgramStepWrite {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintProgramStepWriteCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintProgramStepWrite, OrbLintProgramStepWriteCli
+}

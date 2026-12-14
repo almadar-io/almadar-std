@@ -1,0 +1,161 @@
+app std-rasm-swipeable-row [
+  version: "0.1.0",
+  description: "std-rasm-swipeable-row — a list row on the Rasm canvas that slides sideways to show action buttons. A press and release that travels `threshold` px or more toward the reading end opens the leftActions behind it, toward the other side the rightActions; a shorter travel, or a release over an open row, closes it. A release over an action emits the configured action event with { action, itemId } and closes the row. Each action paints in the look `<look>/<kind>`, the row in `<look>/body`."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+type RasmSwipeAction = { id : string!, label : MessageKey!, kind : string! }
+
+orbital RasmSwipeableRowOrbital {
+  entity RasmSwipeableRowRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    startX : number @description "The x the press began at." = 0
+    open : "closed" | "left" | "right" @description "Which action set is revealed." = "closed"
+  }
+
+  trait RasmSwipeableRow -> RasmSwipeableRowRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (= ?id (str/concat @config.id ":hit")))
+        (set @entity.startX ?x)
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")) (and (= @entity.open "closed") (>= (if (= @entity.dir "rtl") (- @entity.startX ?x) (- ?x @entity.startX)) @config.threshold) (> (array/len @config.leftActions) 0)))
+        (set @entity.open "left")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")) (and (= @entity.open "closed") (<= (if (= @entity.dir "rtl") (- @entity.startX ?x) (- ?x @entity.startX)) (- 0 @config.threshold)) (> (array/len @config.rightActions) 0)))
+        (set @entity.open "right")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")) (not (or (and (= @entity.open "closed") (>= (if (= @entity.dir "rtl") (- @entity.startX ?x) (- ?x @entity.startX)) @config.threshold) (> (array/len @config.leftActions) 0)) (and (= @entity.open "closed") (<= (if (= @entity.dir "rtl") (- @entity.startX ?x) (- ?x @entity.startX)) (- 0 @config.threshold)) (> (array/len @config.rightActions) 0)))))
+        (set @entity.open "closed")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":act:")))
+        (let ((aid (str/slice ?id (str/len (str/concat @config.id ":act:")) (str/len ?id))))
+          (do
+            (set @entity.open "closed")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SWIPEABLE_ROW_PAINT { n: @entity.paints })
+            (emit @config.action { action: @aid, itemId: @config.itemId })))
+      SWIPEABLE_ROW_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look "/body") null) {})) (rtl (= @entity.dir "rtl")))
+          (let ((lw (* @config.actionWidth (array/len @config.leftActions))) (rw (* @config.actionWidth (array/len @config.rightActions)))) (let ((off (if (= @entity.open "left") @lw (if (= @entity.open "right") (- 0 @rw) 0)))) (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if @rtl (- (+ @r.x @r.w) (+ (+ 12 (if @rtl (- 0 @off) @off)) 0)) (+ @r.x (+ 12 (if @rtl (- 0 @off) @off)))), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font }] (if (= @entity.open "left") (array/map (array/range (array/len @config.leftActions)) (fn i (let ((a (default (array/nth @config.leftActions @i) { id: "", label: "swipeable-row.action", kind: "default" }))) { id: (str/concat @config.id ":act-t:" @a.id), key: @a.label, x: (if @rtl (- (+ @r.x @r.w) (+ (* @i @config.actionWidth) (/ @config.actionWidth 2))) (+ @r.x (* @i @config.actionWidth))), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }))) []) (if (= @entity.open "right") (array/map (array/range (array/len @config.rightActions)) (fn i (let ((a (default (array/nth @config.rightActions @i) { id: "", label: "swipeable-row.action", kind: "default" }))) { id: (str/concat @config.id ":act-t:" @a.id), key: @a.label, x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)) (/ @config.actionWidth 2))) (+ @r.x (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)))), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }))) [])),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":row"), shape: rect, anchor: "top-left", position: { x: (+ @r.x (if @rtl (- 0 @off) @off)), y: @r.y, z: (+ @config.z 2) }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }, { type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: (+ @r.x (if @rtl (- 0 @off) @off)), y: @r.y, z: (+ @config.z 4) }, width: @r.w, height: @r.h, hit: true, semantic: { role: "button", order: @config.order, focused: false } }] (if (= @entity.open "left") (array/flatten (array/map (array/range (array/len @config.leftActions)) (fn i (let ((a (default (array/nth @config.leftActions @i) { id: "", label: "swipeable-row.action", kind: "default" }))) (let ((al (default (object/get @entity.looks (str/concat @config.look "/" @a.kind) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "act-bg:" @a.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (* @i @config.actionWidth) @config.actionWidth)) (+ @r.x (* @i @config.actionWidth))), y: @r.y, z: (+ @config.z 1) }, width: @config.actionWidth, height: @r.h, fill: @al.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "act:" @a.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (* @i @config.actionWidth) @config.actionWidth)) (+ @r.x (* @i @config.actionWidth))), y: @r.y, z: (+ @config.z 3) }, width: @config.actionWidth, height: @r.h, hit: true, semantic: { role: "button", order: (+ @config.order (+ 1 @i)), focused: false } }]))))) []) (if (= @entity.open "right") (array/flatten (array/map (array/range (array/len @config.rightActions)) (fn i (let ((a (default (array/nth @config.rightActions @i) { id: "", label: "swipeable-row.action", kind: "default" }))) (let ((al (default (object/get @entity.looks (str/concat @config.look "/" @a.kind) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "act-bg:" @a.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)) @config.actionWidth)) (+ @r.x (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)))), y: @r.y, z: (+ @config.z 1) }, width: @config.actionWidth, height: @r.h, fill: @al.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "act:" @a.id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)) @config.actionWidth)) (+ @r.x (- @r.w (* (- (array/len @config.rightActions) @i) @config.actionWidth)))), y: @r.y, z: (+ @config.z 3) }, width: @config.actionWidth, height: @r.h, hit: true, semantic: { role: "button", order: (+ @config.order (+ 1 @i)), focused: false } }]))))) [])))) @out)
+          }))))
+      SWIPEABLE_ROW_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      SWIPEABLE_ROW_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      @config.action -> external {
+        action : string!
+        itemId : string!
+      }
+        @description "An action button was released over; its id and the row item."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the control acts on its own ids."
+    }
+
+    config {
+      id : string = "swipeable-row"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the control."
+        @tier "domain"
+      look : string = "swipeable-row"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      label : MessageKey!
+        @label "label"
+        @description "The catalog key of the row text."
+        @tier "domain"
+      leftActions : [RasmSwipeAction] = []
+        @label "leftActions"
+        @description "Buttons revealed by travelling toward the reading end."
+        @tier "domain"
+      rightActions : [RasmSwipeAction] = []
+        @label "rightActions"
+        @description "Buttons revealed by travelling away from the reading end."
+        @tier "domain"
+      threshold : number = 80
+        @label "threshold"
+        @description "The travel in px that opens the row."
+        @tier "domain"
+      itemId : string = ""
+        @label "itemId"
+        @description "The id of the item the row stands for, carried by the action event."
+        @tier "domain"
+      actionWidth : number = 72
+        @label "actionWidth"
+        @description "The width of one action button in px."
+        @tier "domain"
+      action : event = "RASM_ROW_ACTION"
+        @label "action"
+        @description "The event emitted with { action, itemId }."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmSwipeableRowStart -> RasmSwipeableRow
+}

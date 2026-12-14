@@ -29,6 +29,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Set seeded PRNG for deterministic probabilistic sampling; without it a dispatch seeds the stream from one journaled Random ask and a pure evaluation raises',
     hasSideEffects: true,
+    drawsEntropy: true,
     runsOn: 'any',
     returnType: 'void',
     params: [{ name: 'n', type: 'number', description: 'Seed value (integer)' }],
@@ -42,6 +43,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Bernoulli trial: returns true with probability p',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'boolean',
     params: [{ name: 'p', type: 'number', description: 'Probability of true (0 to 1)' }],
     example: '["prob/flip", 0.5] // => true or false with equal probability',
@@ -54,6 +56,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Sample from a Gaussian (normal) distribution',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [
       { name: 'mu', type: 'number', description: 'Mean' },
@@ -69,6 +72,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Sample from a uniform distribution [lo, hi)',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [
       { name: 'lo', type: 'number', description: 'Lower bound (inclusive)' },
@@ -84,6 +88,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Sample from a Beta(alpha, beta) distribution',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [
       { name: 'alpha', type: 'number', description: 'Alpha shape parameter (> 0)' },
@@ -99,6 +104,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Weighted random selection from items',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: tv('T'),
     params: [
       { name: 'items', type: list(tv('T')), description: 'Array of items to choose from' },
@@ -114,6 +120,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Sample from a Poisson distribution',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: INT,
     params: [{ name: 'lambda', type: 'number', description: 'Rate parameter (> 0)' }],
     example: '["prob/poisson", 4] // => non-negative integer, mean ~ 4',
@@ -130,6 +137,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Mark current sample as rejected if predicate is false',
     hasSideEffects: true,
+    drawsEntropy: true,
     runsOn: 'any',
     returnType: 'void',
     params: [{ name: 'predicate', type: 'boolean', description: 'Condition that must hold' }],
@@ -144,6 +152,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Evaluate an expression n times and collect results',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: list(tv('T')),
     params: [
       { name: 'n', type: 'number', description: 'Number of samples' },
@@ -159,6 +168,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 4,
     description: 'Rejection sampling: returns accepted query values',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: list(NUMBER),
     params: [
       { name: 'model', type: 'SExpr', description: 'Model expression (lazy, may call set/condition)' },
@@ -176,6 +186,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 4,
     description: 'Like posterior but returns {mean, variance, samples, acceptRate}',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: shape({ mean: NUMBER, variance: NUMBER, samples: list(NUMBER), acceptRate: NUMBER }),
     params: [
       { name: 'model', type: 'SExpr', description: 'Model expression (lazy)' },
@@ -197,6 +208,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Mean of numeric samples',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [{ name: 'samples', type: list('number'), description: 'Array of numeric samples' }],
     example: '["prob/expected-value", [2, 4, 6, 8]] // => 5',
@@ -209,6 +221,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Population variance of numeric samples',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: 'number',
     params: [{ name: 'samples', type: list('number'), description: 'Array of numeric samples' }],
     example: '["prob/variance", [2, 4, 4, 4, 5, 5, 7, 9]] // => 4',
@@ -221,6 +234,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Bin numeric samples into a histogram',
     hasSideEffects: false,
+    drawsEntropy: true,
     failable: {},
     returnType: nullable(shape({ binEdges: list(NUMBER), counts: list(INT) })),
     params: [
@@ -237,6 +251,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Get the p-th percentile (0-100) from samples',
     hasSideEffects: false,
+    drawsEntropy: true,
     failable: {},
     returnType: nullable('number'),
     params: [
@@ -253,6 +268,7 @@ export const PROB_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 2,
     description: 'Compute symmetric credible interval from samples',
     hasSideEffects: false,
+    drawsEntropy: true,
     failable: {},
     returnType: nullable(tuple(NUMBER, NUMBER)),
     params: [

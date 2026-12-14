@@ -1,0 +1,135 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-infinite-scroll-sentinel.lolo",
+ "trait": "RasmInfiniteScrollSentinel",
+ "cases": [
+  {
+   "id": "near-the-end-asks-for-more",
+   "config": {
+    "id": "s",
+    "scroller": "list",
+    "threshold": 200
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_SCROLLED",
+     "payload": {
+      "id": "list",
+      "offset": 900,
+      "max": 1000
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "INFINITE_SCROLL_LOAD_MORE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-far-from-the-end-asks-for-nothing",
+   "config": {
+    "id": "s",
+    "scroller": "list",
+    "threshold": 200
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_SCROLLED",
+     "payload": {
+      "id": "list",
+      "offset": 100,
+      "max": 1000
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "INFINITE_SCROLL_LOAD_MORE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-load-still-running-asks-once",
+   "config": {
+    "id": "s",
+    "scroller": "list",
+    "threshold": 200
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_SCROLLED",
+     "payload": {
+      "id": "list",
+      "offset": 900,
+      "max": 1000
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "INFINITE_SCROLL_LOAD_MORE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_SCROLLED",
+     "payload": {
+      "id": "list",
+      "offset": 950,
+      "max": 1000
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "INFINITE_SCROLL_LOAD_MORE"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -43,7 +43,7 @@ orbital OrbLintRuiEffectsOrbital {
     vocabUnread : boolean = false
   }
 
-  trait OrbLintRuiEffects -> OrbLintRuiEffectsRun [optimistic] {
+  trait OrbLintRuiEffects -> OrbLintRuiEffectsRun {
     initial: ready
 
     state ready {
@@ -94,7 +94,7 @@ orbital OrbLintRuiEffectsOrbital {
                                                             (let ((en (object/get @patO "entity" null)))
                                                               (let ((ent (if (and @aRui (validate/string @en) (not (str/startsWith @en (quote "@"))) (array/includes @dp (object/get @patO "type" ""))) @en ""))
                                                                     (slotF (if (and (validate/string @sres) (not (array/includes @validSlots @sres)) (not (str/startsWith @sres (quote "@config."))))
-                                                                      [{ code: @config.codes.ruiInvalidSlot.code, path: @ep, message: (str/concat "Invalid slot: '" @sres "'"), suggestion: "", severity: "error" }]
+                                                                      (let ((fd : [OrbFinding] [{ code: @config.codes.ruiInvalidSlot.code, path: @ep, message: (str/concat "Invalid slot: '" @sres "'"), suggestion: "", severity: "error" }])) @fd)
                                                                       []))
                                                                     (posF (if (and @aRui (!= @pat null) (array/some (object/get @roots (str/concat @oi "-" @tj) []) (fn r (str/startsWith @r (quote "@trait")))))
                                                                       (let ((hits (let ((h0 (tree/fold @pat (fn (n k)
@@ -113,9 +113,9 @@ orbital OrbLintRuiEffectsOrbital {
                                                                                              g: (str/concat "Move the @trait reference into a `children:` array — e.g. delete the `" @kk ":` prop and add `" (object/get @h "s") "` as an element of the enclosing `children: [ …, " (object/get @h "s") " ]` (custom props like `" @kk "` are not slots) — or use a pattern prop that accepts a node (e.g. `front`, `back`)") }])
                                                                                         [{ p: (str/concat "." @kk (object/get @h "p")), s: (object/get @h "s"), open: false, m: (object/get @h "m"), g: (object/get @h "g") }]))))))))
                                                                                 [])))) EfVal))) (if (validate/array @h0) @h0 []))))
-                                                                        (array/map @hits (fn h { code: @config.codes.bindingTraitInvalidPosition.code, path: (str/concat @ppath (object/get @h "p")),
+                                                                        (array/map @hits (fn h (let ((fd : OrbFinding { code: @config.codes.bindingTraitInvalidPosition.code, path: (str/concat @ppath (object/get @h "p")),
                                                                             message: (if (object/get @h "open") (str/concat (quote "@trait binding '") (object/get @h "s") "' appears in prop '" "<root>" "' of pattern '" "<unknown>" "'; allowed positions are `children: [...]` and `node`-typed props") (object/get @h "m")),
-                                                                            suggestion: (if (object/get @h "open") (str/concat "Move the @trait reference into a `children:` array — e.g. delete the `" "<root>" ":` prop and add `" (object/get @h "s") "` as an element of the enclosing `children: [ …, " (object/get @h "s") " ]` (custom props like `" "<root>" "` are not slots) — or use a pattern prop that accepts a node (e.g. `front`, `back`)") (object/get @h "g")), severity: "error" })))
+                                                                            suggestion: (if (object/get @h "open") (str/concat "Move the @trait reference into a `children:` array — e.g. delete the `" "<root>" ":` prop and add `" (object/get @h "s") "` as an element of the enclosing `children: [ …, " (object/get @h "s") " ]` (custom props like `" "<root>" "` are not slots) — or use a pattern prop that accepts a node (e.g. `front`, `back`)") (object/get @h "g")), severity: "error" })) @fd))))
                                                                       [])))
                                                                 { j: @ej, fe: (if (and (validate/string @hd) (>= @alen 2) (= @hd "fetch") (validate/string (array/nth @ea 1))) (array/nth @ea 1) ""),
                                                                   re: @ent, fs: (array/concat @slotF @posF) }))))))))))))
@@ -134,12 +134,12 @@ orbital OrbLintRuiEffectsOrbital {
                                         (let ((x (array/nth @info @ti)))
                                           (let ((have (object/get @avail (object/get @x "to") [])) (fe (object/get @x "fetched")))
                                             (array/map (array/filter (object/get @x "rendered") (fn r (and (not (array/includes @fe (object/get @r "re"))) (not (array/includes @have (object/get @r "re"))))))
-                                              (fn r { code: @config.codes.effMissingFetchForEntity.code, path: (str/concat @tpath ".stateMachine.transitions[" @ti "].effects[" (object/get @r "j") "]"),
+                                              (fn r (let ((fd : OrbFinding { code: @config.codes.effMissingFetchForEntity.code, path: (str/concat @tpath ".stateMachine.transitions[" @ti "].effects[" (object/get @r "j") "]"),
                                                       message: (str/concat "render-ui references entity '" (object/get @r "re") "' but no [\"fetch\", \"" (object/get @r "re") "\"] effect exists in this or any predecessor transition"),
-                                                      suggestion: (str/concat "Add [\"fetch\", \"" (object/get @r "re") "\"] before the render-ui effect so the pattern has data to display"), severity: "error" })))))))))))
+                                                      suggestion: (str/concat "Add [\"fetch\", \"" (object/get @r "re") "\"] before the render-ui effect so the pattern has data to display"), severity: "error" })) @fd))))))))))))
                                 (array/flatten (array/map (array/zip @info @fetchF) (fn pr
                                   (array/concat (object/get (array/nth @pr 0) "fs") (if @anyRend (array/nth @pr 1) []))))))))))))))))))))
-[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the structural index (LINT_INDEX), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+(let ((fd : [OrbFinding] [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the structural index (LINT_INDEX), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX before LINT_INPUT; this rule did not hear it", severity: "error" }])) @fd)))
         (set @entity.indexed false)
         (emit LINT_FINISH { })
       LINT_FINISH -> ready

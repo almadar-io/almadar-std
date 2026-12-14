@@ -3,7 +3,7 @@
   "trait": "BuilderPipeline",
   "cases": [
     {
-      "id": "a-catalog-tier-over-rows-without-vectors-fails-the-build-naming-the-row",
+      "id": "a-catalog-step-asks-the-catalog-with-vectors",
       "steps": [
         {
           "from": "searching",
@@ -15,19 +15,42 @@
             ],
             "step": 0
           },
-          "event": "CATALOG_LISTED",
-          "payload": {
-            "result": [
+          "event": "STEP",
+          "payload": {},
+          "expect": {
+            "emits": [
               {
-                "behavior": "std/a",
-                "description": "d",
-                "traits": [],
-                "value": {
-                  "behavior": "std/a"
-                },
-                "vectors": {}
+                "event": "CATALOG_VECTORS_ASK",
+                "payload": {
+                  "paths": [
+                    "almadar-std/ui/core/molecules"
+                  ],
+                  "exposure": [],
+                  "traits": true
+                }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-catalog-ask-fails-the-build-with-the-reason",
+      "steps": [
+        {
+          "from": "searching",
+          "entity": {
+            "id": "b",
+            "queryVector": [
+              1,
+              0
+            ],
+            "step": 0
+          },
+          "event": "CATALOG_VECTORS_REFUSED",
+          "payload": {
+            "code": "ORB_CATALOG_UNREAD",
+            "detail": "no catalog"
           },
           "expect": {
             "state": "failed",
@@ -35,7 +58,7 @@
               {
                 "event": "BUILD_REJECTED",
                 "payload": {
-                  "error": "candidate std/a has no embedding vector: a plain behavior/catalog listing carries none, and a tier ranks by meaning only over rows from std-catalog-vectors",
+                  "error": "no catalog",
                   "errors": []
                 }
               }
@@ -48,7 +71,10 @@
       ]
     },
     {
-      "id": "control-a-catalog-tier-over-rows-with-vectors-ranks-them",
+      "id": "control-catalog-rows-with-vectors-go-to-the-ranking-with-the-request-vector",
+      "defaults": [
+        "BuilderRank"
+      ],
       "steps": [
         {
           "from": "searching",
@@ -60,11 +86,14 @@
             ],
             "step": 0
           },
-          "event": "CATALOG_LISTED",
+          "event": "CATALOG_VECTORS_ROWS",
           "payload": {
-            "result": [
+            "rows": [
               {
                 "behavior": "std/a",
+                "package": "almadar-std",
+                "topic": "ui",
+                "level": "atom",
                 "description": "d",
                 "traits": [],
                 "value": {
@@ -76,6 +105,107 @@
                     0
                   ]
                 }
+              }
+            ],
+            "model": "m"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BLD_RANK",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "std/a",
+                      "package": "almadar-std",
+                      "topic": "ui",
+                      "level": "atom",
+                      "description": "d",
+                      "traits": [],
+                      "value": {
+                        "behavior": "std/a"
+                      },
+                      "vectors": {
+                        "description": [
+                          1,
+                          0
+                        ]
+                      }
+                    }
+                  ],
+                  "queryVector": [
+                    1,
+                    0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-ranking-refusal-fails-the-build-naming-the-row",
+      "steps": [
+        {
+          "from": "searching",
+          "entity": {
+            "id": "b",
+            "queryVector": [
+              1,
+              0
+            ],
+            "step": 0
+          },
+          "event": "BLD_RANK_REFUSED",
+          "payload": {
+            "code": "ORB_VECTOR_ROW_UNEMBEDDED",
+            "detail": "candidate std/a has no embedding vector: a plain behavior/catalog listing carries none, and a ranking by meaning needs rows from std-catalog-vectors"
+          },
+          "expect": {
+            "state": "failed",
+            "emits": [
+              {
+                "event": "BUILD_REJECTED",
+                "payload": {
+                  "error": "candidate std/a has no embedding vector: a plain behavior/catalog listing carries none, and a ranking by meaning needs rows from std-catalog-vectors",
+                  "errors": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "RANKED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-ranked-rows-become-the-tier-s-candidates-best-first",
+      "steps": [
+        {
+          "from": "searching",
+          "entity": {
+            "id": "b",
+            "queryVector": [
+              1,
+              0
+            ],
+            "step": 0
+          },
+          "event": "BLD_RANKED",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "std/a",
+                "package": "almadar-std",
+                "topic": "ui",
+                "level": "atom",
+                "description": "d",
+                "value": {
+                  "behavior": "std/a"
+                },
+                "score": 1
               }
             ]
           },
@@ -104,7 +234,7 @@
           },
           "event": "BUILD_STAMPED",
           "payload": {
-            "result": {
+            "value": {
               "behavior": "./orbitals/card",
               "value": {
                 "behavior": "./orbitals/card"
@@ -183,7 +313,7 @@
           },
           "event": "BUILD_STAMPED",
           "payload": {
-            "result": {
+            "value": {
               "behavior": "./orbitals/card",
               "value": {
                 "behavior": "./orbitals/card"
@@ -261,7 +391,7 @@
           },
           "event": "BUILD_STAMPED",
           "payload": {
-            "result": {
+            "value": {
               "behavior": "./orbitals/card",
               "value": {
                 "behavior": "./orbitals/card"

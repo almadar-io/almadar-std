@@ -37,7 +37,7 @@ orbital OrbEvaluateOrbital {
     }
   }
 
-  trait OrbEvaluate -> EvaluateRun [optimistic] {
+  trait OrbEvaluate -> EvaluateRun {
     initial: ready
 
     state ready {
@@ -68,7 +68,7 @@ orbital OrbEvaluateOrbital {
       EVALUATE_ANSWERED -> internal {
         status : number!
         body : string!
-        stderr : string
+        stderr : string?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
@@ -109,13 +109,13 @@ orbital OrbEvaluateOrbital {
         @description "std-args's ARGS_PARSED."
       ArgsCli.ARGS_PARSED -> EVALUATE_ARGS_DONE
       EvaluateEngine.EVALUATE_ANSWERED -> EVALUATE_DONE
-      EVALUATE_DONE { status : number!  body : string!  stderr : string }
+      EVALUATE_DONE { status : number!  body : string!  stderr : string? }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
   }
 
-  trait EvaluateEngine -> EvaluateRun [optimistic] {
+  trait EvaluateEngine -> EvaluateRun {
     initial: idle
 
     state idle {
@@ -142,13 +142,13 @@ orbital OrbEvaluateOrbital {
       INIT -> reading
       EVALUATE_FAILED -> idle
         (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      EVALUATE_CHUNK -> reading when (not @payload.eof)
-        (set @entity.source (bytes/concat [@entity.source @payload.data]))
+      EVALUATE_CHUNK -> reading when (not @payload.value.eof)
+        (set @entity.source (bytes/concat [@entity.source @payload.value.data]))
         (os/stdin-read 65536 { key: "stdin" emit: { success: EVALUATE_CHUNK, failure: EVALUATE_FAILED } })
-      EVALUATE_CHUNK -> idle when (and @payload.eof (= (bytes/to-string (bytes/concat [@entity.source @payload.data])) null))
+      EVALUATE_CHUNK -> idle when (and @payload.value.eof (= (bytes/to-string (bytes/concat [@entity.source @payload.value.data])) null))
         (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: "Error: standard input is not valid UTF-8 text" })
-      EVALUATE_CHUNK -> checking when (and @payload.eof (!= (bytes/to-string (bytes/concat [@entity.source @payload.data])) null))
-        (set @entity.text (default (bytes/to-string (bytes/concat [@entity.source @payload.data])) ""))
+      EVALUATE_CHUNK -> checking when (and @payload.value.eof (!= (bytes/to-string (bytes/concat [@entity.source @payload.value.data])) null))
+        (set @entity.text (default (bytes/to-string (bytes/concat [@entity.source @payload.value.data])) ""))
         (emit EVALUATE_CHECK { })
     }
 
@@ -178,16 +178,16 @@ orbital OrbEvaluateOrbital {
         (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       EVALUATE_ENV -> idle when (= (json/parse (str/trim @entity.text) EvaluateJson) null)
         (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: "Error: JSON parse error: invalid JSON" })
-      EVALUATE_ENV -> evaluating when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (= (str/trim (default @payload.value "")) ""))
+      EVALUATE_ENV -> evaluating when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (= (str/trim (default @payload.value.value "")) ""))
         (emit EVALUATE_EVAL { expr: (json/parse (str/trim @entity.text) EvaluateJson), entity: (if @entity.hasEntity (default (json/parse @entity.entityText EvaluateObject) {}) {}), payload: (if @entity.hasPayload (default (json/parse @entity.payloadText EvaluateObject) {}) {}), hasIdentity: true })
-      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value "")) "{") (not (json/valid (str/trim (default @payload.value ""))))))
-        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona is not valid JSON: " (str/trim (default @payload.value ""))) })
-      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value "")) "{") (json/valid (str/trim (default @payload.value ""))) (not (let ((u (json/parse (str/trim (default @payload.value "")) EvaluateObject))) (if (= @u null) false (let ((idv (if (!= (object/get @u "id") null) (object/get @u "id") (object/get @u "uid")))) (and (validate/string @idv) (!= @idv ""))))))))
-        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona needs an \"id\" (or \"uid\"): " (str/trim (default @payload.value ""))) })
-      EVALUATE_ENV -> evaluating when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value "")) "{") (json/valid (str/trim (default @payload.value ""))) (!= (json/parse (str/trim (default @payload.value "")) EvaluateObject) null) (let ((u (json/parse (str/trim (default @payload.value "")) EvaluateObject))) (if (= @u null) false (let ((idv (if (!= (object/get @u "id") null) (object/get @u "id") (object/get @u "uid")))) (and (validate/string @idv) (!= @idv "")))))))
-        (emit EVALUATE_EVAL { expr: (json/parse (str/trim @entity.text) EvaluateJson), entity: (if @entity.hasEntity (default (json/parse @entity.entityText EvaluateObject) {}) {}), payload: (if @entity.hasPayload (default (json/parse @entity.payloadText EvaluateObject) {}) {}), hasIdentity: true, identity: (json/parse (str/trim (default @payload.value "")) EvaluateObject) })
-      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (!= (str/trim (default @payload.value "")) "") (not (str/startsWith (str/trim (default @payload.value "")) "{"))))
-        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona \"" (str/trim (default @payload.value "")) "\" is a bare id/role, which resolves against an app's declared [identity] roster — this schema-less probe accepts only the JSON persona form (e.g. {\"id\":\"member-1\",\"role\":\"member\"}).") })
+      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value.value "")) "{") (not (json/valid (str/trim (default @payload.value.value ""))))))
+        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona is not valid JSON: " (str/trim (default @payload.value.value ""))) })
+      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value.value "")) "{") (json/valid (str/trim (default @payload.value.value ""))) (not (let ((u (json/parse (str/trim (default @payload.value.value "")) EvaluateObject))) (if (= @u null) false (let ((idv (if (!= (object/get @u "id") null) (object/get @u "id") (object/get @u "uid")))) (and (validate/string @idv) (!= @idv ""))))))))
+        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona needs an \"id\" (or \"uid\"): " (str/trim (default @payload.value.value ""))) })
+      EVALUATE_ENV -> evaluating when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (str/startsWith (str/trim (default @payload.value.value "")) "{") (json/valid (str/trim (default @payload.value.value ""))) (!= (json/parse (str/trim (default @payload.value.value "")) EvaluateObject) null) (let ((u (json/parse (str/trim (default @payload.value.value "")) EvaluateObject))) (if (= @u null) false (let ((idv (if (!= (object/get @u "id") null) (object/get @u "id") (object/get @u "uid")))) (and (validate/string @idv) (!= @idv "")))))))
+        (emit EVALUATE_EVAL { expr: (json/parse (str/trim @entity.text) EvaluateJson), entity: (if @entity.hasEntity (default (json/parse @entity.entityText EvaluateObject) {}) {}), payload: (if @entity.hasPayload (default (json/parse @entity.payloadText EvaluateObject) {}) {}), hasIdentity: true, identity: (json/parse (str/trim (default @payload.value.value "")) EvaluateObject) })
+      EVALUATE_ENV -> idle when (and (!= (json/parse (str/trim @entity.text) EvaluateJson) null) (and (!= (str/trim (default @payload.value.value "")) "") (not (str/startsWith (str/trim (default @payload.value.value "")) "{"))))
+        (emit EVALUATE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Persona \"" (str/trim (default @payload.value.value "")) "\" is a bare id/role, which resolves against an app's declared [identity] roster — this schema-less probe accepts only the JSON persona form (e.g. {\"id\":\"member-1\",\"role\":\"member\"}).") })
     }
 
     state evaluating {
@@ -208,7 +208,7 @@ orbital OrbEvaluateOrbital {
       EVALUATE_ANSWERED -> external {
         status : number!
         body : string!
-        stderr : string
+        stderr : string?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
@@ -217,13 +217,12 @@ orbital OrbEvaluateOrbital {
         @description "Internal: check the expression and the JSON flags."
         @tier "internal"
       EVALUATE_CHUNK {
-        data : bytes!
-        eof : boolean!
+        value : { data : bytes!  eof : boolean! }!
       }
         @description "os/stdin-read: one chunk of standard input."
         @tier "internal"
       EVALUATE_ENV {
-        value : string
+        value : { value : string }!
       }
         @description "os/getenv: ALMADAR_PERSONA."
         @tier "internal"

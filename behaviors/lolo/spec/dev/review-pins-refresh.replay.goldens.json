@@ -1,0 +1,69 @@
+{
+  "atom": "dev/atoms/std-review-pins.lolo",
+  "trait": "ReviewPinsRefresh",
+  "note": "The refresh clock runs on the server, so no browser copy of the board rides its tick: the board's PINS_LIVE sets the flag the background tick reads, and a restarted host re-initialises it from its default (not live) until the board reports again.",
+  "cases": [
+    {
+      "id": "a moving pin state turns the refresh on",
+      "entity": {
+        "live": false
+      },
+      "steps": [
+        {
+          "event": "PINS_LIVE",
+          "payload": {
+            "live": true,
+            "subject": "project-friday/1.0.0"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "live": true
+            }
+          },
+          "from": "ready"
+        }
+      ]
+    },
+    {
+      "id": "CONTROL settled pin states turn the refresh off",
+      "entity": {
+        "live": true
+      },
+      "steps": [
+        {
+          "event": "PINS_LIVE",
+          "payload": {
+            "live": false,
+            "subject": "project-friday/1.0.0"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "live": false
+            }
+          },
+          "from": "ready"
+        }
+      ]
+    },
+    {
+      "id": "a restarted host starts the refresh from its default, not from a client copy",
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "live": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

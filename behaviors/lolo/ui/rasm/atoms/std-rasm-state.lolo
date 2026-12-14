@@ -73,7 +73,7 @@ orbital RasmStateOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= (default ?kind "") ""))
+      RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= ?kind null))
         (set @entity.kind ?kind)
         (set @entity.title (default ?title ""))
         (set @entity.body (default ?body ""))
@@ -86,7 +86,7 @@ orbital RasmStateOrbital {
         (set @entity.actionParams (default ?actionParams {}))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
-      RASM_STATE_SET -> ready when (and (= ?id @config.id) (= (default ?kind "") ""))
+      RASM_STATE_SET -> ready when (and (= ?id @config.id) (= ?kind null))
         (set @entity.title (default ?title ""))
         (set @entity.body (default ?body ""))
         (set @entity.titleKey (default ?titleKey null))
@@ -198,7 +198,7 @@ orbital RasmStateOrbital {
         @description "Take this block's rect when it is placed and repaint."
       RASM_ENTER { order : [string]!  staggerMs : number!  entries : [RasmEntryItem] }
         @description "Play the entry choreography when this block's id is in the order."
-      RASM_STATE_SET { id : string!  kind : "loading" | "empty" | "error" | "notice" | "hidden"  title : string  body : string  action : string  titleKey : MessageKey  titleParams : RasmTextParams  bodyKey : MessageKey  bodyParams : RasmTextParams  actionLabelKey : MessageKey  actionParams : RasmTextParams }
+      RASM_STATE_SET { id : string!  kind : ("loading" | "empty" | "error" | "notice" | "hidden")?  title : string  body : string  action : string  titleKey : MessageKey  titleParams : RasmTextParams  bodyKey : MessageKey  bodyParams : RasmTextParams  actionLabelKey : MessageKey  actionParams : RasmTextParams }
         @description "Show this kind, with this literal title, body and action label, when the id is this block's, and repaint. A kind it leaves out keeps the current one; a title, body or action it leaves out brings back the kind's catalog key (no action label, no button unless actionShown). titleKey and bodyKey name another catalog key for the title or body, with titleParams and bodyParams filling its placeholders (a key it leaves out brings back the kind's own); actionLabelKey with actionParams labels the action button by key and shows it; a key wins over a literal given beside it."
       RASM_FOCUS { id : string! }
         @description "Focus moved; the action button is focused when the id is its own, any other id clears it."

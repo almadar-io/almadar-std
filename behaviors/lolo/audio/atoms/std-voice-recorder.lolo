@@ -107,14 +107,14 @@ orbital VoiceRecorderOrbital {
         (cancel-call "recorder")
         (emit WAV_CANCEL {})
       MIC_FRAME -> recording
-        (let ((count (math/floor (/ (bytes/length ?data) (* 2 (math/max 1 @entity.channels))))))
+        (let ((count (math/floor (/ (bytes/length ?value.data) (* 2 (math/max 1 @entity.channels))))))
           (let ((reads (array/range 0 (* @count @entity.channels) (math/max 1 @config.levelStride))))
-            (let ((squares (+ @entity.bucketSquares (array/reduce @reads 0 (fn acc at (+ @acc (let ((s (default (bytes/read-int ?data (* @at 2) 2 "le") 0))) (* @s @s)))))))
+            (let ((squares (+ @entity.bucketSquares (array/reduce @reads 0 (fn acc at (+ @acc (let ((s (default (bytes/read-int ?value.data (* @at 2) 2 "le") 0))) (* @s @s)))))))
                   (read (+ @entity.bucketReads (array/len @reads)))
                   (covered (+ @entity.bucketSamples @count))
                   (due (math/max 1 (math/round (/ (* @entity.rate @config.levelMs) 1000)))))
               (do
-                (emit WAV_APPEND { data: ?data })
+                (emit WAV_APPEND { data: ?value.data })
                 (set @entity.samples (+ @entity.samples @count))
                 (if (>= @covered @due)
                   (do
@@ -252,10 +252,10 @@ orbital VoiceRecorderOrbital {
       MIC_OPEN { rate : number!, channels : number!, key : string }
         @description "Internal: the microphone opened at this format."
         @tier "internal"
-      MIC_FAILED { error : string, kind : string, key : string }
+      MIC_FAILED { error : string, kind : string }
         @description "Internal: the microphone could not be opened, or it stopped."
         @tier "internal"
-      MIC_FRAME { data : bytes!, key : string }
+      MIC_FRAME { value : { data : bytes! }!, key : string }
         @description "Internal: frames the microphone heard, 16-bit signed little-endian."
         @tier "internal"
       WAV_PEEKED { data : bytes!, durationMs : number!, bytes : number! }

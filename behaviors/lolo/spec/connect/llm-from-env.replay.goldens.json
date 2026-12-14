@@ -1,0 +1,231 @@
+{
+  "atom": "connect/atoms/std-llm.lolo",
+  "trait": "LlmClient",
+  "note": "std-llm request knobs: openrouter provider routing, reasoning switch, tool temperature and parallel calls, cache control, classify instructions and classify-many reasoning, first-byte timeout with one re-send, and the temperature-0 response cache",
+  "cases": [
+    {
+      "id": "from-env-reads-the-provider-base-path-and-model-once-at-init",
+      "note": "fromEnv on: INIT asks for the six variables in order, each answer sets its field, and the client ends in idle (a request is then sent, not refused)",
+      "config": {
+        "fromEnv": true
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "lmstudio"
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "/v1"
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "qwen"
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            }
+          ],
+          "expect": {
+            "state": "configuring",
+            "entity": {
+              "envProvider": "lmstudio",
+              "envBasePath": "/v1",
+              "envModel": "qwen",
+              "envEmbedProvider": "openrouter",
+              "envEmbedBasePath": "/api/v1",
+              "envEmbedModel": "baai/bge-base-en-v1.5"
+            }
+          }
+        },
+        {
+          "event": "LLM_GENERATE",
+          "payload": {
+            "userPrompt": "hi",
+            "key": "k1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "from-env-a-provider-outside-the-choices-fails-every-request-by-name",
+      "note": "fromEnv on: LLM_PROVIDER=nope ends in misconfigured and a request fails with env-invalid naming it",
+      "config": {
+        "fromEnv": true
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": "nope"
+              }
+            }
+          ],
+          "expect": {
+            "state": "configuring",
+            "entity": {
+              "envError": "LLM_PROVIDER \"nope\" is not one of openai, anthropic, deepseek, kimi, openrouter, orbgen, masar, lmstudio"
+            }
+          }
+        },
+        {
+          "event": "LLM_GENERATE",
+          "payload": {
+            "userPrompt": "hi",
+            "key": "k1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "code": "env-invalid",
+                  "message": "LLM_PROVIDER \"nope\" is not one of openai, anthropic, deepseek, kimi, openrouter, orbgen, masar, lmstudio",
+                  "key": "k1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_CHAT_SEND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-from-env-blank-variables-keep-the-knobs",
+      "note": "control: every variable blank keeps its knob (the atom's own defaults here)",
+      "config": {
+        "fromEnv": true
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "answers": [
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            },
+            {
+              "operator": "os/getenv",
+              "ok": {
+                "value": ""
+              }
+            }
+          ],
+          "expect": {
+            "state": "configuring",
+            "entity": {
+              "envProvider": "openai",
+              "envBasePath": "/v1",
+              "envModel": "gpt-4o",
+              "envEmbedProvider": "openrouter",
+              "envEmbedBasePath": "/api/v1",
+              "envEmbedModel": "baai/bge-base-en-v1.5"
+            }
+          }
+        },
+        {
+          "event": "LLM_GENERATE",
+          "payload": {
+            "userPrompt": "hi",
+            "key": "k1"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-from-env-init-reads-no-environment",
+      "note": "control: fromEnv off, INIT stays idle and asks the host nothing",
+      "config": {
+        "fromEnv": false
+      },
+      "steps": [
+        {
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": []
+          }
+        }
+      ]
+    }
+  ]
+}

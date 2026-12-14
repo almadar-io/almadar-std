@@ -3,9 +3,9 @@ app std-orb-profile [
   inbound: ["cli-profile"],
   sys: [processes, self-signal],
   exec: [env ORB_CHROME, "samply"],
-  env: ["ALMADAR_PERSONA_OWNS", "ORB_CHROME", "PATH", "HOME"],
+  env: ["ALMADAR_PERSONA_OWNS", "PATH", "HOME"],
   net: { "127.0.0.1:9333": [tcp] },
-  fs: { cwd: "**/*.lolo": [read], "/**/*.lolo": [read], cwd: ".orbital/profile/**": [read, write, create], cwd: ".orbital": [create], cwd: ".orbital/profile": [create], env HOME: ".almadar/profile": [create], env HOME: ".almadar/profile/samply/": [create, read], env HOME: ".almadar/profile/samply/**": [read] },
+  fs: { cwd: "**/*.lolo": [read], cwd: ".orbital/profile/**": [read, write, create], cwd: ".orbital": [create], env HOME: ".almadar/profile": [create], env HOME: ".almadar/profile/samply/": [create, read], env HOME: ".almadar/profile/samply/**": [read] },
   description: "std-orb-profile — the `orb profile <program.lolo> | catalog [--limit N] [--report json]` command (P-034): it measures where a program's own steps spend their time and allocations, on the kernel (EXEC-COST-1). `orb profile <file>` walks the program's transitions with std-verify-walk (cost on, validate off: every plannable row played once from its own state) and folds each played outcome's cost into std-trace-cost. `orb profile catalog` lists the installed behaviors under std and almadar-behaviors (specs left out), resolves each one's file and walks it the same way, one after the other, timing each behavior from its resolve to its walk's answer and reading this process's resident memory after each (std-process-sample), so a behavior that leaves memory behind shows as growth; --limit walks only the first N; --only a,b names the behaviors to profile (in any mode that lists them), the rest left out. A behavior that does not resolve, or whose walk fails, is listed with its error and the run goes on. The answer (status 200) is the report: the behaviors by wall time, the steps by total time (count, median, 95th percentile, allocations and bytes, per behavior, trait and event), the effects by operator the same way, the process's memory at the start, the end and its peak, the kernel's held bytes at the end (std-orb-stats), and how many outcomes carried no cost; --report json answers the same as JSON. A usage error answers status 400 (exit 2). What this does not measure yet is said in the report: the browser (std-cdp-profile) and hot Rust functions (std-samply) join this command next."
 ]
 ;; @capabilities "profile where a program's or the behavior catalog's steps spend time and memory"
@@ -72,6 +72,7 @@ orbital OrbProfileOrbital {
     hot : [ProfileHotFunction] = []
     hotSamples : number = 0
     hotError : string = ""
+    hotFile : string = ""
     tableReady : boolean = false
     steps : [ProfileRanked] = []
     effects : [ProfileRanked] = []
@@ -225,7 +226,9 @@ orbital OrbProfileOrbital {
       INIT -> ready
       PROFILE_CALLED -> ready when (== (json/parse (default @payload.rawBody "") ProfileArgs) null)
         (emit PROFILE_ANSWERED { status: 500, body: "profile: the call's arguments could not be read" })
-      PROFILE_CALLED -> starting when (!= (json/parse (default @payload.rawBody "") ProfileArgs) null)
+      PROFILE_CALLED -> ready when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply"] @a))))))
+        (emit PROFILE_ANSWERED { status: 400, body: "usage: orb profile <program.lolo> | catalog | launchpad [--limit N] [--only a,b] [--report json] [--samply] [--pid N] [--settle MS] [--cycles N] [--heap] [--cpu] [--clicks] [--machine [full]] [--base URL]" })
+      PROFILE_CALLED -> starting when (and (!= (json/parse (default @payload.rawBody "") ProfileArgs) null) (not (array/some (object/get (default (json/parse (default @payload.rawBody "") ProfileArgs) { argv: [], cwd: "" }) "argv") (fn a (and (str/startsWith @a "--") (not (array/includes ["--report", "--limit", "--pid", "--settle", "--cycles", "--only", "--heap", "--cpu", "--machine", "--clicks", "--base", "--sampled", "--samply"] @a)))))))
         (let ((args : ProfileArgs (json/parse (default @payload.rawBody "") ProfileArgs)))
           (let ((argv @args.argv))
             (do
@@ -264,14 +267,14 @@ orbital OrbProfileOrbital {
     state starting {
       INIT -> starting
       PROFILE_PID -> starting when (and @entity.samply (= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (emit PROFILE_SAMPLY_START { key: (str/concat "profile-launchpad-" @entity.launchpadPid), pid: @entity.launchpadPid, rateHz: 100 })
       PROFILE_PID -> starting when (and @entity.samply (!= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (os/current-exe { emit: { success: PROFILE_EXE, failure: PROFILE_EXE_FAILED } })
       PROFILE_EXE -> recording
         (set @entity.samplyState "running")
-        (emit PROFILE_SAMPLY_RECORD { key: (str/concat "profile-" @entity.pid), rateHz: 100, argv: (array/concat [?path, "profile"] (array/filter @entity.argv (fn a (!= @a "--samply"))) ["--sampled"]) })
+        (emit PROFILE_SAMPLY_RECORD { key: (str/concat "profile-" @entity.pid), rateHz: 100, argv: (array/concat [?value.path, "profile"] (array/filter @entity.argv (fn a (!= @a "--samply"))) ["--sampled"]) })
       PROFILE_EXE_FAILED -> ready
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: this binary's path could not be read: " ?error) })
       PROFILE_SAMPLY_STARTED -> browsing when (= @entity.mode "launchpad")
@@ -280,13 +283,13 @@ orbital OrbProfileOrbital {
       PROFILE_SAMPLY_FAILED -> ready
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: samply could not start (" ?code "): " ?error) })
       PROFILE_PID -> browsing when (and (not @entity.samply) (= @entity.mode "launchpad"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (emit PROFILE_CHROME_START {})
       PROFILE_PID -> listing when (and (not @entity.samply) (= @entity.mode "catalog"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (behavior/catalog { paths: ["std", "almadar-behaviors"], exposure: [] } { traits: false, emit: { success: PROFILE_CATALOG, failure: PROFILE_FAILED } })
       PROFILE_PID -> walking when (and (not @entity.samply) (= @entity.mode "file"))
-        (set @entity.pid ?pid)
+        (set @entity.pid ?value.pid)
         (set @entity.queue [])
         (set @entity.current "program")
         (set @entity.startedAt @now)
@@ -301,7 +304,10 @@ orbital OrbProfileOrbital {
         (let ((functions : [ProfileHotFunction] ?functions))
           (emit PROFILE_ANSWERED { status: 200, body: (str/join (array/concat
             [?output, (str/concat "Hot functions of the walking process (samply, " ?samples " samples at 100 Hz; self | total samples, self CPU ms)")]
-            (array/map (array/take @functions 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))) "\n") }))
+            (array/map @functions (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+            ["", "Hot frames by inclusive time (samply, self | total samples, self CPU ms)"]
+            (array/map (array/sort @functions "totalSamples" "desc") (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+            ["", (str/concat "Saved samply profile: " ?file)]) "\n") }))
       PROFILE_HOT -> ready when (and (= @entity.report "json") (== (json/parse ?output ProfileReportJson) null))
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile: the sampled run's report is not the profile report: " ?output) })
       PROFILE_HOT -> ready when (and (= @entity.report "json") (!= (json/parse ?output ProfileReportJson) null))
@@ -315,7 +321,7 @@ orbital OrbProfileOrbital {
     state listing {
       INIT -> listing
       PROFILE_CATALOG -> walking
-        (let ((entries : [ProfileCatalogEntry] ?result))
+        (let ((entries : [ProfileCatalogEntry] ?value))
           (let ((names (array/map (array/filter @entries (fn e (!= @e.topic "spec"))) (fn e @e.behavior))))
             (do
               (set @entity.queue (let ((picked (if (> (array/len @entity.only) 0) (array/filter @names (fn n (array/includes @entity.only @n))) @names))) (if (> @entity.limit 0) (array/take @picked @entity.limit) @picked)))
@@ -327,7 +333,7 @@ orbital OrbProfileOrbital {
     state walking {
       INIT -> walking
       PROFILE_FILE_START -> walking
-        (emit PROFILE_WALK_START { file: @entity.file, cwd: @entity.cwd, cost: true, validate: false })
+        (emit PROFILE_WALK_START { file: (if (os/path-is-absolute @entity.file) (os/path-relative @entity.cwd @entity.file) @entity.file), cwd: @entity.cwd, cost: true, validate: false })
       PROFILE_NEXT -> walking when (< @entity.index (array/len @entity.queue))
         (set @entity.current (default (array/nth @entity.queue @entity.index) ""))
         (log (str/concat "profile " (+ @entity.index 1) "/" (array/len @entity.queue) " " (default (array/nth @entity.queue @entity.index) "")))
@@ -337,7 +343,7 @@ orbital OrbProfileOrbital {
         (emit PROFILE_STATS_ASK {})
         (emit PROFILE_COST_ASK { key: "final" })
       PROFILE_LOCATED -> walking
-        (let ((located : ProfileLocated ?result))
+        (let ((located : ProfileLocated ?value))
           (emit PROFILE_WALK_START { file: (os/path-relative @entity.cwd @located.path), cwd: @entity.cwd, cost: true, validate: false }))
       PROFILE_LOCATE_FAILED -> walking
         (set @entity.results (array/append @entity.results { behavior: @entity.current, ms: (time/diff @now (default @entity.startedAt @now) "ms"), status: 0, summary: "", error: (str/concat "resolve: " ?error) }))
@@ -367,12 +373,12 @@ orbital OrbProfileOrbital {
       PROFILE_CHROME_READY -> browsing
         (emit PROFILE_CDP_CONNECT { targetId: ?targetId })
       PROFILE_CHROME_FAILED -> ready
-        (if (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }) null)
+        (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile launchpad: Chrome could not start (" ?code "): " ?message) })
       PROFILE_BROWSER_READY -> browsing
         (behavior/catalog { paths: ["std", "almadar-behaviors"], exposure: [] } { traits: false, emit: { success: PROFILE_PAGES_LISTED, failure: PROFILE_FAILED } })
       PROFILE_PAGES_LISTED -> browsing
-        (let ((entries : [ProfileCatalogEntry] ?result))
+        (let ((entries : [ProfileCatalogEntry] ?value))
           (let ((names (array/map (array/filter @entries (fn e (!= @e.topic "spec"))) (fn e @e.behavior))))
             (do
               (set @entity.queue (let ((picked (if (> (array/len @entity.only) 0) (array/filter @names (fn n (array/includes @entity.only @n))) @names))) (if (> @entity.limit 0) (array/take @picked @entity.limit) @picked)))
@@ -422,7 +428,7 @@ orbital OrbProfileOrbital {
         (emit PROFILE_PAGE_NEXT {})
       PROFILE_PAGE_NEXT -> reporting when (and (>= @entity.index (array/len @entity.queue)) (>= @entity.cycle @entity.cycles))
         (emit PROFILE_CHROME_STOP {})
-        (if (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }) null)
+        (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_PAGES_DONE {})
       PROFILE_TRACING -> browsing when (not @entity.clicks)
         (emit PROFILE_PAGE_NAVIGATE { key: "profile", url: (str/concat @entity.baseUrl "/" @entity.current) })
@@ -443,7 +449,7 @@ orbital OrbProfileOrbital {
               jsHeapUsedBytes: @metrics.jsHeapUsedBytes, nodes: @metrics.nodes, rssBytes: 0, error: @entity.pageError }))
             (emit PROFILE_PROCESS_SAMPLE { key: (str/concat "lp-" @entity.index), pids: [(if (> @entity.launchpadPid 0) @entity.launchpadPid @entity.pid)] })))
       PROFILE_BROWSER_FAILED -> ready when (array/includes ["playground", "leaves"] ?label)
-        (if (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }) null)
+        (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_CHROME_STOP {})
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile launchpad: " ?label " could not be opened (" ?code "): " ?error) })
       PROFILE_BROWSER_FAILED -> browsing when (and (!= ?label "") (not (array/includes ["playground", "leaves"] ?label)))
@@ -452,7 +458,7 @@ orbital OrbProfileOrbital {
         (set @entity.index (+ @entity.index 1))
         (emit PROFILE_PAGE_NEXT {})
       PROFILE_BROWSER_FAILED -> ready when (= ?label "")
-        (if (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }) null)
+        (when (= @entity.samplyState "running") (emit PROFILE_SAMPLY_STOP { key: (str/concat "profile-launchpad-" @entity.launchpadPid) }))
         (emit PROFILE_CHROME_STOP {})
         (emit PROFILE_ANSWERED { status: 500, body: (str/concat "profile launchpad: the page could not be attached (" ?code "): " ?error) })
       PROFILE_RSS -> browsing
@@ -521,7 +527,12 @@ orbital OrbProfileOrbital {
               (if @entity.samply
                 (array/concat
                   ["", (if (!= @entity.hotError "") (str/concat "Hot functions in the launchpad: samply failed: " @entity.hotError) (str/concat "Hot functions in the launchpad process (samply, " @entity.hotSamples " samples at 100 Hz; self | total samples, self CPU ms)"))]
-                  (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")"))))
+                  (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                  (if (!= @entity.hotError "") []
+                    (array/concat
+                      ["", "Hot frames by inclusive time in the launchpad process (samply, self | total samples, self CPU ms)"]
+                      (array/map (array/take (array/sort @entity.hot "totalSamples" "desc") 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                      ["", (str/concat "Saved samply profile: " @entity.hotFile)])))
                 ["", "Hot functions in the launchpad: not sampled (run with --samply)."])
               ["", "Not measured by this pass: the launchpad kernel's cost per step (its guests run in its own process; see orb profile catalog for kernel cost per behavior)."]) "\n")) }))))
       INIT -> reporting
@@ -535,6 +546,7 @@ orbital OrbProfileOrbital {
         (emit PROFILE_FINISH {})
       PROFILE_HOT -> reporting
         (set @entity.hot ?functions)
+        (set @entity.hotFile ?file)
         (set @entity.hotSamples ?samples)
         (set @entity.samplyState "done")
         (emit PROFILE_FINISH {})
@@ -548,7 +560,7 @@ orbital OrbProfileOrbital {
           (let ((slowest (array/sort @entity.results "ms" "desc"))
                 (rssValues (array/map @entity.rss (fn r @r.rssBytes)))
                 (totalMs (time/diff @now (default @entity.runStartedAt @now) "ms")))
-            (emit PROFILE_ANSWERED { status: 200, body: (if (= @entity.report "json")
+            (emit PROFILE_ANSWERED { status: (if (and (= @entity.mode "file") (or (= (array/len @entity.results) 0) (array/some @entity.results (fn r (!= @r.status 200))))) 500 200), body: (if (= @entity.report "json")
               (json/stringify { behaviors: @slowest, steps: @steps, effects: @effects, unmeasured: @entity.unmeasured, rss: @entity.rss, held: @entity.held, totalMs: @totalMs,
                 hotFunctions: @entity.hot, hotSamples: @entity.hotSamples, hotError: @entity.hotError,
                 notMeasured: ["browser main thread and heap (std-cdp-profile)", "memory a closed guest leaves behind (program/open per behavior)", "the registered program's own memory (G-ORBITAL-CORE-193)"] })
@@ -566,7 +578,12 @@ orbital OrbProfileOrbital {
                 (if @entity.samply
                   (array/concat
                     ["", (if (!= @entity.hotError "") (str/concat "Hot functions: samply failed: " @entity.hotError) (str/concat "Hot functions of this process (samply, " @entity.hotSamples " samples at 100 Hz; self | total samples, self CPU ms)"))]
-                    (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")"))))
+                    (array/map (array/take @entity.hot 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                    (if (!= @entity.hotError "") []
+                      (array/concat
+                        ["", "Hot frames by inclusive time (samply, self | total samples, self CPU ms)"]
+                        (array/map (array/take (array/sort @entity.hot "totalSamples" "desc") 50) (fn f (str/concat "  " @f.selfSamples " | " @f.totalSamples " | " (/ (math/round (/ @f.selfCpuUs 10)) 100) "  " @f.name "  (" @f.lib ")")))
+                        ["", (str/concat "Saved samply profile: " @entity.hotFile)])))
                   ["", (if @entity.sampled "Hot functions: sampled by the parent run, below." "Hot functions: not sampled (run with --samply).")])
                 ["", "Not measured by this run yet: the browser's main thread and heap, memory a closed guest leaves behind, the registered program's own memory (G-ORBITAL-CORE-193)."]) "\n")) })))
     }
@@ -630,13 +647,13 @@ orbital OrbProfileOrbital {
         headers : Map string string
         rawBody : string
       }
-      PROFILE_PID { pid : number! }
+      PROFILE_PID { value : { pid : number! }! }
       PROFILE_PID_FAILED { error : string!, kind : string? }
-      PROFILE_EXE { path : string! }
+      PROFILE_EXE { value : { path : string! }! }
       PROFILE_EXE_FAILED { error : string!, kind : string? }
-      PROFILE_CATALOG { result : [ProfileCatalogEntry]! }
+      PROFILE_CATALOG { value : [ProfileCatalogEntry]! }
       PROFILE_FAILED { error : string! }
-      PROFILE_LOCATED { result : ProfileLocated! }
+      PROFILE_LOCATED { value : ProfileLocated! }
       PROFILE_LOCATE_FAILED { error : string! }
       ProfileWalk.WALK_COST -> PROFILE_WALK_COST
       PROFILE_WALK_COST { path : string!, outcomes : [ProfileCostOutcome]! }
@@ -651,13 +668,13 @@ orbital OrbProfileOrbital {
       ProfileSamply.SAMPLY_STARTED -> PROFILE_SAMPLY_STARTED
       PROFILE_SAMPLY_STARTED { key : string! }
       ProfileSamply.SAMPLY_HOT -> PROFILE_HOT
-      PROFILE_HOT { key : string!, startTime : number!, samples : number!, cpuUs : number!, functions : [ProfileHotFunction]!, output : string! }
+      PROFILE_HOT { key : string!, startTime : number!, samples : number!, cpuUs : number!, functions : [ProfileHotFunction]!, output : string!, file : string! }
       ProfileSamply.SAMPLY_FAILED -> PROFILE_SAMPLY_FAILED
       PROFILE_SAMPLY_FAILED { key : string!, code : string!, error : string! }
       PROFILE_CHROME_READY { browser : string!, targetId : string! }
       PROFILE_CHROME_FAILED { code : string!, message : string! }
       PROFILE_BROWSER_READY { }
-      PROFILE_PAGES_LISTED { result : [ProfileCatalogEntry]! }
+      PROFILE_PAGES_LISTED { value : [ProfileCatalogEntry]! }
       PROFILE_TRACING { label : string! }
       PROFILE_PAGE_LOADED { key : string!, url : string!, title : string! }
       PROFILE_PAGE_FAILED { key : string!, error : string!, code : string! }

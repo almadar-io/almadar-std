@@ -1,0 +1,24 @@
+app notification-preference-access [
+  version: "1.0.0",
+  description: "notification-preference-access — fixture for the NotificationPreference read rule of std-notification-preferences: a signed-in viewer reads their own row, a holder of notifications:manage reads every row, anyone else reads none. AccessProbe restates the owner and permission arms of the @read predicate over a row's personId so the replay goldens can pin each viewer's verdict; the roster waiver arm is not restated because the replay runner has no identity roster."
+]
+orbital NotificationPreferenceAccessOrbital {
+  entity ReadVerdict [runtime] {
+    id : string!
+    allowed : boolean @description "Whether the viewer may read the probed row." = false
+  }
+
+  trait AccessProbe -> ReadVerdict {
+    initial: idle
+    state idle {
+      INIT -> idle
+      PROBE -> idle
+        (set @entity.allowed (or (= @payload.personId @user.id) (array/includes (default @user.permissions []) "notifications:manage")))
+    }
+    listens {
+      PROBE { personId : string! } @description "Probe the read rule against a row owned by this person."
+    }
+  }
+
+  page boot as AccessPage -> AccessProbe
+}

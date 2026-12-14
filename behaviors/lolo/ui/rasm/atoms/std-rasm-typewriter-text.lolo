@@ -1,0 +1,173 @@
+app std-rasm-typewriter-text [
+  version: "0.1.0",
+  description: "std-rasm-typewriter-text — text revealed one character per `speed` ms after `startDelay` ms on the Rasm canvas. A tick every 20 ms advances the reveal; when the last character is shown it moves to done and emits the configured completion event. When the surface reports reduced motion the whole text shows at once and completion emits."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmTypewriterTextOrbital {
+  entity RasmTypewriterTextRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    elapsed : number @description "Milliseconds ticked since the reveal began." = 0
+    shown : number @description "How many characters are revealed." = 0
+  }
+
+  trait RasmTypewriterText -> RasmTypewriterTextRun [client] {
+    initial: typing
+
+    state typing {
+      INIT -> typing
+      RASM_THEME -> typing
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> typing
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      RASM_PLACE -> typing when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      TYPEWRITER_TEXT_TICK -> typing when (< (math/clamp (math/floor (default (/ (- (+ @entity.elapsed 20) @config.startDelay) (math/max 1 @config.speed)) 0)) 0 (str/len @config.text)) (str/len @config.text))
+        (set @entity.elapsed (+ @entity.elapsed 20))
+        (set @entity.shown (math/clamp (math/floor (default (/ (- @entity.elapsed @config.startDelay) (math/max 1 @config.speed)) 0)) 0 (str/len @config.text)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      TYPEWRITER_TEXT_TICK -> done when (>= (math/clamp (math/floor (default (/ (- (+ @entity.elapsed 20) @config.startDelay) (math/max 1 @config.speed)) 0)) 0 (str/len @config.text)) (str/len @config.text))
+        (set @entity.elapsed (+ @entity.elapsed 20))
+        (set @entity.shown (str/len @config.text))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+        (emit @config.onComplete { })
+      RASM_MOTION -> done when ?reduced
+        (set @entity.shown (str/len @config.text))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+        (emit @config.onComplete { })
+      RASM_MOTION -> typing when (not ?reduced)
+      TYPEWRITER_TEXT_PAINT -> typing when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] [{ type: draw-text, id: (str/concat @config.id ":text"), text: (str/slice @config.text 0 @entity.shown), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 0 0)) (+ @r.x 0)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }])) @out)
+          }))
+      TYPEWRITER_TEXT_PAINT -> typing when (= @entity.rect null)
+    }
+
+    state done {
+      INIT -> done
+      RASM_THEME -> done
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> done
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      RASM_PLACE -> done when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
+      RASM_MOTION -> done
+      TYPEWRITER_TEXT_PAINT -> done when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (let ((out : [node] [{ type: draw-text, id: (str/concat @config.id ":text"), text: (str/slice @config.text 0 @entity.shown), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ 0 0)) (+ @r.x 0)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }])) @out)
+          }))
+      TYPEWRITER_TEXT_PAINT -> done when (= @entity.rect null)
+    }
+
+    ticks {
+      typewriterTick every 20ms in typing
+        (emit TYPEWRITER_TEXT_TICK { n: 0 })
+    }
+
+    emits {
+      TYPEWRITER_TEXT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control as drawables for the surface to collect."
+        @tier "primary"
+      TYPEWRITER_TEXT_TICK -> internal {
+        n : number!
+      }
+        @description "20 ms of the reveal passed."
+        @tier "internal"
+      @config.onComplete -> external {
+      }
+        @description "The last character is shown."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect placed for the id."
+      RASM_MOTION { reduced : boolean! }
+        @description "The surface's reduced-motion preference: reduced shows the whole text at once."
+    }
+
+    config {
+      id : string = "typewriter-text"
+        @label "Id"
+        @description "The RASM_PLACE key and paint id."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "typewriter-text/default/body"
+        @label "Look"
+        @description "The theme look key that paints the body, stroke, text and font."
+        @tier "presentation"
+      text : string = ""
+        @label "text"
+        @description "The text typed out."
+        @tier "domain"
+      speed : number = 40
+        @label "speed"
+        @description "Milliseconds per character."
+        @tier "domain"
+      startDelay : number = 0
+        @label "startDelay"
+        @description "Milliseconds before the first character."
+        @tier "domain"
+      onComplete : event = "RASM_TYPEWRITER_DONE"
+        @label "onComplete"
+        @description "The event emitted when the last character is shown."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTypewriterTextStart -> RasmTypewriterText
+}

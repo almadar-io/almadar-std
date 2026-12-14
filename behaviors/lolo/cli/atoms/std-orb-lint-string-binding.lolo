@@ -1,0 +1,188 @@
+app std-orb-lint-string-binding [
+  version: "1.0.0",
+  inbound: ["cli-lint-string-binding"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-string-binding - the `orb lint string-binding <file>` command: a string is literal text everywhere (owner 2026-12-01), so a string literal that carries an `@binding` inside other text, such as \"Hello @user.name\", is ORB_STRING_INLINE_BINDING. It lowers the file with program/read, asks std-orb-lint-input's OrbLintExprNodes (the shared lint index) for the typed nodes of every transition guard and effect and every tick effect of every inline trait, and reports each inline binding node whose root is a language root (entity, payload, user, config, state, now, locale, event, trait, the delivery roots). A whole-string binding such as \"@entity.name\" is a binding and stays; text with an at sign that is no language root, such as an email address, is plain text. The fix is (str/concat \"Hello \" @user.name). Findings carry the path (status 500, exit 1). Clean answers `lint string-binding: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-string-binding"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type SbShape = string | number | boolean | [SbShape?] | Map string SbShape?
+type SbRoot = { p : string!, e : SbShape?, eff : boolean! }
+type SbItem = { eff : boolean! }
+type SbNode = { k : string!, ks : [number]!, hd : string!, nms : [string]!, rt : string!, nm : string!, pa : [string]!, bd : number!, wh : string!, tx : string!, pv : boolean!, hs : boolean!, sl : [number]!, lb : [number]!, lv : [string]? }
+type SbWalkSlot = { kind : string!, args : [number] }
+type SbWalkProj = { sourceArg : number!, keyArg : number!, defaultArg : number }
+type SbTransition = { guard : SbShape?, effects : [SbShape?] }
+type SbMachine = { transitions : [SbTransition] }
+type SbTick = { effects : [SbShape?] }
+type SbTrait = { name : string, stateMachine : SbMachine, ticks : [SbTick] }
+type SbOrbital = { name : string, traits : [SbTrait] }
+type SbProgram = { orbitals : [SbOrbital] }
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintStringBindingCodes = { stringInlineBinding : LintCodeDecl }
+
+orbital OrbLintStringBindingOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintStringBindingRun [runtime] {
+    id : string!
+    scope : string = ""
+    roots : [SbRoot] = []
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintStringBinding -> OrbLintStringBindingRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.roots (let ((orbitals : [SbOrbital] (object/get @payload.program "orbitals" []))) (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
+          (let ((o (default (array/nth @orbitals @oi) {})) (trts : [SbTrait] (object/get (default (array/nth @orbitals @oi) {}) "traits" [])))
+            (array/flatten (array/map (array/range 0 (array/len @trts)) (fn ti
+              (let ((t (default (array/nth @trts @ti) {})))
+                (let ((tp (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @t "name" "") ")]")) (trs : [SbTransition] (object/get (object/get @t "stateMachine" { transitions: [] }) "transitions" [])) (tks : [SbTick] (object/get @t "ticks" [])))
+                  (array/concat
+                    (array/flatten (array/map (array/range 0 (array/len @trs)) (fn xi
+                      (let ((tr (default (array/nth @trs @xi) {})) (xp (str/concat @tp ".stateMachine.transitions[" @xi "]")))
+                        (array/concat
+                          (if (= (object/get @tr "guard" null) null) [] [{ p: (str/concat @xp ".guard"), e: (object/get @tr "guard" null), eff: false }])
+                          (array/map (array/range 0 (array/len (object/get @tr "effects" []))) (fn ei { p: (str/concat @xp ".effects[" @ei "]"), e: (array/nth (object/get @tr "effects" []) @ei), eff: true })))))))
+                    (array/flatten (array/map (array/range 0 (array/len @tks)) (fn ki
+                      (let ((tk (default (array/nth @tks @ki) {})))
+                        (array/map (array/range 0 (array/len (object/get @tk "effects" []))) (fn ei { p: (str/concat @tp ".ticks[" @ki "].effects[" @ei "]"), e: (array/nth (object/get @tk "effects" []) @ei), eff: true }))))))))))))))))))
+        (if (= (array/len @entity.roots) 0)
+          (emit LINT_FINISH { })
+          (emit LINT_EXPR_ASK { requestId: (str/concat "string-binding:" @payload.scope), items: (array/map @entity.roots (fn r { e: (object/get @r "e"), eff: (object/get @r "eff") })) }))
+      LINT_EXPR_NODES -> ready when (= @payload.requestId (str/concat "string-binding:" @entity.scope))
+        (set @entity.findings (array/flatten (array/map (array/range 0 (array/len @entity.roots)) (fn i
+          (let ((ns : [SbNode] (default (array/nth @payload.nodes @i) [])) (rp (object/get (default (array/nth @entity.roots @i) {}) "p" "")))
+            (array/map (array/filter @ns (fn n (and (= (object/get @n "k") "bind") (= (object/get @n "wh") "i") (!= (object/get @n "rt") "local"))))
+              (fn n { code: @config.codes.stringInlineBinding.code, path: @rp, message: (str/concat "The string \"" (object/get @n "tx") "\" carries the binding @" (object/get @n "nm") " inside text; a string is literal text") , suggestion: "Build the text with (str/concat \"...\" @binding), and write a bare binding as @binding", severity: "error" })))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "string-binding", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    config {
+      codes : LintStringBindingCodes = { stringInlineBinding: { code: "ORB_STRING_INLINE_BINDING", category: "expression", description: "A string literal carries an @binding inside text; a string is literal text, so the text is built with str/concat." } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits."
+    }
+
+    emits {
+      LINT_EXPR_ASK -> external { requestId : string!  items : [SbItem]! }
+        @description "Ask the lint index for the typed nodes of these expressions."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_EXPR_NODES { requestId : string!  nodes : [[SbNode]]! }
+        @description "std-orb-lint-input's LINT_EXPR_NODES: the flat typed nodes of each asked expression."
+      OrbLintExprNodes.LINT_EXPR_NODES -> LINT_EXPR_NODES
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : SbProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+  }
+
+  trait OrbLintStringBindingCli -> OrbLintStringBindingRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (or (= @a null) (!= (array/len (object/get @a "argv")) 1)))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint string-binding <file>" })
+      LINT_CALLED -> waiting when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @a null) (= (array/len (object/get @a "argv")) 1)))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint string-binding <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint string-binding <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "string-binding") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint string-binding: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "string-binding") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint string-binding: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-string-binding" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint string-binding` with its arguments and working directory."
+        @synonyms "orb lint string-binding"
+      OrbLintStringBinding.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait OrbLintExprNodes = Input.traits.OrbLintExprNodes {
+    listens {
+      LINT_OPERATOR_NAMES { names : [string]! }
+        @description "std-orb-lint-input's LINT_OPERATOR_NAMES: every installed operator name, the recognized call heads."
+      LINT_OPERATOR_SEMANTICS { functions : [string]!  busExcluded : [string]!  targetOptions : [string]!  emitSlots : [string]! }
+        @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the operators whose result is a function (a lambda form)."
+      LINT_OPERATOR_WALK { slots : Map string SbWalkSlot!  projections : Map string SbWalkProj! }
+        @description "std-orb-lint-input's LINT_OPERATOR_WALK: each operator's value-source slots and field projections."
+      LINT_EXPR_ASK { requestId : string!  items : [SbItem]! }
+        @description "A rule asks to flatten expressions."
+      OrbLintInput.LINT_OPERATOR_NAMES -> LINT_OPERATOR_NAMES
+      OrbLintInput.LINT_OPERATOR_SEMANTICS -> LINT_OPERATOR_SEMANTICS
+      OrbLintInput.LINT_OPERATOR_WALK -> LINT_OPERATOR_WALK
+      OrbLintStringBinding.LINT_EXPR_ASK -> LINT_EXPR_ASK
+    }
+  }
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintStringBindingCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintStringBindingOrbitalStart -> OrbLintStringBinding, OrbLintStringBindingCli, OrbLintInput, Packs, OrbLintExprNodes, Versions
+}

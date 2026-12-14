@@ -6,32 +6,79 @@
   "cases": [
     {
       "id": "an ask is handed to the delegate's own loop as a one-turn conversation",
-      "defaults": ["DelegateLoop", "DelegateLlm", "DelegateChatRequest", "DelegateChatRequestDelay", "DelegateChatRequestDeadline", "DelegateChatHttp", "DelegateChatHttpFrame"],
+      "defaults": [
+        "DelegateLoop",
+        "DelegateLlm",
+        "DelegateChatRequest",
+        "DelegateChatRequestDelay",
+        "DelegateChatRequestDeadline",
+        "DelegateChatHttp",
+        "DelegateChatHttpFrame"
+      ],
       "steps": [
         {
           "event": "ASK",
           "from": "idle",
-          "entity": { "id": "d", "callId": "" },
-          "payload": { "request": "Add a task: order the catering." },
+          "entity": {
+            "id": "d",
+            "callId": ""
+          },
+          "payload": {
+            "key": "tool-call:c0",
+            "request": "Add a task: order the catering."
+          },
           "expect": {
             "fired": true,
             "emits": [
-              { "event": "DELEGATED", "payload": { "messages": [{ "role": "user", "content": "Add a task: order the catering." }] } }
+              {
+                "event": "DELEGATED",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "Add a task: order the catering."
+                    }
+                  ]
+                }
+              }
             ],
-            "neverEmits": ["ANSWERED"]
+            "neverEmits": [
+              "ANSWERED"
+            ]
           }
         }
       ]
     },
     {
-      "id": "a pending call announced while idle is kept",
+      "id": "an ask keeps the call id its dispatch key carries",
+      "defaults": [
+        "DelegateLoop",
+        "DelegateLlm",
+        "DelegateChatRequest",
+        "DelegateChatRequestDelay",
+        "DelegateChatRequestDeadline",
+        "DelegateChatHttp",
+        "DelegateChatHttpFrame"
+      ],
       "steps": [
         {
-          "event": "CALL_PENDING",
+          "event": "ASK",
           "from": "idle",
-          "entity": { "id": "d", "callId": "" },
-          "payload": { "callId": "c1", "tool": "Desk.AgentDelegate.ASK" },
-          "expect": { "fired": true, "state": "idle", "entity": { "callId": "c1" } }
+          "entity": {
+            "id": "d",
+            "callId": ""
+          },
+          "payload": {
+            "key": "tool-call:c1",
+            "request": "Add a task."
+          },
+          "expect": {
+            "fired": true,
+            "state": "waiting",
+            "entity": {
+              "callId": "c1"
+            }
+          }
         }
       ]
     },
@@ -41,34 +88,71 @@
         {
           "event": "DELEGATE_REPLIED",
           "from": "waiting",
-          "entity": { "id": "d", "callId": "c1" },
-          "payload": { "reply": "Added order the catering." },
+          "entity": {
+            "id": "d",
+            "callId": "c1"
+          },
+          "payload": {
+            "reply": "Added order the catering."
+          },
           "expect": {
             "fired": true,
             "state": "idle",
-            "emits": [{ "event": "ANSWERED", "payload": { "callId": "c1", "result": "Added order the catering." } }],
-            "neverEmits": ["ANSWER_FAILED"]
+            "emits": [
+              {
+                "event": "ANSWERED",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Added order the catering."
+                }
+              }
+            ],
+            "neverEmits": [
+              "ANSWER_FAILED"
+            ]
           }
         }
       ]
     },
     {
-      "id": "the reply answers the pending call announced after the ask",
+      "id": "the reply answers the call of the ask made while waiting",
       "steps": [
         {
-          "event": "CALL_PENDING",
+          "event": "ASK",
           "from": "waiting",
-          "entity": { "id": "d", "callId": "old" },
-          "payload": { "callId": "c2", "tool": "Desk.AgentDelegate.ASK" },
-          "expect": { "fired": true, "state": "waiting", "entity": { "callId": "c2" } }
+          "entity": {
+            "id": "d",
+            "callId": "old"
+          },
+          "payload": {
+            "key": "tool-call:c2",
+            "request": "again"
+          },
+          "expect": {
+            "fired": true,
+            "state": "waiting",
+            "entity": {
+              "callId": "c2"
+            }
+          }
         },
         {
           "event": "DELEGATE_REPLIED",
-          "payload": { "reply": "done" },
+          "payload": {
+            "reply": "done"
+          },
           "expect": {
             "fired": true,
             "state": "idle",
-            "emits": [{ "event": "ANSWERED", "payload": { "callId": "c2", "result": "done" } }]
+            "emits": [
+              {
+                "event": "ANSWERED",
+                "payload": {
+                  "callId": "c2",
+                  "result": "done"
+                }
+              }
+            ]
           }
         }
       ]
@@ -79,13 +163,28 @@
         {
           "event": "DELEGATE_FAILED",
           "from": "waiting",
-          "entity": { "id": "d", "callId": "c3" },
-          "payload": { "error": "model unavailable" },
+          "entity": {
+            "id": "d",
+            "callId": "c3"
+          },
+          "payload": {
+            "error": "model unavailable"
+          },
           "expect": {
             "fired": true,
             "state": "idle",
-            "emits": [{ "event": "ANSWER_FAILED", "payload": { "callId": "c3", "error": "model unavailable" } }],
-            "neverEmits": ["ANSWERED"]
+            "emits": [
+              {
+                "event": "ANSWER_FAILED",
+                "payload": {
+                  "callId": "c3",
+                  "error": "model unavailable"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ANSWERED"
+            ]
           }
         }
       ]
@@ -96,14 +195,33 @@
         {
           "event": "DELEGATE_REPLIED",
           "from": "idle",
-          "entity": { "id": "d", "callId": "c4" },
-          "payload": { "reply": "unrelated" },
-          "expect": { "state": "idle", "neverEmits": ["ANSWERED", "ANSWER_FAILED"] }
+          "entity": {
+            "id": "d",
+            "callId": "c4"
+          },
+          "payload": {
+            "reply": "unrelated"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "ANSWERED",
+              "ANSWER_FAILED"
+            ]
+          }
         },
         {
           "event": "DELEGATE_FAILED",
-          "payload": { "error": "unrelated" },
-          "expect": { "state": "idle", "neverEmits": ["ANSWERED", "ANSWER_FAILED"] }
+          "payload": {
+            "error": "unrelated"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "ANSWERED",
+              "ANSWER_FAILED"
+            ]
+          }
         }
       ]
     },
@@ -113,9 +231,19 @@
         {
           "event": "ASK",
           "from": "waiting",
-          "entity": { "id": "d", "callId": "c5" },
-          "payload": { "request": "another" },
-          "expect": { "state": "waiting", "neverEmits": ["DELEGATED"] }
+          "entity": {
+            "id": "d",
+            "callId": "c5"
+          },
+          "payload": {
+            "request": "another"
+          },
+          "expect": {
+            "state": "waiting",
+            "neverEmits": [
+              "DELEGATED"
+            ]
+          }
         }
       ]
     },
@@ -125,14 +253,27 @@
         {
           "event": "INIT",
           "from": "waiting",
-          "entity": { "id": "d", "callId": "c6" },
+          "entity": {
+            "id": "d",
+            "callId": "c6"
+          },
           "payload": {},
-          "expect": { "fired": true, "state": "idle" }
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          }
         },
         {
           "event": "DELEGATE_REPLIED",
-          "payload": { "reply": "late" },
-          "expect": { "state": "idle", "neverEmits": ["ANSWERED"] }
+          "payload": {
+            "reply": "late"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "ANSWERED"
+            ]
+          }
         }
       ]
     }

@@ -37,7 +37,7 @@ orbital MultiPartyFlowOrbital {
     errorMessage : string @description "A textual description of an error condition." @synonyms "error, error message, problem, issue" = ""
   }
 
-  trait MultiPartyTransaction -> @rebindable MultiPartyView [optimistic] {
+  trait MultiPartyTransaction -> @rebindable MultiPartyView {
     initial: loading
 
     state loading {
@@ -304,7 +304,7 @@ orbital MultiPartyFlowOrbital {
           type: loading-state
         })
       FlowSaveFailed -> error
-        (set @entity.errorMessage ?error)
+        (when (validate/required ?error) (set @entity.errorMessage ?error))
         (render-ui main {
           message: @entity.errorMessage
           title: "Save failed"

@@ -1,0 +1,683 @@
+{
+  "atom": "cli/atoms/std-orb-lint-json-parse-default.lolo",
+  "trait": "OrbLintJsonParseDefault",
+  "note": "G-CROSS-679: a typed json/parse read through default, with a required top-level field in its type and no null test of the same parse in the transition, is ORB_W_JSON_PARSE_DEFAULT_MASKS_FAILURE. The lowered program carries the type as its definition text. Controls: a guard testing the parse against null (either operand order), a type of only optional fields, a parse with no default, a program with no parse.",
+  "cases": [
+    {
+      "id": "g-cross-679-a-default-over-a-typed-parse-with-a-required-field-masks-the-failure",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "json/parse": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2][1][1]",
+                  "node": [
+                    "json/parse",
+                    "@payload.raw",
+                    "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                  ],
+                  "at": 5
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "object/get",
+                                  [
+                                    "default",
+                                    [
+                                      "json/parse",
+                                      "@payload.raw",
+                                      "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                                    ],
+                                    {}
+                                  ],
+                                  "id"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [
+                    {
+                      "code": "ORB_W_JSON_PARSE_DEFAULT_MASKS_FAILURE",
+                      "path": "orbitals[0 (A)].traits[0 (Tr)].stateMachine.transitions[0]",
+                      "message": "json/parse of T is read through default and this transition never tests the parse for null: a null in a field the type does not mark optional fails the whole value, and the default then reads it as the fallback",
+                      "suggestion": "Test the parse for null where the value is used (a separate arm or guard that reports the failure), or mark the fields the text may send as null optional with `?`.",
+                      "severity": "warning"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-guard-testing-the-parse-against-null-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "json/parse": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2][1][1]",
+                  "node": [
+                    "json/parse",
+                    "@payload.raw",
+                    "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                  ],
+                  "at": 5
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "object/get",
+                                  [
+                                    "default",
+                                    [
+                                      "json/parse",
+                                      "@payload.raw",
+                                      "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                                    ],
+                                    {}
+                                  ],
+                                  "id"
+                                ]
+                              ]
+                            ],
+                            "guard": [
+                              "!=",
+                              [
+                                "json/parse",
+                                "@payload.raw",
+                                "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                              ],
+                              null
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-null-test-written-with-null-first-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "json/parse": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2][1][1]",
+                  "node": [
+                    "json/parse",
+                    "@payload.raw",
+                    "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                  ],
+                  "at": 5
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "object/get",
+                                  [
+                                    "default",
+                                    [
+                                      "json/parse",
+                                      "@payload.raw",
+                                      "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                                    ],
+                                    {}
+                                  ],
+                                  "id"
+                                ]
+                              ]
+                            ],
+                            "guard": [
+                              "=",
+                              null,
+                              [
+                                "json/parse",
+                                "@payload.raw",
+                                "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-type-whose-fields-are-all-optional-cannot-fail-on-a-null",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "json/parse": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2][1][1]",
+                  "node": [
+                    "json/parse",
+                    "@payload.raw",
+                    "{\"version\":1,\"name\":\"O\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                  ],
+                  "at": 5
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "object/get",
+                                  [
+                                    "default",
+                                    [
+                                      "json/parse",
+                                      "@payload.raw",
+                                      "{\"version\":1,\"name\":\"O\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                                    ],
+                                    {}
+                                  ],
+                                  "id"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-parse-read-without-default-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "json/parse": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2][1][1]",
+                  "node": [
+                    "json/parse",
+                    "@payload.raw",
+                    "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                  ],
+                  "at": 5
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                [
+                                  "object/get",
+                                  [
+                                    "json/parse",
+                                    "@payload.raw",
+                                    "{\"version\":1,\"name\":\"T\",\"type\":{\"kind\":\"struct\",\"fields\":[{\"name\":\"usage\",\"fieldType\":{\"kind\":\"struct\",\"fields\":[]},\"required\":false,\"constraints\":[]},{\"name\":\"id\",\"fieldType\":{\"kind\":\"optional\",\"inner\":{\"kind\":\"string\"}},\"required\":false,\"constraints\":[]}]}}"
+                                  ],
+                                  "id"
+                                ]
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-program-with-no-parse-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {},
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "traits": [
+                    {
+                      "name": "Tr",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "set",
+                                "@entity.n",
+                                "x"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintJsonParseDefault",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "json-parse-default",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -30,6 +30,7 @@ orbital RasmWizardOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave the bar, null until placed." = null
     looks : Map string RasmLook @description "The announced look table." = {}
     dir : "ltr" | "rtl" = "ltr"
+    said : number @description "Counts the step marks said, so a mark said again in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -81,8 +82,9 @@ orbital RasmWizardOrbital {
         (let ((none : RasmWizardStep { shows: [], focus: [] }) (ks : [MessageKey] @config.marks))
           (let ((cur (default (array/nth @config.steps @entity.step) @none)))
             (do
+              (set @entity.said (+ @entity.said 1))
               (emit RASM_VISIBLE { owner: @config.id, shown: @cur.shows, hidden: (array/filter (array/flatten (array/map @config.steps (fn s @s.shows))) (fn x (not (array/includes @cur.shows @x)))), forward: ?forward })
-              (when (!= @config.markId "") (emit RASM_TEXT_KEY { id: @config.markId, key: (default (array/nth @ks @entity.step) @config.empty) }))
+              (when (!= @config.markId "") (emit RASM_TEXT_KEY { id: @config.markId, key: (default (array/nth @ks @entity.step) @config.empty), n: @entity.said }))
               (when (> (array/len (array/concat (default @cur.focus []) @config.focusRest)) 0) (emit RASM_FOCUS_TRAP { owner: @config.id, order: (array/concat (default @cur.focus []) @config.focusRest) }))
               (when (!= @config.tween "") (emit RASM_TWEEN_START { id: @config.tween, from: @entity.fill, to: (/ (+ @entity.step 1) (math/max 1 (array/len @config.steps))), durationMs: @config.fillMs })))))
       RASM_WIZARD_FILL -> ready when (= ?id @config.tween)
@@ -102,7 +104,6 @@ orbital RasmWizardOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit WIZARD_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       WIZARD_PAINT -> ready
         (let ((t (object/get @entity.looks "range/default/track" null)) (f (object/get @entity.looks "range/default/fill" null)) (r @entity.rect))
           (when (and (!= @t null) (!= @f null) (!= @r null) @config.bar)
@@ -134,6 +135,7 @@ orbital RasmWizardOrbital {
       RASM_TEXT_KEY -> external {
         id : string!
         key : MessageKey!
+        n : number!
       }
         @description "The step counter's catalog key for the current step, sent to the text named by `markId`."
         @tier "domain"
@@ -213,7 +215,7 @@ orbital RasmWizardOrbital {
         @label "Counter id"
         @description "The id of the std-rasm-text that shows the step counter; empty sends none."
         @tier "presentation"
-      empty : MessageKey
+      empty : MessageKey!
         @label "Empty text"
         @description "The catalog key shown when a step has no counter."
         @tier "presentation"

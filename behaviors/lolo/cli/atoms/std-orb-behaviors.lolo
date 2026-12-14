@@ -3,7 +3,7 @@ app std-orb-behaviors [
   inbound: ["cli-behaviors-catalog", "cli-behaviors-describe", "cli-behaviors-source", "cli-behaviors-which", "cli-behaviors-texts", "cli-behaviors-expects"],
   fs: { "/dev/fd/0": [read], cwd: "**": [read], "~/.almadar/vectors/**": [read, write, remove, create], "~/.almadar/sidecars/**": [read], "/**": [read], "~/.orb/node_modules/**": [read], env ALMADAR_VECTORS_DIR: "**": [read, write, remove, create] },
   env: ["PATH", "ALMADAR_VECTORS_DIR", "HOME", "EMBEDDING_PROVIDER", "EMBEDDING_API_KEY", "OPENAI_API_KEY", "OPEN_ROUTER_API_KEY", "EMBEDDING_MODEL", "LMSTUDIO_EMBEDDING_MODEL", "LMSTUDIO_HOST"],
-  exec: [exe, "kill", "orb"],
+  exec: [exe, "kill"],
   net: { "openrouter.ai:443": [tcp], "api.openai.com:443": [tcp], "127.0.0.1:1234": [tcp] },
   description: "std-orb-behaviors — the `orb behaviors catalog|describe|source|which|texts|expects` commands over the behavior reflection operators. `catalog <scope…> [--exposure <e>]… [--json] [--no-vectors] [--no-traits] [--topics]` (`--topics` lists each package and topic once with its count, counted here over the rows) lists the installed behaviors under the scopes (`behavior/catalog`, which lists no vectors; `--no-vectors` reads no vector store) as one table row each, or as JSON with --json; `describe <behavior>.traits.<Trait>|<behavior>|<behavior>.orbitals.<Orbital>|- [--json] [--knob-vectors]` prints the description as JSON (`behavior/describe`; `-` reads a trait or orbital value as JSON from stdin; `--knob-vectors` attaches each knob's embedding vector; a whole-behavior description carries each orbital's `forwards`, the unhandled controls its `emitsScope external` traits leave for the embedder, from the control-unhandled analysis over std-orb-fired-events); `source <behavior> [--json]` prints the behavior's program as JSON (`behavior/source`); `which <spec>` prints `<path> (<owner>)`, the file the specifier resolves to and the package that owns it (`behavior/resolve` with `path: true`); `texts <scope…> [--kind organism|capability|knob] [--json]` prints the embedding texts under the scopes as one compact JSON array of { key, text, hash } (built by std-behavior-texts; `--json` is accepted, the only format). `expects <file.orb|spec> [--json]` prints each orbital's derived expectations as one compact JSON line, `{ <orbital>: { expectations, diagnostics } }` (`behavior/resolve` with `expects: true`; a spec naming an existing file under the working directory is read as that file, an absolute path when relative to the hook's cwd, `--json` is accepted, the only format). Each answers status 200 (exit 0). With vectors, the catalog lists rows asked for with `texts: true`, builds the organism and capability texts (std-behavior-texts), reads the packages' snapshots and the environment (std-vector-sources) and resolves every text's vector (std-vector-resolve: snapshots, then the user store, then the configured provider); `describe --knob-vectors` does the same for the trait's knob texts, and `texts` builds every kind itself, package by package in first-mention order and path order. A missing operand answers the usage (status 400, exit 2); a failed reflection answers its error (status 500, exit 1)."
 ]
@@ -150,10 +150,95 @@ orbital OrbBehaviorsOrbital {
   trait BvStore = Store.traits.VectorLookup {
     listens {
       BvResolve.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      BvSnapshot.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
+      BvStoreSig6.SIG6_DONE -> SIG6_DONE
+      BvStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvStore.SIG6 -> SIG6
+      BvStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvStoreF32.F32_ENCODED -> F32_ENCODED
+      BvStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvStoreF32 = F32.traits.F32Encode {
+    listens {
+      BvStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait BvWriteStore = Store.traits.VectorLookup {
+    listens {
       BvWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      BvSig6.SIG6_DONE -> SIG6_DONE
-      BvSig6.SIG6_REFUSED -> SIG6_REFUSED
+      BvWriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      BvWriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvWriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvWriteStore.SIG6 -> SIG6
+      BvWriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvWriteStoreF32.F32_ENCODED -> F32_ENCODED
+      BvWriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvWriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      BvWriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvWriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvWriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait BvQuantize = Quantize.traits.VectorQuantize {
+    listens {
+      BvWrite.QUANTIZE -> QUANTIZE
+      BvQuantizeF32.F32_ENCODED -> F32_ENCODED
+      BvQuantizeF32.F32_REFUSED -> F32_REFUSED
+      BvQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      BvQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait BvQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      BvQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      BvQuantize.SIG6 -> SIG6
+      BvQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      BvQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      BvQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait BvQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      BvQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait BvQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      BvQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -162,42 +247,9 @@ orbital OrbBehaviorsOrbital {
       BvResolve.VECTOR_WRITE -> VECTOR_WRITE
       BvQuantize.QUANTIZED -> QUANTIZED
       BvQuantize.QUANTIZE_REFUSED -> QUANTIZE_REFUSED
-      BvStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
-      BvStore.VECTOR_REFUSED -> VECTOR_REFUSED
+      BvWriteStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
+      BvWriteStore.VECTOR_REFUSED -> VECTOR_REFUSED
       BvDelay.ELAPSED -> ELAPSED
-    }
-  }
-
-  trait BvQuantize = Quantize.traits.VectorQuantize {
-    listens {
-      BvWrite.QUANTIZE -> QUANTIZE
-      BvF32.F32_ENCODED -> F32_ENCODED
-      BvF32.F32_REFUSED -> F32_REFUSED
-      BvSig6.SIG6_DONE -> SIG6_DONE
-      BvSig6.SIG6_REFUSED -> SIG6_REFUSED
-    }
-  }
-
-  trait BvF32 = F32.traits.F32Encode {
-    listens {
-      BvQuantize.F32_ENCODE -> F32_ENCODE
-      BvSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-
-  trait BvSig6 = Sig6.traits.Sig6 {
-    listens {
-      BvQuantize.SIG6 -> SIG6
-      BvStore.SIG6 -> SIG6
-      BvBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      BvF32.F32_ENCODED -> F32_ENCODED
-      BvF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-
-  trait BvBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      BvSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -286,6 +338,7 @@ orbital OrbBehaviorsOrbital {
       OrbBehaviors.BV_RESOLVE -> RESOLVE
       CatalogVectors.CV_RESOLVE -> RESOLVE
       BvSources.USER_STORE_READ -> USER_STORE_READ
+      CvSources.USER_STORE_READ -> USER_STORE_READ
       BvStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
       BvStore.VECTOR_REFUSED -> VECTOR_REFUSED
       ResolveLlmOrShared.LLM_EMBED_RESULT -> LLM_EMBED_RESULT
@@ -345,25 +398,35 @@ orbital OrbBehaviorsOrbital {
   trait BvTexts = Texts.traits.BehaviorTexts {
     listens {
       OrbBehaviors.BV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
-      CatalogVectors.CV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
       OrbBehaviors.BV_KNOB_TEXTS -> BUILD_KNOB_TEXTS
+    }
+  }
+
+  trait CvTexts = Texts.traits.BehaviorTexts {
+    listens {
+      CatalogVectors.CV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
     }
   }
 
   trait BvSources = Sources.traits.VectorSources {
     listens {
       OrbBehaviors.BV_SOURCES -> SOURCES
-      CatalogVectors.CV_SOURCES -> SOURCES
       BvResolve.USER_STORE_NEEDED -> USER_STORE_NEEDED
+    }
+  }
+
+  trait CvSources = Sources.traits.VectorSources {
+    listens {
+      CatalogVectors.CV_SOURCES -> SOURCES
     }
   }
 
   trait CatalogVectors = Cv.traits.CatalogVectors {
     listens {
       OrbBehaviors.BV_CATALOG_VECTORS -> CATALOG_VECTORS_ASK
-      BvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
-      BvSources.SOURCES_READY -> SOURCES_READY
-      BvSources.SOURCES_REFUSED -> SOURCES_REFUSED
+      CvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
+      CvSources.SOURCES_READY -> SOURCES_READY
+      CvSources.SOURCES_REFUSED -> SOURCES_REFUSED
       BvResolve.VECTORS_ANSWERED -> VECTORS_ANSWERED
       BvResolve.VECTORS_REFUSED -> VECTORS_REFUSED
     }
@@ -424,7 +487,7 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  trait OrbBehaviors -> OrbBehaviorsRun [optimistic] {
+  trait OrbBehaviors -> OrbBehaviorsRun {
     initial: ready
 
     state ready {
@@ -521,7 +584,7 @@ orbital OrbBehaviorsOrbital {
           emit: { success: CATALOG_TOPIC_ROWS, failure: BEHAVIORS_FAILED }
         })
       CATALOG_TOPIC_ROWS -> working
-        (emit CATALOG_TOPICS_LISTED { result: (let ((rows @payload.result)) (array/map (array/filter (array/range 0 (array/len @rows)) (fn i (let ((r (default (array/nth @rows @i) {}))) (= @i (array/findIndex @rows (fn x (and (= (object/get @x "package" "") (object/get @r "package" "")) (= (object/get @x "topic" "") (object/get @r "topic" ""))))))))) (fn i (let ((r (default (array/nth @rows @i) {}))) { package: (object/get @r "package" ""), prefix: (default (array/first (str/split (object/get @r "behavior" "") "/")) ""), topic: (object/get @r "topic" ""), count: (array/len (array/filter @rows (fn x (and (= (object/get @x "package" "") (object/get @r "package" "")) (= (object/get @x "topic" "") (object/get @r "topic" "")))))) }))) ) })
+        (emit CATALOG_TOPICS_LISTED { result: (let ((rows @payload.value)) (array/map (array/filter (array/range 0 (array/len @rows)) (fn i (let ((r (default (array/nth @rows @i) {}))) (= @i (array/findIndex @rows (fn x (and (= (object/get @x "package" "") (object/get @r "package" "")) (= (object/get @x "topic" "") (object/get @r "topic" ""))))))))) (fn i (let ((r (default (array/nth @rows @i) {}))) { package: (object/get @r "package" ""), prefix: (default (array/first (str/split (object/get @r "behavior" "") "/")) ""), topic: (object/get @r "topic" ""), count: (array/len (array/filter @rows (fn x (and (= (object/get @x "package" "") (object/get @r "package" "")) (= (object/get @x "topic" "") (object/get @r "topic" "")))))) }))) ) })
       BEHAVIORS_DESCRIBE -> working when (and (str/includes @entity.spec ".traits.") (not @entity.knobVectors))
         (behavior/describe { behavior: (array/first (str/split @entity.spec ".traits.")), trait: (array/nth (str/split @entity.spec ".traits.") 1) } {
           emit: { success: TRAIT_DESCRIBED, failure: BEHAVIORS_FAILED }
@@ -533,13 +596,13 @@ orbital OrbBehaviorsOrbital {
       BEHAVIORS_DESCRIBE -> working when (not (str/includes @entity.spec ".traits."))
         (emit BV_BORROWS_DESCRIBE { behavior: @entity.spec })
       BEHAVIOR_DESCRIBED -> working
-        (set @entity.raw @payload.result)
+        (set @entity.raw @payload.value)
         (behavior/source { behavior: (array/first (str/split @entity.spec ".orbitals.")) } {
           file: true
           emit: { success: FORWARDS_PATH_RESOLVED, failure: BEHAVIORS_FAILED }
         })
       FORWARDS_PATH_RESOLVED -> working
-        (emit BV_LINT_REQUEST { file: @payload.result.path })
+        (emit BV_LINT_REQUEST { file: @payload.value.path })
       FORWARDS_HEARD -> ready when (= @payload.scope "")
         (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify (object/merge @entity.raw { orbitals: (array/map (default @entity.raw.orbitals []) (fn o (object/merge @o { forwards: (array/map (array/filter @payload.forwards (fn f (= @f.orbital @o.value.orbital))) (fn f (object/pick @f ["trait", "event", "via"]))) }))) }) { pretty: true }) })
       FORWARDS_UNREAD -> ready
@@ -552,46 +615,47 @@ orbital OrbBehaviorsOrbital {
       TRAIT_ATTACHED -> ready
         (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }) })
       KNOB_BASE_DESCRIBED -> working
-        (set @entity.base @payload.result)
+        (set @entity.base @payload.value)
         (set @entity.trait (default (array/nth (str/split @entity.spec ".traits.") 1) ""))
         (behavior/resolve { behavior: (array/first (str/split @entity.spec ".traits.")) } { path: true } {
           emit: { success: KNOB_PATH_RESOLVED, failure: BEHAVIORS_FAILED }
         })
       KNOB_PATH_RESOLVED -> working
-        (set @entity.vpath @payload.result.path)
-        (set @entity.stem (str/replace-pattern (os/path-base @payload.result.path) "\\.[^.]*$" ""))
+        (set @entity.vpath @payload.value.path)
+        (set @entity.stem (str/replace-pattern (os/path-base @payload.value.path) "\\.[^.]*$" ""))
         (behavior/packages { emit: { success: PACKAGES_LISTED, failure: BEHAVIORS_FAILED } })
-      PACKAGES_LISTED -> working when (and (= @entity.sub "describe") (not (array/some @payload.result (fn p (str/startsWith @entity.vpath (str/concat @p.root "/"))))) (validate/required @entity.base))
+      PACKAGES_LISTED -> working when (and (= @entity.sub "describe") (not (array/some @payload.value (fn p (str/startsWith @entity.vpath (str/concat @p.root "/"))))) (validate/required @entity.base))
         (emit TRAIT_ATTACHED { result: @entity.base })
-      PACKAGES_LISTED -> ready when (and (= @entity.sub "describe") (not (array/some @payload.result (fn p (str/startsWith @entity.vpath (str/concat @p.root "/"))))) (not (validate/required @entity.base)))
+      PACKAGES_LISTED -> ready when (and (= @entity.sub "describe") (not (array/some @payload.value (fn p (str/startsWith @entity.vpath (str/concat @p.root "/"))))) (not (validate/required @entity.base)))
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: "behavior/describe: the trait description is missing" })
-      PACKAGES_LISTED -> working when (and (= @entity.sub "describe") (array/some @payload.result (fn p (str/startsWith @entity.vpath (str/concat @p.root "/")))))
-        (set @entity.vpaths (array/map (array/filter @payload.result (fn p (and (str/startsWith @entity.vpath (str/concat @p.root "/")) (!= (default @p.vectors "") "")))) (fn p { path: (default @p.vectors ""), in: (default @p.vectorsIn ""), rel: (default @p.vectorsRel "") })))
+      PACKAGES_LISTED -> working when (and (= @entity.sub "describe") (array/some @payload.value (fn p (str/startsWith @entity.vpath (str/concat @p.root "/")))))
+        (set @entity.vpaths (array/map (array/filter @payload.value (fn p (and (str/startsWith @entity.vpath (str/concat @p.root "/")) (!= (default @p.vectors "") "")))) (fn p { path: (default @p.vectors ""), in: (default @p.vectorsIn ""), rel: (default @p.vectorsRel "") })))
         (behavior/describe { behavior: (array/first (str/split @entity.spec ".traits.")) } {
           emit: { success: KNOB_WHOLE_DESCRIBED, failure: BEHAVIORS_FAILED }
         })
       KNOB_WHOLE_DESCRIBED -> working
-        (set @entity.whole (as @payload.result DescribedBehavior))
+        (set @entity.whole (as @payload.value DescribedBehavior))
         (behavior/source { behavior: (array/first (str/split @entity.spec ".traits.")) } {
           emit: { success: KNOB_SOURCED, failure: BEHAVIORS_FAILED }
         })
-      KNOB_SOURCED -> working when (and (!= (as @payload.result WrittenProgram) null) (validate/required @entity.whole))
-        (emit BV_KNOB_TEXTS { name: @entity.stem, described: @entity.whole, written: (default (as @payload.result WrittenProgram) { orbitals: [] }) })
-      KNOB_SOURCED -> ready when (= (as @payload.result WrittenProgram) null)
+      KNOB_SOURCED -> working when (and (!= (as @payload.value WrittenProgram) null) (validate/required @entity.whole))
+        (emit BV_KNOB_TEXTS { name: @entity.stem, described: @entity.whole, written: (default (as @payload.value WrittenProgram) { orbitals: [] }) })
+      KNOB_SOURCED -> ready when (= (as @payload.value WrittenProgram) null)
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: "behavior/source: the program is not a program" })
-      KNOB_SOURCED -> ready when (and (!= (as @payload.result WrittenProgram) null) (not (validate/required @entity.whole)))
+      KNOB_SOURCED -> ready when (and (!= (as @payload.value WrittenProgram) null) (not (validate/required @entity.whole)))
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: "behavior/describe: the behavior description is not a description" })
       KNOB_TEXTS_BUILT -> working when (= @entity.sub "describe")
         (set @entity.wanted (array/filter (array/map (default @entity.base.knobs []) (fn k (let ((key (str/concat @entity.stem "/" (default (array/first (array/map (array/filter (default @entity.whole.orbitals []) (fn o (array/some (default @o.traits []) (fn t (= @t.trait @entity.trait))))) (fn o (default @o.value.orbital "")))) "") "/" @entity.trait "/" @k.key))) (let ((hit (array/find @payload.texts (fn t (= @t.key @key))))) (if (= @hit null) { key: "", text: "" } { key: @key, text: (default @hit.text "") }))))) (fn w (!= @w.key ""))))
         (emit BV_SOURCES { paths: @entity.vpaths })
       BEHAVIORS_STDIN -> working
         (os/read-file "/dev/fd/0" { emit: { success: STDIN_READ, failure: STDIN_FAILED } })
-      STDIN_READ -> working when (not @entity.knobVectors)
-        (behavior/describe (json/parse (default (bytes/to-string @payload.data) "") DescribeValue) {
+      STDIN_READ -> working when (or (not @entity.knobVectors) (= (default (object/get (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }) "trait") "") ""))
+        (behavior/describe (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) {
           emit: { success: TRAIT_DESCRIBED, failure: BEHAVIORS_FAILED }
         })
-      STDIN_READ -> ready when @entity.knobVectors
-        (emit BEHAVIORS_ANSWERED { status: 501, body: "", stderr: "describe -: --knob-vectors is not carried for a value read from stdin" })
+      STDIN_READ -> working when (and @entity.knobVectors (!= (default (object/get (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }) "trait") "") ""))
+        (set @entity.spec (let ((v (default (json/parse (default (bytes/to-string @payload.value.data) "") DescribeValue) { behavior: "" }))) (str/concat (object/get @v "behavior") ".traits." (default (object/get @v "trait") ""))))
+        (emit BEHAVIORS_DESCRIBE { })
       BEHAVIORS_SOURCE -> working
         (behavior/source { behavior: (array/first (str/split @entity.spec ".traits.")) } {
           emit: { success: SOURCED, failure: BEHAVIORS_FAILED }
@@ -609,8 +673,8 @@ orbital OrbBehaviorsOrbital {
           emit: { success: TEXTS_ROWS, failure: BEHAVIORS_FAILED }
         })
       TEXTS_ROWS -> working
-        (set @entity.rows (array/sort @payload.result "textOrder"))
-        (set @entity.ranks (array/unique (array/map @payload.result (fn r (default @r.rank 0)))))
+        (set @entity.rows (array/sort @payload.value "textOrder"))
+        (set @entity.ranks (array/unique (array/map @payload.value (fn r (default @r.rank 0)))))
         (set @entity.gi 0)
         (set @entity.acc [])
         (emit TX_GROUP { at: @entity.gi })
@@ -639,15 +703,15 @@ orbital OrbBehaviorsOrbital {
         (set @entity.gi (+ @entity.gi 1))
         (emit TX_GROUP { at: @entity.gi })
       TX_DESCRIBED -> working
-        (set @entity.whole (as @payload.result DescribedBehavior))
+        (set @entity.whole (as @payload.value DescribedBehavior))
         (behavior/source { behavior: (default @entity.cur.behavior "") } {
           emit: { success: TX_SOURCED, failure: BEHAVIORS_FAILED }
         })
-      TX_SOURCED -> working when (and (!= (as @payload.result WrittenProgram) null) (validate/required @entity.whole))
-        (emit BV_KNOB_TEXTS { name: (default @entity.cur.name ""), described: @entity.whole, written: (default (as @payload.result WrittenProgram) { orbitals: [] }) })
-      TX_SOURCED -> ready when (= (as @payload.result WrittenProgram) null)
+      TX_SOURCED -> working when (and (!= (as @payload.value WrittenProgram) null) (validate/required @entity.whole))
+        (emit BV_KNOB_TEXTS { name: (default @entity.cur.name ""), described: @entity.whole, written: (default (as @payload.value WrittenProgram) { orbitals: [] }) })
+      TX_SOURCED -> ready when (= (as @payload.value WrittenProgram) null)
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: "behavior/source: the program is not a program" })
-      TX_SOURCED -> ready when (and (!= (as @payload.result WrittenProgram) null) (not (validate/required @entity.whole)))
+      TX_SOURCED -> ready when (and (!= (as @payload.value WrittenProgram) null) (not (validate/required @entity.whole)))
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: "behavior/describe: the behavior description is not a description" })
       KNOB_TEXTS_BUILT -> working when (= @entity.sub "texts")
         (set @entity.gKnobs (array/concat @entity.gKnobs @payload.texts))
@@ -674,30 +738,30 @@ orbital OrbBehaviorsOrbital {
         })
       BEHAVIORS_EXPECTS -> working when (not (str/startsWith @entity.spec "/"))
         (os/exists { anchor: "cwd" path: @entity.spec } { key: "expects" emit: { success: EXPECTS_EXISTS, failure: EXPECTS_EXISTS_FAILED } })
-      EXPECTS_EXISTS -> working when @payload.ok
+      EXPECTS_EXISTS -> working when @payload.value.ok
         (behavior/resolve { behavior: (str/concat @entity.cwd "/" @entity.spec) } { expects: true } {
           emit: { success: EXPECTS_DERIVED, failure: BEHAVIORS_FAILED }
         })
-      EXPECTS_EXISTS -> working when (not @payload.ok)
+      EXPECTS_EXISTS -> working when (not @payload.value.ok)
         (behavior/resolve { behavior: @entity.spec } { expects: true } {
           emit: { success: EXPECTS_DERIVED, failure: BEHAVIORS_FAILED }
         })
       EXPECTS_DERIVED -> ready
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result) })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.value) })
       WHICH_RESOLVED -> ready
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (str/concat @payload.result.path " (" @payload.result.owner ")") })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (str/concat @payload.value.path " (" @payload.value.owner ")") })
       CATALOG_LISTED -> ready when @entity.json
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }) })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.value { pretty: true }) })
       CATALOG_TOPICS_LISTED -> ready when @entity.json
         (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }) })
       CATALOG_TOPICS_LISTED -> ready when (not @entity.json)
         (emit BEHAVIORS_ANSWERED { status: 200, body: (str/join (array/map @payload.result (fn t (str/concat (str/padEnd @t.package 24 " ") " " (str/padEnd @t.topic 24 " ") " " (json/stringify @t.count)))) "\n") })
       CATALOG_LISTED -> ready when (not @entity.json)
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (str/join (array/map @payload.result (fn e (str/concat (str/padEnd (object/get @e behavior "") 48 " ") " " (str/padEnd (object/get @e level "") 9 " ") " " (str/padEnd (object/get @e exposure "-") 10 " ") " " (object/get @e description "")))) "\n") })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (str/join (array/map @payload.value (fn e (str/concat (str/padEnd (object/get @e behavior "") 48 " ") " " (str/padEnd (object/get @e level "") 9 " ") " " (str/padEnd (object/get @e exposure "-") 10 " ") " " (object/get @e description "")))) "\n") })
       TRAIT_DESCRIBED -> ready
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }) })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.value { pretty: true }) })
       SOURCED -> ready
-        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.result { pretty: true }) })
+        (emit BEHAVIORS_ANSWERED { status: 200, body: (json/stringify @payload.value { pretty: true }) })
       BEHAVIORS_FAILED -> ready
         (emit BEHAVIORS_ANSWERED { status: 500, body: "", stderr: @payload.error })
       EXPECTS_EXISTS_FAILED -> ready
@@ -791,7 +855,7 @@ orbital OrbBehaviorsOrbital {
         @description "Internal: derive the expectations of the named behavior or file."
         @tier "internal"
       EXPECTS_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "Internal: os/exists's success, whether the operand is a file under the working directory."
         @tier "internal"
@@ -808,7 +872,7 @@ orbital OrbBehaviorsOrbital {
         @description "Internal: list the embedding texts under the scopes."
         @tier "internal"
       STDIN_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: os/read's success, the bytes read from stdin."
         @tier "internal"
@@ -874,10 +938,10 @@ orbital OrbBehaviorsOrbital {
       ArgsCli.ARGS_PARSED -> BEHAVIORS_ARGS_DONE
       BEHAVIORS_CATALOG { }
         @description "Self: list the behaviors."
-      BehaviorBorrows.BORROWS_DESCRIBED -> BEHAVIOR_DESCRIBED
+      BehaviorBorrows.BORROWS_DESCRIBED -> BEHAVIOR_DESCRIBED with { value: ?result }
       BehaviorBorrows.BORROWS_FAILED -> BEHAVIORS_FAILED
       FORWARDS_PATH_RESOLVED {
-        result : OrbBehaviorsSourceFile!
+        value : OrbBehaviorsSourceFile!
       }
         @description "behavior/source's success with file: true, for the described behavior's forwarded controls: the file the lint input reads."
       OrbLintControlUnhandled.CONTROLS_FORWARDED -> FORWARDS_HEARD
@@ -911,7 +975,7 @@ orbital OrbBehaviorsOrbital {
         detail : string!
       }
       CATALOG_TOPIC_ROWS {
-        result : [OrbBehaviorsCatalogHit]!
+        value : [OrbBehaviorsCatalogHit]!
       }
         @description "behavior/catalog's success for the topics listing: the rows std counts per package and topic."
       CATALOG_ATTACHED {
@@ -923,35 +987,35 @@ orbital OrbBehaviorsOrbital {
       }
         @description "Self: the trait description with its knob vectors attached."
       TEXTS_ROWS {
-        result : [OrbBehaviorsCatalogHit]!
+        value : [OrbBehaviorsCatalogHit]!
       }
         @description "behavior/catalog's success for the texts command."
       PACKAGES_LISTED {
-        result : [OrbBehaviorsPackage]!
+        value : [OrbBehaviorsPackage]!
       }
         @description "behavior/packages's success."
       KNOB_BASE_DESCRIBED {
-        result : TraitDescription!
+        value : TraitDescription!
       }
         @description "behavior/describe's success for the trait whose knob vectors are asked."
       KNOB_PATH_RESOLVED {
-        result : OrbBehaviorsWhich!
+        value : OrbBehaviorsWhich!
       }
         @description "behavior/resolve's success for the trait's behavior."
       KNOB_WHOLE_DESCRIBED {
-        result : DescribedBehavior!
+        value : DescribedBehavior!
       }
         @description "behavior/describe's success for the whole behavior."
       KNOB_SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "behavior/source's success for the knob texts."
       TX_DESCRIBED {
-        result : DescribedBehavior!
+        value : DescribedBehavior!
       }
         @description "behavior/describe's success for a behavior whose knob texts are built."
       TX_SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "behavior/source's success for a behavior whose knob texts are built."
       BvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
@@ -961,10 +1025,12 @@ orbital OrbBehaviorsOrbital {
         wanted : [WantedText]!
       }
       BvTexts.KNOB_TEXTS_BUILT -> KNOB_TEXTS_BUILT
+      CvTexts.KNOB_TEXTS_BUILT -> KNOB_TEXTS_BUILT
       KNOB_TEXTS_BUILT {
         texts : [TextRow]!
       }
       BvTexts.KNOB_TEXTS_REFUSED -> KNOB_TEXTS_REFUSED
+      CvTexts.KNOB_TEXTS_REFUSED -> KNOB_TEXTS_REFUSED
       KNOB_TEXTS_REFUSED {
         error : string!
       }
@@ -998,7 +1064,7 @@ orbital OrbBehaviorsOrbital {
       BEHAVIORS_STDIN { }
         @description "Self: describe the value on stdin."
       STDIN_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read's success: the bytes read from stdin."
       STDIN_FAILED {
@@ -1013,7 +1079,7 @@ orbital OrbBehaviorsOrbital {
       BEHAVIORS_EXPECTS { }
         @description "Self: derive the expectations."
       EXPECTS_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists's success: whether the operand is a file."
       EXPECTS_EXISTS_FAILED {
@@ -1022,17 +1088,17 @@ orbital OrbBehaviorsOrbital {
       }
         @description "os/exists's failure."
       EXPECTS_DERIVED {
-        result : Map string ExpectValue!
+        value : Map string ExpectValue!
       }
         @description "behavior/resolve's success with expects: true."
       BEHAVIORS_TEXTS { }
         @description "Self: list the embedding texts."
       WHICH_RESOLVED {
-        result : OrbBehaviorsWhich!
+        value : OrbBehaviorsWhich!
       }
         @description "behavior/resolve's success with path: true."
       CATALOG_LISTED {
-        result : [OrbBehaviorsCatalogHit]!
+        value : [OrbBehaviorsCatalogHit]!
       }
         @description "behavior/catalog's success."
       CATALOG_TOPICS_LISTED {
@@ -1040,15 +1106,15 @@ orbital OrbBehaviorsOrbital {
       }
         @description "Self: the listing's packages and topics, each once in first-appearance order, with its count."
       TRAIT_DESCRIBED {
-        result : TraitDescription!
+        value : TraitDescription!
       }
         @description "behavior/describe's success for a trait."
       BEHAVIOR_DESCRIBED {
-        result : OrbBehaviorsDescription!
+        value : OrbBehaviorsDescription!
       }
         @description "behavior/describe's success for a whole behavior."
       SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "behavior/source's success."
       BEHAVIORS_FAILED {
@@ -1058,5 +1124,5 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, BvSources, BvResolve, BvStore, BvWrite, BvQuantize, BvF32, BvSig6, BvBigCmp, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
+  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, CvTexts, BvSources, CvSources, BvResolve, BvStore, BvStoreSig6, BvStoreF32, BvStoreBigCmp, BvWriteStore, BvWriteStoreSig6, BvWriteStoreF32, BvWriteStoreBigCmp, BvQuantize, BvQuantizeF32, BvQuantizeSig6, BvQuantizeSig6F32, BvQuantizeBigCmp, BvWrite, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
 }

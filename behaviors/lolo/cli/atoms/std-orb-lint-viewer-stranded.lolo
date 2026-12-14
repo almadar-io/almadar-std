@@ -36,7 +36,7 @@ type VsPend = { e : VstrNode?, ll : VsLets }
 type VsLets = Map string VstrNode?
 type VsCand = Map string [VstrNode?]
 type VsFact = { key : string!, oi : number!, ti : number!, li : number!, src : string!, direct : boolean!, embeds : [string]! }
-type VsWay = { w : Map string boolean, rs : [VsFr], done : boolean }
+type VsWay = { w : Map string boolean!, rs : [VsFr]!, done : boolean! }
 type VsPoolSt = { pool : [VstrNode?]!, re : [string]!, rc : [string]!, rt : [string]!, done : boolean! }
 type VsAffRow = { aff : [string], prod : [string] }
 type VsAff = Map string VsAffRow
@@ -71,7 +71,7 @@ orbital OrbLintViewerStrandedOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintViewerStranded -> OrbLintViewerStrandedRun [optimistic] {
+  trait OrbLintViewerStranded -> OrbLintViewerStrandedRun {
     initial: ready
 
     state ready {
@@ -150,11 +150,11 @@ orbital OrbLintViewerStrandedOrbital {
   (let ((armOpen : Map string boolean (default (object/fromEntries (array/map (array/filter (object/get @wayOn "rs" @nofr) (fn q (and (= (object/get @q "src") "t") (not (object/get @q "open"))))) (fn q [(str/concat (object/get @q "key") "|" (object/get @q "ti") "|" (object/get @q "li")), true]))) {})))
 (let ((affs : Map string VsAffRow (default (object/fromEntries (array/map @strandOrbs (fn oi
   (let ((inl (array/filter (object/get (default (array/nth @orbs @oi) @noorb) "traits" []) (fn t (object/has @t "stateMachine")))))
-    (let ((asy (array/flatten (array/map (array/flatten (array/map @inl (fn t
+    (let ((asy (let ((a0 (array/flatten (array/map (array/flatten (array/map @inl (fn t
                   (let ((effs (array/filter (array/concat (array/flatten (array/map (object/get @t "stateMachine.transitions" @notrs) (fn x (object/get @x "effects" @noe)))) (array/flatten (array/map (object/get @t "ticks" @notks) (fn x (object/get @x "effects" @noe))))) (fn r (validate/array @r)))))
                     (let ((ix (tree/index @effs ["fetch", "persist"])))
                       (array/flatten (object/values @ix))))))) (fn h
-                  (array/flatten (array/map (default (as (object/get @h "node") VstrNodes) @noe) (fn it (let ((io (as @it VsObj))) (if (!= @io null) (let ((em (as (object/get @io "emit" null) VsObj))) (if (!= @em null) (array/filter (array/map (object/values @em) (fn q (default (as @q VsStr) ""))) (fn q (!= @q ""))) @nos)) @nos)))))))))
+                  (array/flatten (array/map (default (as (object/get @h "node") VstrNodes) @noe) (fn it (let ((io (as @it VsObj))) (if (!= @io null) (let ((em (as (object/get @io "emit" null) VsObj))) (if (!= @em null) (array/filter (array/map (object/values @em) (fn q (default (as @q VsStr) ""))) (fn q (!= @q ""))) @nos)) @nos)))))))))) (array/reduce (array/range 0 3) @a0 (fn (a r) (array/unique (array/concat @a (array/flatten (array/map @inl (fn t (array/flatten (array/map (array/filter (object/get @t "stateMachine.transitions" @notrs) (fn x (array/includes @a (object/get @x "event" "")))) (fn x (array/filter (array/map (object/get @x "effects" @noe) (fn ef (let ((ea (default (as @ef VstrNodes) @noe))) (if (= (default (as (array/nth @ea 0) VsStr) "") "emit") (default (as (array/nth @ea 1) VsStr) "") "")))) (fn q (!= @q "")))))))))))))))
           (lis (array/flatten (array/map @inl (fn t (object/get @t "listens" @noli))))))
       (let ((fired (array/flatten (array/map @inl (fn t (array/concat (object/get @entity.byControl (object/get @t "name" "") @nos) (object/get @entity.byEffect (object/get @t "name" "") @nos))))))
             (ems (array/map (array/flatten (array/map @inl (fn t (object/get @t "emits" @noem)))) (fn x (object/get @x "event" "")))))

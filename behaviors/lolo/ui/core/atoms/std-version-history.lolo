@@ -42,10 +42,10 @@ orbital RevisionOrbital {
     versionNumber : number! @description "A sequential identifier representing the revision's order." @synonyms "sequence, order, iteration"
     authorId : string! @description "Unique identifier for the user who made the change." @synonyms "user identifier, creator, contributor" @mock "Person Id 1, Person Id 2, Person Id 3, Person Id 1, Person Id 4, Person Id 2"
     authorName : string @description "The name of the user who made the change." @synonyms "user, contributor, owner" @mock "Maja Kovač, Luka Novak, Nina Horvat, Maja Kovač, Jure Zupan, Luka Novak"
-    content : string @description "The snapshotted body of the revision — plain text or the rich-text HTML a document-look record carries. Rollback emits RevisionRolledBack { row }; the consumer restores row.content onto its source document." @synonyms "text, body, data, value" @mock "First draft of the proposal for the autumn campaign, Opening paragraph rewritten in a calmer tone, Pricing section added after the client call, Delivery dates moved to the end of November, Final wording agreed with legal"
+    content : string @description "The snapshotted body of the revision — plain text or the rich-text HTML a document-look record carries. Rollback emits RevisionRolledBack { row }; the consumer restores row.content onto its source document." @synonyms "text, body, data, value" @mock "First draft of the proposal for the autumn campaign, Opening paragraph rewritten in a calmer tone, Pricing section added after the client call, Delivery dates moved to the end of November, Final wording agreed with legal, Final version sent to the client"
     summary : string @description "A brief explanation of the revision's changes." @synonyms "description, note, comment, explanation" @mock "First draft, Tightened the opening paragraph, Added pricing section, Moved delivery dates, Fixed client name spelling, Final wording from legal"
     searchTerm : string @intrinsic @description "The current search query the user submitted." @synonyms "query, term, q" = ""
-    createdAt : string!
+    createdAt : instant!
     page : number @intrinsic @description "The page the list shows." = 1
     scopeKey : string @intrinsic @description "The parent document id the feed is currently scoped to, set by SHOW_HISTORY. Empty when browsing the unfiltered global feed." @synonyms "scope, filter key, document scope" = ""
     revisions : [Revision] @intrinsic @description "The loaded revisions, newest first — what Compare diffs against." @synonyms "versions, history" = []
@@ -77,7 +77,7 @@ orbital RevisionOrbital {
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
         (fetch Revision {
-          filter: (= (object/get @entity @config.scopeField) ?key)
+          filter: (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) ?key))
           emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
           limit: @config.pageSize
           offset: 0
@@ -121,12 +121,12 @@ orbital RevisionOrbital {
             (set @entity.authorName (default (object/get @rev authorName) ""))
             (set @entity.content (default (object/get @rev content) ""))
             (set @entity.summary (default (object/get @rev summary) ""))
-            (set @entity.createdAt (default (object/get @rev createdAt) "")))
+            (set @entity.createdAt (object/get @rev createdAt)))
             null))
         (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: @entity.createdAt }, openedRow: @entity } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
-        (set @entity.scopeKey (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")))
+        (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
         (set @entity.page 1)
         (fetch Revision {
           filter: (or (not (validate/required @config.scopeField)) (= (object/get ?row @config.scopeField "") "") (= (object/get @entity @config.scopeField) (object/get ?row @config.scopeField "")))
@@ -140,7 +140,7 @@ orbital RevisionOrbital {
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
         (fetch Revision {
-          filter: (= (object/get @entity @config.scopeField) ?key)
+          filter: (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) ?key))
           emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
           limit: @config.pageSize
           offset: 0
@@ -187,7 +187,7 @@ orbital RevisionOrbital {
         } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
-        (set @entity.scopeKey (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")))
+        (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
         (set @entity.page 1)
         (fetch Revision {
           filter: (or (not (validate/required @config.scopeField)) (= (object/get ?row @config.scopeField "") "") (= (object/get @entity @config.scopeField) (object/get ?row @config.scopeField "")))
@@ -201,7 +201,7 @@ orbital RevisionOrbital {
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
         (fetch Revision {
-          filter: (= (object/get @entity @config.scopeField) ?key)
+          filter: (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) ?key))
           emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
           limit: @config.pageSize
           offset: 0
@@ -234,7 +234,7 @@ orbital RevisionOrbital {
         (emit REVISION_SCENE { scene: { phase: "loading" } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
-        (set @entity.scopeKey (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")))
+        (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
         (set @entity.page 1)
         (fetch Revision {
           filter: (or (not (validate/required @config.scopeField)) (= (object/get ?row @config.scopeField "") "") (= (object/get @entity @config.scopeField) (object/get ?row @config.scopeField "")))
@@ -248,7 +248,7 @@ orbital RevisionOrbital {
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
         (fetch Revision {
-          filter: (= (object/get @entity @config.scopeField) ?key)
+          filter: (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) ?key))
           emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
           limit: @config.pageSize
           offset: 0
@@ -273,7 +273,7 @@ orbital RevisionOrbital {
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
         (fetch Revision {
-          filter: (= (object/get @entity @config.scopeField) ?key)
+          filter: (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) ?key))
           emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
           limit: @config.pageSize
           offset: 0
@@ -394,7 +394,7 @@ orbital RevisionOrbital {
         @description "Revisions fetched from the server per page request, newest version first; the list's own pager loads later pages through REFETCH_PAGE. Compare diffs against the newest revision of the loaded page."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      scopeField : field @entity
+      scopeField : (field @entity)?
         @label "Scope field"
         @description "Revision entity field holding the parent document's id. When set, a page-mounted {id} route param scopes INIT's fetch, and a SHOW_HISTORY { key } event rescopes the feed, to rows whose scopeField equals the id/key; rollback and retry refetches stay scoped too. Unset (default) or no id = unfiltered global feed, unchanged from prior behavior."
         @tier "domain"

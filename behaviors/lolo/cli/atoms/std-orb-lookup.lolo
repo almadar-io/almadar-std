@@ -55,7 +55,7 @@ orbital OrbLookupOrbital {
     state working {
       INIT -> ready
       LOOKUP_CWD -> working
-        (set @entity.cwd ?path)
+        (set @entity.cwd ?value.path)
         (emit LOOKUP_RUN {})
       ORB_LOOKUP -> working
         (emit ORB_LOOKUP_FAILED { key: ?key, error: "another lookup is running" })
@@ -71,12 +71,12 @@ orbital OrbLookupOrbital {
         (os/read-file { anchor: "cwd" path: (default @entity.args.path "") } { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
       LOOKUP_RUN -> working when (and (= @entity.tool "validate") (= @entity.args.source null) (!= @entity.args.path null) (os/path-is-absolute (default @entity.args.path "")))
         (os/read-file (str/concat "/" (str/slice (default @entity.args.path "") 1 (str/len (default @entity.args.path "")))) { key: "lookup-source" emit: { success: LOOKUP_FILE, failure: LOOKUP_FAILED_ASK } })
-      LOOKUP_FILE -> ready when (= (bytes/to-string @payload.data) null)
+      LOOKUP_FILE -> ready when (= (bytes/to-string @payload.value.data) null)
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "the file is not text" })
-      LOOKUP_FILE -> working when (!= (bytes/to-string @payload.data) null)
-        (program/read (default (bytes/to-string @payload.data) "") { key: "lookup-program" emit: { success: LOOKUP_PROGRAM, failure: LOOKUP_FAILED_ASK } })
+      LOOKUP_FILE -> working when (!= (bytes/to-string @payload.value.data) null)
+        (program/read (default (bytes/to-string @payload.value.data) "") { key: "lookup-program" emit: { success: LOOKUP_PROGRAM, failure: LOOKUP_FAILED_ASK } })
       LOOKUP_PROGRAM -> working
-        (program/validate @payload.result { final: (= @entity.args.final true) emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
+        (program/validate @payload.value { final: (= @entity.args.final true) emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
 
       LOOKUP_RUN -> working when (= @entity.tool "describe_behavior")
         (behavior/describe { behavior: (array/first (str/split (default @entity.args.spec "") ".traits.")) } { emit: { success: LOOKUP_DONE, failure: LOOKUP_FAILED_ASK } })
@@ -86,13 +86,13 @@ orbital OrbLookupOrbital {
       LOOKUP_RUN -> working when (and (= @entity.tool "behaviors") (> (array/len (default @entity.args.scopes [])) 0))
         (behavior/catalog { paths: (default @entity.args.scopes []), exposure: (default @entity.args.exposure []) } { emit: { success: LOOKUP_CATALOGED, failure: LOOKUP_FAILED_ASK } })
       LOOKUP_CATALOGED -> ready
-        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { behaviors: @payload.result } })
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { behaviors: @payload.value } })
       LOOKUP_RUN -> working when (and (= @entity.tool "behaviors") (= (array/len (default @entity.args.scopes [])) 0))
         (behavior/packages { emit: { success: LOOKUP_PACKAGES, failure: LOOKUP_FAILED_ASK } })
-      LOOKUP_PACKAGES -> ready when (= (array/len @payload.result) 0)
+      LOOKUP_PACKAGES -> ready when (= (array/len @payload.value) 0)
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "the behavior store is empty: no behavior packages are installed (orb list --global shows none)" })
-      LOOKUP_PACKAGES -> working when (> (array/len @payload.result) 0)
-        (set @entity.pkgs (array/map @payload.result (fn p (object/get @p "prefix"))))
+      LOOKUP_PACKAGES -> working when (> (array/len @payload.value) 0)
+        (set @entity.pkgs (array/map @payload.value (fn p (object/get @p "prefix"))))
         (set @entity.pkgCursor 0)
         (set @entity.found [])
         (set @entity.skipped [])
@@ -102,7 +102,7 @@ orbital OrbLookupOrbital {
       LOOKUP_PKG_NEXT -> ready when (>= @entity.pkgCursor (array/len @entity.pkgs))
         (emit ORB_LOOKUP_FOUND { key: @entity.key, result: { behaviors: @entity.found, skipped: @entity.skipped } })
       LOOKUP_PKG_CATALOGED -> working
-        (set @entity.found (array/concat @entity.found @payload.result))
+        (set @entity.found (array/concat @entity.found @payload.value))
         (set @entity.pkgCursor (+ @entity.pkgCursor 1))
         (emit LOOKUP_PKG_NEXT {})
       LOOKUP_PKG_FAILED -> working
@@ -128,12 +128,12 @@ orbital OrbLookupOrbital {
         (os/read-file (str/concat "~/.orb/" @entity.file) { key: "lookup-table" emit: { success: LOOKUP_TABLE, failure: LOOKUP_TABLE_FAILED } })
       LOOKUP_TABLE_FAILED -> ready when (!= @entity.attempt 0)
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table is not installed: " (default ?error "")) })
-      LOOKUP_TABLE -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null)
+      LOOKUP_TABLE -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) null)
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table is not valid JSON") })
-      LOOKUP_TABLE -> ready when (and (!= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null) (not (object/has (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool)))
+      LOOKUP_TABLE -> ready when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) null) (not (object/has (default (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) {}) @entity.tool)))
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "the installed " @entity.tool " table has no " @entity.tool " section") })
-      LOOKUP_TABLE -> working when (and (!= (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) null) (object/has (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool))
-        (emit LOOKUP_TABLE_READ { table: (default (object/get (default (json/parse (default (bytes/to-string @payload.data) "") LookupTableFile) {}) @entity.tool) {}) })
+      LOOKUP_TABLE -> working when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) null) (object/has (default (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) {}) @entity.tool))
+        (emit LOOKUP_TABLE_READ { table: (default (object/get (default (json/parse (default (bytes/to-string @payload.value.data) "") LookupTableFile) {}) @entity.tool) {}) })
       LOOKUP_TABLE_READ -> ready when (and (!= @entity.args.name null) (= (object/get @payload.table (default @entity.args.name "")) null))
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "no " @entity.tool " entry named `" (default @entity.args.name "") "`") })
       LOOKUP_TABLE_READ -> ready when (and (!= @entity.args.name null) (!= (object/get @payload.table (default @entity.args.name "")) null))
@@ -142,7 +142,7 @@ orbital OrbLookupOrbital {
         (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (let ((rows (array/map (array/filter (object/keys @payload.table) (fn k (or (= @entity.args.category null) (= (object/get (default (object/get @payload.table @k) {}) "category") @entity.args.category)))) (fn k { name: @k, category: (object/get (default (object/get @payload.table @k) {}) "category"), description: (object/get (default (object/get @payload.table @k) {}) "description") })))) (if (= @entity.tool "operators") { operators: @rows } { patterns: @rows })) })
 
       LOOKUP_DONE -> ready
-        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (as @payload.result LookupJson) })
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (as @payload.value LookupJson) })
       LOOKUP_FAILED_ASK -> ready
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (default ?error "the lookup failed") })
     }
@@ -194,25 +194,25 @@ orbital OrbLookupOrbital {
       LookupReferenceAnswered { status : number!  body : string! }
         @description "Internal: std-orb-reference's answer."
         @tier "internal"
-      LOOKUP_CWD { path : string! }
+      LOOKUP_CWD { value : { path : string! }! }
         @tier "internal"
-      LOOKUP_FILE { data : bytes! }
+      LOOKUP_FILE { value : { data : bytes! }! }
         @tier "internal"
-      LOOKUP_PROGRAM { result : SExpr! }
+      LOOKUP_PROGRAM { value : SExpr! }
         @tier "internal"
-      LOOKUP_DONE { result : LookupJson! }
+      LOOKUP_DONE { value : LookupJson! }
         @tier "internal"
       LOOKUP_FAILED_ASK { error : string }
         @tier "internal"
-      LOOKUP_CATALOGED { result : [LookupJson]! }
+      LOOKUP_CATALOGED { value : [LookupJson]! }
         @tier "internal"
-      LOOKUP_PACKAGES { result : [LookupPackage]! }
+      LOOKUP_PACKAGES { value : [LookupPackage]! }
         @tier "internal"
-      LOOKUP_PKG_CATALOGED { result : [LookupJson]! }
+      LOOKUP_PKG_CATALOGED { value : [LookupJson]! }
         @tier "internal"
       LOOKUP_PKG_FAILED { error : string! }
         @tier "internal"
-      LOOKUP_TABLE { data : bytes! }
+      LOOKUP_TABLE { value : { data : bytes! }! }
         @tier "internal"
       LOOKUP_TABLE_FAILED { error : string }
         @tier "internal"

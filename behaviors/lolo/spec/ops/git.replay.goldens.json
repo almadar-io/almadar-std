@@ -3052,6 +3052,286 @@
      }
     }
    ]
+  },
+  {
+   "id": "tag-with-a-message-is-annotated",
+   "steps": [
+    {
+     "event": "GIT_STEP",
+     "payload": {
+      "requestId": "r1",
+      "cwd": "/repo",
+      "op": "tag",
+      "args": [
+       "v1.2.3",
+       "{\"sources\":{\"orbital-rust/crates/orbital-core\":\"abc123\"}}"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_STEPS_RUN",
+        "payload": {
+         "requestId": "r1",
+         "steps": [
+          {
+           "scope": "repo",
+           "args": [
+            "tag",
+            "-a",
+            "v1.2.3",
+            "-m",
+            "{\"sources\":{\"orbital-rust/crates/orbital-core\":\"abc123\"}}"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          }
+         ],
+         "prefix": [],
+         "env": {
+          "LC_ALL": "C",
+          "GIT_TERMINAL_PROMPT": "0"
+         },
+         "rootDir": "/repo",
+         "repoDir": "/repo",
+         "dirFlag": "-C",
+         "rawInputs": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GIT_STEPS_DONE",
+     "payload": {
+      "requestId": "r1",
+      "outputs": [
+       ""
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": [
+       ""
+      ]
+     },
+     "from": "running",
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_DONE",
+        "payload": {
+         "requestId": "r1",
+         "op": "tag",
+         "exitCode": 0,
+         "stdout": "",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tag-note-reads-the-object-type-and-message",
+   "steps": [
+    {
+     "event": "GIT_STEP",
+     "payload": {
+      "requestId": "r1",
+      "cwd": "/repo",
+      "op": "tagNote",
+      "args": [
+       "v1.2.3"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_STEPS_RUN",
+        "payload": {
+         "requestId": "r1",
+         "steps": [
+          {
+           "scope": "repo",
+           "args": [
+            "tag",
+            "-l",
+            "--format=%(objecttype) %(contents)",
+            "v1.2.3"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          }
+         ],
+         "prefix": [],
+         "env": {
+          "LC_ALL": "C",
+          "GIT_TERMINAL_PROMPT": "0"
+         },
+         "rootDir": "/repo",
+         "repoDir": "/repo",
+         "dirFlag": "-C",
+         "rawInputs": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GIT_STEPS_DONE",
+     "payload": {
+      "requestId": "r1",
+      "outputs": [
+       "tag {\"sources\":{\"orbital-rust/crates/orbital-core\":\"abc123\"}}\n"
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": [
+       ""
+      ]
+     },
+     "from": "running",
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_DONE",
+        "payload": {
+         "requestId": "r1",
+         "op": "tagNote",
+         "exitCode": 0,
+         "stdout": "tag {\"sources\":{\"orbital-rust/crates/orbital-core\":\"abc123\"}}\n",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-tag-note-of-an-absent-tag-answers-empty",
+   "steps": [
+    {
+     "event": "GIT_STEP",
+     "payload": {
+      "requestId": "r1",
+      "cwd": "/repo",
+      "op": "tagNote",
+      "args": [
+       "v9.9.9"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_STEPS_RUN",
+        "payload": {
+         "requestId": "r1",
+         "steps": [
+          {
+           "scope": "repo",
+           "args": [
+            "tag",
+            "-l",
+            "--format=%(objecttype) %(contents)",
+            "v9.9.9"
+           ],
+           "stdin": "",
+           "feed": false,
+           "tolerate": false,
+           "raw": false
+          }
+         ],
+         "prefix": [],
+         "env": {
+          "LC_ALL": "C",
+          "GIT_TERMINAL_PROMPT": "0"
+         },
+         "rootDir": "/repo",
+         "repoDir": "/repo",
+         "dirFlag": "-C",
+         "rawInputs": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GIT_STEPS_DONE",
+     "payload": {
+      "requestId": "r1",
+      "outputs": [
+       ""
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": [
+       ""
+      ]
+     },
+     "from": "running",
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_DONE",
+        "payload": {
+         "requestId": "r1",
+         "op": "tagNote",
+         "exitCode": 0,
+         "stdout": "",
+         "stderr": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tag-note-without-a-name-fails-missing-argument",
+   "steps": [
+    {
+     "event": "GIT_STEP",
+     "payload": {
+      "requestId": "r1",
+      "cwd": "/repo",
+      "op": "tagNote",
+      "args": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GIT_FAILED",
+        "payload": {
+         "requestId": "r1",
+         "op": "tagNote",
+         "code": "git_missing_argument"
+        }
+       }
+      ],
+      "neverEmits": [
+       "GIT_STEPS_RUN"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

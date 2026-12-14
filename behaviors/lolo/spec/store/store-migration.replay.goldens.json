@@ -1,0 +1,315 @@
+{
+ "atom": "store/atoms/std-store-migration.lolo",
+ "trait": "StoreMigration",
+ "note": "G-CROSS-850 migrate half (P-070 rulings 1, 4, 8): one declared conversion per composed entity; rows read raw with store/sample, converted cells written with one persist batch; a value the step cannot convert stops it and names the rows. The write paths run on spec/store/store-migration-leave, whose entities hold seeded rows.",
+ "cases": [
+  {
+   "id": "migrate-reads-the-rows-raw",
+   "config": {
+    "field": "startDate",
+    "kind": "date"
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MIGRATE",
+     "payload": {},
+     "expect": {
+      "state": "sampling",
+      "effects": [
+       {
+        "type": "store/sample"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-stored-value-the-step-cannot-convert-stops-it-and-names-the-row",
+   "config": {
+    "field": "startDate",
+    "kind": "date"
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "sampling",
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l1"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-23T07:00:00.000Z"
+        },
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l3"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "later"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATION_FAILED",
+        "payload": {
+         "error": "1 stored startDate values cannot be converted by this step; fix the step or the rows",
+         "ids": [
+          "l3"
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-nothing-to-convert-writes-nothing",
+   "config": {
+    "field": "startDate",
+    "kind": "date"
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "sampling",
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l2"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-24"
+        },
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l4"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": null
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-map-step-refuses-an-unlisted-value",
+   "config": {
+    "field": "churnReason",
+    "kind": "map",
+    "values": [
+     {
+      "from": "",
+      "to": null
+     }
+    ]
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "sampling",
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "c1"
+        },
+        {
+         "entity": "E",
+         "field": "churnReason",
+         "value": "maybe"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATION_FAILED",
+        "payload": {
+         "error": "1 stored churnReason values cannot be converted by this step; fix the step or the rows",
+         "ids": [
+          "c1"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-table-at-the-limit-is-refused",
+   "config": {
+    "field": "startDate",
+    "kind": "date",
+    "limit": 2
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "sampling",
+     "event": "SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l1"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-23T07:00:00.000Z"
+        },
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "l2"
+        },
+        {
+         "entity": "E",
+         "field": "startDate",
+         "value": "2026-11-24"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATION_FAILED",
+        "payload": {
+         "error": "the table holds 2 rows or more, the most one migration reads; raise `limit`",
+         "ids": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-write-landing-announces-the-rows-changed",
+   "config": {
+    "field": "startDate",
+    "kind": "date"
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "WRITTEN",
+     "payload": {
+      "completedCount": 1
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-read-fails",
+   "config": {
+    "field": "startDate",
+    "kind": "date"
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "sampling",
+     "event": "SAMPLE_REFUSED",
+     "payload": {
+      "error": "only a program-session step may sample the store"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATION_FAILED",
+        "payload": {
+         "error": "the rows could not be read: only a program-session step may sample the store",
+         "ids": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

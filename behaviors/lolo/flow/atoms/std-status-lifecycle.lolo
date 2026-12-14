@@ -8,20 +8,20 @@ orbital StatusLifecycleOrbital {
 
     type ChangeStatusRequested = Event { id : string, from : string, to : string } "Rename via traitOverrides.events to the host's status-change action (e.g. CONTRACT_STATUS_CHANGE). Carries the record id, its current status, and the requested status."
 
-    type StatusChanged = Event { entityId : string, status : string } "Re-emitted per record after a legal transition; rename to wire downstream reactions (notify, audit, archive)."
-
     type StatusPersisted = Event StatusRecord "Internal: the status write landed; carries the persisted row flat."
 
     type StatusChangeFailed = Event { error : string, code : string } "Internal: persist of the new status failed."
 
   entity StatusRecord [persistent: status_records] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     status : string @description "Current lifecycle status of the record." @synonyms "state, stage, phase" = ""
   }
 
-  trait StatusMachine -> @rebindable StatusRecord {
+  trait StatusMachine (s : Type = string) -> @rebindable StatusRecord {
     initial: idle
 
     state idle {
@@ -30,7 +30,7 @@ orbital StatusLifecycleOrbital {
           emit: { failure: StatusChangeFailed, success: StatusPersisted }
         })
       ;; StatusChanged is re-emitted ONLY off the persist's success (guarded
-      ;; on ?id against the optimistic/authoritative double-fire) — the old
+      ;; on ?id against a double-fire) — the old
       ;; synchronous emit fired even when the write failed, so a denied
       ;; mutation still looked like a completed transition downstream.
       StatusPersisted -> idle when (!= (default ?id "") "")
@@ -42,8 +42,9 @@ orbital StatusLifecycleOrbital {
     emits {
       StatusChanged -> external {
         entityId : string
-        status : string
+        status : s
       }
+        @description "Re-emitted per record after a legal transition; rename to wire downstream reactions (notify, audit, archive). `status` carries the composer's status type: bind it at the call site with `:: s <StatusType>`."
       StatusPersisted
       StatusChangeFailed -> external {
         error : string

@@ -1,0 +1,210 @@
+{
+ "atom": "net/organisms/std-http-server.lolo",
+ "trait": "StreamTicketer",
+ "store": "memory",
+ "note": "The stream-ticket front composed per key: each mint is its own row (mint-<requestId>), each presented ticket its own row (take-<ticket>); the token store answers the row by its key and the answer reaches only the asking request.",
+ "cases": [
+  {
+   "id": "two-mints-each-answer-their-own-request",
+   "now": 1700000000000,
+   "defaults": [
+    "StreamTicketer",
+    "TicketMint",
+    "TicketTake",
+    "ServerBinding"
+   ],
+   "steps": [
+    {
+     "trait": "ServerRouter",
+     "event": "IDENTITY_BOUND",
+     "payload": {
+      "requestId": 5
+     },
+     "entity": {
+      "id": "req-5",
+      "req": {
+       "requestId": 5,
+       "method": "POST",
+       "path": "/api/events/ticket",
+       "query": "clientId=tab-1",
+       "authorization": "",
+       "ip": "",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      },
+      "wait": "mint"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MINT_REQUESTED",
+        "payload": {
+         "requestId": 5,
+         "clientId": "tab-1"
+        }
+       },
+       {
+        "event": "TICKET_TOKEN_MINT",
+        "payload": {
+         "key": "mint-5"
+        }
+       }
+      ],
+      "emitCounts": {
+       "TICKET_MINTED": 1,
+       "TICKET_REFUSED": 0
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "event": "IDENTITY_BOUND",
+     "payload": {
+      "requestId": 6
+     },
+     "entity": {
+      "id": "req-6",
+      "req": {
+       "requestId": 6,
+       "method": "POST",
+       "path": "/api/events/ticket",
+       "query": "clientId=tab-2",
+       "authorization": "",
+       "ip": "",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      },
+      "wait": "mint"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "MINT_REQUESTED",
+        "payload": {
+         "requestId": 6,
+         "clientId": "tab-2"
+        }
+       },
+       {
+        "event": "TICKET_TOKEN_MINT",
+        "payload": {
+         "key": "mint-6"
+        }
+       }
+      ],
+      "emitCounts": {
+       "TICKET_MINTED": 1,
+       "TICKET_REFUSED": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-forged-tickets-are-each-refused-on-their-own-request",
+   "now": 1700000000000,
+   "defaults": [
+    "StreamTicketer",
+    "TicketMint",
+    "TicketTake",
+    "ServerRouterTicket"
+   ],
+   "steps": [
+    {
+     "trait": "ServerRouter",
+     "event": "ROUTE_REQUEST",
+     "payload": {
+      "requestId": 7,
+      "rateHeaders": []
+     },
+     "entity": {
+      "id": "req-7",
+      "req": {
+       "requestId": 7,
+       "method": "GET",
+       "path": "/api/events",
+       "query": "ticket=f1",
+       "authorization": "",
+       "ip": "",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STREAM_OPEN_REQUESTED",
+        "payload": {
+         "requestId": 7,
+         "ticket": "f1"
+        }
+       },
+       {
+        "event": "TICKET_TOKEN_TAKE",
+        "payload": {
+         "key": "take-f1",
+         "token": "f1"
+        }
+       }
+      ],
+      "emitCounts": {
+       "TICKET_TAKEN": 0,
+       "TICKET_REFUSED": 1
+      }
+     }
+    },
+    {
+     "trait": "ServerRouter",
+     "event": "ROUTE_REQUEST",
+     "payload": {
+      "requestId": 8,
+      "rateHeaders": []
+     },
+     "entity": {
+      "id": "req-8",
+      "req": {
+       "requestId": 8,
+       "method": "GET",
+       "path": "/api/events",
+       "query": "ticket=f2",
+       "authorization": "",
+       "ip": "",
+       "ifNoneMatch": "",
+       "responseHeaders": [],
+       "vapidKey": "",
+       "tickInvoker": ""
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "STREAM_OPEN_REQUESTED",
+        "payload": {
+         "requestId": 8,
+         "ticket": "f2"
+        }
+       },
+       {
+        "event": "TICKET_TOKEN_TAKE",
+        "payload": {
+         "key": "take-f2",
+         "token": "f2"
+        }
+       }
+      ],
+      "emitCounts": {
+       "TICKET_TAKEN": 0,
+       "TICKET_REFUSED": 1
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

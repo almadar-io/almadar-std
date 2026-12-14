@@ -812,6 +812,378 @@
       ]
     },
     {
+      "id": "apply-filters-keeps-both-facets-and-reloads-from-page-one",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 3,
+            "browseTotalCount": 0,
+            "filterSelections": []
+          },
+          "event": "APPLY_FILTERS",
+          "payload": {
+            "selections": [
+              {
+                "field": "project",
+                "value": "p1"
+              },
+              {
+                "field": "assignee",
+                "value": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "entity": {
+              "browsePage": 1,
+              "filterSelections": [
+                {
+                  "field": "project",
+                  "value": "p1"
+                },
+                {
+                  "field": "assignee",
+                  "value": "u1"
+                }
+              ]
+            },
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.filterSelections"
+              },
+              {
+                "type": "fetch"
+              }
+            ]
+          }
+        }
+      ],
+      "note": "G-STD-529: std-filter's whole selection narrows the list, not the last facet changed; picking a project then a person keeps both"
+    },
+    {
+      "id": "page-change-after-apply-filters-keeps-the-selection",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": []
+          },
+          "event": "APPLY_FILTERS",
+          "payload": {
+            "selections": [
+              {
+                "field": "project",
+                "value": "p1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "entity": {
+              "filterSelections": [
+                {
+                  "field": "project",
+                  "value": "p1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": [
+              {
+                "field": "project",
+                "value": "p1"
+              }
+            ]
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "emit",
+                "arg0": "BrowseFiltersReapplied",
+                "arg1": {
+                  "selections": "@entity.filterSelections",
+                  "page": "@payload.page",
+                  "searchTerm": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": [
+              {
+                "field": "project",
+                "value": "p1"
+              }
+            ]
+          },
+          "event": "BrowseFiltersReapplied",
+          "payload": {
+            "selections": [
+              {
+                "field": "project",
+                "value": "p1"
+              }
+            ],
+            "page": 2,
+            "searchTerm": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoadedFetched"
+                  },
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          null,
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              null
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "or",
+                          [
+                            "=",
+                            null,
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              null
+                            ],
+                            "@user.id"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "=",
+                              "@payload.searchTerm",
+                              ""
+                            ],
+                            [
+                              "if",
+                              [
+                                "=",
+                                "name",
+                                null
+                              ],
+                              false,
+                              [
+                                "str/includes",
+                                [
+                                  "str/lower",
+                                  [
+                                    "default",
+                                    [
+                                      "object/get",
+                                      "@entity",
+                                      "name"
+                                    ],
+                                    ""
+                                  ]
+                                ],
+                                [
+                                  "str/lower",
+                                  "@payload.searchTerm"
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array/every",
+                            "@payload.selections",
+                            [
+                              "fn",
+                              "s",
+                              [
+                                "=",
+                                [
+                                  "object/get",
+                                  "@entity",
+                                  "@s.field"
+                                ],
+                                "@s.value"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        null,
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          null
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        null,
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          null
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        null,
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          null
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "limit": 10,
+                  "orderBy": "",
+                  "offset": [
+                    "*",
+                    [
+                      "-",
+                      "@payload.page",
+                      1
+                    ],
+                    10
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "std-browse: a page change after APPLY_FILTERS reloads through BrowseFiltersReapplied, so the fetch filter applies every held selection"
+    },
+    {
       "id": "a-list-look-with-a-reorder-event-lets-rows-be-dragged-and-names-the-event",
       "config": {
         "browseLook": "list",
@@ -1245,6 +1617,369 @@
           "options": {
             "render": true,
             "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-master-detail-list-paints-its-split-view-while-the-first-load-runs",
+      "defaults": [
+        "MasterListView"
+      ],
+      "config": {
+        "browseLook": "master-detail"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "stack"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-master-list-draws-its-loading-skeleton-until-the-rows-arrive",
+      "config": {
+        "browseLook": "master-detail"
+      },
+      "steps": [
+        {
+          "trait": "MasterListView",
+          "from": "idle",
+          "entity": {
+            "id": "m",
+            "name": "n"
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "data-list",
+                  "isLoading": true
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        },
+        {
+          "trait": "MasterListView",
+          "from": "idle",
+          "entity": {
+            "id": "m",
+            "name": "n"
+          },
+          "event": "DataListLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "name": "Row 1"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "data-list",
+                  "isLoading": false
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-529-an-embedded-facet-keeps-the-other-facets",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": [
+              {
+                "field": "status",
+                "value": "active"
+              }
+            ]
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "BrowseItem",
+            "field": "priority",
+            "value": "high"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "BrowseFiltersReapplied",
+                "payload": {
+                  "selections": [
+                    {
+                      "field": "status",
+                      "value": "active"
+                    },
+                    {
+                      "field": "priority",
+                      "value": "high"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": [
+              {
+                "field": "status",
+                "value": "active"
+              },
+              {
+                "field": "priority",
+                "value": "high"
+              }
+            ]
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "BrowseItem",
+            "field": "status",
+            "value": "done"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "BrowseFiltersReapplied",
+                "payload": {
+                  "selections": [
+                    {
+                      "field": "priority",
+                      "value": "high"
+                    },
+                    {
+                      "field": "status",
+                      "value": "done"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "filterSelections": [
+              {
+                "field": "status",
+                "value": "active"
+              },
+              {
+                "field": "priority",
+                "value": "high"
+              }
+            ]
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "BrowseItem",
+            "field": "priority",
+            "value": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "BrowseFiltersReapplied",
+                "payload": {
+                  "selections": [
+                    {
+                      "field": "status",
+                      "value": "active"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-632-master-detail-hands-the-rows-to-the-list-pane-after-its-body-painted",
+      "config": {
+        "browseLook": "master-detail"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "name": "A"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "BrowseMasterRows",
+                "payload": {
+                  "data": [
+                    {
+                      "id": "r1",
+                      "name": "A"
+                    }
+                  ],
+                  "totalCount": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "name": "A"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "BrowseMasterRows",
+                "payload": {
+                  "data": [
+                    {
+                      "id": "r1",
+                      "name": "A"
+                    }
+                  ],
+                  "totalCount": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-632-a-table-look-does-not-hand-master-rows",
+      "config": {},
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "name": "A"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "neverEmits": [
+              "BrowseMasterRows"
+            ]
           }
         }
       ]

@@ -1,8 +1,10 @@
 app std-document-text [
   version: "1.0.0",
   exec: ["pdftotext", "pdftoppm", "tesseract", "pandoc"],
+  net: { env DOC_VISION_HOST, 443: [tcp] },
+  env: ["DOC_VISION_HOST"],
   fs: { cwd: "**": [read], "~/.almadar/ocr/**": [read, write, create, remove], "~/.almadar/ocr": [read, create] },
-  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx; a path in sheetExtensions (spreadsheets) is read the same way and answers method sheet. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory, so the composer decides which files it can name and may narrow the cwd read grant."
+  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx; a path in sheetExtensions (spreadsheets) is read the same way and answers method sheet. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory. The vision reader's model endpoint is the environment variable DOC_VISION_HOST (host, port 443, TLS) by default, granted by this atom's net and env entries; a composer that reads with the model sets the VisionHttp host, port, tls and serverName knobs, the VisionRequest hostEnv knob to empty, and grants that endpoint. The composer decides which files it can name and may narrow the cwd read grant."
 ]
 ;; @capabilities "turn a PDF, a scanned PDF, an image or a text file into text, page by page, with OCR as the fallback for pages without a text layer"
 uses Spec from "almadar-std/document-text"
@@ -169,6 +171,9 @@ orbital DocumentTextOrbital {
   }
 
   trait VisionRequest = Req.traits.HttpRequest {
+    config {
+      hostEnv: "DOC_VISION_HOST"
+    }
     listens {
       VisionRequestDelay.ELAPSED -> RETRY_ELAPSED
       VisionRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -200,6 +205,11 @@ orbital DocumentTextOrbital {
   }
 
   trait VisionHttp = Http.traits.HttpClient {
+    config {
+      host: { anchor: { env: "DOC_VISION_HOST" } }
+      port: 443
+      tls: true
+    }
     listens {
       VisionRequest.HTTP_SEND -> HTTP_SEND
       VisionRequest.HTTP_CANCEL -> HTTP_CANCEL
@@ -219,7 +229,7 @@ orbital DocumentTextOrbital {
     }
   }
 
-  trait DocumentText -> DocRead [optimistic] {
+  trait DocumentText -> DocRead {
     initial: ready
 
     config {
@@ -333,12 +343,12 @@ orbital DocumentTextOrbital {
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
       DOC_UPLOAD_WROTE -> saving
         (os/realpath (str/concat @config.uploadDir @entity.uploadName) { emit: { success: DOC_UPLOAD_RESOLVED, failure: DOC_UPLOAD_FAILED } })
-      DOC_UPLOAD_RESOLVED -> reading when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))))
-        (set @entity.path @payload.path)
+      DOC_UPLOAD_RESOLVED -> reading when (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))))
+        (set @entity.path @payload.value.path)
         (os/read-file (str/concat @config.uploadDir @entity.uploadName) { key: "text", emit: { success: DOC_FILE_READ, failure: DOC_FILE_FAILED } })
-      DOC_UPLOAD_RESOLVED -> visionOpen when (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.path) (str/lower @m.ext)))) null))
-        (set @entity.path @payload.path)
-        (set @entity.mediaType (default (object/get (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.path) (str/lower @m.ext)))) mediaType "") ""))
+      DOC_UPLOAD_RESOLVED -> visionOpen when (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) null))
+        (set @entity.path @payload.value.path)
+        (set @entity.mediaType (default (object/get (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) mediaType "") ""))
         (set @entity.pagePaths [])
         (set @entity.rendered false)
         (set @entity.cursor 0)
@@ -347,8 +357,8 @@ orbital DocumentTextOrbital {
         (set @entity.error "")
         (set @entity.code "")
         (os/read-file (str/concat @config.uploadDir @entity.uploadName) { key: "image", emit: { success: DOC_FILE_READ, failure: DOC_FILE_FAILED } })
-      DOC_UPLOAD_RESOLVED -> ready when (not (or (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.path) (str/lower @m.ext)))) null))))
-        (emit DOC_TEXT_READ { key: @entity.key, path: @payload.path })
+      DOC_UPLOAD_RESOLVED -> ready when (not (or (and (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (not (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.textExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (and (== @config.reader "vision") (not (array/some @config.pdfExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e))))) (array/some @config.imageExtensions (fn e (str/endsWith (str/lower @payload.value.path) (str/lower @e)))) (!= (array/find @config.imageMediaTypes (fn m (str/endsWith (str/lower @payload.value.path) (str/lower @m.ext)))) null))))
+        (emit DOC_TEXT_READ { key: @entity.key, path: @payload.value.path })
       DOC_UPLOAD_FAILED -> ready
         (set @entity.upload "")
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "the upload could not be saved to " @entity.path ": " (default @payload.error "")), code: "doc_unreadable" })
@@ -428,7 +438,7 @@ orbital DocumentTextOrbital {
       DOC_TEXT_READ -> visionOpen
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
       DOC_FILE_READ -> describing
-        (emit LLM_GENERATE { userPrompt: @config.visionPrompt, temperature: 0, maxTokens: 0, images: [{ mediaType: @entity.mediaType, data: (bytes/to-base64 @payload.data) }] })
+        (emit LLM_GENERATE { userPrompt: @config.visionPrompt, temperature: 0, maxTokens: 0, images: [{ mediaType: @entity.mediaType, data: (bytes/to-base64 @payload.value.data) }] })
       DOC_FILE_FAILED -> releasing when @entity.rendered
         (set @entity.failed true)
         (set @entity.error (str/concat "a page image could not be read: " (default @payload.error "unknown")))
@@ -479,11 +489,11 @@ orbital DocumentTextOrbital {
       INIT -> reading
       DOC_TEXT_READ -> reading
         (emit DOC_TEXT_FAILED { key: @payload.key, error: "another document is being read", code: "doc_busy" })
-      DOC_FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
+      DOC_FILE_READ -> ready when (== (bytes/to-string @payload.value.data) null)
         (emit DOC_TEXT_FAILED { key: @entity.key, error: "the file is not valid UTF-8 text", code: "doc_not_text" })
         (set @entity.key "")
-      DOC_FILE_READ -> ready when (!= (bytes/to-string @payload.data) null)
-        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: (default (bytes/to-string @payload.data) "") }], method: "text" })
+      DOC_FILE_READ -> ready when (!= (bytes/to-string @payload.value.data) null)
+        (emit DOC_TEXT { key: @entity.key, pages: [{ page: 1, text: (default (bytes/to-string @payload.value.data) "") }], method: "text" })
         (set @entity.key "")
       DOC_FILE_FAILED -> ready
         (emit DOC_TEXT_FAILED { key: @entity.key, error: (str/concat "the file could not be read: " (default @payload.error "unknown")), code: "doc_unreadable" })
@@ -569,7 +579,7 @@ orbital DocumentTextOrbital {
       DOC_UPLOAD_DIR {}
         @description "Internal: the upload folder exists; the file is written next."
       DOC_UPLOAD_WROTE {}
-      DOC_UPLOAD_RESOLVED { path : string! }
+      DOC_UPLOAD_RESOLVED { value : { path : string! }! }
         @description "Internal: the saved upload's full path, with ~ resolved, for the external readers."
       DOC_UPLOAD_FAILED { error : string? }
       DocxCli.CLI_DONE -> DOC_DOCX_RAN
@@ -659,7 +669,7 @@ orbital DocumentTextOrbital {
       }
         @description "std-llm's LLM_FAILED."
       DOC_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
         key : string
       }
         @description "The os/read-file answer for a text file."

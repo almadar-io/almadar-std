@@ -219,7 +219,7 @@
               }
             ]
           },
-          "payload": { "result": { "ok": true, "emitted": [] } },
+          "payload": { "value": { "emittedEvents": [] } },
           "expect": {
             "fired": true,
             "emits": [{ "event": "DS_WRITE_NEXT", "payload": { "at": 3 } }],
@@ -249,10 +249,32 @@
               { "owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}]] }
             ]
           },
-          "payload": { "result": { "ok": true, "emitted": [] } },
+          "payload": { "value": { "emittedEvents": [] } },
           "expect": {
             "fired": true,
             "emits": [{ "event": "DATASET_FAILED" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-dispatch-that-took-no-effect-names-why-in-the-failed-seed",
+      "steps": [
+        {
+          "event": "DS_CHUNK_DONE",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrittenLabels": [],
+            "dsToMark": [],
+            "dsWrites": [
+              { "owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}]] }
+            ]
+          },
+          "payload": { "value": { "emittedEvents": [], "failure": "guard failed: MockSeed.DS_WRITE_CHUNK" } },
+          "expect": {
+            "fired": true,
+            "emits": [{ "event": "DATASET_FAILED", "payload": { "error": "chunk written as '' (ChatMessage): a seed write chunk took no effect: guard failed: MockSeed.DS_WRITE_CHUNK" } }]
           }
         }
       ]

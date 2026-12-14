@@ -39,7 +39,7 @@ orbital ArcadePlayOrbital {
         (set @entity.lastRoll 0)
         (set @entity.playCount 0)
 
-      PLAY_MACHINE -> active when (and @config.running (and (> @entity.tokens 0) (> (array/len (array/filter @entity.machines (fn m (== @m.id @payload.machineId)))) 0)))
+      PLAY_MACHINE -> active when (and @config.running (and (validate/required @payload.x) (and (validate/required @payload.z) (and (> @entity.tokens 0) (> (array/len (array/filter @entity.machines (fn m (== @m.id @payload.machineId)))) 0)))))
         (let ((roll (math/random)))
         (let ((payout (+ @config.minPayout (math/floor (* @roll (+ 1 (- @config.maxPayout @config.minPayout)))))))
         (do

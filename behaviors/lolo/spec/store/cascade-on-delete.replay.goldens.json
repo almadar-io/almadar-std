@@ -1,0 +1,109 @@
+{
+  "atom": "store/atoms/std-cascade-on-delete.lolo",
+  "trait": "CascadeOnDeleteGate",
+  "cases": [
+    {
+      "id": "a dependent still points at the parent: it is deleted and the loop continues",
+      "config": {
+        "enabled": true,
+        "parentEntity": "CascadeLog",
+        "dependentEntity": "CascadeLog",
+        "foreignKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "scanning",
+          "event": "DepsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "parentId": "p1"
+              }
+            ]
+          },
+          "entity": {
+            "parentId": "p1"
+          },
+          "expect": {
+            "state": "scanning",
+            "emits": [
+              {
+                "event": "CascadeRowDeleted",
+                "payload": {
+                  "id": "d1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CascadeCompleted"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no dependent remains: the cascade completes",
+      "config": {
+        "enabled": true,
+        "parentEntity": "CascadeLog",
+        "dependentEntity": "CascadeLog",
+        "foreignKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "scanning",
+          "event": "DepsLoaded",
+          "payload": {
+            "data": []
+          },
+          "entity": {
+            "parentId": "p1",
+            "rowCount": 1
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CascadeCompleted",
+                "payload": {
+                  "parentId": "p1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CascadeRowDeleted"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a disabled cascade ignores the parent delete",
+      "config": {
+        "enabled": false,
+        "parentEntity": "CascadeLog",
+        "dependentEntity": "CascadeLog",
+        "foreignKeyField": "parentId"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ParentDeleted",
+          "payload": {
+            "data": {
+              "id": "p1"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "CascadeRowDeleted",
+              "CascadeCompleted"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

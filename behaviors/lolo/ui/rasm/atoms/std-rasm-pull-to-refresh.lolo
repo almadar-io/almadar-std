@@ -1,0 +1,57 @@
+app std-rasm-pull-to-refresh [
+  version: "0.1.0",
+  description: "std-rasm-pull-to-refresh — refresh by pulling down. It paints nothing: it follows the RASM_SWIPE reports of the std-rasm-gesture named by `gesture` and the RASM_SCROLLED reports of the std-rasm-scroll named by `scroller`, and emits the refresh event when a downward swipe travelled `threshold` px or more while the scroller was at offset 0. The live pull distance and the spinner of the React component are not covered: pair it with a std-rasm-spinner shown by the data source while it loads."
+]
+
+orbital RasmPullToRefreshOrbital {
+  entity RasmPullToRefreshRun [runtime] {
+    id : string!
+    atTop : boolean @description "True while the scroller reports offset 0 (or has not reported yet)." = true
+  }
+
+  trait RasmPullToRefresh -> RasmPullToRefreshRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_SCROLLED -> ready when (= ?id @config.scroller)
+        (set @entity.atTop (<= ?offset 0))
+      RASM_SWIPE -> ready when (and (= ?id @config.gesture) (= ?direction "down") (>= ?dy @config.threshold) @entity.atTop)
+        (emit @config.refresh { })
+    }
+
+    emits {
+      @config.refresh -> external { }
+        @description "A downward swipe at the top of the scroller travelled far enough."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_SCROLLED { id : string!  offset : number!  max : number! }
+        @description "The scroller's offset; a pull counts only at the top."
+      RASM_SWIPE { id : string!  direction : "left" | "right" | "up" | "down"!  dx : number!  dy : number! }
+        @description "A swipe over the content, from std-rasm-gesture."
+    }
+
+    config {
+      gesture : string = ""
+        @label "Gesture"
+        @description "The id of the std-rasm-gesture over the content whose RASM_SWIPE reports this control follows."
+        @tier "domain"
+      scroller : string = ""
+        @label "Scroller"
+        @description "The id of the std-rasm-scroll under the gesture; a pull counts only while its offset is 0."
+        @tier "domain"
+      threshold : number = 60
+        @label "Threshold"
+        @description "The smallest downward travel in px of a swipe that refreshes."
+        @tier "presentation"
+      refresh : event = PULL_TO_REFRESH
+        @label "Refresh event"
+        @description "The event emitted when a downward swipe of at least `threshold` px ends while the scroller is at its top."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmPullToRefreshStart -> RasmPullToRefresh
+}

@@ -1,0 +1,21 @@
+app lint-time-format-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint time-format <file>`: a time/format literal pattern with a letter outside the pattern language is a warning ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintTimeFormatSpec {
+  expects trait OrbLintTimeFormat {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintTimeFormatCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintTimeFormat, OrbLintTimeFormatCli
+}

@@ -2,9 +2,10 @@ app std-selection [
   version: "1.0.0",
   description: "std-selection as a Function"
 ]
-type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
+type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type SelectableItemRelatedRow = { id : string! }
+type SelectionFilterSelection = { field : string!, value : string! }
 orbital SelectableItemOrbital {
     type SelectableItemLoaded = Event { data : [SelectableItem], totalCount : number! } "Fired when one page of SelectableItem finishes loading; payload.data holds the page"
 
@@ -19,9 +20,10 @@ orbital SelectableItemOrbital {
     status : "active" | "inactive" | "pending" @description "Indicates the current operational state of the item." @synonyms "state, condition, flag" = active
     createdAt : string
     selectionPage : number @intrinsic @description "The page the pick-list shows." = 1
+    selectionFilterSelections : [SelectionFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
-  trait SelectableItemSelection -> @rebindable SelectableItem [optimistic] {
+  trait SelectableItemSelection -> @rebindable SelectableItem {
     initial: loading
 
     state loading {
@@ -189,10 +191,11 @@ orbital SelectableItemOrbital {
           offset: 0
         })
       REFETCH_FILTER -> idle
+        (set @entity.selectionFilterSelections (array/concat (array/filter @entity.selectionFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (set @entity.selectionPage 1)
         (fetch SelectableItem {
           emit: { failure: SelectableItemLoadFailed, success: SelectableItemLoaded }
-          filter: (or (= ?value "") (= (object/get @entity ?field) ?value))
+          filter: (array/every (array/concat (array/filter @entity.selectionFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value)))
           limit: @config.pageSize
           offset: 0
         })

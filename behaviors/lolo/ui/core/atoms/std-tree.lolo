@@ -3,7 +3,8 @@ app std-tree [
   locales: [en, ar, sl],
   description: "std-tree — generic hierarchical node browser, split into a model and a web view. TreeBrowseModel fetches a flat TreeNode collection, keeps the open node, and announces every change as TREE_SCENE { scene } with the nodes mapped to id, label, parentId and icon; TreeBrowse draws the scene through file-tree's flat `items` mode (parentId-nested at render time by the component, not the .lolo) and hands its presses back as NODE_PRESSED, CHILD_PRESSED, QUERY_CHANGED, FILTER_CHANGED and RETRY_PRESSED. NODE_OPENED is the external handoff for a selected node's id. Rebindable: pass `fields` at the call site to retarget the model at any parent-pointer entity (categories, org units, comment threads). Search/filter are wired (REFETCH_QUERY/REFETCH_FILTER re-fetch the flat node set server-side). `look: rail` renders the compact sidebar-navigation form (slim caption, nav-styled rows) for mounting in an app layout's sidebarTrait; SET_CURRENT marks the open record so the row highlights and its ancestors auto-expand; `childAction: true` renders a hover plus-affordance per row emitting CHILD_REQUESTED { parentId } for the host's create-draft writer; pagination is deliberately NOT offered — a hierarchy is not a paged list, and paging a flat node set would sever children from parents that fell on another page."
 ]
-type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
+type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
+type TreeFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]?, depth : number, expandable : boolean?, expanded : boolean }
@@ -16,12 +17,13 @@ orbital TreeNodeOrbital {
 
   entity TreeNode [persistent: treenodes] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string! @description "The descriptive label for this node." @synonyms "label, title, text"
     parentId : string @description "Reference to the parent node in the hierarchy; empty marks a root." @synonyms "parent, superior, ancestor" = ""
     icon : string @description "Icon name shown beside the node." @synonyms "glyph, symbol, pictogram" = ""
     createdAt : string
+    treeFilterSelections : [TreeFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
   type TreeItemView = { id : string!, label : string!, parentId : string!, icon : string! }
@@ -102,9 +104,10 @@ orbital TreeNodeOrbital {
           limit: @config.maxRows
         })
       REFETCH_FILTER -> browsing
+        (set @entity.treeFilterSelections (array/concat (array/filter @entity.treeFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (fetch TreeNode {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
-          filter: (or (= ?value "") (= (object/get @entity ?field) ?value))
+          filter: (array/every (array/concat (array/filter @entity.treeFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value)))
           limit: @config.maxRows
         })
       OPEN_NODE -> browsing
@@ -259,7 +262,7 @@ orbital TreeNodeOrbital {
         @description "Most nodes one tree load may read. The tree is nested whole from the flat node set, so a page of it would sever children from parents; 2000 nodes is a large hierarchy, and a store holding more is refused through the load-failed alert rather than drawn from a partial set."
         @synonyms "row cap, read limit"
         @tier "policy"
-      initialFilterField : field @entity
+      initialFilterField : (field @entity)?
         @label "Which field does the first load filter on?"
         @description "Name the field the initial load filters on, paired with initialFilterValue; blank loads every node. REFETCH_FILTER then supplies later selections."
         @synonyms "initial filter, first load filter, start filtered"
@@ -278,7 +281,7 @@ orbital TreeNodeOrbital {
         @description "Entity field holding the parent reference the hierarchy nests by."
         @synonyms "parent id field, hierarchy column"
         @tier "domain"
-      iconField : field @entity string
+      iconField : (field @entity string)?
         @label "Icon column"
         @description "Entity field holding each node's icon name; point it at a nonexistent field (or empty) to suppress per-node icons."
         @synonyms "glyph field, icon column"

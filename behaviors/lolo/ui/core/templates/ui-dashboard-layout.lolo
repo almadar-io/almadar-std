@@ -47,13 +47,14 @@ orbital DashboardLayoutOrbital {
     id : string!
   }
 
-  trait DashboardLayoutRender -> @rebindable DashboardLayoutItem [optimistic] {
+  trait DashboardLayoutRender -> @rebindable DashboardLayoutItem {
     initial: idle
 
     state idle {
       INIT -> idle
         (render-ui main {
           appName: @config.appName
+          homeHref: @config.homeHref
           logo: @config.logo
           navItems: @config.navItems
           user: @config.user
@@ -79,7 +80,7 @@ orbital DashboardLayoutOrbital {
           type: dashboard-layout
         })
       SIGN_OUT -> idle
-        (auth/sign-out)
+        (emit @config.signedOutEvent { })
     }
 
     emits {
@@ -97,16 +98,23 @@ orbital DashboardLayoutOrbital {
         @description "Declarative bell click event — fires `UI:{notificationClickEvent}` on the bus with an empty payload when the user clicks the bell."
         @tier "essential"
       @config.onSignOut -> external { }
-        @description "The Sign out event. The layout's own `SIGN_OUT` arm ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
+        @description "The Sign out event. The layout's own `SIGN_OUT` arm emits SIGNED_OUT and its client sibling ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
         @tier "essential"
+      SIGNED_OUT -> external { }
+        @description "The viewer chose Sign out; DashboardLayoutSignOut, the layout's client sibling, ends the session in the browser."
+        @tier "domain"
     }
 
     config {
-      appName : string
+      appName : string?
         @label "App Name"
         @description "App name shown in sidebar"
         @tier "presentation"
-      logo : node
+      homeHref : string = "/"
+        @label "Home Href"
+        @description "Where the brand link goes"
+        @tier "presentation"
+      logo : node?
         @label "Logo"
         @description "Logo component or URL"
         @tier "presentation"
@@ -114,11 +122,11 @@ orbital DashboardLayoutOrbital {
         @label "Nav Items"
         @description "Navigation items. Apps that need a Settings page should add it as a navItems entry, not depend on baked-in chrome."
         @tier "presentation"
-      user : DashboardLayoutUser
+      user : DashboardLayoutUser?
         @label "User"
         @description "Current user info (optional - auto-populated from auth context if not provided). Accepts `null` as well as `undefined`: the `.lolo` substrate's signed-out spelling is `(if @config.viewerName {…} null)`, and the compiled path passes that `null` through verbatim."
         @tier "presentation"
-      headerActions : node
+      headerActions : node?
         @label "Header Actions"
         @description "Header actions (extra slots beyond bell/search/theme)."
         @tier "presentation"
@@ -170,27 +178,31 @@ orbital DashboardLayoutOrbital {
         @label "Show Theme Toggle"
         @description "Show the theme toggle button in the header. Default `true` — universally useful for a11y / dark mode."
         @tier "presentation"
-      sidebarFooter : node
+      sidebarFooter : node?
         @label "Sidebar Footer"
         @description "Custom sidebar footer (optional). When omitted, the sidebar has no footer — apps that need Settings/etc. add them via navItems."
         @tier "presentation"
-      sidebarContent : node
+      sidebarContent : node?
         @label "Sidebar Content"
         @description "Optional content region rendered between the nav links and the footer — a page tree or any consumer navigation surface; scrolls independently and takes the sidebar's remaining height. Hidden in the collapsed rail."
         @tier "presentation"
-      currentPath : string
+      currentPath : string?
         @label "Current Path"
         @description "Active path used to highlight the matching nav item. Falls back to `useCurrentPagePath()` (set by `CurrentPagePathProvider`), then to `useLocation().pathname`. Production deploys can omit it; the studio preview passes the in-frame `?page=` value so highlighting works inside the embedded playground where `pathname` would be the studio route."
         @tier "presentation"
       onSignOut : event = ""
         @label "On Sign Out"
-        @description "The Sign out event. The layout's own `SIGN_OUT` arm ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
+        @description "The Sign out event. The layout's own `SIGN_OUT` arm emits SIGNED_OUT and its client sibling ends the session with `(auth/sign-out)`, a host ask the client host answers (G-ORB-589); a program that names another event here reacts to it itself and ends the session with its own `(auth/sign-out)`."
         @tier "presentation"
+      signedOutEvent : event = SIGNED_OUT
+        @label "Signed out event"
+        @description "The event the layout emits as the viewer chooses Sign out; DashboardLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
+        @tier "internal"
       layoutMode : "sidebar" | "topnav" | "bottomnav" | "minimal" | "drawer" = sidebar
         @label "Layout Mode"
         @description "Layout mode. Default `'sidebar'`. - `sidebar`: Left sidebar nav + top header (classic dashboard) - `topnav`: Horizontal nav in header, no sidebar - `bottomnav`: Bottom tab bar, no sidebar - `minimal`: No nav chrome, content only - `drawer`: Sidebar nav behind a menu button at every width; content gets the full width"
         @tier "presentation"
-      children : node
+      children : node?
         @label "Children"
         @description "Page content rendered inside the main area"
         @tier "presentation"
@@ -201,5 +213,26 @@ orbital DashboardLayoutOrbital {
     }
   }
 
-  page "/dashboard-layout" as DashboardLayoutPage -> DashboardLayoutRender
+  entity DashboardLayoutSignOutData [runtime] {
+    id : string!
+  }
+
+  ;; Signing out is browser work (a host ask), so it runs in a client sibling the layout pulls through signedOutEvent.
+  trait DashboardLayoutSignOut -> DashboardLayoutSignOutData [client] {
+    initial: ready
+
+    state ready {
+      END_SESSION -> ready
+        (auth/sign-out)
+    }
+
+    listens {
+      END_SESSION { }
+        @description "The layout emitted SIGNED_OUT; the browser ends the session."
+        @tier "internal"
+      DashboardLayoutRender.SIGNED_OUT -> END_SESSION
+    }
+  }
+
+  page "/dashboard-layout" as DashboardLayoutPage -> DashboardLayoutRender, DashboardLayoutSignOut
 }

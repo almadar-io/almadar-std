@@ -249,6 +249,7 @@ export const ARRAY_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'Randomly shuffle array (returns new array)',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: list(tv('T')),
     returnSemantics: 'identity-of-arg<0>',
     params: [{ name: 'arr', type: list(tv('T')), description: 'The array' }],

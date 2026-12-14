@@ -59,11 +59,13 @@ orbital RowStorePostgresFixtureOrbital {
   type RowWriteOutcome = CreatedOutcome | UpdatedOutcome | DeletedOutcome | NotFoundOutcome | DuplicateIdOutcome | RefusedOutcome | FailedOutcome | RolledBackOutcome
 
   type RowReadVerb = { key : string!, entityType : string!, id : string!, collection : string }
-  type RowListVerb = { key : string!, entityType : string!, collection : string }
+  type RowListVerb = { key : string!, entityType : string!, collection : string, limit : number }
   type RowsQueryVerb = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string }
   type RowsWriteVerb = { key : string!, batch : RowWriteBatch!, collections : Map string string }
   type IndexNearest = { field : string!, dimension : number! }
   type IndexPath = { fields : [string]!, orderBy : string?, nearest : IndexNearest? }
+  type StoredReference = { entityType : string!, collection : string?, onDelete : "cascade" | "nullify" | "restrict" }
+  type StoredColumn = { name : string!, type : string!, many : boolean?, references : StoredReference? }
   type RowsEnsureIndexesVerb = { key : string!, entityType : string!, indexes : [IndexPath]! }
 
   type SqlColumn = { name : string!, typeOid : number! }
@@ -147,6 +149,53 @@ orbital RowStorePostgresFixtureOrbital {
     countBinds : [PgBind] @description "The binds of the count statement" = []
   }
 
+  trait FixtureAsks -> RowStoreFlight {
+    initial: idle
+    state idle {
+      INIT -> idle
+      ASK_READ -> idle
+        (emit READ_ASKED @payload)
+      ASK_LIST -> idle
+        (emit LIST_ASKED @payload)
+      ASK_SQL -> idle
+        (emit SQL_ASKED @payload)
+      ASK_QUERY -> idle
+        (emit QUERY_ASKED @payload)
+      ASK_WRITE -> idle
+        (emit WRITE_ASKED @payload)
+      ASK_ENSURE -> idle
+        (emit ENSURE_ASKED @payload)
+    }
+    emits {
+      READ_ASKED { key : string!  entityType : string!  id : string!  collection : string? }
+        @description "Read one row."
+      LIST_ASKED { key : string!  entityType : string!  collection : string? }
+        @description "List an entity type."
+      SQL_ASKED { key : string!  sql : string!  params : [RowCell?]?  url : string? }
+        @description "Run one statement."
+      QUERY_ASKED { key : string!  entityType : string!  query : RowQuery!  project : "rows" | "ids"!  collection : string?  indexes : [IndexPath]?  url : string? }
+        @description "Run a query."
+      WRITE_ASKED { key : string!  batch : RowWriteBatch!  collections : (Map string string)?  indexes : (Map string [IndexPath])?  url : string? }
+        @description "Apply a write batch."
+      ENSURE_ASKED { key : string!  entityType : string!  collection : string?  fields : [StoredColumn]?  indexes : [IndexPath]!  url : string? }
+        @description "Declare stored fields and index paths."
+    }
+    listens {
+      ASK_READ -> input { key : string!  entityType : string!  id : string!  collection : string? }
+        @description "The test's own send. Read one row."
+      ASK_LIST -> input { key : string!  entityType : string!  collection : string? }
+        @description "The test's own send. List an entity type."
+      ASK_SQL -> input { key : string!  sql : string!  params : [RowCell?]?  url : string? }
+        @description "The test's own send. Run one statement."
+      ASK_QUERY -> input { key : string!  entityType : string!  query : RowQuery!  project : "rows" | "ids"!  collection : string?  indexes : [IndexPath]?  url : string? }
+        @description "The test's own send. Run a query."
+      ASK_WRITE -> input { key : string!  batch : RowWriteBatch!  collections : (Map string string)?  indexes : (Map string [IndexPath])?  url : string? }
+        @description "The test's own send. Apply a write batch."
+      ASK_ENSURE -> input { key : string!  entityType : string!  collection : string?  fields : [StoredColumn]?  indexes : [IndexPath]!  url : string? }
+        @description "The test's own send. Declare stored fields and index paths."
+    }
+  }
+
   trait ReplyTimer = Pg.traits.ReplyTimer {
   }
 
@@ -155,7 +204,16 @@ orbital RowStorePostgresFixtureOrbital {
       sslmode: "prefer"
       statementTimeoutMs: 10000
     }
+    listens {
+      ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
+      FixtureAsks.READ_ASKED -> ROW_READ
+      FixtureAsks.LIST_ASKED -> ROW_LIST
+      FixtureAsks.SQL_ASKED -> ROWS_SQL
+      FixtureAsks.QUERY_ASKED -> ROWS_QUERY
+      FixtureAsks.WRITE_ASKED -> ROWS_WRITE
+      FixtureAsks.ENSURE_ASKED -> ROWS_ENSURE_INDEXES
+    }
   }
 
-  page boot as RowStorePostgresFixtureStart -> RowStoreDriver, ReplyTimer
+  page boot as RowStorePostgresFixtureStart -> FixtureAsks, RowStoreDriver, ReplyTimer
 }

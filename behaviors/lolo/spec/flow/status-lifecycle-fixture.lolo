@@ -1,0 +1,56 @@
+app status-lifecycle-fixture [
+  version: "1.0.0",
+  description: "Replay fixture for std-status-lifecycle: one Ticket entity with a literal-union status, the lifecycle composed with `:: s TicketStatus` so StatusChanged carries the union, and a receiver whose StatusChanged payload is typed by the same union."
+]
+orbital StatusLifecycleFixtureOrbital {
+  uses StatusLifecycle from "std/behaviors/std-status-lifecycle"
+
+  type TicketStatus = "open" | "closed"
+
+  type StatusChanged = Event { entityId : string!, status : TicketStatus! } "Typed receiver of the lifecycle's StatusChanged."
+
+  entity Ticket [persistent: status_lifecycle_fixture_tickets] {
+    @read none "A test fixture: its rows are read by the test alone."
+    @create none "A test fixture: its rows are written by the test alone."
+    @update none "A test fixture: its rows are written by the test alone."
+    @delete none "A test fixture: its rows are written by the test alone."
+    id : string!
+    status : TicketStatus = open
+    instances [{ id: "t1", status: "open" }]
+  }
+
+  trait TicketStatusLifecycle :: s TicketStatus = StatusLifecycle.traits.StatusMachine -> Ticket {
+    config {
+      enabled: true
+      targetEntity: Ticket
+      statusField: "status"
+      states: (open closed)
+      transitions: [{
+        event: CLOSE
+        from: open
+        label: "Close"
+        to: closed
+      }]
+    }
+  }
+
+  entity StatusLog [runtime] {
+    id : string!
+    status : TicketStatus @intrinsic = open
+  }
+
+  trait TicketStatusReceiver -> StatusLog {
+    initial: idle
+
+    state idle {
+      StatusChanged -> idle
+        (set @entity.status ?status)
+    }
+
+    listens {
+      TicketStatusLifecycle.StatusChanged -> StatusChanged
+    }
+  }
+
+  page "/status-lifecycle-fixture" as StatusLifecycleFixturePage -> TicketStatusLifecycle, TicketStatusReceiver
+}

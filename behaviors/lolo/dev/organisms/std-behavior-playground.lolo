@@ -590,7 +590,6 @@ orbital BehaviorPlayground {
     }
 
     listens {
-      PlaygroundTopics.LEAF_PICKED -> OPEN
       PlaygroundRoute.ROUTE_OPEN -> OPEN
       INIT {
         package : string
@@ -609,7 +608,7 @@ orbital BehaviorPlayground {
         behavior : string!
         description : string
         trait : trait
-        value : behavior
+        value : behavior!
         package : string
         topic : string
       }
@@ -637,7 +636,11 @@ orbital BehaviorPlayground {
     }
   }
 
-  trait GuestSession = Guest.traits.GuestSession {}
+  trait GuestSession = Guest.traits.GuestSession {
+    config {
+      trustGuestGrants: false
+    }
+  }
 
   trait GuestMarks = Guest.traits.GuestMarks {}
   trait GuestKernelMachine = Guest.traits.GuestKernelMachine {}
@@ -660,6 +663,7 @@ orbital BehaviorPlayground {
         (render-ui main { type: typography, content: "Loading the catalog", variant: caption, color: muted, className: "px-3" })
       TOPICS_COUNTED -> idle
         (set @entity.topics ?topics)
+        (render-ui main { type: typography, content: (str/concat (array/sum (array/map ?topics (fn t @t.count))) " behaviors · " (array/len ?topics) " topics"), variant: caption, color: muted, className: "px-3" })
       STATUS -> idle
         (render-ui main { type: stack, direction: horizontal, gap: md, align: center, className: "px-3", children: [
           { type: typography, content: (str/concat (array/sum (array/map @entity.topics (fn t @t.count))) " behaviors · " (array/len @entity.topics) " topics"), variant: caption, color: muted },

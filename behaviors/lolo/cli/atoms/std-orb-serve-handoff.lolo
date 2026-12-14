@@ -1,13 +1,15 @@
 app std-orb-serve-handoff [
   version: "1.0.0",
-  fs: { env HOME: ".almadar/serve/**": [write, create], "/**": [read] },
-  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
+  sys: [processes],
+  fs: { env HOME: ".almadar/serve/**": [read, write, create, remove], "/**": [read] },
+  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; before it answers it sweeps ~/.almadar/serve: a prepared client folder (<source>.web) other than the one this run serves is removed when its .last-used record, rewritten each time the folder is prepared, is older than config.scaffoldExpiryDays (a folder with no record counts as expired) and no live process holds it (its .pid record, the pid and start time of the orb process that serves it, names a process the machine still lists); the folder's sibling <source>.orb and <source>.server.lolo files go with it, and every one is removed when `orb serve --clean` set clean; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
   egress: []
 ]
 type HandoffPage = { protocol : string }
 type HandoffOrbital = { name : string!, pages : [HandoffPage] }
 type HandoffProgram = { name : string, orbitals : [HandoffOrbital] }
 type HandoffGenerated = { webClient : string? }
+type GenerateOptions = { path : string!, output : string!, shell : string!, mode : string, webClient : boolean, source : string }
 
 orbital ServeHandoffOrbital {
   entity HandoffRun [runtime] {
@@ -24,9 +26,17 @@ orbital ServeHandoffOrbital {
     catalog : bytes?
     serveKey : string @description "The client folder under ~/.almadar/serve (the source path with / as _, plus .web)." = ""
     serveDir : string = ""
+    clean : boolean = false
+    nowMs : number = 0
+    stale : [string] @description "The prepared client folders under ~/.almadar/serve that the sweep still has to judge." = []
+    sweepCursor : number = 0
+    pid : number = 0
+    mark : string @description "This process as the .pid record names it: pid:startedAt." = ""
+    live : [string] @description "Every listed process as pid:startedAt." = []
+    held : string @description "The pid:startedAt the folder under judgement says serves it." = ""
   }
 
-  trait ServeHandoff -> HandoffRun [optimistic] {
+  trait ServeHandoff -> HandoffRun {
     initial: idle
 
     state idle {
@@ -40,6 +50,7 @@ orbital ServeHandoffOrbital {
         (set @entity.appName @payload.appName)
         (set @entity.serveKey @payload.serveKey)
         (set @entity.serveDir @payload.serveDir)
+        (set @entity.clean (default @payload.clean false))
         (program/compose [@payload.program] { appName: @payload.appName } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient @payload.prepare)
         (set @entity.path @payload.path)
@@ -50,6 +61,7 @@ orbital ServeHandoffOrbital {
         (set @entity.appName @payload.appName)
         (set @entity.serveKey @payload.serveKey)
         (set @entity.serveDir @payload.serveDir)
+        (set @entity.clean (default @payload.clean false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: { env: "HOME" }, glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient (not @payload.prepare))
         (set @entity.path @payload.path)
@@ -58,10 +70,12 @@ orbital ServeHandoffOrbital {
         (set @entity.source @payload.source)
         (set @entity.rel @payload.rel)
         (set @entity.appName @payload.appName)
+        (set @entity.clean (default @payload.clean false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: "cwd", glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (not @payload.hasClient)
         (set @entity.path @payload.path)
         (set @entity.prepare false)
+        (set @entity.clean (default @payload.clean false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: {} } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
     }
 
@@ -69,10 +83,58 @@ orbital ServeHandoffOrbital {
       INIT -> composing
       SERVE_COMPOSE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      SERVE_COMPOSED -> idle when (not @entity.prepare)
-        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @payload.result), headers: { "orb-run": "server", "orb-app": @entity.path } })
-      SERVE_COMPOSED -> preparing when @entity.prepare
-        (set @entity.composed @payload.result)
+      SERVE_COMPOSED -> sweeping
+        (set @entity.composed @payload.value)
+        (set @entity.nowMs (time/epoch-ms @now))
+        (os/pid { key: "selfPid" emit: { success: SERVE_PID_READ, failure: SERVE_SWEEP_DONE } })
+    }
+
+    state sweeping {
+      INIT -> sweeping
+      SERVE_PID_READ -> sweeping
+        (set @entity.pid @payload.value.pid)
+        (os/process-list { key: "sweepProcs" emit: { success: SERVE_PROCS_LISTED, failure: SERVE_SWEEP_DONE } })
+      SERVE_PROCS_LISTED -> sweeping
+        (set @entity.live (array/map @payload.value.processes (fn p (str/concat "" (object/get @p "pid" 0) ":" (default (object/get @p "startedAt" null) 0)))))
+        (set @entity.mark (default (array/first (array/filter @entity.live (fn m (str/startsWith @m (str/concat "" @entity.pid ":"))))) (str/concat "" @entity.pid ":0")))
+        (os/list-dir { anchor: { env: "HOME" } path: ".almadar/serve" } { key: "sweepList" emit: { success: SERVE_SWEEP_LISTED, failure: SERVE_SWEEP_DONE } })
+      SERVE_SWEEP_LISTED -> sweeping
+        (set @entity.stale (array/map (array/filter (default @payload.value.entries []) (fn e (and (str/endsWith (object/get @e "name" "") ".web") (!= (object/get @e "name" "") @entity.serveKey)))) (fn e (object/get @e "name" ""))))
+        (set @entity.sweepCursor 0)
+        (emit SERVE_SWEEP_NEXT { })
+      SERVE_SWEEP_NEXT -> sweeping when (>= @entity.sweepCursor (array/len @entity.stale))
+        (emit SERVE_SWEEP_DONE { })
+      SERVE_SWEEP_NEXT -> sweeping when (< @entity.sweepCursor (array/len @entity.stale))
+        (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "") "/.pid") } { key: "sweepPid" emit: { success: SERVE_SWEEP_PID_READ, failure: SERVE_SWEEP_PID_ABSENT } })
+      SERVE_SWEEP_PID_READ -> sweeping
+        (set @entity.held (str/trim (default (bytes/to-string @payload.value.data) "")))
+        (emit SERVE_SWEEP_HELD { })
+      SERVE_SWEEP_HELD -> sweeping when (array/includes @entity.live @entity.held)
+        (emit SERVE_SWEEP_STEPPED { })
+      SERVE_SWEEP_HELD -> sweeping when (not (array/includes @entity.live @entity.held))
+        (emit SERVE_SWEEP_JUDGE { })
+      SERVE_SWEEP_PID_ABSENT -> sweeping
+        (emit SERVE_SWEEP_JUDGE { })
+      SERVE_SWEEP_JUDGE -> sweeping when @entity.clean
+        (os/rmdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "")) } true { key: "sweepRemove" emit: { success: SERVE_SWEEP_DIR_GONE, failure: SERVE_SWEEP_DIR_GONE } })
+      SERVE_SWEEP_JUDGE -> sweeping when (not @entity.clean)
+        (os/stat { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "") "/.last-used") } { key: "sweepStat" emit: { success: SERVE_SWEEP_STATTED, failure: SERVE_SWEEP_UNRECORDED } })
+      SERVE_SWEEP_STATTED -> sweeping when (> (- @entity.nowMs @payload.value.mtime) (* @config.scaffoldExpiryDays 86400000))
+        (os/rmdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "")) } true { key: "sweepRemove" emit: { success: SERVE_SWEEP_DIR_GONE, failure: SERVE_SWEEP_DIR_GONE } })
+      SERVE_SWEEP_STATTED -> sweeping when (<= (- @entity.nowMs @payload.value.mtime) (* @config.scaffoldExpiryDays 86400000))
+        (emit SERVE_SWEEP_STEPPED { })
+      SERVE_SWEEP_UNRECORDED -> sweeping
+        (os/rmdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (default (array/nth @entity.stale @entity.sweepCursor) "")) } true { key: "sweepRemove" emit: { success: SERVE_SWEEP_DIR_GONE, failure: SERVE_SWEEP_DIR_GONE } })
+      SERVE_SWEEP_DIR_GONE -> sweeping
+        (os/remove { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (str/slice (default (array/nth @entity.stale @entity.sweepCursor) "") 0 (- (str/len (default (array/nth @entity.stale @entity.sweepCursor) "")) 4)) ".orb") } { key: "sweepOrb" emit: { success: SERVE_SWEEP_ORB_GONE, failure: SERVE_SWEEP_ORB_GONE } })
+      SERVE_SWEEP_ORB_GONE -> sweeping
+        (os/remove { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" (str/slice (default (array/nth @entity.stale @entity.sweepCursor) "") 0 (- (str/len (default (array/nth @entity.stale @entity.sweepCursor) "")) 4)) ".server.lolo") } { key: "sweepServer" emit: { success: SERVE_SWEEP_STEPPED, failure: SERVE_SWEEP_STEPPED } })
+      SERVE_SWEEP_STEPPED -> sweeping
+        (set @entity.sweepCursor (+ @entity.sweepCursor 1))
+        (emit SERVE_SWEEP_NEXT { })
+      SERVE_SWEEP_DONE -> idle when (not @entity.prepare)
+        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @entity.composed), headers: { "orb-run": "server", "orb-app": @entity.path } })
+      SERVE_SWEEP_DONE -> preparing when @entity.prepare
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey) } true { key: "prepDir" emit: { success: SERVE_PREP_DIR, failure: SERVE_PREP_FAILED } })
     }
 
@@ -83,6 +145,10 @@ orbital ServeHandoffOrbital {
       SERVE_GENERATE_FAILED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: the web client could not be prepared: " (default @payload.error "")) })
       SERVE_PREP_DIR -> preparing
+        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/.last-used") } (bytes/from-string (str/concat "" @entity.nowMs)) { key: "prepMark" emit: { success: SERVE_MARK_WRITTEN, failure: SERVE_PREP_FAILED } })
+      SERVE_MARK_WRITTEN -> preparing
+        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/.pid") } (bytes/from-string @entity.mark) { key: "prepPid" emit: { success: SERVE_PID_WRITTEN, failure: SERVE_PREP_FAILED } })
+      SERVE_PID_WRITTEN -> preparing
         (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/program.orb") } (bytes/from-string (json/stringify @entity.composed)) { key: "prepProgram" emit: { success: SERVE_PROGRAM_WRITTEN, failure: SERVE_PREP_FAILED } })
       SERVE_PROGRAM_WRITTEN -> preparing
         (set @entity.locales (if (= @entity.composed null) [] (object/get @entity.composed "locales" [])))
@@ -91,7 +157,7 @@ orbital ServeHandoffOrbital {
       SERVE_CATALOG_NEXT -> preparing when (< @entity.localeCursor (array/len @entity.locales))
         (os/read-file (str/concat "/" (str/slice (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json")) 1 (str/len (os/path-join (os/path-dir @entity.source) "locales" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") (str/concat @entity.appName ".json"))))) { key: "catalog" emit: { success: SERVE_CATALOG_READ, failure: SERVE_CATALOG_ABSENT } })
       SERVE_CATALOG_READ -> preparing
-        (set @entity.catalog @payload.data)
+        (set @entity.catalog @payload.value.data)
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/locales/" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "")) } true { key: "catalogDir" emit: { success: SERVE_CATALOG_DIR, failure: SERVE_PREP_FAILED } })
       SERVE_CATALOG_DIR -> preparing
         (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/locales/" (default (if (>= @entity.localeCursor 0) (array/nth @entity.locales @entity.localeCursor) null) "") "/" @entity.appName ".json") } (default @entity.catalog (bytes/from-string "")) { key: "catalogCopy" emit: { success: SERVE_CATALOG_COPIED, failure: SERVE_PREP_FAILED } })
@@ -106,11 +172,17 @@ orbital ServeHandoffOrbital {
         (set @entity.localeCursor (+ @entity.localeCursor 1))
         (emit SERVE_CATALOG_NEXT { })
       SERVE_CATALOG_NEXT -> preparing when (>= @entity.localeCursor (array/len @entity.locales))
-        (program/eval null { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } } { key: "client" emit: { success: SERVE_CLIENT_BUILT, failure: SERVE_GENERATE_FAILED } })
+        (emit THEME_SHEET_GENERATE { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } })
       SERVE_CLIENT_BUILT -> preparing
         (emit SERVE_CLIENT_READY { })
       SERVE_CLIENT_READY -> idle
         (emit SERVE_ANSWERED { status: 200, body: (json/stringify @entity.composed), headers: { "orb-run": "server", "orb-app": @entity.path } })
+    }
+
+    config {
+      scaffoldExpiryDays : number = 14
+        @label "Scaffold expiry (days)"
+        @description "A prepared client folder under ~/.almadar/serve that has not been prepared (its .last-used record) within this many days is removed when orb serve starts."
     }
 
     emits {
@@ -123,25 +195,89 @@ orbital ServeHandoffOrbital {
         @description "The hand-off the bootloader acts on, or the refusal."
         @tier "internal"
       SERVE_COMPOSED {
-        result : behavior
+        value : behavior
       }
         @description "program/compose: the app composed with the server."
         @tier "internal"
-      SERVE_CLIENT_BUILT {
-        result : HandoffGenerated!
+      THEME_SHEET_GENERATE -> external {
+        generate : GenerateOptions!
       }
-        @description "program/eval generate: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
+        @description "Internal: ask the composed std-orb-theme-sheet to compile the app client-mode with its themes sheet."
+        @tier "internal"
+      SERVE_SWEEP_LISTED {
+        value : { entries : [{ name : string!, kind : string! }]! }!
+      }
+        @description "os/list-dir: the folders under ~/.almadar/serve."
+        @tier "internal"
+      SERVE_PID_READ {
+        value : { pid : number! }!
+      }
+        @description "os/pid: this process, which serves what it hands off."
+        @tier "internal"
+      SERVE_PROCS_LISTED {
+        value : { processes : [{ pid : number!, startedAt : number? }]! }!
+      }
+        @description "os/process-list: every process of the machine, to tell a served folder from an abandoned one."
+        @tier "internal"
+      SERVE_SWEEP_PID_READ {
+        value : { data : bytes! }!
+      }
+        @description "os/read-file: the pid:startedAt a folder's server wrote."
+        @tier "internal"
+      SERVE_SWEEP_PID_ABSENT {
+        error : string
+        kind : string
+      }
+        @description "os/read-file: the folder has no .pid record."
+        @tier "internal"
+      SERVE_SWEEP_HELD { }
+        @description "The folder's .pid record is read: a live process keeps it, else judge it."
+        @tier "internal"
+      SERVE_SWEEP_JUDGE { }
+        @description "No live process holds the folder: judge it by clean or by its .last-used age."
+        @tier "internal"
+      SERVE_SWEEP_DIR_GONE { }
+        @description "os/rmdir answered; remove the folder's sibling .orb next."
+        @tier "internal"
+      SERVE_SWEEP_ORB_GONE { }
+        @description "os/remove answered for <source>.orb; remove <source>.server.lolo next."
+        @tier "internal"
+      SERVE_PID_WRITTEN { value : { bytes : number }! }
+        @description "os/write-file: the folder's .pid record is written."
+        @tier "internal"
+      SERVE_SWEEP_NEXT { }
+        @description "Judge the next prepared client folder, or finish the sweep."
+        @tier "internal"
+      SERVE_SWEEP_STATTED {
+        value : { mtime : number! }!
+      }
+        @description "os/stat: when a folder's .last-used record was written."
+        @tier "internal"
+      SERVE_SWEEP_UNRECORDED {
+        error : string
+        kind : string
+      }
+        @description "os/stat: the folder has no .last-used record, so it counts as expired."
+        @tier "internal"
+      SERVE_SWEEP_STEPPED { }
+        @description "The folder was kept or removed; move on."
+        @tier "internal"
+      SERVE_SWEEP_DONE { }
+        @description "The sweep is over, or ~/.almadar/serve could not be listed; answer or prepare the client."
+        @tier "internal"
+      SERVE_MARK_WRITTEN { value : { bytes : number }! }
+        @description "os/write-file: the folder's .last-used record is written."
         @tier "internal"
       SERVE_PREP_DIR { }
         @description "os/mkdir: ~/.almadar/serve/<source>.web exists."
         @tier "internal"
-      SERVE_PROGRAM_WRITTEN { bytes : number }
+      SERVE_PROGRAM_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: the composed program is written for the client-mode compile, so the client learns its server from the http endpoint."
         @tier "internal"
       SERVE_CATALOG_NEXT { }
         @description "Copy the next declared locale's catalog beside program.orb, or compile when none is left."
         @tier "internal"
-      SERVE_CATALOG_READ { data : bytes! }
+      SERVE_CATALOG_READ { value : { data : bytes! }! }
         @description "os/read-file: a locale catalog beside the resolved app."
         @tier "internal"
       SERVE_CATALOG_ABSENT {
@@ -156,10 +292,10 @@ orbital ServeHandoffOrbital {
       SERVE_CATALOG_CLIENT_DIR { }
         @description "os/mkdir: the locale folder under the generated client's public folder exists."
         @tier "internal"
-      SERVE_CATALOG_CLIENT_COPIED { bytes : number }
+      SERVE_CATALOG_CLIENT_COPIED { value : { bytes : number }! }
         @description "os/write-file: the locale catalog beside the generated program.client.orb, which generate validates there."
         @tier "internal"
-      SERVE_CATALOG_COPIED { bytes : number }
+      SERVE_CATALOG_COPIED { value : { bytes : number }! }
         @description "os/write-file: the locale catalog under locales/<lang>/ beside program.orb, where validate looks for it."
         @tier "internal"
       SERVE_PREP_FAILED {
@@ -167,11 +303,6 @@ orbital ServeHandoffOrbital {
         kind : string
       }
         @description "The browser client could not be prepared."
-        @tier "internal"
-      SERVE_GENERATE_FAILED {
-        error : string
-      }
-        @description "program/eval generate: the client-mode compile of the composed program failed."
         @tier "internal"
       SERVE_CLIENT_READY { }
         @description "The browser client is laid out; answer the hand-off."
@@ -184,6 +315,10 @@ orbital ServeHandoffOrbital {
     }
 
     listens {
+      SERVE_CLIENT_BUILT { value : HandoffGenerated! }
+        @description "std-orb-theme-sheet's THEME_SHEET_GENERATED: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
+      SERVE_GENERATE_FAILED { error : string! }
+        @description "std-orb-theme-sheet's THEME_SHEET_REFUSED: the client-mode compile of the composed program failed."
       SERVE_DECLARED_READY {
         program : HandoffProgram!
         serverOrbital : string!
@@ -198,6 +333,7 @@ orbital ServeHandoffOrbital {
         serveDir : string!
         cwd : string!
         source : string!
+        clean : boolean
       }
         @description "The app declares its own http endpoint: composed alone, with the serve options set on that orbital; prepare builds its home-anchored client first."
       SERVE_COMPOSE_READY {
@@ -213,6 +349,7 @@ orbital ServeHandoffOrbital {
         source : string!
         serveKey : string!
         serveDir : string!
+        clean : boolean
       }
         @description "The resolved server, ready to compose with the app."
     }

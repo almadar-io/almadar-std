@@ -1,10 +1,10 @@
 app std-host-report [
   version: "1.0.0",
   sys: [memory, cpu, processes, disk],
-  fs: { "/srv/orb/apps/**": [read, meta], "/srv/orb/logs/**": [read, meta] },
+  fs: { "/srv/orb/apps/**": [read], "/srv/orb/logs/**": [read] },
   inbound: ["fleet-report"],
   egress: [],
-  description: "std-host-report — what a central host reports about itself to its operator, sampled on an interval and answered at once over the inbound hook fleet-report (POST /api/hooks/fleet-report), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (an unset credential answers 401 and runs nothing, EXEC-INBOUND-1). Each sample takes the machine's memory, cpu, load and uptime through the composed std-system-stats, then os/disk-usage of every path the diskPaths knob lists, then, when the dockerHost knob is not empty, the containers through the read-only Docker API proxy at dockerHost:dockerPort (only GET: /containers/json?all=1, then /containers/<Id>/json for each), kept as { name, image, state, status, health, restarts, startedAt } (health is empty when the container has no healthcheck; an empty dockerHost reads none and containers is []; a reply that fails or is not 200 is named in problems as containers: <reason> and the sample goes on), then os/process-list for every process the host lets this program see, keeping each one it measures as { pid, name, command, rssBytes } in descending resident memory (inside a container that is the container's own processes, the orb among them; the machine figures stay host-wide), then reads this program's own kernel with program/inputs { stats: true } as host { heldBytes, instances, cachedEntities, traits } (a refusal named in problems), then asks the composer for the hosted apps (APPS_LIST { key }, which std-program-host's ProgramApps answers as APPS_LISTED { key, apps }), reads each open guest's held bytes with program/inputs { stats: true, guest } (EXEC-COST-2, rows + frames + guests + arenas) its live trait instances and cached entity rows (instances, cachedEntities) and the instances of each trait that holds one (traits: { trait, instances, sessions, entities, states: [{ state, instances }] }, most instances first), then globs <appsDir>/*/releases/*/* and <logDir>/*/*.jsonl and stats each file: a release file's size counts toward its app's diskBytes (every release of the app), an app deployed there but not loaded is listed too (loaded false, its highest release, no guest or memory), and a log file is one row { level, day, bytes } (the layout the orb's log file writer keeps: <logDir>/<level>/<YYYY-MM-DD>.jsonl). An app the program host holds down after repeated crashes is named in problems (<app>: down after repeated crashes) and listed with loaded false. A read the host refuses is named in problems (what: why) and the rest of the sample is still taken; the previous sample's values stay until a new one replaces them. The hook's body is {} for the report or { log: { level, day } } for one log file: the report answers 200 with { sampledAt, machine, disks, processes, containers, host, apps, logs, problems } as JSON; a log file already read since its size last changed answers 200 { level, day, bytes, text } with the whole file, one not yet read answers 202 { pending: true } and is read now, so the caller asks again; a log the last sample does not list answers 404; an unverified request answers 401. An ask whose body says { turns: true } is answered with turns and steps (program/inputs { turns } of this kernel) and appTurns (each loaded app's guest), read at that moment: what each owner's dispatch turns have cost (EXEC-CONC-10). Subject-agnostic: it knows nothing of which apps or what box."
+  description: "std-host-report — what a central host reports about itself to its operator, sampled on an interval and answered at once over the inbound hook fleet-report (POST /api/hooks/fleet-report), which verifies the x-fleet-key header against the ORB_FLEET_KEY credential (an unset credential answers 401 and runs nothing, EXEC-INBOUND-1). Each sample takes the machine's memory, cpu, load and uptime through the composed std-system-stats, then os/disk-usage of every path the diskPaths knob lists, then, when the dockerHost knob is not empty, the containers through the read-only Docker API proxy at dockerHost:dockerPort (only GET: /containers/json?all=1, then /containers/<Id>/json for each), kept as { name, image, state, status, health, restarts, startedAt } (health is empty when the container has no healthcheck; an empty dockerHost reads none and containers is []; a reply that fails or is not 200 is named in problems as containers: <reason> and the sample goes on), then os/process-list for every process the host lets this program see, keeping each one it measures as { pid, name, command, rssBytes } in descending resident memory (inside a container that is the container's own processes, the orb among them; the machine figures stay host-wide), then reads this program's own kernel with program/inputs { stats: true } as host { heldBytes, instances, cachedEntities, traits } (a refusal named in problems), then asks the composer for the hosted apps (APPS_LIST { key }, which std-program-host's ProgramApps answers as APPS_LISTED { key, apps }), reads each open guest's held bytes with program/inputs { stats: true, guest } (EXEC-COST-2, rows + frames + guests + arenas) its live trait instances and cached entity rows (instances, cachedEntities) and the instances of each trait that holds one (traits: { trait, instances, sessions, entities, states: [{ state, instances }] }, most instances first), then globs <appsDir>/*/releases/*/* and <logDir>/*/*.jsonl and stats each file: a release file's size counts toward its app's diskBytes (every release of the app), an app deployed there but not loaded is listed too (loaded false, its highest release, no guest or memory), and a log file is one row { level, day, bytes } (the layout the orb's log file writer keeps: <logDir>/<level>/<YYYY-MM-DD>.jsonl). An app the program host holds down after repeated crashes is named in problems (<app>: down after repeated crashes) and listed with loaded false. A read the host refuses is named in problems (what: why) and the rest of the sample is still taken; the previous sample's values stay until a new one replaces them. The hook's body is {} for the report or { log: { level, day } } for one log file: the report answers 200 with { sampledAt, machine, disks, processes, containers, host, apps, logs, problems } as JSON; a log file already read since its size last changed answers 200 { level, day, bytes, text } with the whole file, one not yet read answers 202 { pending: true } and is read now, so the caller asks again; a log the last sample does not list answers 404; an unverified request answers 401. An ask whose body says { turns: true } is answered with turns, steps and tables (program/inputs { turns } of this kernel) and appTurns (the same three for each loaded app's guest), read at that moment: what each owner's dispatch turns have cost (EXEC-CONC-10) and how many entries each kernel table holds. Subject-agnostic: it knows nothing of which apps or what box."
 ]
 ;; @capabilities "report this host's memory, cpu, load, disk, the resident memory of its processes, its containers (state, health, restarts), hosted apps and their memory and disk, and its log files, to an operator holding the fleet key"
 uses Stats from "std/behaviors/std-system-stats"
@@ -22,17 +22,18 @@ type HostTraitInstances = { trait : string!, instances : number!, sessions : num
 type HostApp = { name : string!, guest : string!, release : string!, current : boolean!, loading : boolean!, lastUsedMs : instant?, heldBytes : number!, instances : number!, cachedEntities : number!, traits : [HostTraitInstances]!, diskBytes : number!, loaded : boolean! }
 type HostLogFile = { level : string!, day : string!, bytes : number! }
 type HostLogText = { level : string!, day : string!, bytes : number!, text : string! }
-type HostHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
+type HostHeldBytes = { rows : number!, frames : number!, program : number!, guests : number!, arenas : number!, resolvedCacheBytes : number! }
 type HostTurn = { owner : string!, entries : number!, waits : number!, waitedMs : number!, heldMs : number!, parkedMs : number! }
 type HostKernelStats = { heldBytes : HostHeldBytes!, activeInstances : number!, cachedEntities : number!, traits : [HostTraitInstances]! }
 type HostStep = { owner : string!, trait : string!, event : string!, count : number!, ms : number! }
-type HostTurnsRead = { turns : [HostTurn]!, steps : [HostStep]! }
+type HostTable = { table : string!, entries : number! }
+type HostTurnsRead = { turns : [HostTurn]!, steps : [HostStep]!, tables : [HostTable]! }
 type HostInputsRead = { stats : HostKernelStats! }
 type HostLogAsk = { level : string!, day : string! }
 type HostReportAsk = { log : HostLogAsk?, turns : boolean? }
 type HostFile = { root : "apps" | "logs"!, rel : string! }
 type HostSelf = { heldBytes : number!, instances : number!, cachedEntities : number!, traits : [HostTraitInstances]! }
-type HostOwnerTurns = { app : string!, turns : [HostTurn]!, steps : [HostStep]! }
+type HostOwnerTurns = { app : string!, turns : [HostTurn]!, steps : [HostStep]!, tables : [HostTable]! }
 type HostContainer = { name : string!, image : string!, state : string!, status : string!, health : string!, restarts : number!, startedAt : string! }
 type HostDockerListed = { Id : string!, Names : [string]!, Image : string!, State : string!, Status : string! }
 type HostDockerRows = [HostDockerListed]
@@ -60,6 +61,7 @@ orbital HostReportOrbital {
     logTexts : [HostLogText] = []
     turns : [HostTurn] = []
     steps : [HostStep] = []
+    tables : [HostTable] = []
     appTurns : [HostOwnerTurns] = []
     turnIndex : number = 0
   }
@@ -178,19 +180,19 @@ orbital HostReportOrbital {
       HOST_DOCKER_DONE -> ready
         (os/process-list { emit: { success: HOST_PROCESSES_LISTED, failure: HOST_PROCESSES_REFUSED } })
       HOST_PROCESSES_LISTED -> ready
-        (set @entity.next (object/merge @entity.next { processes: (array/sort (array/map (array/filter ?processes (fn p (!= @p.rssBytes null))) (fn p { pid: @p.pid, name: @p.name, command: @p.command, rssBytes: (default @p.rssBytes 0) })) "rssBytes" "desc") }))
+        (set @entity.next (object/merge @entity.next { processes: (array/sort (array/map (array/filter ?value.processes (fn p (!= @p.rssBytes null))) (fn p { pid: @p.pid, name: @p.name, command: @p.command, rssBytes: (default @p.rssBytes 0) })) "rssBytes" "desc") }))
         (program/inputs { stats: true } { emit: { success: HOST_SELF_READ, failure: HOST_SELF_FAILED } })
       HOST_PROCESSES_REFUSED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "processes: " ?error)) }))
         (program/inputs { stats: true } { emit: { success: HOST_SELF_READ, failure: HOST_SELF_FAILED } })
       HOST_SELF_READ -> ready
-        (set @entity.next (object/merge @entity.next { host: { heldBytes: (+ ?result.stats.heldBytes.rows ?result.stats.heldBytes.frames ?result.stats.heldBytes.guests ?result.stats.heldBytes.arenas), instances: ?result.stats.activeInstances, cachedEntities: ?result.stats.cachedEntities, traits: (array/sort ?result.stats.traits "instances" "desc") } }))
+        (set @entity.next (object/merge @entity.next { host: { heldBytes: (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.program ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas ?value.stats.heldBytes.resolvedCacheBytes), instances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, traits: (array/sort ?value.stats.traits "instances" "desc") } }))
         (emit APPS_LIST { key: "host-report" })
       HOST_SELF_FAILED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "host stats: " ?error)) }))
         (emit APPS_LIST { key: "host-report" })
       HOST_DISK_READ -> ready
-        (set @entity.next (object/merge @entity.next { disks: (array/append @entity.next.disks { path: ?path, total: ?total, used: ?used, available: ?available, usedPercent: ?usedPercent }) }))
+        (set @entity.next (object/merge @entity.next { disks: (array/append @entity.next.disks { path: ?value.path, total: ?value.total, used: ?value.used, available: ?value.available, usedPercent: ?value.usedPercent }) }))
         (set @entity.index (+ @entity.index 1))
         (emit HOST_DISK_NEXT {})
       HOST_DISK_FAILED -> ready
@@ -210,15 +212,15 @@ orbital HostReportOrbital {
       HOST_HELD_NEXT -> ready when (>= ?index (array/len @entity.next.apps))
         (os/glob (str/concat @config.appsDir "*/releases/*/*") { emit: { success: HOST_RELEASES_GLOBBED, failure: HOST_RELEASES_UNGLOBBED } })
       HOST_HELD_READ -> ready
-        (let ((held (+ ?result.stats.heldBytes.rows ?result.stats.heldBytes.frames ?result.stats.heldBytes.guests ?result.stats.heldBytes.arenas)) (at @entity.index))
-          (set @entity.next (object/merge @entity.next { apps: (array/map (array/zip @entity.next.apps (array/range 0 (array/len @entity.next.apps))) (fn p (if (= (array/nth @p 1) @at) (object/merge (array/nth @p 0) { heldBytes: @held, instances: ?result.stats.activeInstances, cachedEntities: ?result.stats.cachedEntities, traits: (array/sort ?result.stats.traits "instances" "desc") }) (array/nth @p 0)))) })))
+        (let ((held (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.program ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas)) (at @entity.index))
+          (set @entity.next (object/merge @entity.next { apps: (array/map (array/zip @entity.next.apps (array/range 0 (array/len @entity.next.apps))) (fn p (if (= (array/nth @p 1) @at) (object/merge (array/nth @p 0) { heldBytes: @held, instances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, traits: (array/sort ?value.stats.traits "instances" "desc") }) (array/nth @p 0)))) })))
         (emit HOST_HELD_NEXT { index: (+ @entity.index 1) })
       HOST_HELD_FAILED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "memory of " (default (array/nth (array/map @entity.next.apps (fn a @a.name)) @entity.index) "") ": " ?error)) }))
         (emit HOST_HELD_NEXT { index: (+ @entity.index 1) })
 
       HOST_RELEASES_GLOBBED -> ready
-        (set @entity.next (object/merge @entity.next { files: (array/map ?paths (fn p { root: "apps", rel: (str/slice @p (str/len @config.appsDir)) })) }))
+        (set @entity.next (object/merge @entity.next { files: (array/map ?value.paths (fn p { root: "apps", rel: (str/slice @p (str/len @config.appsDir)) })) }))
         (emit HOST_LOGS_GLOB {})
       HOST_RELEASES_UNGLOBBED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "releases: " ?error)) }))
@@ -226,7 +228,7 @@ orbital HostReportOrbital {
       HOST_LOGS_GLOB -> ready
         (os/glob (str/concat @config.logDir "*/*.jsonl") { emit: { success: HOST_LOGS_GLOBBED, failure: HOST_LOGS_UNGLOBBED } })
       HOST_LOGS_GLOBBED -> ready
-        (set @entity.next (object/merge @entity.next { files: (array/concat @entity.next.files (array/map ?paths (fn p { root: "logs", rel: (str/slice @p (str/len @config.logDir)) }))) }))
+        (set @entity.next (object/merge @entity.next { files: (array/concat @entity.next.files (array/map ?value.paths (fn p { root: "logs", rel: (str/slice @p (str/len @config.logDir)) }))) }))
         (set @entity.index 0)
         (emit HOST_STAT_NEXT {})
       HOST_LOGS_UNGLOBBED -> ready
@@ -253,15 +255,15 @@ orbital HostReportOrbital {
         (let ((root (default (array/nth (array/map @entity.next.files (fn f @f.root)) @entity.index) "")) (rel (default (array/nth (array/map @entity.next.files (fn f @f.rel)) @entity.index) "")))
           (if (= @root "logs")
             (let ((parts (str/split @rel "/")))
-              (set @entity.next (object/merge @entity.next { logs: (array/append @entity.next.logs { level: (default (array/nth @parts 0) ""), day: (str/replace (default (array/nth @parts 1) "") ".jsonl" ""), bytes: ?size }) })))
+              (set @entity.next (object/merge @entity.next { logs: (array/append @entity.next.logs { level: (default (array/nth @parts 0) ""), day: (str/replace (default (array/nth @parts 1) "") ".jsonl" ""), bytes: ?value.size }) })))
             (let ((parts (str/split @rel "/")))
               (let ((app (default (array/nth @parts 0) "")) (release (str/concat "releases/" (default (array/nth @parts 2) ""))))
                 (if (array/some @entity.next.apps (fn a (= @a.name @app)))
                   (set @entity.next (object/merge @entity.next { apps: (array/map @entity.next.apps (fn a
                     (if (and (= @a.name @app) (or @a.current (not @a.loaded)))
-                      (object/merge @a { diskBytes: (+ @a.diskBytes ?size), release: (if (and (not @a.loaded) (> (default (str/to-number (str/replace @release "releases/" "")) 0) (default (str/to-number (str/replace @a.release "releases/" "")) 0))) @release @a.release) })
+                      (object/merge @a { diskBytes: (+ @a.diskBytes ?value.size), release: (if (and (not @a.loaded) (> (default (str/to-number (str/replace @release "releases/" "")) 0) (default (str/to-number (str/replace @a.release "releases/" "")) 0))) @release @a.release) })
                       @a))) }))
-                  (let ((idle : HostApp { name: @app, guest: "", release: @release, current: true, loading: false, lastUsedMs: null, heldBytes: 0, instances: 0, cachedEntities: 0, traits: [], diskBytes: ?size, loaded: false }))
+                  (let ((idle : HostApp { name: @app, guest: "", release: @release, current: true, loading: false, lastUsedMs: null, heldBytes: 0, instances: 0, cachedEntities: 0, traits: [], diskBytes: ?value.size, loaded: false }))
                     (set @entity.next (object/merge @entity.next { apps: (array/append @entity.next.apps @idle) }))))))))
         (set @entity.index (+ @entity.index 1))
         (emit HOST_STAT_NEXT {})
@@ -276,11 +278,13 @@ orbital HostReportOrbital {
       REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null) (default ?body.turns false))
         (set @entity.turns [])
         (set @entity.steps [])
+        (set @entity.tables [])
         (set @entity.appTurns [])
         (program/inputs { turns: true } { emit: { success: REPORT_HOST_TURNS, failure: REPORT_HOST_TURNS_FAILED } })
       REPORT_HOST_TURNS -> ready
-        (set @entity.turns ?result.turns)
-        (set @entity.steps ?result.steps)
+        (set @entity.turns ?value.turns)
+        (set @entity.steps ?value.steps)
+        (set @entity.tables ?value.tables)
         (emit REPORT_TURNS_NEXT { index: 0 })
       REPORT_HOST_TURNS_FAILED -> ready
         (emit REPORT_TURNS_NEXT { index: 0 })
@@ -290,12 +294,12 @@ orbital HostReportOrbital {
         (set @entity.turnIndex ?index)
         (program/inputs { turns: true, guest: (default (array/nth (array/map @entity.apps (fn a @a.guest)) ?index) "") } { emit: { success: REPORT_APP_TURNS, failure: REPORT_APP_TURNS_FAILED } })
       REPORT_APP_TURNS -> ready
-        (set @entity.appTurns (array/append @entity.appTurns { app: (default (array/nth (array/map @entity.apps (fn a @a.name)) @entity.turnIndex) ""), turns: ?result.turns, steps: ?result.steps }))
+        (set @entity.appTurns (array/append @entity.appTurns { app: (default (array/nth (array/map @entity.apps (fn a @a.name)) @entity.turnIndex) ""), turns: ?value.turns, steps: ?value.steps, tables: ?value.tables }))
         (emit REPORT_TURNS_NEXT { index: (+ @entity.turnIndex 1) })
       REPORT_APP_TURNS_FAILED -> ready
         (emit REPORT_TURNS_NEXT { index: (+ @entity.turnIndex 1) })
       REPORT_TURNS_NEXT -> ready when (>= ?index (array/len @entity.apps))
-        (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, containers: @entity.containers, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems, turns: @entity.turns, steps: @entity.steps, appTurns: @entity.appTurns }) })
+        (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, containers: @entity.containers, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems, turns: @entity.turns, steps: @entity.steps, tables: @entity.tables, appTurns: @entity.appTurns }) })
       REPORT_ASKED -> ready when (and (default ?verified false) (!= (default ?body.log null) null))
         (let ((ask (default ?body.log { level: "", day: "" })))
           (let ((listed (array/find @entity.logs (fn l (and (= @l.level @ask.level) (= @l.day @ask.day)))))
@@ -309,7 +313,7 @@ orbital HostReportOrbital {
                   (os/read-file (str/concat @config.logDir @ask.level "/" @ask.day ".jsonl") { key: (str/concat @ask.level "/" @ask.day "/" @listed.bytes) emit: { success: HOST_LOG_READ, failure: HOST_LOG_UNREAD } }))))))
       HOST_LOG_READ -> ready
         (let ((parts (str/split (default ?key "") "/")))
-          (set @entity.logTexts (array/append (array/filter @entity.logTexts (fn t (not (and (= @t.level (default (array/nth @parts 0) "")) (= @t.day (default (array/nth @parts 1) "")))))) { level: (default (array/nth @parts 0) ""), day: (default (array/nth @parts 1) ""), bytes: (default (str/to-number (default (array/nth @parts 2) "0")) 0), text: (default (bytes/to-string ?data) "") })))
+          (set @entity.logTexts (array/append (array/filter @entity.logTexts (fn t (not (and (= @t.level (default (array/nth @parts 0) "")) (= @t.day (default (array/nth @parts 1) "")))))) { level: (default (array/nth @parts 0) ""), day: (default (array/nth @parts 1) ""), bytes: (default (str/to-number (default (array/nth @parts 2) "0")) 0), text: (default (bytes/to-string ?value.data) "") })))
       HOST_LOG_UNREAD -> ready
         (set @entity.problems (array/append @entity.problems (str/concat "log " (default ?key "") ": " ?error)))
     }
@@ -361,61 +365,61 @@ orbital HostReportOrbital {
       HOST_DOCKER_FAILED { key : string!, error : string! }
         @description "A request to the Docker API proxy failed; named in problems and the sample goes on."
         @tier "internal"
-      HOST_DISK_READ { path : string!, total : number!, used : number!, available : number!, usedPercent : number!, filesystem : string! }
+      HOST_DISK_READ { value : { path : string!  total : number!  used : number!  available : number!  usedPercent : number!  filesystem : string! }! }
         @description "os/disk-usage's success."
         @tier "internal"
       HOST_DISK_FAILED { error : string!, kind : string }
         @description "os/disk-usage's failure."
         @tier "internal"
-      HOST_HELD_READ { result : HostInputsRead! }
+      HOST_HELD_READ { value : HostInputsRead! }
         @description "program/inputs' success for one guest."
         @tier "internal"
       HOST_HELD_FAILED { error : string! }
         @description "program/inputs' failure for one guest."
         @tier "internal"
-      HOST_PROCESSES_LISTED { processes : [HostProcessListed]! }
+      HOST_PROCESSES_LISTED { value : { processes : [HostProcessListed]! }! }
         @description "os/process-list's success."
         @tier "internal"
       HOST_PROCESSES_REFUSED { error : string!, kind : string }
         @description "os/process-list's failure; the sample goes on without processes."
         @tier "internal"
-      REPORT_HOST_TURNS { result : HostTurnsRead! }
+      REPORT_HOST_TURNS { value : HostTurnsRead! }
         @description "program/inputs { stats }'s answer for this kernel, read when the report is asked for: its turn costs go in the answer."
         @tier "internal"
-      REPORT_HOST_TURNS_FAILED { error : string!, kind : string }
+      REPORT_HOST_TURNS_FAILED { error : string! }
         @description "This kernel's stats were refused; the report is answered without its turns."
         @tier "internal"
-      REPORT_APP_TURNS { result : HostTurnsRead! }
+      REPORT_APP_TURNS { value : HostTurnsRead! }
         @description "program/inputs { stats, guest }'s answer for one app, read when the report is asked for."
         @tier "internal"
-      REPORT_APP_TURNS_FAILED { error : string!, kind : string }
+      REPORT_APP_TURNS_FAILED { error : string! }
         @description "One app's stats were refused; the report is answered without its turns."
         @tier "internal"
-      HOST_SELF_READ { result : HostInputsRead! }
+      HOST_SELF_READ { value : HostInputsRead! }
         @description "program/inputs { stats }'s answer for this program's own kernel."
         @tier "internal"
-      HOST_SELF_FAILED { error : string!, kind : string }
+      HOST_SELF_FAILED { error : string! }
         @description "The host refused its own stats; the sample goes on without them."
         @tier "internal"
-      HOST_RELEASES_GLOBBED { paths : [string]! }
+      HOST_RELEASES_GLOBBED { value : { paths : [string]! }! }
         @description "The release files."
         @tier "internal"
       HOST_RELEASES_UNGLOBBED { error : string!, kind : string }
         @description "The release files could not be listed."
         @tier "internal"
-      HOST_LOGS_GLOBBED { paths : [string]! }
+      HOST_LOGS_GLOBBED { value : { paths : [string]! }! }
         @description "The log files."
         @tier "internal"
       HOST_LOGS_UNGLOBBED { error : string!, kind : string }
         @description "The log files could not be listed."
         @tier "internal"
-      HOST_STAT_READ { kind : string!, size : number!, mode : number, uid : number, gid : number, atime : number, mtime : number, ctime : number }
+      HOST_STAT_READ { value : { kind : string!  size : number!  mode : number  uid : number  gid : number  atime : number  mtime : number  ctime : number }! }
         @description "os/stat's success."
         @tier "internal"
       HOST_STAT_FAILED { error : string!, kind : string }
         @description "os/stat's failure; the file is left out."
         @tier "internal"
-      HOST_LOG_READ { data : bytes!, key : string }
+      HOST_LOG_READ { value : { data : bytes! }!, key : string }
         @description "A log file read for an operator."
         @tier "internal"
       HOST_LOG_UNREAD { error : string!, kind : string, key : string }

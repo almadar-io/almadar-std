@@ -4,12 +4,12 @@ app std-orb-lint-collection-policy [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-collection-policy — the `orb lint collection-policy <file>` command, the port of ORB_S_COLLECTION_POLICY_CONFLICT (entity_access.rs validate_collection_policy_agreement). It lowers the file with program/read and reports each entity that binds a persistent collection already bound by an earlier entity with different @read/@create/@update/@delete directives (status 500, exit 1). Clean answers `lint collection-policy: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-collection-policy — the `orb lint collection-policy <file>` command, the port of ORB_S_COLLECTION_POLICY_CONFLICT (entity_access.rs validate_collection_policy_agreement). It lowers the file with program/read and reports each entity that binds a persistent collection already bound by an earlier entity with different @read/@create/@update/@delete directives, a waiver counting as one (status 500, exit 1). Clean answers `lint collection-policy: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-collection-policy"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type PolicyValue = string | number | boolean | [PolicyValue] | Map string PolicyValue
-type PolicyEntity = { name : string!, collection : string, read_policy : PolicyValue, create_policy : PolicyValue, update_policy : PolicyValue, delete_policy : PolicyValue }
+type PolicyEntity = { name : string!, collection : string, read_policy : PolicyValue, create_policy : PolicyValue, update_policy : PolicyValue, delete_policy : PolicyValue, access_waivers : Map string PolicyValue }
 type PolicyOrbital = { entity : PolicyEntity, auxiliaryEntities : [PolicyEntity] }
 type PolicyScan = { firsts : [PolicyEntity]!, found : [OrbFinding]! }
 type PolicyProgram = { orbitals : [PolicyOrbital]! }
@@ -27,7 +27,7 @@ orbital OrbLintCollectionPolicyOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintCollectionPolicy -> OrbLintCollectionPolicyRun [optimistic] {
+  trait OrbLintCollectionPolicy -> OrbLintCollectionPolicyRun {
     initial: ready
 
     state ready {
@@ -36,14 +36,14 @@ orbital OrbLintCollectionPolicyOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((es (array/flatten (array/map @payload.program.orbitals (fn o
             (array/filter (array/concat (let ((e0 (object/get @o "entity"))) (if (= @e0 null) [] [@e0])) (object/get @o "auxiliaryEntities" []))
-              (fn en (and (validate/object @en) (object/has @en "collection") (or (object/has @en "read_policy") (object/has @en "create_policy") (object/has @en "update_policy") (object/has @en "delete_policy")))))))))
+              (fn en (and (validate/object @en) (object/has @en "collection") (or (object/has @en "read_policy") (object/has @en "create_policy") (object/has @en "update_policy") (object/has @en "delete_policy") (object/has @en "access_waivers")))))))))
           (st0 : PolicyScan { firsts: [], found: [] }))
           (object/get (array/reduce @es @st0 (fn (acc en)
             (let ((firsts : [PolicyEntity] (object/get @acc "firsts" [])) (found : [OrbFinding] (object/get @acc "found" [])))
               (let ((first : PolicyEntity? (array/find @firsts (fn x (= (object/get @x "collection") (object/get @en "collection"))))))
                 (if (= @first null)
                   { firsts: (array/append @firsts @en), found: @found }
-                  (if (!= [(object/get @first "read_policy" "") (object/get @first "create_policy" "") (object/get @first "update_policy" "") (object/get @first "delete_policy" "")] [(object/get @en "read_policy" "") (object/get @en "create_policy" "") (object/get @en "update_policy" "") (object/get @en "delete_policy" "")])
+                  (if (!= [(if (object/has @first "read_policy") (object/get @first "read_policy" "") (if (object/has (object/get @first "access_waivers" {}) "read") "waived" "")) (if (object/has @first "create_policy") (object/get @first "create_policy" "") (if (= (object/get (object/get @first "access_waivers" {}) "create_anyone" false) true) "anyone" (if (object/has (object/get @first "access_waivers" {}) "create") "waived" ""))) (if (object/has @first "update_policy") (object/get @first "update_policy" "") (if (object/has (object/get @first "access_waivers" {}) "update") "waived" "")) (if (object/has @first "delete_policy") (object/get @first "delete_policy" "") (if (object/has (object/get @first "access_waivers" {}) "delete") "waived" ""))] [(if (object/has @en "read_policy") (object/get @en "read_policy" "") (if (object/has (object/get @en "access_waivers" {}) "read") "waived" "")) (if (object/has @en "create_policy") (object/get @en "create_policy" "") (if (= (object/get (object/get @en "access_waivers" {}) "create_anyone" false) true) "anyone" (if (object/has (object/get @en "access_waivers" {}) "create") "waived" ""))) (if (object/has @en "update_policy") (object/get @en "update_policy" "") (if (object/has (object/get @en "access_waivers" {}) "update") "waived" "")) (if (object/has @en "delete_policy") (object/get @en "delete_policy" "") (if (object/has (object/get @en "access_waivers" {}) "delete") "waived" ""))])
                     { firsts: @firsts, found: (array/append @found { code: @config.codes.sCollectionPolicyConflict.code, path: (str/concat @en.name ".@access"), message: (str/concat "entities `" @first.name "` and `" @en.name "` both bind collection `" (object/get @en "collection" "") "` but declare different access directives. One collection is one table and cannot have two visibility rules — give them identical directives, or bind one of them to its own collection."), suggestion: "", severity: "error" }) }
                     { firsts: @firsts, found: @found })))))) "found" [])))
         (emit LINT_FINISH { })

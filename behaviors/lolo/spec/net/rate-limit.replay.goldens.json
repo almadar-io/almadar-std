@@ -3,32 +3,13 @@
  "trait": "RateKeyRateLimiter",
  "cases": [
   {
-   "id": "limit-3-per-ip",
+   "id": "limit-3-per-client-row",
    "config": {
     "enabled": true,
     "requestsPerMinute": 3,
     "windowSeconds": 10
    },
    "steps": [
-    {
-     "event": "REQUEST",
-     "payload": {
-      "requestId": 1,
-      "ip": "A"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ADMITTED",
-        "payload": {
-         "requestId": 1,
-         "remaining": 2,
-         "resetIn": 10
-        }
-       }
-      ]
-     }
-    },
     {
      "event": "REQUEST",
      "payload": {
@@ -104,24 +85,6 @@
     {
      "event": "REQUEST",
      "payload": {
-      "requestId": 6,
-      "ip": "A"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ADMITTED",
-        "payload": {
-         "requestId": 6,
-         "remaining": 1
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "REQUEST",
-     "payload": {
       "requestId": 7
      },
      "expect": {
@@ -136,7 +99,8 @@
       ]
      }
     }
-   ]
+   ],
+   "note": "One client's row; that clients do not share a window is the keyed edge's fact, played in spec/net/server-rate.replay.goldens.json."
   },
   {
    "id": "control-the-default-config-does-not-limit",

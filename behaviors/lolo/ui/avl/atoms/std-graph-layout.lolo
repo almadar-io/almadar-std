@@ -66,6 +66,10 @@ orbital GraphLayoutOrbital {
         (emit LAYOUT_REJECTED { reason: "missing-endpoint", ids: (array/map (array/filter ?edges (fn e (or (not (array/some ?nodes (fn n (= @n.id @e.source)))) (not (array/some ?nodes (fn n (= @n.id @e.target))))))) (fn e @e.id)) })
       LAYOUT_REQUEST -> ready when (and
           (= @config.routing "spine")
+          (!= (default (object/get @config.directionIn @entity.mode null) @config.direction) "down"))
+        (emit LAYOUT_REJECTED { reason: "spine-lays-down-only", ids: [] })
+      LAYOUT_REQUEST -> ready when (and
+          (= @config.routing "spine")
           (array/every ?nodes (fn n (and (!= @n.id "") (> @n.width 0) (> @n.height 0))))
           (array/every ?edges (fn e (and (!= @e.id "") (>= @e.labelWidth 0) (>= @e.labelHeight 0))))
           (= (array/len ?nodes) (array/len (array/unique (array/map ?nodes (fn n @n.id)))))
@@ -314,7 +318,7 @@ orbital GraphLayoutOrbital {
       padding : number = 2
       crossingSweeps : number = 4
       routing : "lanes" | "direct" | "spine" = lanes
-        @description "spine is for a small graph read top to bottom: the nodes stand in one column in the order given, the first edge from each node to the next runs straight down with its label on it, a self loop is a small loop on the node's right with its label beside it, an edge going back up takes a lane on the left and an edge skipping ahead a lane on the right, each with its label centred on its lane, and lanes whose spans do not overlap share one column; it always lays down the page and ignores direction. lanes routes every edge through its own exterior lane with its label beside the lane; direct sends the first adjacent forward edge of each rank straight across a band below that rank with its label on the band, and every other edge through a lane with its label centred on the lane."
+        @description "spine is for a small graph read top to bottom: the nodes stand in one column in the order given, the first edge from each node to the next runs straight down with its label on it, a self loop is a small loop on the node's right with its label beside it, an edge going back up takes a lane on the left and an edge skipping ahead a lane on the right, each with its label centred on its lane, and lanes whose spans do not overlap share one column; it lays down the page only: a request whose direction is not down is rejected with reason spine-lays-down-only. lanes routes every edge through its own exterior lane with its label beside the lane; direct sends the first adjacent forward edge of each rank straight across a band below that rank with its label on the band, and every other edge through a lane with its label centred on the lane."
       portGap : number = 1
         @description "With direct routing, the step between edge stubs in a rank's channels; with spine, the step between the stubs of successive left lanes where they meet a node."
       narrowIn : [string] = []

@@ -1,7 +1,7 @@
 {
  "atom": "auth/atoms/std-api-key-verifier.lolo",
  "trait": "ApiKeyVerifier",
- "note": "store answers (KEY_FOUND/KEY_ABSENT) are played from looking; the scrypt hash and record keying need config.salt",
+ "note": "store answers (KEY_FOUND/KEY_ABSENT) are played from looking; the scrypt hash and record keying need config.salt; each presented key is its own row (key-<requestId>), so the row-end cases seed the row id",
  "cases": [
   {
    "id": "an-active-key",
@@ -150,13 +150,145 @@
      "payload": {
       "requestId": 1,
       "token": "sk_live_active0000"
+     },
+     "expect": {
+      "state": "looking"
      }
-    },
+    }
+   ]
+  },
+  {
+   "id": "an-answered-key-leaves-its-row-at-its-defaults",
+   "entity": {
+    "id": "key-3",
+    "requestId": 3,
+    "keyHash": "h"
+   },
+   "steps": [
     {
-     "event": "KEY_PUMP",
+     "event": "KEY_FOUND",
+     "from": "looking",
+     "payload": {
+      "data": {
+       "id": "h",
+       "owner": "team:t1",
+       "revoked": false
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "API_KEY_VERIFIED",
+        "payload": {
+         "requestId": 3,
+         "owner": "team:t1"
+        }
+       }
+      ],
+      "entity": {
+       "requestId": 0,
+       "keyHash": ""
+      },
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unknown-key-leaves-its-row-at-its-defaults",
+   "note": "A row per presented key must end once answered, or a client cycling bad keys grows the rows without bound.",
+   "entity": {
+    "id": "key-3",
+    "requestId": 3,
+    "keyHash": "h"
+   },
+   "steps": [
+    {
+     "event": "KEY_ABSENT",
+     "from": "looking",
+     "payload": {
+      "code": "not-found"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "API_KEY_REFUSED",
+        "payload": {
+         "requestId": 3,
+         "reason": "unknown"
+        }
+       }
+      ],
+      "entity": {
+       "requestId": 0,
+       "keyHash": ""
+      },
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-salt-that-cannot-hash-leaves-its-row-at-its-defaults",
+   "entity": {
+    "id": "key-3",
+    "requestId": 3
+   },
+   "steps": [
+    {
+     "event": "SALT_UNUSABLE",
+     "from": "looking",
      "payload": {},
      "expect": {
-      "emits": []
+      "emits": [
+       {
+        "event": "API_KEY_REFUSED",
+        "payload": {
+         "requestId": 3,
+         "reason": "salt"
+        }
+       }
+      ],
+      "entity": {
+       "requestId": 0,
+       "keyHash": ""
+      },
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-second-key-under-a-key-in-flight-is-refused-busy",
+   "note": "Two keys never share a row in a composed server (one per request id); a reused key is a caller fault and is refused, not queued.",
+   "entity": {
+    "id": "key-3",
+    "requestId": 3,
+    "keyHash": "h"
+   },
+   "steps": [
+    {
+     "event": "VERIFY_KEY",
+     "from": "looking",
+     "payload": {
+      "requestId": 3,
+      "token": "sk_live_b"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "API_KEY_REFUSED",
+        "payload": {
+         "requestId": 3,
+         "reason": "busy"
+        }
+       }
+      ],
+      "state": "looking",
+      "entity": {
+       "requestId": 3,
+       "keyHash": "h"
+      }
      }
     }
    ]

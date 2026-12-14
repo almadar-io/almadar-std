@@ -1,0 +1,73 @@
+app queue-server-writes [
+  version: "0.1.0",
+  description: "Fixture for G-CROSS-1175: std-queue's producer and consumer mounted on the boot page, asked by a route page's trait. A job and its claim are written by the boot traits' program steps; a route trait that writes a claim itself is refused."
+]
+uses Queue from "std/behaviors/std-queue"
+
+orbital QueueWrites {
+  entity Asker [runtime] {
+    id : string!
+  }
+
+  entity FixtureJob [persistent: fixture_jobs] {
+    @read none "Fixture: the queue's steps are the only readers here."
+    @create server "Fixture: jobs are added by the producer's program step."
+    @update none "Fixture: the queue's steps update jobs."
+    @delete none "Fixture: nothing deletes here."
+    id : string!
+    queue : string = ""
+    payload : string = ""
+    priority : number = 0
+    status : "pending" | "processing" | "completed" | "failed" = pending
+    enqueuedAt : instant = "1970-01-01T00:00:00Z"
+    availableAt : instant = "1970-01-01T00:00:00Z"
+    attempts : number = 0
+    leaseExpiresAt : instant = "1970-01-01T00:00:00Z"
+    result : string = ""
+    error : string = ""
+  }
+
+  trait QueueAsker -> Asker {
+    state idle {
+      INIT -> idle
+        (render-ui main { type: button, label: "Enqueue", action: ASK_ENQUEUE })
+      ASK_ENQUEUE -> idle
+        (emit WANT_ENQUEUE { queue: "q", job: { id: "j1", payload: "work" } })
+      ASK_DEQUEUE -> idle
+        (emit WANT_DEQUEUE { queue: "q" })
+      MAKE_CLAIM -> idle
+        (persist create QueueClaim { id: (str/concat "j1:" @now), jobId: "j1", attempt: 9, kind: "worker" } { emit: { success: CLAIM_MADE, failure: CLAIM_REFUSED } })
+      CLAIM_MADE -> idle
+        (emit ASKER_WROTE { })
+      CLAIM_REFUSED -> idle
+        (emit ASKER_REFUSED { })
+    }
+    emits {
+      WANT_ENQUEUE -> external { queue : string!, job : FixtureJob! }
+      WANT_DEQUEUE -> external { queue : string! }
+      ASKER_WROTE -> external { }
+      ASKER_REFUSED -> external { }
+    }
+  }
+
+  trait FixtureProducer = Queue.traits.QueueProducer {
+    config {
+      jobEntity: FixtureJob
+    }
+    listens {
+      QueueAsker.WANT_ENQUEUE -> ENQUEUE
+    }
+  }
+
+  trait FixtureConsumer = Queue.traits.QueueConsumer {
+    config {
+      jobEntity: FixtureJob
+    }
+    listens {
+      QueueAsker.WANT_DEQUEUE -> DEQUEUE
+    }
+  }
+
+  page boot as QueueWritesBoot -> FixtureProducer, FixtureConsumer
+  page "/" as QueueWritesHome -> QueueAsker
+}

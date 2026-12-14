@@ -1,344 +1,344 @@
 {
-  "atom": "net/atoms/std-http-dispatch.lolo",
-  "trait": "ServerDispatch",
-  "source": "orbital-rust/crates/orbital-server/tests/resolve_rows_route.rs",
-  "note": "Twin of orbital-server tests/resolve_rows_route.rs. One runnable case pins the 500 of a host with no substrate; the five behavior cases are pending on the rows-resolve viewer. Replay limits found: the entity round-trips between steps without its bytes type, so DISPATCH_RUN cannot be asserted after the request is stored (preparedExpect records the intended DISPATCH_PREPARED); a RESPOND payload expectation (requestId, status) does not match even when the event is emitted, so expectedResponse records the intended status and the step asserts only that RESPOND is emitted.",
-  "cases": [
+ "atom": "net/atoms/std-http-dispatch.lolo",
+ "trait": "ServerDispatch",
+ "source": "orbital-rust/crates/orbital-server/tests/resolve_rows_route.rs",
+ "note": "Twin of orbital-server tests/resolve_rows_route.rs. One runnable case pins the 500 of a host with no substrate; the five behavior cases are pending on the rows-resolve viewer. Replay limits found: the entity round-trips between steps without its bytes type, so DISPATCH_RUN cannot be asserted after the request is stored (preparedExpect records the intended DISPATCH_PREPARED); a RESPOND payload expectation (requestId, status) does not match even when the event is emitted, so expectedResponse records the intended status and the step asserts only that RESPOND is emitted.",
+ "cases": [
+  {
+   "id": "resolve-rows-without-a-substrate-host-answers-500",
+   "entity": {
+    "id": "req-1"
+   },
+   "steps": [
     {
-      "id": "resolve-rows-without-a-substrate-host-answers-500",
-      "entity": {
-        "id": "req-1"
-      },
-      "steps": [
-        {
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 1,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/api/orbitals/resolve-rows",
-              "query": "",
-              "headers": {
-                "content-type": "application/json"
-              },
-              "body": "eyJyZWYiOnsiZW50aXR5VHlwZSI6Ik5vdGUiLCJpZHMiOlsiYTEiXSwidG90YWwiOjMsInF1ZXJ5Ijp7fX19",
-              "peer": "127.0.0.1:5000"
-            }
-          }
-        },
-        {
-          "event": "DISPATCH_ADMITTED",
-          "payload": {
-            "requestId": 1
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESOLVE_ROWS_REQUESTED",
-                "payload": {
-                  "requestId": 1
-                }
-              },
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 500
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "note": "the atom asks program/resolve-rows; with no substrate host configured the ask fails (ROWS_FAILED) and the route answers 500 RESOLVE_ROWS_ERROR after RESOLVE_ROWS_REQUESTED. Replace by the cases below once a replay can seed a substrate host"
-    },
-    {
-      "id": "hidden-row-omitted-for-the-requesting-viewer",
-      "steps": [
-        {
-          "event": "ROWS_ANSWERED",
-          "payload": {
-            "key": "rows-1",
-            "result": {
-              "rows": [
-                {
-                  "id": "a1",
-                  "ownerId": "alice",
-                  "status": "open"
-                },
-                {
-                  "id": "a2",
-                  "ownerId": "alice",
-                  "status": "closed"
-                }
-              ],
-              "total": 2
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 200,
-                  "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9LHsiaWQiOiJhMiIsIm93bmVySWQiOiJhbGljZSIsInN0YXR1cyI6ImNsb3NlZCJ9XSwidG90YWwiOjJ9"
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "note": "the atom answers 200 with the rows and total the host resolved for the viewer, unchanged: b1 (bob's) is not in the host's answer, so it is not in the body. Which rows a viewer may read is the kernel's @read resolver; its twins are Rust-shell host::runtime::tests::a_program_resolve_rows_answers_only_the_rows_the_named_viewer_may_read and the node host's program/resolve-rows test in external-input-dispatch.test.ts",
-      "entity": {
-        "id": "req-1",
-        "requestId": 1,
-        "kind": "resolve-rows",
-        "dispatchKey": "rows-1",
-        "responseHeaders": []
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 1,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/api/orbitals/resolve-rows",
+       "query": "",
+       "headers": {
+        "content-type": "application/json"
+       },
+       "body": "eyJyZWYiOnsiZW50aXR5VHlwZSI6Ik5vdGUiLCJpZHMiOlsiYTEiXSwidG90YWwiOjMsInF1ZXJ5Ijp7fX19",
+       "peer": "127.0.0.1:5000"
       }
+     }
     },
     {
-      "id": "control-policy-free-entity-keeps-reference-order",
-      "steps": [
-        {
-          "event": "ROWS_ANSWERED",
-          "payload": {
-            "key": "rows-1",
-            "result": {
-              "rows": [
-                {
-                  "id": "b1",
-                  "ownerId": "bob",
-                  "status": "open"
-                },
-                {
-                  "id": "a1",
-                  "ownerId": "alice",
-                  "status": "open"
-                },
-                {
-                  "id": "a2",
-                  "ownerId": "alice",
-                  "status": "closed"
-                }
-              ],
-              "total": 3
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 200,
-                  "body": "eyJyb3dzIjpbeyJpZCI6ImIxIiwib3duZXJJZCI6ImJvYiIsInN0YXR1cyI6Im9wZW4ifSx7ImlkIjoiYTEiLCJvd25lcklkIjoiYWxpY2UiLCJzdGF0dXMiOiJvcGVuIn0seyJpZCI6ImEyIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoiY2xvc2VkIn1dLCJ0b3RhbCI6M30="
-                }
-              }
-            ]
-          }
+     "event": "DISPATCH_ADMITTED",
+     "payload": {
+      "requestId": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESOLVE_ROWS_REQUESTED",
+        "payload": {
+         "requestId": 1
         }
-      ],
-      "note": "control: a policy-free entity answers every row in the reference's order; the atom neither sorts nor filters the host's answer",
-      "entity": {
-        "id": "req-1",
-        "requestId": 1,
-        "kind": "resolve-rows",
-        "dispatchKey": "rows-1",
-        "responseHeaders": []
-      }
-    },
-    {
-      "id": "deleted-row-omitted-and-total-follows-the-store",
-      "steps": [
-        {
-          "event": "ROWS_ANSWERED",
-          "payload": {
-            "key": "rows-1",
-            "result": {
-              "rows": [
-                {
-                  "id": "a1",
-                  "ownerId": "alice",
-                  "status": "open"
-                }
-              ],
-              "total": 2
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 200,
-                  "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9XSwidG90YWwiOjJ9"
-                }
-              }
-            ]
-          }
+       },
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 500
         }
-      ],
-      "note": "the host's answer omits the deleted a2 and re-counts total from the store (2, bob's b1 included); the atom answers exactly that and does not recompute total from the rows",
-      "entity": {
-        "id": "req-1",
-        "requestId": 1,
-        "kind": "resolve-rows",
-        "dispatchKey": "rows-1",
-        "responseHeaders": []
-      }
-    },
-    {
-      "id": "malformed-reference-is-a-client-error",
-      "steps": [
-        {
-          "event": "ROWS_FAILED",
-          "payload": {
-            "key": "rows-1",
-            "error": "program/resolve-rows: not a row-set reference: missing field ids",
-            "errors": [
-              {
-                "code": "INVALID_REQUEST",
-                "status": 400
-              }
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 400,
-                  "body": "eyJlcnJvciI6InByb2dyYW0vcmVzb2x2ZS1yb3dzOiBub3QgYSByb3ctc2V0IHJlZmVyZW5jZTogbWlzc2luZyBmaWVsZCBpZHMiLCJjb2RlIjoiSU5WQUxJRF9SRVFVRVNUIn0="
-                }
-              }
-            ]
-          }
-        }
-      ],
-      "note": "a host that refuses the reference's shape names it INVALID_REQUEST 400 in errors, as the dispatch route reads it; the atom answers that status and code, not an empty page. A failure naming no status stays 500 RESOLVE_ROWS_ERROR (resolve-rows-without-a-substrate-host-answers-500)",
-      "entity": {
-        "id": "req-1",
-        "requestId": 1,
-        "kind": "resolve-rows",
-        "dispatchKey": "rows-1",
-        "responseHeaders": []
-      }
-    },
-    {
-      "id": "slow-resolve-does-not-stall-another-request",
-      "steps": [
-        {
-          "event": "INPUTS_ANSWERED",
-          "payload": {
-            "result": {
-              "inputs": []
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 2,
-                  "status": 200
-                }
-              }
-            ]
-          },
-          "entity": {
-            "id": "req-2",
-            "requestId": 2,
-            "kind": "inputs-list",
-            "responseHeaders": []
-          }
-        },
-        {
-          "event": "ROWS_ANSWERED",
-          "payload": {
-            "key": "rows-1",
-            "result": {
-              "rows": [
-                {
-                  "id": "a1",
-                  "ownerId": "alice",
-                  "status": "open"
-                }
-              ],
-              "total": 1
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 200,
-                  "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9XSwidG90YWwiOjF9"
-                }
-              }
-            ]
-          },
-          "entity": {
-            "id": "req-1",
-            "requestId": 1,
-            "kind": "resolve-rows",
-            "dispatchKey": "rows-1",
-            "responseHeaders": []
-          }
-        }
-      ],
-      "note": "request 1's resolve is still in flight (keyed rows-1, its own row req-1) when request 2 (its own row req-2) is answered; ROWS_ANSWERED then answers request 1 on its row, so answers come out of arrival order (2, 1)"
-    },
-    {
-      "id": "resolve-rows-body-without-a-ref-answers-400",
-      "entity": {
-        "id": "req-1"
-      },
-      "steps": [
-        {
-          "event": "ROUTE_EXTERNAL",
-          "payload": {
-            "requestId": 1,
-            "responseHeaders": [],
-            "request": {
-              "method": "POST",
-              "path": "/api/orbitals/resolve-rows",
-              "query": "",
-              "headers": {
-                "content-type": "application/json"
-              },
-              "body": "e30=",
-              "peer": "127.0.0.1:5000"
-            }
-          }
-        },
-        {
-          "event": "DISPATCH_ADMITTED",
-          "payload": {
-            "requestId": 1
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "RESPOND",
-                "payload": {
-                  "requestId": 1,
-                  "status": 400
-                }
-              }
-            ],
-            "neverEmits": [
-              "RESOLVE_ROWS_REQUESTED"
-            ]
-          }
-        }
+       }
       ]
+     }
     }
-  ]
+   ],
+   "note": "the atom asks program/resolve-rows; with no substrate host configured the ask fails (ROWS_FAILED) and the route answers 500 RESOLVE_ROWS_ERROR after RESOLVE_ROWS_REQUESTED. Replace by the cases below once a replay can seed a substrate host"
+  },
+  {
+   "id": "hidden-row-omitted-for-the-requesting-viewer",
+   "steps": [
+    {
+     "event": "ROWS_ANSWERED",
+     "payload": {
+      "value": {
+       "rows": [
+        {
+         "id": "a1",
+         "ownerId": "alice",
+         "status": "open"
+        },
+        {
+         "id": "a2",
+         "ownerId": "alice",
+         "status": "closed"
+        }
+       ],
+       "total": 2
+      },
+      "key": "rows-1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 200,
+         "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9LHsiaWQiOiJhMiIsIm93bmVySWQiOiJhbGljZSIsInN0YXR1cyI6ImNsb3NlZCJ9XSwidG90YWwiOjJ9"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "the atom answers 200 with the rows and total the host resolved for the viewer, unchanged: b1 (bob's) is not in the host's answer, so it is not in the body. Which rows a viewer may read is the kernel's @read resolver; its twins are Rust-shell host::runtime::tests::a_program_resolve_rows_answers_only_the_rows_the_named_viewer_may_read and the node host's program/resolve-rows test in external-input-dispatch.test.ts",
+   "entity": {
+    "id": "req-1",
+    "requestId": 1,
+    "kind": "resolve-rows",
+    "dispatchKey": "rows-1",
+    "responseHeaders": []
+   }
+  },
+  {
+   "id": "control-policy-free-entity-keeps-reference-order",
+   "steps": [
+    {
+     "event": "ROWS_ANSWERED",
+     "payload": {
+      "value": {
+       "rows": [
+        {
+         "id": "b1",
+         "ownerId": "bob",
+         "status": "open"
+        },
+        {
+         "id": "a1",
+         "ownerId": "alice",
+         "status": "open"
+        },
+        {
+         "id": "a2",
+         "ownerId": "alice",
+         "status": "closed"
+        }
+       ],
+       "total": 3
+      },
+      "key": "rows-1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 200,
+         "body": "eyJyb3dzIjpbeyJpZCI6ImIxIiwib3duZXJJZCI6ImJvYiIsInN0YXR1cyI6Im9wZW4ifSx7ImlkIjoiYTEiLCJvd25lcklkIjoiYWxpY2UiLCJzdGF0dXMiOiJvcGVuIn0seyJpZCI6ImEyIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoiY2xvc2VkIn1dLCJ0b3RhbCI6M30="
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "control: a policy-free entity answers every row in the reference's order; the atom neither sorts nor filters the host's answer",
+   "entity": {
+    "id": "req-1",
+    "requestId": 1,
+    "kind": "resolve-rows",
+    "dispatchKey": "rows-1",
+    "responseHeaders": []
+   }
+  },
+  {
+   "id": "deleted-row-omitted-and-total-follows-the-store",
+   "steps": [
+    {
+     "event": "ROWS_ANSWERED",
+     "payload": {
+      "value": {
+       "rows": [
+        {
+         "id": "a1",
+         "ownerId": "alice",
+         "status": "open"
+        }
+       ],
+       "total": 2
+      },
+      "key": "rows-1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 200,
+         "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9XSwidG90YWwiOjJ9"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "the host's answer omits the deleted a2 and re-counts total from the store (2, bob's b1 included); the atom answers exactly that and does not recompute total from the rows",
+   "entity": {
+    "id": "req-1",
+    "requestId": 1,
+    "kind": "resolve-rows",
+    "dispatchKey": "rows-1",
+    "responseHeaders": []
+   }
+  },
+  {
+   "id": "malformed-reference-is-a-client-error",
+   "steps": [
+    {
+     "event": "ROWS_FAILED",
+     "payload": {
+      "key": "rows-1",
+      "error": "program/resolve-rows: not a row-set reference: missing field ids",
+      "errors": [
+       {
+        "code": "INVALID_REQUEST",
+        "status": 400
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 400,
+         "body": "eyJlcnJvciI6InByb2dyYW0vcmVzb2x2ZS1yb3dzOiBub3QgYSByb3ctc2V0IHJlZmVyZW5jZTogbWlzc2luZyBmaWVsZCBpZHMiLCJjb2RlIjoiSU5WQUxJRF9SRVFVRVNUIn0="
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "note": "a host that refuses the reference's shape names it INVALID_REQUEST 400 in errors, as the dispatch route reads it; the atom answers that status and code, not an empty page. A failure naming no status stays 500 RESOLVE_ROWS_ERROR (resolve-rows-without-a-substrate-host-answers-500)",
+   "entity": {
+    "id": "req-1",
+    "requestId": 1,
+    "kind": "resolve-rows",
+    "dispatchKey": "rows-1",
+    "responseHeaders": []
+   }
+  },
+  {
+   "id": "slow-resolve-does-not-stall-another-request",
+   "steps": [
+    {
+     "event": "INPUTS_ANSWERED",
+     "payload": {
+      "value": {
+       "inputs": []
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 2,
+         "status": 200
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "req-2",
+      "requestId": 2,
+      "kind": "inputs-list",
+      "responseHeaders": []
+     }
+    },
+    {
+     "event": "ROWS_ANSWERED",
+     "payload": {
+      "value": {
+       "rows": [
+        {
+         "id": "a1",
+         "ownerId": "alice",
+         "status": "open"
+        }
+       ],
+       "total": 1
+      },
+      "key": "rows-1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 200,
+         "body": "eyJyb3dzIjpbeyJpZCI6ImExIiwib3duZXJJZCI6ImFsaWNlIiwic3RhdHVzIjoib3BlbiJ9XSwidG90YWwiOjF9"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "req-1",
+      "requestId": 1,
+      "kind": "resolve-rows",
+      "dispatchKey": "rows-1",
+      "responseHeaders": []
+     }
+    }
+   ],
+   "note": "request 1's resolve is still in flight (keyed rows-1, its own row req-1) when request 2 (its own row req-2) is answered; ROWS_ANSWERED then answers request 1 on its row, so answers come out of arrival order (2, 1)"
+  },
+  {
+   "id": "resolve-rows-body-without-a-ref-answers-400",
+   "entity": {
+    "id": "req-1"
+   },
+   "steps": [
+    {
+     "event": "ROUTE_EXTERNAL",
+     "payload": {
+      "requestId": 1,
+      "responseHeaders": [],
+      "request": {
+       "method": "POST",
+       "path": "/api/orbitals/resolve-rows",
+       "query": "",
+       "headers": {
+        "content-type": "application/json"
+       },
+       "body": "e30=",
+       "peer": "127.0.0.1:5000"
+      }
+     }
+    },
+    {
+     "event": "DISPATCH_ADMITTED",
+     "payload": {
+      "requestId": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RESPOND",
+        "payload": {
+         "requestId": 1,
+         "status": 400
+        }
+       }
+      ],
+      "neverEmits": [
+       "RESOLVE_ROWS_REQUESTED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }

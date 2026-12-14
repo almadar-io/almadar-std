@@ -18,7 +18,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
     authApp : string @description "An /__/auth.json request: the OIDC_AUDIENCE read." = ""
   }
 
-  trait StaticFiles -> StaticServe [optimistic] {
+  trait StaticFiles -> StaticServe {
     initial: serving
 
     config {
@@ -54,11 +54,26 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         @label "Sign-in declaration path"
         @description "The path the page's shell asks for its sign-in declaration."
         @tier "infra"
+      authIssuer : string = ""
+        @label "Auth issuer"
+        @description "The sign-in issuer answered at <hostingPrefix>/auth.json with authApp and googleClientId, as std-deploy-host publishes it on a box; empty answers no auth.json."
+        @tier "infra"
+      authApp : string = ""
+        @label "Auth app"
+        @description "The app id the issuer signs tokens for, written to auth.json."
+        @tier "infra"
+      googleClientId : string = ""
+        @label "Google client id"
+        @description "The Google web client id written to auth.json."
+        @tier "infra"
     }
 
     state serving {
       INIT -> serving
-      ROUTE_CLIENT -> serving
+      ROUTE_CLIENT -> serving when (and (!= @config.authIssuer "") (= @payload.path (str/concat @config.hostingPrefix "/auth.json")))
+        (emit RESPOND { requestId: @payload.requestId, status: 200, headers: (array/concat @payload.responseHeaders [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @config.authIssuer, app: @config.authApp, googleClientId: @config.googleClientId })) })
+        (emit REQUEST_ANSWERED { requestId: @payload.requestId, status: 200, headers: @payload.responseHeaders, body: "" })
+      ROUTE_CLIENT -> serving when (or (= @config.authIssuer "") (!= @payload.path (str/concat @config.hostingPrefix "/auth.json")))
         (emit STATIC_PLAN { requestId: @payload.requestId, headers: @payload.responseHeaders, ifNoneMatch: @payload.ifNoneMatch, decodedOk: (str/uri-component-valid @payload.path), decoded: (if (str/uri-component-valid @payload.path) (default (str/decode-uri-component @payload.path) "") "") })
       STATIC_PLAN -> serving when (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") ".."))
         (emit RESPOND { requestId: @payload.requestId, status: 404, headers: @payload.headers, body: (bytes/from-string "") })
@@ -79,51 +94,61 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         (os/stat { anchor: "cwd" path: (default (array/nth @entity.candidates @entity.cursor) "") } { emit: { success: STATIC_STAT, failure: STATIC_MISS } })
       STATIC_TRY -> serving when (= @config.clientAnchor "home")
         (os/stat { anchor: { env: "HOME" } path: (default (array/nth @entity.candidates @entity.cursor) "") } { emit: { success: STATIC_STAT, failure: STATIC_MISS } })
-      STATIC_STAT -> serving when (and (= @payload.kind "file") (= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) })))
-        (emit RESPOND { requestId: @entity.requestId, status: 304, headers: (array/concat @entity.headers [{ name: "etag", value: (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) }) }, { name: "cache-control", value: (if (and (!= @config.immutableDir "") (str/startsWith (default (array/nth @entity.candidates @entity.cursor) "") (str/concat @config.clientDir "/" @config.immutableDir "/"))) "public, max-age=31536000, immutable" "no-cache") }]), body: (bytes/from-string "") })
+      STATIC_STAT -> serving when (and (= @payload.value.kind "file") (= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) })))
+        (emit RESPOND { requestId: @entity.requestId, status: 304, headers: (array/concat @entity.headers [{ name: "etag", value: (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) }) }, { name: "cache-control", value: (if (and (!= @config.immutableDir "") (str/startsWith (default (array/nth @entity.candidates @entity.cursor) "") (str/concat @config.clientDir "/" @config.immutableDir "/"))) "public, max-age=31536000, immutable" "no-cache") }]), body: (bytes/from-string "") })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 304, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
-      STATIC_STAT -> serving when (and (= @config.clientAnchor "cwd") (= @payload.kind "file") (!= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) })))
-        (set @entity.etag (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) }))
+      STATIC_STAT -> serving when (and (= @config.clientAnchor "cwd") (= @payload.value.kind "file") (!= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) })))
+        (set @entity.etag (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) }))
         (os/read-file { anchor: "cwd" path: (default (array/nth @entity.candidates @entity.cursor) "") } { emit: { success: STATIC_GOT, failure: STATIC_UNREAD } })
-      STATIC_STAT -> serving when (and (= @config.clientAnchor "home") (= @payload.kind "file") (!= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) })))
-        (set @entity.etag (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.size 0), mtime: (default @payload.mtime 0) }))
+      STATIC_STAT -> serving when (and (= @config.clientAnchor "home") (= @payload.value.kind "file") (!= @entity.ifNoneMatch (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) })))
+        (set @entity.etag (str/template "W/\"{{size}}-{{mtime}}\"" { size: (default @payload.value.size 0), mtime: (default @payload.value.mtime 0) }))
         (os/read-file { anchor: { env: "HOME" } path: (default (array/nth @entity.candidates @entity.cursor) "") } { emit: { success: STATIC_GOT, failure: STATIC_UNREAD } })
-      STATIC_STAT -> serving when (!= @payload.kind "file")
+      STATIC_STAT -> serving when (!= @payload.value.kind "file")
         (emit STATIC_ADVANCE { })
-      STATIC_MISS -> serving
+      STATIC_MISS -> serving when (!= (default @payload.kind "") "denied")
         (emit STATIC_ADVANCE { })
+      STATIC_MISS -> serving when (= (default @payload.kind "") "denied")
+        (log (str/concat "static-files.refused: " (default (array/nth @entity.candidates @entity.cursor) "") ": " (default @payload.error "") "; the fs grant does not cover the client folder") error)
+        (emit RESPOND { requestId: @entity.requestId, status: 403, headers: @entity.headers, body: (bytes/from-string "") })
+        (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 403, headers: @entity.headers, body: "" })
+        (emit STATIC_DONE { })
       STATIC_ADVANCE -> serving when (< (+ @entity.cursor 1) (array/len @entity.candidates))
         (set @entity.cursor (+ @entity.cursor 1))
         (set @entity.etag "")
         (emit STATIC_TRY { })
       STATIC_ADVANCE -> serving when (>= (+ @entity.cursor 1) (array/len @entity.candidates))
         (emit STATIC_MISSING { })
-      STATIC_UNREAD -> serving
+      STATIC_UNREAD -> serving when (!= (default @payload.kind "") "denied")
         (emit STATIC_MISSING { })
+      STATIC_UNREAD -> serving when (= (default @payload.kind "") "denied")
+        (log (str/concat "static-files.refused: " (default (array/nth @entity.candidates @entity.cursor) "") ": " (default @payload.error "") "; the fs grant does not cover the client folder") error)
+        (emit RESPOND { requestId: @entity.requestId, status: 403, headers: @entity.headers, body: (bytes/from-string "") })
+        (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 403, headers: @entity.headers, body: "" })
+        (emit STATIC_DONE { })
       STATIC_MISSING -> serving
         (emit RESPOND { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: (bytes/from-string "") })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
-      AUTH_ENV_PROVIDER -> serving when (= (default @payload.value "") "oidc")
+      AUTH_ENV_PROVIDER -> serving when (= (default @payload.value.value "") "oidc")
         (os/getenv "OIDC_ISSUER_URL" { emit: { success: AUTH_ENV_ISSUER, failure: STATIC_MISSING } })
-      AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value "") "oidc")
+      AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value.value "") "oidc")
         (emit STATIC_MISSING { })
-      AUTH_ENV_ISSUER -> serving when (!= (default @payload.value "") "")
-        (set @entity.authIssuer (default @payload.value ""))
+      AUTH_ENV_ISSUER -> serving when (!= (default @payload.value.value "") "")
+        (set @entity.authIssuer (default @payload.value.value ""))
         (os/getenv "OIDC_AUDIENCE" { emit: { success: AUTH_ENV_APP, failure: STATIC_MISSING } })
-      AUTH_ENV_ISSUER -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_ISSUER -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
-      AUTH_ENV_APP -> serving when (!= (default @payload.value "") "")
-        (set @entity.authApp (default @payload.value ""))
+      AUTH_ENV_APP -> serving when (!= (default @payload.value.value "") "")
+        (set @entity.authApp (default @payload.value.value ""))
         (os/getenv "GOOGLE_CLIENT_ID" { emit: { success: AUTH_ENV_GOOGLE, failure: STATIC_MISSING } })
-      AUTH_ENV_APP -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_APP -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
-      AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value "") "")
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value "") })) })
+      AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value.value "") "")
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value.value "") })) })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 200, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
-      AUTH_ENV_GOOGLE -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_GOOGLE -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
       STATIC_DONE -> serving
         (set @entity.authIssuer "")
@@ -135,7 +160,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         (set @entity.candidates [])
         (set @entity.cursor 0)
       STATIC_GOT -> serving
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: (let ((parts (str/split (default (array/last (str/split (default (array/nth @entity.candidates @entity.cursor) "") "/")) "") "."))) (object/get { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", map: "application/json", wasm: "application/wasm", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", txt: "text/plain; charset=utf-8" } (if (or (< (array/len @parts) 2) (and (= (array/len @parts) 2) (= (array/first @parts) ""))) "" (array/last @parts)) "application/octet-stream")) }, { name: "etag", value: @entity.etag }, { name: "cache-control", value: (if (and (!= @config.immutableDir "") (str/startsWith (default (array/nth @entity.candidates @entity.cursor) "") (str/concat @config.clientDir "/" @config.immutableDir "/"))) "public, max-age=31536000, immutable" "no-cache") }]), body: @payload.data })
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: (let ((parts (str/split (default (array/last (str/split (default (array/nth @entity.candidates @entity.cursor) "") "/")) "") "."))) (object/get { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", json: "application/json", map: "application/json", wasm: "application/wasm", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", ico: "image/x-icon", woff2: "font/woff2", woff: "font/woff", txt: "text/plain; charset=utf-8" } (if (or (< (array/len @parts) 2) (and (= (array/len @parts) 2) (= (array/first @parts) ""))) "" (array/last @parts)) "application/octet-stream")) }, { name: "etag", value: @entity.etag }, { name: "cache-control", value: (if (and (!= @config.immutableDir "") (str/startsWith (default (array/nth @entity.candidates @entity.cursor) "") (str/concat @config.clientDir "/" @config.immutableDir "/"))) "public, max-age=31536000, immutable" "no-cache") }]), body: @payload.value.data })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 200, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
     }
@@ -168,9 +193,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
       STATIC_TRY -> internal { }
         @tier "internal"
       STATIC_STAT -> internal {
-        kind : string
-        size : number
-        mtime : number
+        value : { kind : string  size : number  mtime : number }!
       }
         @tier "internal"
       STATIC_MISS -> internal {
@@ -179,7 +202,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
       }
         @tier "internal"
       STATIC_GOT -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       STATIC_UNREAD -> internal {
@@ -191,22 +214,22 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         @tier "internal"
       STATIC_DONE -> internal { }
       AUTH_ENV_PROVIDER -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for AUTH_PROVIDER on a sign-in declaration request."
         @tier "internal"
       AUTH_ENV_ISSUER -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for OIDC_ISSUER_URL."
         @tier "internal"
       AUTH_ENV_APP -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for OIDC_AUDIENCE."
         @tier "internal"
       AUTH_ENV_GOOGLE -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for GOOGLE_CLIENT_ID."
         @tier "internal"

@@ -1,6 +1,6 @@
 app std-agent-microsoft-tools [
   version: "1.0.0",
-  description: "std-agent-microsoft-tools — the Microsoft 365 tools an agent loop offers over a composed std-microsoft-graph: read and search mail, draft a mail or a reply, send a draft, read the calendar, add an event, and find files in OneDrive and SharePoint. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id, asks the connector under the tag `agent:` plus that id, and ends the call with TOOL_RESULT or TOOL_FAILED when the answer with that tag arrives. Sending is refused unless the composer turns it on."
+  description: "std-agent-microsoft-tools — the Microsoft 365 tools an agent loop offers over a composed std-microsoft-graph: read and search mail, draft a mail or a reply, send a draft, read the calendar, add an event, and find files in OneDrive and SharePoint. Each tool is a declared input std-agent-tool-loop dispatches; the atom reads the call id from the key the loop dispatches the input with, asks the connector under the tag `agent:` plus that id, and ends the call with TOOL_RESULT or TOOL_FAILED when the answer with that tag arrives. Sending is refused unless the composer turns it on."
 ]
 ;; @capabilities "read and search Outlook mail, draft and send mail, read and add calendar events, find OneDrive and SharePoint files, as agent tools"
 
@@ -15,8 +15,12 @@ orbital AgentMicrosoftToolsOrbital {
     tag : string @description "The tag of the connector request of the call in flight: `agent:` followed by the call id; an answer with another tag is ignored." = ""
   }
 
-  trait AgentMicrosoftTools -> AgentMicrosoftCall [optimistic] {
+  trait AgentMicrosoftTools -> AgentMicrosoftCall {
     config {
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
+        @tier "policy"
       allowSend : boolean = false
         @label "The assistant may send mail"
         @description "Off: MAIL_SEND is refused and a draft stays in the mailbox for the person to read and send. On: the assistant sends a draft it names without a person approving that send."
@@ -27,29 +31,39 @@ orbital AgentMicrosoftToolsOrbital {
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready
-        (set @entity.callId @payload.callId)
-        (set @entity.tag (str/concat "agent:" @payload.callId))
 
       MAIL_READ -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit LIST_MAIL { tag: @entity.tag, query: (default @payload.query ""), maxResults: (default @payload.maxResults 10) })
       MAIL_DRAFT -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit CREATE_DRAFT { tag: @entity.tag, to: @payload.to, subject: @payload.subject, body: @payload.body, replyTo: (default @payload.replyTo "") })
       MAIL_SEND -> ready when (not @config.allowSend)
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit TOOL_FAILED { callId: @entity.callId, error: "sending is turned off here: the draft is in the mailbox for the person to read and send" })
       MAIL_SEND -> waiting when @config.allowSend
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit SEND_DRAFT { tag: @entity.tag, draftId: @payload.draftId })
       CALENDAR_READ -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit LIST_EVENTS { tag: @entity.tag, from: @payload.from, to: @payload.to, maxResults: 50 })
       CALENDAR_ADD -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit CREATE_EVENT { tag: @entity.tag, subject: @payload.subject, start: @payload.start, end: @payload.end, timeZone: (default @payload.timeZone ""), body: (default @payload.body ""), attendees: (default @payload.attendees []) })
       FILES_FIND -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit LIST_FILES { tag: @entity.tag, path: (default @payload.path ""), query: (default @payload.query "") })
     }
 
     state waiting {
       INIT -> ready
-      TOOL_PENDING -> waiting
       MAIL_LISTED -> ready when (and (== @payload.tag @entity.tag) (== (array/len @payload.messages) 0))
         (emit TOOL_RESULT { callId: @entity.callId, result: "no mail matches" })
       MAIL_LISTED -> ready when (and (== @payload.tag @entity.tag) (> (array/len @payload.messages) 0))
@@ -137,12 +151,14 @@ orbital AgentMicrosoftToolsOrbital {
 
     listens {
       MAIL_READ -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         query : string? @description "Words to search the whole mailbox for, or a search such as from:ana subject:claim; leave out for the newest inbox mail"
         maxResults : number? @description "How many messages to read; leave out for 10"
       }
         @description "Read the person's Outlook mail: the newest inbox messages, or a search of the whole mailbox. Each message comes with its id, sender, date, subject and text."
         @synonyms "read inbox, check email, search mail, find an email"
       MAIL_DRAFT -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         to : string! @description "The recipient's email address"
         subject : string! @description "The subject line"
         body : string! @description "The text of the mail"
@@ -151,17 +167,20 @@ orbital AgentMicrosoftToolsOrbital {
         @description "Write a mail as a draft in the person's mailbox. It is not sent: the person reads it in Outlook and sends it."
         @synonyms "draft email, write a reply, prepare a mail"
       MAIL_SEND -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         draftId : string! @description "The draft's id, from MAIL_DRAFT"
       }
         @description "Send a draft that is in the mailbox. Use it only after the person said to send that draft."
         @synonyms "send email, send the draft"
       CALENDAR_READ -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         from : string! @description "Start of the range as an ISO date-time, for example 2026-11-23T00:00:00Z"
         to : string! @description "End of the range as an ISO date-time"
       }
         @description "Read the person's calendar between two moments, earliest first."
         @synonyms "what meetings do I have, my schedule, agenda"
       CALENDAR_ADD -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         subject : string! @description "The event's title"
         start : string! @description "Start as a local date-time, for example 2026-11-23T10:00:00"
         end : string! @description "End as a local date-time"
@@ -172,16 +191,12 @@ orbital AgentMicrosoftToolsOrbital {
         @description "Put an event on the person's calendar and invite the attendees."
         @synonyms "schedule a meeting, book a meeting, add to calendar"
       FILES_FIND -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string? @description "A folder path such as Claims 2026/Policies; leave out for the top folder"
         query : string? @description "Words to search file names and contents for; when given, path is ignored"
       }
         @description "Find files and folders in the person's OneDrive and SharePoint: list a folder, or search by words. Each comes with a link that opens it."
         @synonyms "find a document, list my files, search sharepoint, onedrive"
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       MAIL_LISTED {
         tag : string!
         messages : [MsToolMessage]!

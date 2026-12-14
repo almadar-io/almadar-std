@@ -1,7 +1,7 @@
 app std-orb-supervise [
   version: "1.0.0",
   inbound: ["cli-supervise"],
-  exec: [exe],
+  exec: ["orb"],
   env: ["PATH", "HOME"],
   stdio: [out, err],
   fs: { cwd: "**": [read] },
@@ -67,11 +67,11 @@ orbital OrbSuperviseOrbital {
         @description "Signal the child and end supervision."
       RESTART { index : number! }
         @description "Restart the running child."
-      CHILD_SPAWNED { pid : number!  key : string! }
+      CHILD_SPAWNED { value : { pid : number! }!  key : string! }
         @description "The os/spawn success."
       CHILD_SPAWN_FAILED { error : string  kind : string  key : string! }
         @description "The os/spawn failure."
-      CHILD_EXITED { code : number  signal : number  key : string! }
+      CHILD_EXITED { value : { code : number  signal : number }!  key : string! }
         @description "The os/wait completion."
       CHILD_WAIT_FAILED { error : string  kind : string  key : string! }
         @description "The os/wait failure."
@@ -94,7 +94,7 @@ orbital OrbSuperviseOrbital {
     }
   }
 
-  trait OrbSupervise -> OrbSuperviseRun [optimistic] {
+  trait OrbSupervise -> OrbSuperviseRun {
     initial: ready
 
     state ready {
@@ -181,13 +181,13 @@ orbital OrbSuperviseOrbital {
       SUPERVISE_RESTART { index : number! }
         @description "Internal: ask the supervisor to restart the child."
         @tier "internal"
-      SUPERVISE_CHANGED { path : string  name : string  kind : string }
+      SUPERVISE_CHANGED { value : { path : string  name : string  kind : string }! }
         @description "A watched file changed."
         @tier "internal"
       SUPERVISE_WATCH_FAILED { error : string }
         @description "A --watch glob could not be watched."
         @tier "internal"
-      SUPERVISE_SIGNALLED { signal : string }
+      SUPERVISE_SIGNALLED { value : { signal : string }! }
         @description "TERM or INT reached the process."
         @tier "internal"
       SUPERVISE_SIGNAL_FAILED { error : string }

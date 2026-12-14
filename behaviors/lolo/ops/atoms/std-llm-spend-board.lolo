@@ -35,26 +35,6 @@ type LsProviders = { openrouter : LsProvider?, deepseek : LsProvider?, kimi : Ls
 orbital LlmSpendBoardOrbital {
   uses Board from "std/behaviors/std-status-board"
 
-  entity LlmBalanceSnapshot [persistent: llm_balance_snapshots] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string!
-    provider : string! @description "The provider whose balance this is."
-    timestamp : instant! @description "When it was read."
-    balance : number! @description "The balance."
-    currency : string @description "Its currency."
-  }
-
-  entity LlmPrice [persistent: llm_prices] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string! @description "provider/model."
-    provider : string!
-    model : string!
-    promptPer1K : number! @description "Price per 1K prompt tokens."
-    completionPer1K : number! @description "Price per 1K completion tokens."
-  }
-
   entity LlmSpendBoard [runtime] {
     id : string!
     openrouter : LsProvider?
@@ -69,6 +49,28 @@ orbital LlmSpendBoardOrbital {
     loading : boolean @description "Whether a read is in flight." = false
     startedAt : instant = "1970-01-01T00:00:00Z"
     pendingSpendFor : string @description "The provider whose snapshots are being read." = ""
+  }
+
+  entity LlmBalanceSnapshot [persistent: llm_balance_snapshots] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    provider : string! @description "The provider whose balance this is."
+    timestamp : instant! @description "When it was read."
+    balance : number! @description "The balance."
+    currency : string @description "Its currency."
+  }
+
+  entity LlmPrice [persistent: llm_prices] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string! @description "provider/model."
+    provider : string!
+    model : string!
+    promptPer1K : number! @description "Price per 1K prompt tokens."
+    completionPer1K : number! @description "Price per 1K completion tokens."
   }
 
   trait LsOrHttpFrame = Frame.traits.HttpFrame {
@@ -235,7 +237,7 @@ orbital LlmSpendBoardOrbital {
     }
   }
 
-  trait LlmSpend -> LlmSpendBoard [optimistic] {
+  trait LlmSpend -> LlmSpendBoard {
     initial: idle
 
     state idle {
@@ -261,9 +263,9 @@ orbital LlmSpendBoardOrbital {
           (emit LS_BOARD_DETAIL { detail: (if (!= @pe null)
             { rowId: @payload.rowId, phase: "ready", code: "", codeTitle: "", errorLines: [], error: "",
               items: (array/concat [{ label: "State", tone: (if (default @pe.v.available false) "success" "warning"), statusLabel: (if (default @pe.v.available false) "Read" "Unavailable"), meta: (default @pe.v.error "") }]
-                (if (== @pe.v.balance null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Balance", tone: "neutral", statusLabel: (str/concat @pe.v.balance " " (default @pe.v.currency "")), meta: "" }])
-                (if (== @pe.v.actualSpend null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Spend since the first kept snapshot", tone: "neutral", statusLabel: (str/concat @pe.v.actualSpend " " (default @pe.v.currency "")), meta: "" }])
-                (if (== @pe.v.usage null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Key usage", tone: "neutral", statusLabel: (str/concat @pe.v.usage " " (default @pe.v.currency "")), meta: (if (== @pe.v.limit null) "no limit" (str/concat "limit " @pe.v.limit)) }])) }
+                (if (== @pe.v.balance null) [] [{ label: "Balance", tone: "neutral", statusLabel: (str/concat @pe.v.balance " " (default @pe.v.currency "")), meta: "" }])
+                (if (== @pe.v.actualSpend null) [] [{ label: "Spend since the first kept snapshot", tone: "neutral", statusLabel: (str/concat @pe.v.actualSpend " " (default @pe.v.currency "")), meta: "" }])
+                (if (== @pe.v.usage null) [] [{ label: "Key usage", tone: "neutral", statusLabel: (str/concat @pe.v.usage " " (default @pe.v.currency "")), meta: (if (== @pe.v.limit null) "no limit" (str/concat "limit " @pe.v.limit)) }])) }
             (if (!= @m null)
               { rowId: @payload.rowId, phase: "ready", codeTitle: "Recent calls", errorLines: [], error: "",
                 code: (str/join (array/map (array/filter @entity.usage.recentCalls (fn c (and (= (default @c.provider "") @m.provider) (= (default @c.model "") @m.model)))) (fn c (str/concat @c.at " " (default @c.action "") " " (default @c.inputTokens 0) " in " (default @c.outputTokens 0) " out " (if (== @c.cost null) "unpriced" (str/concat @c.cost))))) "\n"),
@@ -305,9 +307,9 @@ orbital LlmSpendBoardOrbital {
           (emit LS_BOARD_DETAIL { detail: (if (!= @pe null)
             { rowId: @payload.rowId, phase: "ready", code: "", codeTitle: "", errorLines: [], error: "",
               items: (array/concat [{ label: "State", tone: (if (default @pe.v.available false) "success" "warning"), statusLabel: (if (default @pe.v.available false) "Read" "Unavailable"), meta: (default @pe.v.error "") }]
-                (if (== @pe.v.balance null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Balance", tone: "neutral", statusLabel: (str/concat @pe.v.balance " " (default @pe.v.currency "")), meta: "" }])
-                (if (== @pe.v.actualSpend null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Spend since the first kept snapshot", tone: "neutral", statusLabel: (str/concat @pe.v.actualSpend " " (default @pe.v.currency "")), meta: "" }])
-                (if (== @pe.v.usage null) (array/take [{ label: "", tone: "neutral", statusLabel: "", meta: "" }] 0) [{ label: "Key usage", tone: "neutral", statusLabel: (str/concat @pe.v.usage " " (default @pe.v.currency "")), meta: (if (== @pe.v.limit null) "no limit" (str/concat "limit " @pe.v.limit)) }])) }
+                (if (== @pe.v.balance null) [] [{ label: "Balance", tone: "neutral", statusLabel: (str/concat @pe.v.balance " " (default @pe.v.currency "")), meta: "" }])
+                (if (== @pe.v.actualSpend null) [] [{ label: "Spend since the first kept snapshot", tone: "neutral", statusLabel: (str/concat @pe.v.actualSpend " " (default @pe.v.currency "")), meta: "" }])
+                (if (== @pe.v.usage null) [] [{ label: "Key usage", tone: "neutral", statusLabel: (str/concat @pe.v.usage " " (default @pe.v.currency "")), meta: (if (== @pe.v.limit null) "no limit" (str/concat "limit " @pe.v.limit)) }])) }
             (if (!= @m null)
               { rowId: @payload.rowId, phase: "ready", codeTitle: "Recent calls", errorLines: [], error: "",
                 code: (str/join (array/map (array/filter @entity.usage.recentCalls (fn c (and (= (default @c.provider "") @m.provider) (= (default @c.model "") @m.model)))) (fn c (str/concat @c.at " " (default @c.action "") " " (default @c.inputTokens 0) " in " (default @c.outputTokens 0) " out " (if (== @c.cost null) "unpriced" (str/concat @c.cost))))) "\n"),
@@ -416,20 +418,22 @@ orbital LlmSpendBoardOrbital {
         (emit LLM_SPEND { providers: { openrouter: @entity.openrouter, deepseek: @entity.deepseek, kimi: @entity.kimi }, usage: @entity.usage, modelPricing: @entity.prices, fetchedAt: @entity.fetchedAt })
         (emit LS_SHOW { })
       LS_TRACE_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (json/valid @payload.body) (str/startsWith (str/trim @payload.body) "["))
-        (set @entity.usage (let ((trace (json/parse @payload.body LsTrace)))
+        (set @entity.usage (let ((trace (json/parse @payload.body LsTrace))
+            (noTrace : LsUsage { totalCalls: 0, inputTokens: null, outputTokens: null, unreportedCalls: 0, totalCost: null, byModel: [], byDay: [], recentCalls: [], source: (str/concat @config.traceOrigin "/api/trace"), error: (str/concat (str/concat @config.traceOrigin "/api/trace") " did not answer a dispatch trace: the body is not a dispatch trace (an array of dispatches)") })
+            (noProvider : LsUsage { totalCalls: 0, inputTokens: null, outputTokens: null, unreportedCalls: 0, totalCost: null, byModel: [], byDay: [], recentCalls: [], source: (str/concat @config.traceOrigin "/api/trace"), error: (str/concat (str/concat @config.traceOrigin "/api/trace") " reported a usage event that names no provider or model") }))
           (if (= @trace null)
-            { totalCalls: 0, inputTokens: null, outputTokens: null, unreportedCalls: 0, totalCost: null, byModel: [], byDay: [], recentCalls: [], source: (str/concat @config.traceOrigin "/api/trace"), error: (str/concat (str/concat @config.traceOrigin "/api/trace") " did not answer a dispatch trace: the body is not a dispatch trace (an array of dispatches)") }
+            @noTrace
             (let ((records (array/flatten (array/map @trace (fn d (let ((origin : instant "1970-01-01T00:00:00.000Z") (at : instant (time/add @origin @d.atMs "ms")) (stamp (time/format @at "YYYY-MM-DDTHH:mm:ss"))) (array/map (array/filter (array/flatten (array/map (default @d.outcomes []) (fn o (default @o.emits [])))) (fn e (= @e.event @config.usageEvent))) (fn e { at: (str/concat @stamp "." (str/padStart (str/concat (time/diff @at (time/startOf @at "second"))) 3 "0") "Z"), provider: @e.payload.provider, model: @e.payload.model, action: @e.payload.action, inputTokens: @e.payload.inputTokens, outputTokens: @e.payload.outputTokens }))))))))
               (if (array/some @records (fn r (or (= @r.provider null) (= @r.model null))))
-                { totalCalls: 0, inputTokens: null, outputTokens: null, unreportedCalls: 0, totalCost: null, byModel: [], byDay: [], recentCalls: [], source: (str/concat @config.traceOrigin "/api/trace"), error: (str/concat (str/concat @config.traceOrigin "/api/trace") " reported a usage event that names no provider or model") }
-                (let ((calls (array/map @records (fn r { at: @r.at, provider: @r.provider, model: @r.model, action: @r.action, inputTokens: @r.inputTokens, outputTokens: @r.outputTokens, cost: (let ((price (array/find @entity.prices (fn p (and (= @p.provider @r.provider) (= @p.model @r.model)))))) (if (== @price null) null (+ (if (== @r.inputTokens null) 0 (* (/ @r.inputTokens 1000) @price.promptPer1K)) (if (== @r.outputTokens null) 0 (* (/ @r.outputTokens 1000) @price.completionPer1K))))) }))))
-                  { totalCalls: (array/len @calls),
-                    inputTokens: (if (array/some @calls (fn x (!= @x.inputTokens null))) (array/reduce @calls 0 (fn acc x (+ @acc (default @x.inputTokens 0)))) null), outputTokens: (if (array/some @calls (fn x (!= @x.outputTokens null))) (array/reduce @calls 0 (fn acc x (+ @acc (default @x.outputTokens 0)))) null),
+                @noProvider
+                (let ((calls : [LsCall] (array/map @records (fn r { at: @r.at, provider: @r.provider, model: @r.model, action: @r.action, inputTokens: @r.inputTokens, outputTokens: @r.outputTokens, cost: (let ((price (array/find @entity.prices (fn p (and (= @p.provider @r.provider) (= @p.model @r.model)))))) (if (== @price null) null (+ (if (== @r.inputTokens null) 0 (* (/ @r.inputTokens 1000) @price.promptPer1K)) (if (== @r.outputTokens null) 0 (* (/ @r.outputTokens 1000) @price.completionPer1K))))) }))) (inSum : number (array/reduce @calls 0 (fn acc x (+ @acc (default @x.inputTokens 0))))) (outSum : number (array/reduce @calls 0 (fn acc x (+ @acc (default @x.outputTokens 0))))) (costSum : number (array/reduce @calls 0 (fn acc x (+ @acc (default @x.cost 0))))))
+                  (let ((usage : LsUsage { totalCalls: (array/len @calls),
+                    inputTokens: (if (array/some @calls (fn x (!= @x.inputTokens null))) @inSum null), outputTokens: (if (array/some @calls (fn x (!= @x.outputTokens null))) @outSum null),
                     unreportedCalls: (array/len (array/filter @calls (fn c (and (== @c.inputTokens null) (== @c.outputTokens null))))),
-                    totalCost: (if (array/some @calls (fn x (!= @x.cost null))) (array/reduce @calls 0 (fn acc x (+ @acc (default @x.cost 0)))) null),
+                    totalCost: (if (array/some @calls (fn x (!= @x.cost null))) @costSum null),
                     byModel: (array/map (array/sort (array/sort (array/map (array/unique (array/map @calls (fn c { provider: (default @c.provider ""), model: (default @c.model "") }))) (fn g (let ((ms (array/filter @calls (fn c (and (= (default @c.provider "") @g.provider) (= (default @c.model "") @g.model)))))) { provider: @g.provider, model: @g.model, calls: (array/len @ms), inputTokens: (if (array/some @ms (fn x (!= @x.inputTokens null))) (array/reduce @ms 0 (fn acc x (+ @acc (default @x.inputTokens 0)))) null), outputTokens: (if (array/some @ms (fn x (!= @x.outputTokens null))) (array/reduce @ms 0 (fn acc x (+ @acc (default @x.outputTokens 0)))) null), unreportedCalls: (array/len (array/filter @ms (fn c (and (== @c.inputTokens null) (== @c.outputTokens null))))), cost: (if (array/some @ms (fn x (!= @x.cost null))) (array/reduce @ms 0 (fn acc x (+ @acc (default @x.cost 0)))) null), rank: (default (if (array/some @ms (fn x (!= @x.cost null))) (array/reduce @ms 0 (fn acc x (+ @acc (default @x.cost 0)))) null) -1) }))) "calls" "desc") "rank" "desc") (fn m { provider: @m.provider, model: @m.model, calls: @m.calls, inputTokens: @m.inputTokens, outputTokens: @m.outputTokens, unreportedCalls: @m.unreportedCalls, cost: @m.cost })),
                     byDay: (array/sort (array/map (array/unique (array/map @calls (fn c (str/slice @c.at 0 10)))) (fn day (let ((ds (array/filter @calls (fn c (= (str/slice @c.at 0 10) @day))))) { date: @day, calls: (array/len @ds), inputTokens: (if (array/some @ds (fn x (!= @x.inputTokens null))) (array/reduce @ds 0 (fn acc x (+ @acc (default @x.inputTokens 0)))) null), outputTokens: (if (array/some @ds (fn x (!= @x.outputTokens null))) (array/reduce @ds 0 (fn acc x (+ @acc (default @x.outputTokens 0)))) null), cost: (if (array/some @ds (fn x (!= @x.cost null))) (array/reduce @ds 0 (fn acc x (+ @acc (default @x.cost 0)))) null) }))) "date" "desc"),
-                    recentCalls: (array/reverse @calls), source: (str/concat @config.traceOrigin "/api/trace"), error: null }))))))
+                    recentCalls: (array/reverse @calls), source: (str/concat @config.traceOrigin "/api/trace"), error: null })) @usage)))))))
         (set @entity.fetchedAt (str/concat (time/format @entity.startedAt "YYYY-MM-DDTHH:mm:ss") "." (str/padStart (str/concat (time/diff @entity.startedAt (time/startOf @entity.startedAt "second"))) 3 "0") "Z"))
         (set @entity.cachedAt @now)
         (set @entity.hasCache true)

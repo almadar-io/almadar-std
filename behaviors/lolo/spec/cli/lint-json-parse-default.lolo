@@ -1,0 +1,21 @@
+app lint-json-parse-default-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint json-parse-default <file>`: a typed json/parse read through default with no null test in the transition, of a type with a non-optional field, is a warning ORB_W_JSON_PARSE_DEFAULT_MASKS_FAILURE."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintJsonParseDefaultSpec {
+  expects trait OrbLintJsonParseDefault {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintJsonParseDefaultCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintJsonParseDefault, OrbLintJsonParseDefaultCli
+}

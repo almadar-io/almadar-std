@@ -1513,7 +1513,7 @@
       "now": 1700000000000
     },
     {
-      "id": "a-pending-tool-says-the-turn-still-owes-its-first-due-call",
+      "id": "a-tool-that-receives-due-gets-dueOpen-while-the-turn-owes-its-first-due-call",
       "config": {
         "tools": [
           {
@@ -1549,7 +1549,8 @@
                 "address": "App.Board.CLOSE",
                 "readAny": false,
                 "contracted": false,
-                "fireAndForget": false
+                "fireAndForget": false,
+                "receivesDue": true
               },
               {
                 "name": "Files__READ_FILE",
@@ -1605,7 +1606,8 @@
               "address": "App.Board.CLOSE",
               "readAny": false,
               "contracted": false,
-              "fireAndForget": false
+              "fireAndForget": false,
+              "receivesDue": true
             },
             "cursor": 0,
             "results": [],
@@ -1631,15 +1633,17 @@
           },
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "TOOL_PENDING",
-                "payload": {
-                  "callId": "c1",
-                  "tool": "Board.CLOSE",
+            "entity": {
+              "current": {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {
                   "dueOpen": true
                 }
               }
+            },
+            "neverEmits": [
+              "TOOL_PENDING"
             ]
           }
         }
@@ -1647,7 +1651,7 @@
       "now": 1700000000000
     },
     {
-      "id": "control-a-pending-tool-after-a-due-call-owes-nothing",
+      "id": "control-after-a-due-call-the-tool-gets-dueOpen-false",
       "config": {
         "tools": [
           {
@@ -1683,7 +1687,8 @@
                 "address": "App.Board.CLOSE",
                 "readAny": false,
                 "contracted": false,
-                "fireAndForget": false
+                "fireAndForget": false,
+                "receivesDue": true
               },
               {
                 "name": "Files__READ_FILE",
@@ -1739,7 +1744,8 @@
               "address": "App.Board.CLOSE",
               "readAny": false,
               "contracted": false,
-              "fireAndForget": false
+              "fireAndForget": false,
+              "receivesDue": true
             },
             "cursor": 0,
             "results": [],
@@ -1765,15 +1771,17 @@
           },
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "TOOL_PENDING",
-                "payload": {
-                  "callId": "c1",
-                  "tool": "Board.CLOSE",
+            "entity": {
+              "current": {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {
                   "dueOpen": false
                 }
               }
+            },
+            "neverEmits": [
+              "TOOL_PENDING"
             ]
           }
         }
@@ -1781,7 +1789,7 @@
       "now": 1700000000000
     },
     {
-      "id": "control-a-pending-tool-in-a-turn-without-a-budget-owes-nothing",
+      "id": "control-in-a-turn-without-a-budget-the-tool-gets-dueOpen-false",
       "config": {
         "tools": [
           {
@@ -1817,7 +1825,8 @@
                 "address": "App.Board.CLOSE",
                 "readAny": false,
                 "contracted": false,
-                "fireAndForget": false
+                "fireAndForget": false,
+                "receivesDue": true
               },
               {
                 "name": "Files__READ_FILE",
@@ -1873,7 +1882,8 @@
               "address": "App.Board.CLOSE",
               "readAny": false,
               "contracted": false,
-              "fireAndForget": false
+              "fireAndForget": false,
+              "receivesDue": true
             },
             "cursor": 0,
             "results": [],
@@ -1899,15 +1909,151 @@
           },
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "TOOL_PENDING",
-                "payload": {
-                  "callId": "c1",
-                  "tool": "Board.CLOSE",
+            "entity": {
+              "current": {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {
                   "dueOpen": false
                 }
               }
+            },
+            "neverEmits": [
+              "TOOL_PENDING"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-tool-not-declared-to-receive-due-gets-no-dueOpen",
+      "config": {
+        "tools": [
+          {
+            "read": "Ticket",
+            "roles": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "table": [
+              {
+                "name": "Board__CLOSE",
+                "description": "Close",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Board.CLOSE",
+                "kind": "input",
+                "address": "App.Board.CLOSE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__READ_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "App.Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "App.Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "Board__CLOSE",
+              "arguments": {}
+            },
+            "binding": {
+              "name": "Board__CLOSE",
+              "description": "Close",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "label": "Board.CLOSE",
+              "kind": "input",
+              "address": "App.Board.CLOSE",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "turnDueWithin": 3,
+            "asked": [
+              {
+                "id": "c0",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "admin"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "current": {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            },
+            "neverEmits": [
+              "TOOL_PENDING"
             ]
           }
         }

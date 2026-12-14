@@ -2,95 +2,8 @@
  "atom": "net/atoms/std-stream-ticket.lolo",
  "trait": "StreamTicketer",
  "spec": "spec/net/stream-ticket.lolo",
- "note": "StreamTicketer over std-opaque-token: a mint and a forged take run the real token chain; the store's take answers are fed from the taking state, since the drawn ticket is random.",
+ "note": "Atom-level: each half of a row's round trip (the ask under its key; the answer from minting or taking). The whole round trip, with the token store answering the row by its key, is in spec/net/server-ticket.replay.goldens.json, where the composer's keyed edges exist.",
  "cases": [
-  {
-   "id": "a-mint-answers-one-ticket-for-the-client-valid-sixty-seconds",
-   "now": 1700000000000,
-   "defaults": [
-    "TicketMint", "TicketTake"
-   ],
-   "steps": [
-    {
-     "event": "MINT_TICKET",
-     "payload": {
-      "clientId": "c1",
-      "requestId": 7
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "TICKET_TOKEN_MINT",
-        "payload": {
-         "key": "stream-ticket",
-         "fields": [
-          {
-           "name": "clientId",
-           "value": "c1"
-          }
-         ],
-         "ttlMs": 60000
-        }
-       },
-       {
-        "event": "TICKET_MINTED",
-        "payload": {
-         "expiresAt": "2023-11-14T22:14:20.000Z",
-         "requestId": 7
-        }
-       }
-      ],
-      "emitCounts": {
-       "TICKET_MINTED": 1
-      },
-      "neverEmits": [
-       "TICKET_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-forged-ticket-is-refused-unknown",
-   "now": 1700000000000,
-   "defaults": [
-    "TicketMint", "TicketTake"
-   ],
-   "steps": [
-    {
-     "event": "TAKE_TICKET",
-     "payload": {
-      "ticket": "forged"
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "TICKET_TOKEN_TAKE",
-        "payload": {
-         "key": "stream-ticket",
-         "token": "forged"
-        }
-       },
-       {
-        "event": "TICKET_REFUSED",
-        "payload": {
-         "code": "unknown",
-         "message": "no such token",
-         "ticket": "forged"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TICKET_TAKEN"
-      ]
-     }
-    }
-   ]
-  },
   {
    "id": "a-resolved-ticket-names-the-client-that-minted-it",
    "now": 1700000000000,
@@ -100,10 +13,10 @@
      "from": "taking",
      "entity": {
       "ticket": "tk",
-      "queue": []
+      "id": "take-tk"
      },
      "payload": {
-      "key": "stream-ticket",
+      "key": "take-tk",
       "id": "h",
       "row": {
        "id": "h",
@@ -139,10 +52,10 @@
      "from": "taking",
      "entity": {
       "ticket": "tk",
-      "queue": []
+      "id": "take-tk"
      },
      "payload": {
-      "key": "stream-ticket",
+      "key": "take-tk",
       "code": "used",
       "message": "the token was already spent",
       "token": "tk"
@@ -176,10 +89,10 @@
      "from": "taking",
      "entity": {
       "ticket": "tk",
-      "queue": []
+      "id": "take-tk"
      },
      "payload": {
-      "key": "stream-ticket",
+      "key": "take-tk",
       "code": "expired",
       "message": "the token has expired",
       "token": "tk"
@@ -213,10 +126,10 @@
      "from": "taking",
      "entity": {
       "ticket": "tk",
-      "queue": []
+      "id": "take-tk"
      },
      "payload": {
-      "key": "stream-ticket",
+      "key": "take-tk",
       "id": "h",
       "row": {
        "id": "h",
@@ -253,10 +166,10 @@
      "from": "minting",
      "entity": {
       "mintRequest": 3,
-      "queue": []
+      "id": "mint-1"
      },
      "payload": {
-      "key": "stream-ticket",
+      "key": "mint-1",
       "token": "tk",
       "id": "h"
      },
@@ -281,38 +194,140 @@
    ]
   },
   {
-   "id": "a-mint-arriving-mid-mint-waits-its-turn-and-is-answered-once",
+   "id": "a-mint-row-asks-the-token-store-under-its-own-key",
+   "note": "Composed per request (mint-<requestId>), each mint is its own row and the token store answers that row by its key.",
    "now": 1700000000000,
    "defaults": [
-    "TicketMint", "TicketTake"
+    "TicketMint",
+    "TicketTake"
    ],
+   "entity": {
+    "id": "mint-7"
+   },
    "steps": [
     {
      "event": "MINT_TICKET",
-     "from": "minting",
-     "entity": {
-      "mintRequest": 1,
-      "queue": []
-     },
      "payload": {
-      "clientId": "c2",
-      "requestId": 2
+      "clientId": "c1",
+      "requestId": 7
      },
      "expect": {
       "fired": true,
-      "state": "minting",
-      "neverEmits": [
-       "TICKET_TOKEN_MINT",
-       "TICKET_MINTED",
-       "TICKET_REFUSED"
+      "emits": [
+       {
+        "event": "TICKET_TOKEN_MINT",
+        "payload": {
+         "key": "mint-7",
+         "fields": [
+          {
+           "name": "clientId",
+           "value": "c1"
+          }
+         ],
+         "ttlMs": 60000
+        }
+       }
       ]
      }
-    },
+    }
+   ]
+  },
+  {
+   "id": "a-take-row-asks-the-token-store-under-its-own-key",
+   "now": 1700000000000,
+   "defaults": [
+    "TicketMint",
+    "TicketTake"
+   ],
+   "entity": {
+    "id": "take-abc"
+   },
+   "steps": [
+    {
+     "event": "TAKE_TICKET",
+     "payload": {
+      "ticket": "abc"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "TICKET_TOKEN_TAKE",
+        "payload": {
+         "key": "take-abc",
+         "token": "abc"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-take-leaves-nothing-behind",
+   "note": "A row per presented ticket must end once answered, or a client presenting endless forged tickets grows the rows without bound.",
+   "now": 1700000000000,
+   "defaults": [
+    "TicketMint",
+    "TicketTake"
+   ],
+   "entity": {
+    "id": "take-forged"
+   },
+   "steps": [
+    {
+     "event": "TOKEN_REFUSED",
+     "from": "taking",
+     "entity": {
+      "id": "take-forged",
+      "ticket": "forged"
+     },
+     "payload": {
+      "key": "take-forged",
+      "code": "unknown",
+      "message": "no such token",
+      "token": "forged"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "TICKET_REFUSED",
+        "payload": {
+         "code": "unknown",
+         "ticket": "forged"
+        }
+       }
+      ],
+      "emitCounts": {
+       "TICKET_TOKEN_MINT": 0,
+       "TICKET_TOKEN_TAKE": 0
+      },
+      "entity": {
+       "ticket": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-answered-mint-leaves-nothing-behind",
+   "now": 1700000000000,
+   "defaults": [
+    "TicketMint",
+    "TicketTake"
+   ],
+   "steps": [
     {
      "event": "TOKEN_MINTED",
      "from": "minting",
+     "entity": {
+      "id": "mint-7",
+      "mintRequest": 7
+     },
      "payload": {
-      "key": "stream-ticket",
+      "key": "mint-7",
       "token": "t1",
       "id": "h1",
       "expiresAt": "2023-11-14T22:14:20.000Z"
@@ -325,66 +340,55 @@
         "event": "TICKET_MINTED",
         "payload": {
          "ticket": "t1",
-         "requestId": 1
-        }
-       },
-       {
-        "event": "TICKET_TOKEN_MINT",
-        "payload": {
-         "fields": [
-          {
-           "name": "clientId",
-           "value": "c2"
-          }
-         ]
-        }
-       },
-       {
-        "event": "TICKET_MINTED",
-        "payload": {
-         "requestId": 2
+         "requestId": 7
         }
        }
       ],
       "emitCounts": {
-       "TICKET_MINTED": 2
+       "TICKET_TOKEN_MINT": 0
       },
-      "neverEmits": [
-       "TICKET_REFUSED"
-      ]
+      "entity": {
+       "mintRequest": 0
+      }
      }
     }
    ]
   },
   {
-   "id": "a-request-beyond-the-queue-bound-is-refused-busy",
+   "id": "a-second-mint-on-a-key-in-flight-is-refused-busy",
+   "note": "Two mints never share a key in a composed server (one per request id); a reused key is a caller fault and is refused, not queued.",
    "now": 1700000000000,
-   "config": {
-    "maxQueue": 0
-   },
+   "defaults": [
+    "TicketMint",
+    "TicketTake"
+   ],
    "steps": [
     {
      "event": "MINT_TICKET",
+     "from": "minting",
+     "entity": {
+      "id": "mint-7",
+      "mintRequest": 7
+     },
      "payload": {
       "clientId": "c1",
-      "requestId": 9
+      "requestId": 7
      },
      "expect": {
       "fired": true,
-      "state": "idle",
+      "state": "minting",
       "emits": [
        {
         "event": "TICKET_REFUSED",
         "payload": {
          "code": "busy",
-         "message": "the stream ticket queue is full",
-         "requestId": 9
+         "requestId": 7
         }
        }
       ],
-      "neverEmits": [
-       "TICKET_TOKEN_MINT"
-      ]
+      "emitCounts": {
+       "TICKET_TOKEN_MINT": 0
+      }
      }
     }
    ]

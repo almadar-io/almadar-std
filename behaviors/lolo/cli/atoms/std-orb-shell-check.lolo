@@ -35,7 +35,7 @@ orbital OrbShellCheckOrbital {
     }
   }
 
-  trait OrbShellCheck -> ShellCheckRun [optimistic] {
+  trait OrbShellCheck -> ShellCheckRun {
     initial: ready
 
     config {
@@ -93,7 +93,7 @@ orbital OrbShellCheckOrbital {
       SC_IO_FAILED -> ready
         (emit SHELL_CHECK_ANSWERED { status: 500, body: (str/concat "shell layout read failed: " @payload.error), errors: [(str/concat "shell layout read failed: " @payload.error)] })
       SC_ROOT_LISTED -> scanning
-        (set @entity.roots (array/sort (array/map (array/filter @payload.entries (fn entry (and (= (object/get @entry "kind") "dir") (not (array/includes @config.ignoredDirectories (object/get @entry "name")))))) (fn entry (object/get @entry "name")))))
+        (set @entity.roots (array/sort (array/map (array/filter @payload.value.entries (fn entry (and (= (object/get @entry "kind") "dir") (not (array/includes @config.ignoredDirectories (object/get @entry "name")))))) (fn entry (object/get @entry "name")))))
         (set @entity.tasks (array/map (array/filter @entity.roots (fn dir (or (array/includes @config.fixedRoots @dir) (array/includes (array/map @config.roleRules (fn rule (object/get @rule "directory"))) @dir)))) (fn dir { path: @dir, pack: false })))
         (emit SC_NEXT { })
     }
@@ -115,7 +115,7 @@ orbital OrbShellCheckOrbital {
       SC_IO_FAILED -> ready
         (emit SHELL_CHECK_ANSWERED { status: 500, body: (str/concat "shell layout read failed: " @payload.error), errors: [(str/concat "shell layout read failed: " @payload.error)] })
       SC_PACK_LISTED -> inspecting
-        (set @entity.entries (array/filter @payload.entries (fn entry (not (and (= (object/get @entry "kind") "dir") (array/includes @config.ignoredDirectories (object/get @entry "name")))))))
+        (set @entity.entries (array/filter @payload.value.entries (fn entry (not (and (= (object/get @entry "kind") "dir") (array/includes @config.ignoredDirectories (object/get @entry "name")))))))
         (emit SC_INSPECT { })
     }
 
@@ -139,8 +139,8 @@ orbital OrbShellCheckOrbital {
       SC_IO_FAILED -> ready
         (emit SHELL_CHECK_ANSWERED { status: 500, body: (str/concat "shell layout read failed: " @payload.error), errors: [(str/concat "shell layout read failed: " @payload.error)] })
       SC_ROLE_READ -> scanning
-        (set @entity.packs (let ((text (bytes/to-string @payload.data))) (if (or (= @text null) (= (json/parse @text ShellRoleDescriptor) null)) @entity.packs (array/append @entity.packs { path: (object/get @entity.current "path"), role: (object/get (json/parse @text ShellRoleDescriptor) "role"), empty: (= (array/len (array/filter @entity.entries (fn entry (!= (object/get @entry "name") @config.descriptor)))) 0) }))))
-        (let ((text (bytes/to-string @payload.data))) (if (= @text null) (emit SC_IO_FAILED { error: (str/concat (object/get @entity.current "path") " is not readable text") }) (if (= (json/parse @text ShellRoleDescriptor) null) (emit SC_IO_FAILED { error: (str/concat (object/get @entity.current "path") " is not a valid shell role descriptor") }) (emit SC_NEXT { }))))
+        (set @entity.packs (let ((text (bytes/to-string @payload.value.data))) (if (or (= @text null) (= (json/parse @text ShellRoleDescriptor) null)) @entity.packs (array/append @entity.packs { path: (object/get @entity.current "path"), role: (object/get (json/parse @text ShellRoleDescriptor) "role"), empty: (= (array/len (array/filter @entity.entries (fn entry (!= (object/get @entry "name") @config.descriptor)))) 0) }))))
+        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit SC_IO_FAILED { error: (str/concat (object/get @entity.current "path") " is not readable text") }) (if (= (json/parse @text ShellRoleDescriptor) null) (emit SC_IO_FAILED { error: (str/concat (object/get @entity.current "path") " is not a valid shell role descriptor") }) (emit SC_NEXT { }))))
     }
 
     emits {
@@ -149,9 +149,9 @@ orbital OrbShellCheckOrbital {
       SC_ARGS_PARSE { stage : string! argv : [string]! flags : [ArgFlag]! }
       SC_NEXT { }
       SC_INSPECT { }
-      SC_ROOT_LISTED { entries : [ShellLayoutEntry]! }
-      SC_PACK_LISTED { entries : [ShellLayoutEntry]! }
-      SC_ROLE_READ { data : bytes! }
+      SC_ROOT_LISTED { value : { entries : [ShellLayoutEntry]! }! }
+      SC_PACK_LISTED { value : { entries : [ShellLayoutEntry]! }! }
+      SC_ROLE_READ { value : { data : bytes! }! }
       SC_IO_FAILED { error : string! }
     }
 

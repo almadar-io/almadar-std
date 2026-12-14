@@ -1,0 +1,60 @@
+app std-camera-capture [
+  version: "1.0.0",
+  description: "std-camera-capture — take one photo through the device camera. CAPTURE_PHOTO { facing } asks the host (browser/camera-capture) for a photo from the front (user) or back (environment) camera; the answer arrives flat as PHOTO_CAPTURED { dataUrl, mime, width, height }, PHOTO_FAILED { error, kind: unavailable, denied or failed } or PHOTO_CANCELLED when the person closes the camera without a photo. Client work: the trait holds only its own busy flag."
+]
+orbital CameraCaptureOrbital {
+  entity CameraCaptureRun [runtime] {
+    id : string!
+    busy : boolean @description "True from CAPTURE_PHOTO until the host answers." = false
+    facing : "user" | "environment" @description "The camera the last request asked for." = environment
+  }
+
+  trait CameraCapture -> CameraCaptureRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CAPTURE_PHOTO -> capturing
+        (set @entity.busy true)
+        (set @entity.facing ?facing)
+        (browser/camera-capture { facing: ?facing, emit: { success: PHOTO_CAPTURED, failure: PHOTO_FAILED, cancelled: PHOTO_CANCELLED } })
+    }
+
+    state capturing {
+      CAPTURE_PHOTO -> capturing
+      PHOTO_CAPTURED -> idle
+        (set @entity.busy false)
+      PHOTO_FAILED -> idle
+        (set @entity.busy false)
+      PHOTO_CANCELLED -> idle
+        (set @entity.busy false)
+    }
+
+    emits {
+      PHOTO_CAPTURED -> external {
+        dataUrl : string!
+        mime : string!
+        width : number!
+        height : number!
+      }
+        @description "The camera returned one photo as a data URL with its media type and pixel size"
+        @tier "essential"
+      PHOTO_FAILED -> external {
+        error : string!
+        kind : "unavailable" | "denied" | "failed"!
+      }
+        @description "No camera, permission refused, or the capture broke"
+        @tier "secondary"
+      PHOTO_CANCELLED -> external {
+      }
+        @description "The person closed the camera without taking a photo"
+        @tier "secondary"
+    }
+
+    listens {
+      CAPTURE_PHOTO {
+        facing : "user" | "environment"!
+      }
+    }
+  }
+}

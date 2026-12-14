@@ -1,7 +1,7 @@
 {
   "atom": "cli/atoms/std-orb-uses.lolo",
   "trait": "UsesEngine",
-  "note": "orb uses answers the absolute paths of every file the program's resolution loaded through `uses`, at any depth, as the kernel's resolver reports them (program/read { loaded: true } files: sorted, each once, the program's own included); host answers are played as the next step's event.",
+  "note": "orb uses answers the absolute paths of every file the program's resolution loaded through `uses`, at any depth, as the kernel's resolver reports them (program/read { inspect: true } imports); host answers are played as the next step's event.",
   "cases": [
     {
       "id": "a relative file is read at the call's working directory",
@@ -31,14 +31,16 @@
       ]
     },
     {
-      "id": "the read source is listed at its absolute path",
+      "id": "the read source is inspected at its absolute path",
       "steps": [
         {
           "trait": "UsesEngine",
           "event": "USES_FILE",
           "from": "reading",
           "payload": {
-            "data": "YXBw"
+            "value": {
+              "data": "YXBw"
+            }
           },
           "entity": {
             "id": "u",
@@ -58,42 +60,6 @@
       ]
     },
     {
-      "id": "the files the resolution loaded answer as the kernel lists them: the program's own and each import, sorted, each once",
-      "steps": [
-        {
-          "trait": "UsesEngine",
-          "event": "USES_READ",
-          "from": "inspecting",
-          "payload": {
-            "result": {
-              "files": [
-                "/w/repo/atoms/b.lolo",
-                "/w/repo/org/app.lolo",
-                "/w/std/a.lolo"
-              ]
-            }
-          },
-          "entity": {
-            "id": "u",
-            "path": "/w/repo/org/app.lolo"
-          },
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "emits": [
-              {
-                "event": "USES_ANSWERED",
-                "payload": {
-                  "status": 200,
-                  "body": "[\"/w/repo/atoms/b.lolo\",\"/w/repo/org/app.lolo\",\"/w/std/a.lolo\"]"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "control: a program that uses nothing answers only its own file",
       "steps": [
         {
@@ -101,7 +67,7 @@
           "event": "USES_READ",
           "from": "inspecting",
           "payload": {
-            "result": {
+            "value": {
               "files": [
                 "/w/repo/org/app.lolo"
               ]
@@ -189,6 +155,71 @@
       ]
     },
     {
+      "id": "the read source is listed at its absolute path",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_FILE",
+          "from": "reading",
+          "payload": {
+            "value": {
+              "data": "YXBw"
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "inspecting",
+            "effects": [
+              {
+                "type": "program/read",
+                "routed": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the files the resolution loaded answer as the kernel lists them: the program's own and each import, sorted, each once",
+      "steps": [
+        {
+          "trait": "UsesEngine",
+          "event": "USES_READ",
+          "from": "inspecting",
+          "payload": {
+            "value": {
+              "files": [
+                "/w/repo/atoms/b.lolo",
+                "/w/repo/org/app.lolo",
+                "/w/std/a.lolo"
+              ]
+            }
+          },
+          "entity": {
+            "id": "u",
+            "path": "/w/repo/org/app.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "USES_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "[\"/w/repo/atoms/b.lolo\",\"/w/repo/org/app.lolo\",\"/w/std/a.lolo\"]"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "--where reads the program's source map: the lighter inspect the kernel answers",
       "steps": [
         {
@@ -196,7 +227,9 @@
           "event": "USES_FILE",
           "from": "reading",
           "payload": {
-            "data": "YXBw"
+            "value": {
+              "data": "YXBw"
+            }
           },
           "entity": {
             "id": "u",
@@ -224,7 +257,7 @@
           "event": "USES_INSPECTED",
           "from": "locating",
           "payload": {
-            "result": {
+            "value": {
               "program": {
                 "orbitals": [
                   {
@@ -337,7 +370,7 @@
           "event": "USES_INSPECTED",
           "from": "locating",
           "payload": {
-            "result": {
+            "value": {
               "program": {
                 "orbitals": [
                   {
@@ -481,7 +514,7 @@
           "event": "USES_INSPECTED",
           "from": "locating",
           "payload": {
-            "result": {
+            "value": {
               "program": {
                 "orbitals": [
                   {

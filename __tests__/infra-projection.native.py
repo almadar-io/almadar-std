@@ -27,7 +27,7 @@ failures = []
 for name, tier, database, fixture, postgres in cases:
     payload = {'program': json.dumps(fixture), 'appName': 'probe', 'tier': tier, 'database': database}
     steps = [{'trait': 'InfraProjector', 'event': 'INFRA_PROJECT', 'payload': payload}]
-    run = subprocess.run([args.orb, 'execute', str(source), '--steps', json.dumps(steps), '--json'], text=True, capture_output=True)
+    run = subprocess.run([args.orb, 'execute', str(source), '--steps', json.dumps(steps)], text=True, capture_output=True)
     (out / f'{name}.json').write_text(run.stdout)
     (out / f'{name}.stderr').write_text(run.stderr)
     assert run.returncode == 0, run.stderr

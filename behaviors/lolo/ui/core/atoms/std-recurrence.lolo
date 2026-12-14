@@ -36,7 +36,7 @@ orbital RecurrenceOrbital {
     errorMessage : string @description "Error message displayed to the user." @synonyms "error, message, problem" = ""
   }
 
-  trait RecurrenceEditor -> @rebindable RecurrenceView [optimistic] {
+  trait RecurrenceEditor -> @rebindable RecurrenceView {
     initial: loading
 
     state loading {
@@ -51,7 +51,7 @@ orbital RecurrenceOrbital {
           children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
         })
       RecurrenceLoaded -> viewing
-        (set @entity.frequency (let ((rec (array/first ?data))) (if (= @rec null) weekly (object/get @rec frequency weekly))))
+        (set @entity.frequency (let ((rec (array/first ?data))) (let ((fv (if (= @rec null) "weekly" (object/get @rec frequency "weekly")))) (if (array/includes ["daily", "weekly", "monthly", "yearly"] @fv) @fv "weekly"))))
         (set @entity.interval (let ((rec (array/first ?data))) (if (= @rec null) 1 (object/get @rec interval 1))))
         (set @entity.startDate (let ((rec (array/first ?data))) (if (= @rec null) "" (object/get @rec startDate ""))))
         (set @entity.endDate (let ((rec (array/first ?data))) (if (= @rec null) "" (object/get @rec endDate ""))))
@@ -244,6 +244,9 @@ orbital RecurrenceOrbital {
         (set @entity.currentOccurrenceId ?row.id)
         (set @entity.currentOccurrenceDate ?row.date)
         (set @entity.currentOccurrenceLabel ?row.title)
+        (set @entity.rescheduleDate ?row.date)
+        (emit EXCEPTION_PAINT)
+      EXCEPTION_PAINT -> awaiting_exception_decision
         (render-ui main {
           children: [{
             align: center
@@ -272,8 +275,14 @@ orbital RecurrenceOrbital {
                 type: typography
                 variant: body
               }, {
-                align: center
+                align: end
                 children: [{
+                  inputType: date
+                  label: "New date"
+                  onChange: RESCHEDULE_DATE_CHOSEN
+                  type: input
+                  value: @entity.rescheduleDate
+                }, {
                   action: SKIP_OCCURRENCE
                   actionPayload: { id: @entity.currentOccurrenceId }
                   icon: skip-forward
@@ -282,7 +291,7 @@ orbital RecurrenceOrbital {
                   variant: secondary
                 }, {
                   action: RESCHEDULE_OCCURRENCE
-                  actionPayload: { id: @entity.currentOccurrenceId }
+                  actionPayload: { id: @entity.currentOccurrenceId, newDate: @entity.rescheduleDate }
                   icon: calendar-clock
                   label: Reschedule
                   type: button
@@ -376,7 +385,10 @@ orbital RecurrenceOrbital {
         (persist update RecurrenceView { id: ?id, status: skipped } {
           emit: { failure: RecurrenceSaveFailed, success: RecurrenceSaved }
         })
-      RESCHEDULE_OCCURRENCE -> loading
+      RESCHEDULE_DATE_CHOSEN -> awaiting_exception_decision
+        (set @entity.rescheduleDate ?value)
+        (emit EXCEPTION_PAINT)
+      RESCHEDULE_OCCURRENCE -> loading when (validate/required ?newDate)
         (set @entity.rescheduleDate ?newDate)
         (persist update RecurrenceView {
           date: ?newDate
@@ -388,6 +400,72 @@ orbital RecurrenceOrbital {
         (render-ui main {
           title: "Rescheduling…"
           type: loading-state
+        })
+      EXCEPTION_PAINT -> awaiting_exception_decision
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_EXCEPTION
+              icon: arrow-left
+              label: Back
+              type: button
+              variant: ghost
+            }, { name: calendar-clock, size: lg, type: icon }, {
+              content: @entity.currentOccurrenceLabel
+              type: typography
+              variant: h3
+            }, {
+              label: @entity.currentOccurrenceDate
+              type: badge
+              variant: primary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "What would you like to do with this occurrence?"
+                type: typography
+                variant: body
+              }, {
+                align: end
+                children: [{
+                  inputType: date
+                  label: "New date"
+                  onChange: RESCHEDULE_DATE_CHOSEN
+                  type: input
+                  value: @entity.rescheduleDate
+                }, {
+                  action: SKIP_OCCURRENCE
+                  actionPayload: { id: @entity.currentOccurrenceId }
+                  icon: skip-forward
+                  label: Skip
+                  type: button
+                  variant: secondary
+                }, {
+                  action: RESCHEDULE_OCCURRENCE
+                  actionPayload: { id: @entity.currentOccurrenceId, newDate: @entity.rescheduleDate }
+                  icon: calendar-clock
+                  label: Reschedule
+                  type: button
+                  variant: primary
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
         })
       CLOSE_EXCEPTION -> loading
         (fetch RecurrenceView {
@@ -460,18 +538,26 @@ orbital RecurrenceOrbital {
         @synonyms "dismiss, close, hide"
         @tier "presentation"
       SKIP_OCCURRENCE {
-        id : string
+        id : string!
       }
         @description "Indicates a scheduled occurrence has been skipped."
         @synonyms "skip, omit, ignore"
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
-        id : string
-        newDate : string
+        id : string!
+        newDate : date
       }
         @description "Signals a scheduled occurrence has been moved to a new date/time."
         @synonyms "move, change, update, shift"
         @tier "presentation"
+      RESCHEDULE_DATE_CHOSEN {
+        value : string!
+      }
+        @description "A new date was picked for the occurrence being rescheduled."
+        @tier "presentation"
+      EXCEPTION_PAINT
+        @description "Draws the occurrence decision panel."
+        @tier "internal"
       CANCEL_SCHEDULE
         @description "Signals a scheduled occurrence has been cancelled."
         @synonyms "delete, remove, invalidate"
@@ -532,18 +618,26 @@ orbital RecurrenceOrbital {
         @synonyms "close, dismiss, cancel"
         @tier "presentation"
       SKIP_OCCURRENCE {
-        id : string
+        id : string!
       }
         @description "Indicates a scheduled occurrence has been skipped."
         @synonyms "omit, bypass, ignore"
         @tier "presentation"
       RESCHEDULE_OCCURRENCE {
-        id : string
-        newDate : string
+        id : string!
+        newDate : date
       }
         @description "A scheduled occurrence has been modified."
         @synonyms "update, change, move, shift"
         @tier "presentation"
+      RESCHEDULE_DATE_CHOSEN {
+        value : string!
+      }
+        @description "A new date was picked for the occurrence being rescheduled."
+        @tier "presentation"
+      EXCEPTION_PAINT
+        @description "Draws the occurrence decision panel."
+        @tier "internal"
       CANCEL_SCHEDULE
         @description "A scheduled occurrence has been removed from the recurrence."
         @synonyms "delete, remove, revoke, undo"

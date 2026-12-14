@@ -356,7 +356,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "Ticket.@read",
-           "message": "Ticket declares owner column(s) `assignee` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "Ticket declares owner column(s) `assignee` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on Ticket scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity assignee), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -535,7 +535,7 @@
           {
            "code": "ORB_ENTITY_READ_UNDECLARED",
            "path": "Ticket.@read",
-           "message": "persistent entity `Ticket` declares no @read — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, reads every row, and nothing in the program says so",
+           "message": "persistent entity `Ticket` declares no @read — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, reads any row, and nothing in the program says so",
            "suggestion": "declare who reads Ticket: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers only), or `@read none \"<reason>\"` when every visitor is meant to read it",
            "severity": "error",
            "entity": "Ticket"
@@ -633,7 +633,7 @@
           {
            "code": "ORB_ENTITY_READ_UNDECLARED",
            "path": "Ticket.@read",
-           "message": "persistent entity `Ticket` declares no @read — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, reads every row, and nothing in the program says so",
+           "message": "persistent entity `Ticket` declares no @read — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, reads any row, and nothing in the program says so",
            "suggestion": "declare who reads Ticket: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers only), or `@read none \"<reason>\"` when every visitor is meant to read it",
            "severity": "error",
            "entity": "Ticket"
@@ -641,7 +641,7 @@
           {
            "code": "ORB_ENTITY_READ_UNDECLARED",
            "path": "Person.@read",
-           "message": "persistent entity `Person` declares no @read — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, reads every row, and nothing in the program says so",
+           "message": "persistent entity `Person` declares no @read — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, reads any row, and nothing in the program says so",
            "suggestion": "declare who reads Person: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers only), or `@read none \"<reason>\"` when every visitor is meant to read it",
            "severity": "error",
            "entity": "Person"
@@ -743,7 +743,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "TicketReply.@read",
-           "message": "TicketReply declares owner column(s) `authorId` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "TicketReply declares owner column(s) `authorId` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on TicketReply scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity authorId), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -841,7 +841,16 @@
         "event": "LINT_FOUND",
         "payload": {
          "rule": "entity-access",
-         "findings": [],
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "TicketReply.@read",
+           "message": "`TicketReply` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads TicketReply: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "TicketReply"
+          }
+         ],
          "scope": ""
         }
        }
@@ -939,7 +948,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "TicketReply.@read",
-           "message": "TicketReply declares owner column(s) `authorId` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "TicketReply declares owner column(s) `authorId` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on TicketReply scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity authorId), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -3071,8 +3080,10 @@
            "@entity.ownerId",
            "@user.id"
           ],
-          "create_policy": true,
-          "delete_policy": true
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         },
@@ -3125,7 +3136,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "Doc.@read",
-           "message": "Doc declares owner column(s) `ownerId` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "Doc declares owner column(s) `ownerId` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on Doc scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity ownerId), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           },
@@ -3179,8 +3190,10 @@
            "@entity.id",
            "@user.id"
           ],
-          "create_policy": true,
-          "delete_policy": true
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -3213,7 +3226,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "Person.@read",
-           "message": "Person declares owner column(s) `id` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "Person declares owner column(s) `id` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on Person scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity id), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -3341,7 +3354,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "TicketB.@read",
-           "message": "TicketB declares owner column(s) `assignee` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "TicketB declares owner column(s) `assignee` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on TicketB scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity assignee), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -3470,7 +3483,7 @@
           {
            "code": "ORB_ENTITY_OWNER_COLUMN_UNSCOPED",
            "path": "TicketNote.@read",
-           "message": "TicketNote declares owner column(s) `author` pointing at the [identity] entity, but no @read directive — and an undeclared policy is ALLOW-ALL, not deny-all, so every viewer reads every row",
+           "message": "TicketNote declares owner column(s) `author` pointing at the [identity] entity, but no @read directive — and an undeclared policy denies every viewer step by default, so no viewer reads any row",
            "suggestion": "declare @read on TicketNote scoping rows to the viewer, e.g. @read [\"=\", (object/get @entity author), @user.id] — or, when visibility genuinely depends on a DIFFERENT entity (a membership/enrolment join a per-row predicate cannot express), omit @read and state that reason in a comment on the entity, citing R-ENTITY-ACCESS-NO-COLLECTION-AGGREGATE-BINDING",
            "severity": "error"
           }
@@ -3518,9 +3531,13 @@
            }
           ],
           "access_waivers": {
-           "read": "fixture: not the entity under test",
            "create": "fixture: creation is not what this case checks"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -4490,8 +4507,10 @@
             "@user.id"
            ]
           ],
-          "update_policy": true,
-          "delete_policy": true
+          "access_waivers": {
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -4944,7 +4963,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@update",
-           "message": "persistent entity `Note` declares @create but no @update — an undeclared policy is ALLOW-ALL, so every visitor may update every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @create but no @update — an undeclared policy denies every viewer step by default, so no visitor may update any row, and nothing in the program says so",
            "suggestion": "declare who may update Note: `@update <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -4952,7 +4971,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@delete",
-           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy is ALLOW-ALL, so every visitor may delete every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy denies every viewer step by default, so no visitor may delete any row, and nothing in the program says so",
            "suggestion": "declare who may delete Note: `@delete <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -5078,7 +5097,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@create",
-           "message": "persistent entity `Note` declares @update but no @create — an undeclared policy is ALLOW-ALL, so every visitor may create rows, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @update but no @create — an undeclared policy denies every viewer step by default, so no visitor may create rows, and nothing in the program says so",
            "suggestion": "declare who may create Note: `@create <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -5086,7 +5105,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@delete",
-           "message": "persistent entity `Note` declares @update but no @delete — an undeclared policy is ALLOW-ALL, so every visitor may delete every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @update but no @delete — an undeclared policy denies every viewer step by default, so no visitor may delete any row, and nothing in the program says so",
            "suggestion": "declare who may delete Note: `@delete <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -5608,7 +5627,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@delete",
-           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy is ALLOW-ALL, so every visitor may delete every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy denies every viewer step by default, so no visitor may delete any row, and nothing in the program says so",
            "suggestion": "declare who may delete Note: `@delete <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -5655,9 +5674,12 @@
             }
            }
           ],
-          "access_waivers": {
-           "read": "visibility follows the Ticket"
-          }
+          "access_waivers": {},
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -5710,7 +5732,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "TicketReply.@create",
-           "message": "persistent entity `TicketReply` declares no @create — an undeclared policy is ALLOW-ALL, so every visitor, signed in or not, may create rows, and nothing in the program says so",
+           "message": "persistent entity `TicketReply` declares no @create — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, may create rows, and nothing in the program says so",
            "suggestion": "declare who may create TicketReply: `@create <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "TicketReply"
@@ -5759,9 +5781,13 @@
            }
           ],
           "access_waivers": {
-           "read": "visibility follows the Ticket",
            "create": "rows are written only by the server seeding job"
-          }
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
          },
          "traits": []
         },
@@ -5929,7 +5955,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@update",
-           "message": "persistent entity `Note` declares @create but no @update — an undeclared policy is ALLOW-ALL, so every visitor may update every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @create but no @update — an undeclared policy denies every viewer step by default, so no visitor may update any row, and nothing in the program says so",
            "suggestion": "declare who may update Note: `@update <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -5937,7 +5963,7 @@
           {
            "code": "ORB_ENTITY_WRITE_UNDECLARED",
            "path": "Note.@delete",
-           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy is ALLOW-ALL, so every visitor may delete every row, and nothing in the program says so",
+           "message": "persistent entity `Note` declares @create but no @delete — an undeclared policy denies every viewer step by default, so no visitor may delete any row, and nothing in the program says so",
            "suggestion": "declare who may delete Note: `@delete <predicate>` (for example the predicate its other write directives use)",
            "severity": "error",
            "entity": "Note"
@@ -6106,7 +6132,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6126,7 +6151,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6176,9 +6204,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6188,7 +6213,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -6266,7 +6296,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6289,7 +6318,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6339,9 +6371,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6351,7 +6380,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -6419,7 +6453,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6439,7 +6472,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6490,9 +6526,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6502,7 +6535,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -6570,7 +6608,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6590,7 +6627,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6640,9 +6680,6 @@
            "@user.role",
            "anonymous"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6652,7 +6689,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -6720,7 +6762,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6732,7 +6773,10 @@
             "type": "string"
            }
           ],
-          "update_policy": false
+          "update_policy": false,
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6782,9 +6826,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6794,7 +6835,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -6862,7 +6908,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -6882,7 +6927,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -6937,9 +6985,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -6949,7 +6994,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -7027,7 +7077,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -7047,7 +7096,10 @@
             "id"
            ],
            "@user.id"
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor"
+          }
          },
          "traits": [
           {
@@ -7097,9 +7149,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -7109,7 +7158,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -7177,7 +7231,6 @@
            ],
            "@user.id"
           ],
-          "create_policy": true,
           "delete_policy": false,
           "fields": [
            {
@@ -7190,7 +7243,8 @@
            }
           ],
           "access_waivers": {
-           "update": "the person row is changed only by the server"
+           "update": "the person row is changed only by the server",
+           "create": "fixture: open to every visitor"
           }
          },
          "traits": [
@@ -7241,9 +7295,6 @@
            "@user.tier",
            "pro"
           ],
-          "create_policy": true,
-          "update_policy": true,
-          "delete_policy": true,
           "fields": [
            {
             "name": "id",
@@ -7253,7 +7304,12 @@
             "name": "title",
             "type": "string"
            }
-          ]
+          ],
+          "access_waivers": {
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor",
+           "delete": "fixture: open to every visitor"
+          }
          },
          "traits": []
         }
@@ -7291,6 +7347,2877 @@
            "severity": "error",
            "entity": "Person",
            "field": "tier"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "g-cross-951-a-viewer-owned-field-in-a-program-with-no-identity-entity-is-not-an-owner-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "NoteOrbital",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "create_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "access_waivers": {
+           "update": "fixture: written once",
+           "delete": "fixture: kept"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-g-cross-951-a-text-owner-field-beside-an-identity-entity-is-still-reported",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "NoteOrbital",
+         "entity": {
+          "name": "Note",
+          "persistence": "persistent",
+          "collection": "notes",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "create_policy": [
+           "or",
+           [
+            "=",
+            "@user.roster",
+            false
+           ],
+           [
+            "=",
+            [
+             "object/get",
+             "@entity",
+             "ownerId"
+            ],
+            "@user.id"
+           ]
+          ],
+          "access_waivers": {
+           "update": "fixture: written once",
+           "delete": "fixture: kept"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OWNER_FIELD_NOT_IDENTITY_TYPED",
+           "path": "Note.@read[2]",
+           "message": "`Note.ownerId` is compared to `@user.id` but is not a relation to the [identity] entity `Person` — it is `string`. Viewer ids are only ever stamped onto declared relations, so this predicate matches no row and the directive denies everyone.",
+           "entity": "Note",
+           "field": "ownerId",
+           "suggestion": "Type `ownerId` as a relation to Person (`ownerId : Person`), or compare against the field the viewer value actually lives in",
+           "severity": "error"
+          },
+          {
+           "code": "ORB_S_OWNER_FIELD_NOT_IDENTITY_TYPED",
+           "path": "Note.@create[2]",
+           "message": "`Note.ownerId` is compared to `@user.id` but is not a relation to the [identity] entity `Person` — it is `string`. Viewer ids are only ever stamped onto declared relations, so this predicate matches no row and the directive denies everyone.",
+           "entity": "Note",
+           "field": "ownerId",
+           "suggestion": "Type `ownerId` as a relation to Person (`ownerId : Person`), or compare against the field the viewer value actually lives in",
+           "severity": "error"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-or-arm-reading-no-user-fact-admits-the-anonymous-viewer",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "public",
+            "type": "boolean"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@entity.ownerId",
+            "@user.id"
+           ],
+           [
+            "=",
+            "@entity.public",
+            true
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ANONYMOUS_ADMITTED",
+           "path": "Doc.@read",
+           "message": "arm 2 of `Doc.@read` reads no @user fact, so it admits the anonymous viewer: [\"=\",\"@entity.public\",true]",
+           "suggestion": "Say who this arm admits: add an @user test to the arm (for example `(!= @user.id \"anonymous\")` for signed-in viewers), or, to open the rows to every visitor, use `@read none \"<reason>\"`, or, when this arm admits anonymous viewers on purpose, add `@read public \"<reason>\"` beside the predicate",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "read-public-states-the-anonymous-arm-on-purpose",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "public",
+            "type": "boolean"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@entity.ownerId",
+            "@user.id"
+           ],
+           [
+            "=",
+            "@entity.public",
+            true
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks",
+           "read_public": "Public docs are the published page every visitor reads."
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-an-or-arm-testing-the-user-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "public",
+            "type": "boolean"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@entity.ownerId",
+            "@user.id"
+           ],
+           [
+            "and",
+            [
+             "=",
+             "@entity.public",
+             true
+            ],
+            [
+             "!=",
+             "@user.id",
+             "anonymous"
+            ]
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-or-arm-reading-no-user-fact-without-an-identity-entity-adds-no-anonymous-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "public",
+            "type": "boolean"
+           }
+          ],
+          "read_policy": [
+           "or",
+           [
+            "=",
+            "@entity.ownerId",
+            "@user.id"
+           ],
+           [
+            "=",
+            "@entity.public",
+            true
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OWNER_FIELD_NOT_IDENTITY_TYPED",
+           "path": "Doc.@read[1]",
+           "message": "`Doc.ownerId` is compared to `@user.id` but is not a relation to the [identity] entity `@user` — it is a relation to `Person`. Viewer ids are only ever stamped onto declared relations, so this predicate matches no row and the directive denies everyone.",
+           "entity": "Doc",
+           "field": "ownerId",
+           "suggestion": "Type `ownerId` as a relation to @user (`ownerId : @user`), or compare against the field the viewer value actually lives in",
+           "severity": "error"
+          },
+          {
+           "code": "ORB_S_ACCESS_POLICY_REQUIRES_IDENTITY",
+           "path": "Doc.@read",
+           "message": "`@read` on entity `Doc` reads `@user`, but this program declares no [identity] entity. An access directive needs a real roster to resolve against — declare `[identity]` on the entity that models your app's viewer.",
+           "suggestion": "Tag your user-directory entity `[persistent: <collection>, identity]`.",
+           "severity": "error"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-an-at-read-none-waiver-is-not-an-arm",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "ownerId",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "public",
+            "type": "boolean"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks",
+           "read": "fixture: open to every visitor"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "Doc.@read",
+           "message": "`Doc` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads Doc: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-updated-by-a-persist-without-an-update-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@update",
+           "message": "persistent entity `Doc` is written by `persist update` but declares no @update — an undeclared policy denies every viewer step by default, so no visitor may update any row, and nothing in the program says so",
+           "suggestion": "this program signs no one in: state who may update with `@update (or (= @user.roster false) (!= @user.role \"anonymous\"))` (open while the program signs no one in, signed-in viewers once it does), or `@update none \"<why anyone may update>\"` when every visitor is meant to",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-deleted-by-a-persist-batch-without-a-delete-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "batch",
+                [
+                 "list",
+                 [
+                  "delete",
+                  "Doc",
+                  {
+                   "id": "@payload.id"
+                  }
+                 ]
+                ]
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@delete",
+           "message": "persistent entity `Doc` is written by `persist delete` but declares no @delete — an undeclared policy denies every viewer step by default, so no visitor may delete any row, and nothing in the program says so",
+           "suggestion": "this program signs no one in: state who may delete with `@delete (or (= @user.roster false) (!= @user.role \"anonymous\"))` (open while the program signs no one in, signed-in viewers once it does), or `@delete none \"<why anyone may delete>\"` when every visitor is meant to",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-upserted-by-a-persist-without-an-update-policy-is-a-finding",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "upsert",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_ENTITY_WRITE_UNDECLARED",
+           "path": "Doc.@update",
+           "message": "persistent entity `Doc` is written by `persist update` but declares no @update — an undeclared policy denies every viewer step by default, so no visitor may update any row, and nothing in the program says so",
+           "suggestion": "this program signs no one in: state who may update with `@update (or (= @user.roster false) (!= @user.role \"anonymous\"))` (open while the program signs no one in, signed-in viewers once it does), or `@update none \"<why anyone may update>\"` when every visitor is meant to",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-entity-with-update-none-waiver-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor",
+           "update": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "update",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-op-no-persist-performs-is-not-required",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "title",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: open to every visitor",
+           "create": "fixture: open to every visitor"
+          }
+         },
+         "traits": [
+          {
+           "name": "Writer",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "persist",
+                "create",
+                "Doc",
+                {
+                 "id": "@payload.id",
+                 "title": "x"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ],
+         "pages": [
+          {
+           "name": "Home",
+           "path": "/",
+           "traits": [
+            {
+             "ref": "Writer"
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-a-held-read-over-a-membership-entity-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           },
+           {
+            "name": "member",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-held-read-that-is-not-entity-dot-field-is-malformed",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           },
+           {
+            "name": "member",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "`@held.ChannelMember` is not a legal @held read: the only shape is `@held.<Entity>.<field>`, the values of <field> over the viewer's own rows of <Entity>.",
+           "suggestion": "Write @held.<Entity>.<field>, naming an entity of this program and one of its fields.",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-held-read-of-an-unknown-entity-holds-nothing",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.Nope.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           },
+           {
+            "name": "member",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "`Nope` is not an entity of this program, so `@held.Nope.<field>` holds nothing and the directive refuses everyone.",
+           "suggestion": "Name an entity declared in this program in place of `Nope`",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-held-read-of-an-unknown-field-holds-nothing",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.room",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           },
+           {
+            "name": "member",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "`room` is not a field of entity `ChannelMember`, so `@held.ChannelMember.room` holds nothing and the directive refuses everyone.",
+           "suggestion": "Declare `room` on entity ChannelMember, or name a field it already declares",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-held-read-of-an-entity-with-no-identity-relation-holds-nothing",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "entity `ChannelMember` has no relation field to the [identity] entity, so the viewer owns no rows of it and every `@held.ChannelMember.<field>` holds nothing.",
+           "suggestion": "Declare on `ChannelMember` one field typed as a relation to the [identity] entity: the viewer's membership row",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "an-held-read-of-an-entity-with-two-identity-relations-is-ambiguous",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "ChannelMember",
+          "persistence": "persistent",
+          "collection": "channelmembers",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           },
+           {
+            "name": "member",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           },
+           {
+            "name": "invitedBy",
+            "type": "string",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "entity `ChannelMember` has more than one relation field to the [identity] entity (member, invitedBy), so which rows are the viewer's is ambiguous and every `@held.ChannelMember.<field>` holds nothing.",
+           "suggestion": "Keep one relation field to the [identity] entity on `ChannelMember`",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "a-read-none-entity-in-a-program-with-an-identity-entity-is-an-error",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: every visitor",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_OPEN_READ_IN_ROSTER_PROGRAM",
+           "path": "Doc.@read",
+           "message": "`Doc` declares `@read none` in a program with an [identity] entity, so every visitor, signed in or not, reads every row of it",
+           "suggestion": "State who reads Doc: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers), or, when every visitor is meant to read it, add `@read public \"<reason>\"` beside a predicate",
+           "severity": "error",
+           "entity": "Doc"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "G-STD-559 (owner B+C): in a program with an [identity] entity `@read none` opens the rows to every visitor, so it is reported"
+  },
+  {
+   "id": "a-predicate-read-in-a-program-with-an-identity-entity-passes",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "control: a program with an [identity] entity whose other entity states a predicate @read is not reported"
+  },
+  {
+   "id": "a-read-none-entity-in-a-program-without-an-identity-entity-passes",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "DocOrbital",
+         "entity": {
+          "name": "Doc",
+          "persistence": "persistent",
+          "collection": "docs",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "read": "fixture: every visitor",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ],
+   "note": "control: with no [identity] entity there is no signed-in viewer, so `@read none` is every visitor on purpose"
+  },
+  {
+   "id": "silent-once-read-public-with-a-reason-is-declared",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "TicketOrbital",
+         "entity": {
+          "name": "Ticket",
+          "persistence": "persistent",
+          "collection": "tickets",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "assignee",
+            "type": "relation",
+            "relation": {
+             "entity": "Person"
+            }
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks",
+           "read_public": "fixture: tickets are public by design"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "a-held-read-over-an-expects-stub-that-declares-the-fields-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "MemberAnchor",
+          "persistence": "persistent",
+          "collection": "memberanchors",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": [],
+         "expects": [
+          {
+           "kind": "entity",
+           "name": "ChannelMember",
+           "shape": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true
+            },
+            {
+             "name": "channel",
+             "type": "string"
+            },
+            {
+             "name": "member",
+             "type": "relation",
+             "relation": {
+              "entity": "Person",
+              "cardinality": "one"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-a-held-read-over-an-expects-stub-without-the-field-is-still-refused",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.room",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "MemberAnchor",
+          "persistence": "persistent",
+          "collection": "memberanchors",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": [],
+         "expects": [
+          {
+           "kind": "entity",
+           "name": "ChannelMember",
+           "shape": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true
+            },
+            {
+             "name": "channel",
+             "type": "string"
+            },
+            {
+             "name": "member",
+             "type": "relation",
+             "relation": {
+              "entity": "Person",
+              "cardinality": "one"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "`room` is not a field of entity `ChannelMember`, so `@held.ChannelMember.room` holds nothing and the directive refuses everyone.",
+           "suggestion": "Declare `room` on entity ChannelMember, or name a field it already declares",
+           "severity": "error",
+           "entity": "ChatMessage"
           }
          ],
          "scope": ""

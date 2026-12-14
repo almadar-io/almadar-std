@@ -1,0 +1,21 @@
+app lint-string-binding-spec [
+  version: "1.0.0",
+  description: "Design contract for the `orb lint string-binding <file>` command: a string is literal text everywhere (owner 2026-12-01), so a string literal that carries an `@binding` inside other text, such as \"Hello @user.name\", is ORB_STRING_INLINE_BINDING. It lowers the file with program/read, asks the shared lint index for the typed nodes of every transition guard and effect and every tick effect of every inline trait, and reports each inline binding node whose root is a language root. A whole-string binding such as \"@entity.name\" is a binding and stays; text with an at sign that is no language root, such as an email address, is plain text. Clean answers `lint string-binding: clean` (status 200, exit 0); findings answer status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintStringBindingSpec {
+  expects trait OrbLintStringBinding {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintStringBindingCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintStringBinding, OrbLintStringBindingCli
+}

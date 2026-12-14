@@ -33,10 +33,10 @@ orbital EscalatingDecisionOrbital {
 
   ;; Mirrors @almadar/core's ContractViolation (ml-contract.ts) — the shape
   ;; contract/violations actually returns for R4's outputContract guard.
-  type ContractShapeMismatch = { type : "shape_mismatch", expected : [int]!, actual : [int]! }
-  type ContractRangeViolation = { type : "range_violation", dim : int!, min : float!, max : float!, actualMin : float!, actualMax : float! }
-  type ContractNotATensor = { type : "not_a_tensor", actualType : string! }
-  type ContractViolation = ContractShapeMismatch | ContractRangeViolation | ContractNotATensor
+  type ShapeMismatchViolation = { type : "shape_mismatch", expected : [int]!, actual : [int]! }
+  type RangeViolationDetail = { type : "range_violation", dim : int!, min : float!, max : float!, actualMin : float!, actualMax : float! }
+  type NotATensorViolation = { type : "not_a_tensor", actualType : string! }
+  type ContractViolation = ShapeMismatchViolation | RangeViolationDetail | NotATensorViolation
 
   ;; The entry holds no request data: the whole DECIDE payload travels down
   ;; the chain as `request`, so there is nothing for this trait to remember.
@@ -77,7 +77,7 @@ orbital EscalatingDecisionOrbital {
     matchScore       : float     = 0
     matchMargin      : float     = 0
     reason           : string    = ""
-    request          : DecisionRequest = {}
+    request          : DecisionRequest? = { candidate: "", key: "", accepted: [], categories: [] }
     status           : "idle" | "embedding" | "resolved" = idle
   }
 
@@ -87,7 +87,7 @@ orbital EscalatingDecisionOrbital {
     confidence : float                = 0
     violations : [ContractViolation]  = []
     reason     : string               = ""
-    request    : DecisionRequest      = {}
+    request    : DecisionRequest?     = { candidate: "", key: "", accepted: [], categories: [] }
     status     : "idle" | "inferring" | "resolved" = idle
   }
 
@@ -97,7 +97,7 @@ orbital EscalatingDecisionOrbital {
     confidence   : float    = 0
     reasoning    : string   = ""
     errorMessage : string   = ""
-    request      : DecisionRequest = {}
+    request      : DecisionRequest? = { candidate: "", key: "", accepted: [], categories: [] }
     status       : "idle" | "classifying" | "done" = idle
   }
 
@@ -136,7 +136,7 @@ orbital EscalatingDecisionOrbital {
     listens {
       LadderEntry.RUNGS_RESET -> RESET
       ClassifyLlm.LLM_EMBED_RESULT -> EMBEDDED
-      ClassifyLlm.LLM_FAILED -> EMBED_FAILED
+      ClassifyLlm.LLM_FAILED -> EMBED_FAILED when (= ?key "embed")
       EMBEDDED {
         embeddings : [[number]]!
       }
@@ -189,7 +189,7 @@ orbital EscalatingDecisionOrbital {
     listens {
       LadderEntry.RUNGS_RESET -> RESET
       ClassifyLlm.LLM_CLASSIFY_RESULT -> CLASSIFIED_RAW
-      ClassifyLlm.LLM_FAILED -> CLASSIFY_CALL_FAILED
+      ClassifyLlm.LLM_FAILED -> CLASSIFY_CALL_FAILED when (= ?key "classify")
       CLASSIFIED_RAW {
         category   : string!
         confidence : number!

@@ -27,7 +27,7 @@ orbital AppLayoutOrbital {
     layoutRoute : string @intrinsic @description "The path the route mount opened." = ""
   }
 
-  trait AppLayout -> @rebindable AppLayoutData   [optimistic]{
+  trait AppLayout -> @rebindable AppLayoutData {
     initial: composing
 
     state composing {
@@ -44,6 +44,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [@config.contentTrait]
@@ -92,6 +93,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [{
@@ -125,7 +127,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-      LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
+      LAYOUT_MOUNTED -> composing when (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))
         (set @entity.layoutRoute (default ?route ""))
         (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
@@ -135,6 +137,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [@config.contentTrait]
@@ -163,7 +166,7 @@ orbital AppLayoutOrbital {
             user: (if (validate/required @config.viewerName) { avatar: @config.viewerAvatar, email: (if (validate/required @config.viewerCaption) @config.viewerCaption @config.viewerEmail), name: @config.viewerName } null)
           }]
         })
-      LAYOUT_MOUNTED -> composing when (and (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener ""))) (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole))))
+      LAYOUT_MOUNTED -> composing when (not (or (= (array/len @config.allowedRoles) 0) (array/includes @config.allowedRoles @config.viewerRole)))
         (set @entity.layoutRoute (default ?route ""))
         (when (validate/required @config.viewerLanguage) (locale/set (default @config.viewerLanguage "") { emit: { success: LOCALE_RESTORED, failure: LOCALE_REFUSED }, ifUnbound: true }))
         (render-ui main {
@@ -173,6 +176,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [{
@@ -216,6 +220,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [@config.contentTrait]
@@ -254,6 +259,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [@config.contentTrait]
@@ -292,6 +298,7 @@ orbital AppLayoutOrbital {
           type: box
           children: [{
             appName: @config.appName
+            homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
               children: [@config.contentTrait]
@@ -356,9 +363,8 @@ orbital AppLayoutOrbital {
       LOCALE_REFUSED -> composing
         (notify error (default ?error ""))
       SIGN_OUT -> composing
-        (emit SIGNED_OUT { })
+        (emit @config.signedOutEvent { })
         (when (array/includes @config.signOutNoticeRoles @user.role) (notify info @config.signOutNotice))
-        (auth/sign-out)
     }
 
     emits {
@@ -391,7 +397,7 @@ orbital AppLayoutOrbital {
         @synonyms "query, find, lookup"
         @tier "domain"
       NOTIFY_CLICK -> external {
-        id : string
+        id : string?
       }
         @description "A user interacted with a notification."
         @synonyms "click, tap, select"
@@ -432,9 +438,9 @@ orbital AppLayoutOrbital {
         @description "The picked code is not one of the program's locales."
         @tier "internal"
       LAYOUT_MOUNTED { route : string!, traits : [string]?, listener : string? }
-        @description "A route mount named the path it opened (the $MOUNT payload), for the language buttons; a layout runs it only when it is one of the mounted page's traits (listener), or when the host names no listener."
+        @description "A route mount named the path it opened (the $MOUNT payload), for the language buttons; the listen delivers it only to a layout that is one of the mounted page's traits (listener), or when the host names no listener."
         @tier "internal"
-      $MOUNT -> LAYOUT_MOUNTED
+      $MOUNT -> LAYOUT_MOUNTED when (or (not (validate/required ?listener)) (array/includes (default ?traits []) (default ?listener "")))
       UNREAD_COUNTED {
         items : [NotificationSpec]!
       }
@@ -489,16 +495,16 @@ orbital AppLayoutOrbital {
     }
 
     config {
-      contentTrait : trait
+      contentTrait : trait?
         @label "Content trait"
         @description "Trait rendered inside the app layout content area"
         @tier "presentation"
-      sidebarTrait : trait
+      sidebarTrait : trait?
         @label "Sidebar trait"
         @description "Optional trait rendered in the sidebar between the nav links and the footer — the Notion/Confluence-style always-visible page tree; scrolls independently. Unset renders plain nav only."
         @synonyms "sidebar tree, nav tree, page tree in sidebar, hierarchy rail"
         @tier "presentation"
-      headerTrait : trait
+      headerTrait : trait?
         @label "Header trait"
         @description "Optional trait rendered in the top bar, right before the theme toggle and the topBarActions: a theme picker, a workspace switcher or any control that belongs on every page. Unset leaves the top bar as it is."
         @synonyms "header control, top bar content, header slot, toolbar trait"
@@ -512,6 +518,10 @@ orbital AppLayoutOrbital {
         @label "What should this app be called?"
         @description "Name shown in the top-left of the chrome header."
         @synonyms "app title, product name, brand name, application name, site name"
+        @tier "presentation"
+      homeHref : string = "/"
+        @label "Where the brand link goes"
+        @description "The path the app name and logo link to. A program with no root page sets it to a page it declares."
         @tier "presentation"
       logoSrc : string = ""
         @label "Logo image"
@@ -532,6 +542,10 @@ orbital AppLayoutOrbital {
         @description "Text shown under the viewer's name in the account menu in place of the email (for example the viewer's role and what it sees); empty shows the email."
         @synonyms "account menu subtitle, role label, persona caption"
         @tier "presentation"
+      signedOutEvent : event = SIGNED_OUT
+        @label "Signed out event"
+        @description "The event the layout emits as the viewer chooses Sign out; AppLayoutSignOut, the layout's client sibling, hears it and ends the session in the browser."
+        @tier "internal"
       signOutNotice : string = ""
         @label "Notice shown when the viewer signs out"
         @description "A message the viewer sees as they choose Sign out; empty shows none."
@@ -633,11 +647,11 @@ orbital AppLayoutOrbital {
         @tier "presentation"
       notificationClickEvent : event = NOTIFY_PICKED
         @label "Notification click event"
+        @tier "internal"
+        @description "Internal event the bell fires on click; the layout answers by emitting NOTIFY_CLICK, which is what a notification panel or any consumer listens to"
       notificationItemEvent : event = NOTIFY_ITEM_PICKED
         @label "Notification row event"
         @description "Internal event a row in the bell's list fires; the layout opens the row's link (or notificationsPath) and emits NOTIFY_CLICK with its id."
-        @tier "internal"
-        @description "Internal event the bell fires on click; the layout answers by emitting NOTIFY_CLICK, which is what a notification panel or any consumer listens to"
         @tier "internal"
       layoutPattern : pattern = dashboard-layout
         @label "Layout pattern"
@@ -765,9 +779,9 @@ orbital AppLayoutOrbital {
         })
       UnreadRowsLoaded -> idle
         (emit UNREAD_COUNTED { items: (array/map ?data (fn row { id: @row.id, message: (default @row.message ""), createdAt: (if (validate/required @row.recordedAt) (time/format @row.recordedAt "YYYY-MM-DDTHH:mm:ss") ""), read: false, link: (default @row.link "") })) })
-      NOTIFY_OPENED -> idle when (and @config.enabled (validate/required (default ?id "")))
+      NOTIFY_OPENED -> idle when (and @config.enabled (validate/required ?id))
         (persist update AppLayoutUnread { id: ?id, read: true } { emit: { success: UnreadRowRead, failure: UnreadLoadFailed } })
-      NOTIFY_OPENED -> idle when (not (and @config.enabled (validate/required (default ?id ""))))
+      NOTIFY_OPENED -> idle when (not (and @config.enabled (validate/required ?id)))
       UnreadRowRead -> idle
         (fetch AppLayoutUnread {
           limit: @config.maxUnread
@@ -830,5 +844,26 @@ orbital AppLayoutOrbital {
     }
   }
 
-  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter
+  entity AppLayoutSignOutData [runtime] {
+    id : string!
+  }
+
+  ;; Signing out is browser work (a host ask), so it runs in a client sibling the layout pulls through signOutEvent.
+  trait AppLayoutSignOut -> AppLayoutSignOutData [client] {
+    initial: ready
+
+    state ready {
+      END_SESSION -> ready
+        (auth/sign-out)
+    }
+
+    listens {
+      END_SESSION { }
+        @description "The layout emitted SIGNED_OUT; the browser ends the session."
+        @tier "internal"
+      AppLayout.SIGNED_OUT -> END_SESSION
+    }
+  }
+
+  page "/app-layout" as AppLayoutPage -> AppLayout, UnreadCounter, AppLayoutSignOut
 }

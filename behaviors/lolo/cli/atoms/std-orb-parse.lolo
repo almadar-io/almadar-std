@@ -25,7 +25,7 @@ orbital OrbParseOrbital {
     }
   }
 
-  trait OrbParse -> ParseRun [optimistic] {
+  trait OrbParse -> ParseRun {
     initial: ready
 
     state ready {
@@ -58,7 +58,7 @@ orbital OrbParseOrbital {
       PARSE_ANSWERED -> internal {
         status : number!
         body : string!
-        stderr : string
+        stderr : string?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
@@ -99,7 +99,7 @@ orbital OrbParseOrbital {
     }
   }
 
-  trait ParseEngine -> ParseRun [optimistic] {
+  trait ParseEngine -> ParseRun {
     initial: idle
 
     state idle {
@@ -117,26 +117,26 @@ orbital OrbParseOrbital {
       PARSE_UNREAD -> idle
         (emit PARSE_ANSWERED { status: 500, body: (str/concat "Parsing schema: " @entity.path), stderr: (str/concat "Error: " (default @payload.error "")) })
       PARSE_FILE -> reading
-        (program/read (bytes/to-string @payload.data) { key: "parse-program", emit: { success: PARSE_READ, failure: PARSE_UNREAD } })
+        (program/read (bytes/to-string @payload.value.data) { key: "parse-program", emit: { success: PARSE_READ, failure: PARSE_UNREAD } })
       PARSE_READ -> idle
-        (emit PARSE_ANSWERED { status: 200, body: (str/join (array/concat [(str/concat "Parsing schema: " @entity.path), (str/concat ""), (str/concat "Schema: " (object/get @payload.result "name"))] (if (!= (object/get @payload.result "version") null) [(str/concat "Version: " (object/get @payload.result "version"))] []) (if (!= (object/get @payload.result "description") null) [(str/concat "Description: " (object/get @payload.result "description"))] []) [(str/concat ""), (str/concat "Orbitals (" (array/len (default (object/get @payload.result "orbitals") [])) "):")] (array/flatten (array/map (default (object/get @payload.result "orbitals") []) (fn o (array/concat [(str/concat "  - " (object/get @o "name") " (entity: " (if (validate/string (object/get @o "entity")) (object/get @o "entity") (if (validate/object (object/get @o "entity")) (object/get (object/get @o "entity") "name") "")) ")"), (str/concat "    Fields: " (if (validate/string (object/get @o "entity")) 0 (if (validate/object (object/get @o "entity")) (array/len (default (object/get (object/get @o "entity") "fields") [])) 0))), (str/concat "    Traits: " (array/len (default (object/get @o "traits") [])))] (if (object/has @o "pages") [(str/concat "    Pages: " (array/len (default (object/get @o "pages") [])))] []))))))  "\n") })
+        (emit PARSE_ANSWERED { status: 200, body: (str/join (array/concat [(str/concat "Parsing schema: " @entity.path), (str/concat ""), (str/concat "Schema: " (object/get @payload.value "name"))] (if (!= (object/get @payload.value "version") null) [(str/concat "Version: " (object/get @payload.value "version"))] []) (if (!= (object/get @payload.value "description") null) [(str/concat "Description: " (object/get @payload.value "description"))] []) [(str/concat ""), (str/concat "Orbitals (" (array/len (default (object/get @payload.value "orbitals") [])) "):")] (array/flatten (array/map (default (object/get @payload.value "orbitals") []) (fn o (array/concat [(str/concat "  - " (object/get @o "name") " (entity: " (if (validate/string (object/get @o "entity")) (object/get @o "entity") (if (validate/object (object/get @o "entity")) (object/get (object/get @o "entity") "name") "")) ")"), (str/concat "    Fields: " (if (validate/string (object/get @o "entity")) 0 (if (validate/object (object/get @o "entity")) (array/len (default (object/get (object/get @o "entity") "fields") [])) 0))), (str/concat "    Traits: " (array/len (default (object/get @o "traits") [])))] (if (object/has @o "pages") [(str/concat "    Pages: " (array/len (default (object/get @o "pages") [])))] []))))))  "\n") })
     }
 
     emits {
       PARSE_ANSWERED -> external {
         status : number!
         body : string!
-        stderr : string
+        stderr : string?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       PARSE_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the source file."
         @tier "internal"
       PARSE_READ {
-        result : ParseProgram!
+        value : ParseProgram!
       }
         @description "program/read: the lowered program."
         @tier "internal"

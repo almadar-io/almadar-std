@@ -153,7 +153,48 @@ orbital RateBucketOrbital {
     initial: open
 
     state open {
-      INIT -> open
+      INIT -> refused when (<= @config.requestsPerMinute 0)
+        (emit CONFIGURE_REFUSED { limit: @config.requestsPerMinute })
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ThrottledStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      INIT -> refused when (and (> @config.requestsPerMinute 0) (< @config.windowSeconds 0))
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ThrottledStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      INIT -> open when (and (> @config.requestsPerMinute 0) (>= @config.windowSeconds 0))
         (set @entity.count 0)
         (set @entity.window @config.windowSeconds)
         (set @entity.resetIn @config.windowSeconds)
@@ -213,6 +254,33 @@ orbital RateBucketOrbital {
         (emit RATE_SCENE { scene: { status: "throttled", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
     }
 
+    state refused {
+      INIT -> refused
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ThrottledStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REQUEST -> refused when @config.enabled
+        (emit THROTTLED { requestId: @payload.requestId, resetIn: 0, limit: @config.requestsPerMinute, window: @config.windowSeconds })
+      REQUEST -> refused when (not @config.enabled)
+        (emit ADMITTED { requestId: @payload.requestId, remaining: 0, resetIn: 0, limit: @config.requestsPerMinute, window: @config.windowSeconds })
+    }
+
     listens {
       RateBucketRateLimiter.RESET_PRESSED -> RESET
       RateBucketRateLimiterRasm.RESET_PRESSED -> RESET
@@ -250,7 +318,7 @@ orbital RateBucketOrbital {
       CONFIGURE_REFUSED -> external {
         limit : number!
       }
-        @description "A CONFIGURE limit of zero or less was refused; the bucket keeps its limit."
+        @description "A CONFIGURE limit or a configured requestsPerMinute of zero or less was refused."
         @tier "primary"
       THROTTLED -> external {
         requestId : number!
@@ -278,12 +346,12 @@ orbital RateBucketOrbital {
         @tier "domain"
       requestsPerMinute : number = 60
         @label "Requests per minute"
-        @description "Requests a bucket admits per one-minute window; the next request throttles it, and each elapsed minute (or RESET) reopens it."
+        @description "Requests a bucket admits per one-minute window; the next request throttles it, and each elapsed minute (or RESET) reopens it. Must be > 0: a value of 0 or less refuses the configuration (CONFIGURE_REFUSED) and the limiter stays closed, throttling every request while enabled."
         @synonyms "rate limit, request cap, RPS, throttle threshold"
         @tier "domain"
       windowSeconds : number = 60
         @label "Window seconds"
-        @description "Length of one rate-limit window in seconds; the bucket counts down resetIn from it and reopens when it reaches zero."
+        @description "Length of one rate-limit window in seconds; the bucket counts down resetIn from it and reopens when it reaches zero. Must be >= 0: a negative value leaves the limiter closed, throttling every request while enabled."
         @synonyms "window, period, reset interval, rate limit window"
         @tier "domain"
     }

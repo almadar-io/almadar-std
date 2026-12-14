@@ -11771,6 +11771,285 @@
       ]
     },
     {
+      "id": "silent when the handler's own copy declares the emit a knob keeps off (llm-knobs-fixture's sibling LlmClients)",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "A",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "SIG",
+                                {}
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "SIG"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SIG",
+                          "scope": "internal"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "B",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "program/validate",
+                                "@payload.x",
+                                {
+                                  "emit": {
+                                    "success": "OTHER",
+                                    "failure": "NOPE"
+                                  }
+                                }
+                              ]
+                            ]
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "SIG"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "OTHER"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "NOPE"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "LATER",
+                            "effects": [
+                              [
+                                "emit",
+                                "SIG",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SIG",
+                          "scope": "internal"
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "A"
+                        },
+                        {
+                          "ref": "B"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [
+                "SIG"
+              ],
+              "B": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [],
+              "B": [
+                "SIG"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "an-explicitly-wired-handler-need-not-hear-an-emission-another-trait-routes",
       "steps": [
         {
@@ -13695,6 +13974,1019 @@
                       "path": "traits.C",
                       "message": "Trait 'C' listens for event 'GHOST' but no trait emits it",
                       "suggestion": "Ensure the event is emitted by another trait or remove the listener",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-669-an-external-emit-heard-only-as-another-orbitals-input-reaches-no-trait",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Em",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "EV",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "server",
+                      "emits": [
+                        {
+                          "event": "EV",
+                          "scope": "external"
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "AStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Em"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "Item",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Hr",
+                      "linkedEntity": "Item",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "EV",
+                            "input": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "EV"
+                          }
+                        ]
+                      },
+                      "dispatch": "server"
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "BStart",
+                      "path": "",
+                      "protocol": "http",
+                      "traits": [
+                        {
+                          "ref": "Hr"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "Em": [],
+              "Hr": []
+            },
+            "byEffect": {
+              "Em": [
+                "EV"
+              ],
+              "Hr": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "Em": [],
+              "Hr": []
+            },
+            "byEffect": {
+              "Em": [
+                "EV"
+              ],
+              "Hr": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.Em",
+                      "message": "Trait 'Em' emits 'EV' to its embedder and another trait declares 'EV' as an `-> input`, but no `listens` route delivers it: an input declaration is an entry point for callers, not a listener, so the emit reaches no trait",
+                      "suggestion": "Route it: add `*.EV -> <TRIGGER>` (or `Em.EV -> <TRIGGER>`) to the trait that declares the input",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-g-cross-669-a-wildcard-route-delivers-the-emit-to-the-input-trait",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Em",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "EV",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "server",
+                      "emits": [
+                        {
+                          "event": "EV",
+                          "scope": "external"
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "AStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Em"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "B",
+                  "entity": {
+                    "name": "Item",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Hr",
+                      "linkedEntity": "Item",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "events": [
+                          {
+                            "key": "EV",
+                            "input": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "EV"
+                          }
+                        ]
+                      },
+                      "dispatch": "server",
+                      "listens": [
+                        {
+                          "event": "EV",
+                          "triggers": "EV",
+                          "source": {
+                            "kind": "any"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "BStart",
+                      "path": "",
+                      "protocol": "http",
+                      "traits": [
+                        {
+                          "ref": "Hr"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "Em": [],
+              "Hr": []
+            },
+            "byEffect": {
+              "Em": [
+                "EV"
+              ],
+              "Hr": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "Em": [],
+              "Hr": []
+            },
+            "byEffect": {
+              "Em": [
+                "EV"
+              ],
+              "Hr": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "silent-when-the-handler-arm-cannot-fire-under-this-composition",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "A",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "SIG",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SIG"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "B",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "SIG"
+                          }
+                        ]
+                      },
+                      "dispatch": "client"
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "A"
+                        },
+                        {
+                          "ref": "B"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [
+                "SIG"
+              ],
+              "B": []
+            },
+            "arms": {
+              "A": [],
+              "B": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [],
+              "B": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-handler-arm-live-under-this-composition-still-reports",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "A",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "SIG",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "SIG"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "B",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "SIG"
+                          }
+                        ]
+                      },
+                      "dispatch": "client"
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "A"
+                        },
+                        {
+                          "ref": "B"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [
+                "SIG"
+              ],
+              "B": []
+            },
+            "arms": {
+              "A": [
+                "GO",
+                "INIT"
+              ],
+              "B": [
+                "INIT",
+                "SIG"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "A": [],
+              "B": []
+            },
+            "byEffect": {
+              "A": [],
+              "B": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_EMIT_UNROUTED_TO_HANDLER",
+                      "path": "orbitals.O.traits.A",
+                      "message": "Trait 'A' emits 'SIG' and trait 'B' has an arm for it, but no declared route delivers it — events reach another trait only through `listens`",
+                      "suggestion": "Add `listens { A.SIG -> SIG }` on 'B'",
                       "severity": "error"
                     }
                   ]

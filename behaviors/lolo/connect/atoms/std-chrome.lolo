@@ -64,7 +64,7 @@ orbital ChromeOrbital {
     downloadPath : string @description "The resolved download directory." = ""
     keyName : string @description "The key of the PAGE_KEY in flight." = ""
     shift : boolean @description "Shift is held for the PAGE_KEY in flight." = false
-    html : string @description "The HTML of the PAGE_PRINT_PDF in flight." = ""
+    html : string? @description "The HTML of the PAGE_PRINT_PDF in flight."
     keyNav : boolean @description "The key of the PAGE_KEY in flight activates controls, so the press waits for a navigation." = false
     dlGuid : string @description "Guid of the download in flight." = ""
     dlName : string @description "Suggested file name of the download in flight." = ""
@@ -196,7 +196,7 @@ orbital ChromeOrbital {
     }
   }
 
-  trait Chrome -> ChromeTab [optimistic] {
+  trait Chrome -> ChromeTab {
     initial: stopped
 
     state stopped {
@@ -319,25 +319,25 @@ orbital ChromeOrbital {
         (set @entity.stage "rp-profile")
         (os/realpath @config.profileDir { emit: { success: CHROME_PATH_RESOLVED, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-profile") (!= @config.preferences ""))
-        (set @entity.profilePath @payload.path)
+        (set @entity.profilePath @payload.value.path)
         (set @entity.stage "write-prefs")
         (os/write-file @config.preferencesFile (bytes/from-string @config.preferences) { emit: { success: CHROME_FILE_WROTE, failure: CHROME_HOST_FAILED } })
       CHROME_FILE_WROTE -> starting when (= @entity.stage "write-prefs")
         (set @entity.stage "mk-download")
         (os/mkdir @config.downloadDir true { emit: { success: CHROME_DIR_MADE, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-profile") (= @config.preferences ""))
-        (set @entity.profilePath @payload.path)
+        (set @entity.profilePath @payload.value.path)
         (set @entity.stage "mk-download")
         (os/mkdir @config.downloadDir true { emit: { success: CHROME_DIR_MADE, failure: CHROME_HOST_FAILED } })
       CHROME_DIR_MADE -> starting when (= @entity.stage "mk-download")
         (set @entity.stage "rp-download")
         (os/realpath @config.downloadDir { emit: { success: CHROME_PATH_RESOLVED, failure: CHROME_HOST_FAILED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-download") (!= @config.profileLockFile.path ""))
-        (set @entity.downloadPath @payload.path)
+        (set @entity.downloadPath @payload.value.path)
         (set @entity.stage "unlock")
         (os/remove @config.profileLockFile { emit: { success: CHROME_UNLOCKED, failure: CHROME_UNLOCKED } })
       CHROME_PATH_RESOLVED -> starting when (and (= @entity.stage "rp-download") (= @config.profileLockFile.path ""))
-        (set @entity.downloadPath @payload.path)
+        (set @entity.downloadPath @payload.value.path)
         (set @entity.stage "unlock")
         (emit CHROME_UNLOCKED {})
       CHROME_UNLOCKED -> starting when (= @entity.stage "unlock")
@@ -497,17 +497,17 @@ orbital ChromeOrbital {
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "elshot") (set @entity.callerKey @payload.key) (set @entity.stage "el-doc") (set @entity.selector @payload.selector) (set @entity.shotMargin (default @payload.margin @config.elementMargin)) (set @entity.shotFormat (default @payload.format "png")) (set @entity.shotQuality (default @payload.quality null))
         (emit CDP_COMMAND { key: "el-doc" method: "DOM.getDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { depth: 0 }) })
-      PAGE_PRELOAD -> ready when (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
+      PAGE_PRELOAD -> ready when (or (not (validate/required @config.scriptDir)) (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
         (emit PAGE_CALL_OPENED { key: @payload.key })
-        (emit PAGE_FAILED { key: @payload.key error: "the script path must be relative and stay under scriptDir" code: "bad-script" })
-      PAGE_PRELOAD -> busy when (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../")))
+        (emit PAGE_FAILED { key: @payload.key error: (if (validate/required @config.scriptDir) "the script path must be relative and stay under scriptDir" "the scriptDir knob is not set, so no script file can be read") code: "bad-script" })
+      PAGE_PRELOAD -> busy when (and (validate/required @config.scriptDir) (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))))
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "preload") (set @entity.callerKey @payload.key) (set @entity.stage "preload-read")
         (os/read-file { anchor: "cwd", path: (str/concat @config.scriptDir @payload.script) } { emit: { success: CHROME_FILE_READ, failure: CHROME_HOST_FAILED } })
-      PAGE_INJECT -> ready when (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
+      PAGE_INJECT -> ready when (or (not (validate/required @config.scriptDir)) (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))
         (emit PAGE_CALL_OPENED { key: @payload.key })
-        (emit PAGE_FAILED { key: @payload.key error: "the script path must be relative and stay under scriptDir" code: "bad-script" })
-      PAGE_INJECT -> busy when (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../")))
+        (emit PAGE_FAILED { key: @payload.key error: (if (validate/required @config.scriptDir) "the script path must be relative and stay under scriptDir" "the scriptDir knob is not set, so no script file can be read") code: "bad-script" })
+      PAGE_INJECT -> busy when (and (validate/required @config.scriptDir) (not (or (os/path-is-absolute @payload.script) (== (os/path-normalize @payload.script) "..") (str/startsWith (os/path-normalize @payload.script) "../"))))
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "inject") (set @entity.callerKey @payload.key) (set @entity.stage "inject-read")
         (os/read-file { anchor: "cwd", path: (str/concat @config.scriptDir @payload.script) } { emit: { success: CHROME_FILE_READ, failure: CHROME_HOST_FAILED } })
@@ -759,10 +759,10 @@ orbital ChromeOrbital {
             (if (or (= @r null) (= @b null)) (emit PAGE_FAILED { key: @entity.callerKey error: "Printing answered an unexpected shape" code: "bad-reply" }) (emit PAGE_PDF_PRINTED { key: @entity.callerKey pdf: @b }))))
       CHROME_FILE_READ -> busy when (= @entity.stage "inject-read")
         (set @entity.stage "inject")
-        (emit CDP_COMMAND { key: "inject" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (bytes/to-string @payload.data) }) })
+        (emit CDP_COMMAND { key: "inject" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (bytes/to-string @payload.value.data) }) })
       CHROME_FILE_READ -> busy when (= @entity.stage "preload-read")
         (set @entity.stage "preload")
-        (emit CDP_COMMAND { key: "preload" method: "Page.addScriptToEvaluateOnNewDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { source: (bytes/to-string @payload.data) }) })
+        (emit CDP_COMMAND { key: "preload" method: "Page.addScriptToEvaluateOnNewDocument" sessionId: @entity.sessionId paramsJson: (json/stringify { source: (bytes/to-string @payload.value.data) }) })
       CHROME_REPLY -> ready when (= @payload.key "inject")
         (let ((r (json/parse @payload.frame InjectReply)))
           (if (= @r null) (emit PAGE_FAILED { key: @entity.callerKey error: "Runtime.evaluate answered an unexpected shape" code: "bad-reply" }) (if (!= @r.result.exceptionDetails null) (emit PAGE_FAILED { key: @entity.callerKey error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) code: "script-error" }) (emit PAGE_INJECTED { key: @entity.callerKey }))))
@@ -1011,7 +1011,7 @@ orbital ChromeOrbital {
         @description "Internal: os/mkdir answered."
         @tier "internal"
       CHROME_PATH_RESOLVED -> internal {
-        path : string!
+        value : { path : string! }!
       }
         @description "Internal: os/realpath answered."
         @tier "internal"
@@ -1022,7 +1022,7 @@ orbital ChromeOrbital {
         @description "Internal: the profile's stale SingletonLock was removed, or there was none (a lock left by a Chrome that died, say in a replaced container, makes the next launch refuse the profile)."
         @tier "internal"
       CHROME_FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: os/read-file answered."
         @tier "internal"
@@ -1080,11 +1080,11 @@ orbital ChromeOrbital {
         @label "Debugging port"
         @description "The remote debugging port Chrome is launched with. The composed daemon probe and the CDP connection read their own port: a composer that changes this knob also sets readyPort of ChromeDaemon and port of CdpHttp and CdpWs to the same number, and grants net 127.0.0.1 on it."
         @tier "infra"
-      profileDir : ChromePath
+      profileDir : ChromePath!
         @label "Profile directory"
         @description "The anchored directory Chrome keeps its user profile in, created when missing; Required, no default. The composer grants fs create and read on it."
         @tier "domain"
-      downloadDir : ChromePath
+      downloadDir : ChromePath!
         @label "Download directory"
         @description "The anchored directory downloads are saved in, created when missing; Required, no default. A name already taken is saved by Chrome under a numbered name, and the path reported is the one Chrome names."
         @tier "domain"
@@ -1092,11 +1092,11 @@ orbital ChromeOrbital {
         @label "Chrome preferences"
         @description "The JSON written to Default/Preferences of the profile before launch, replacing any file there, so use a fresh profile. The default makes Chrome save a PDF link instead of opening it in its viewer, which PAGE_DOWNLOAD needs; an empty text writes nothing and leaves PDFs to the viewer."
         @tier "policy"
-      preferencesDir : ChromePath
+      preferencesDir : ChromePath!
         @label "Preferences directory"
         @description "The anchored directory of the profile that holds Preferences (profileDir/Default); Required, no default. It is its own knob, with preferencesFile, because an os/ target must be static for the grant check; a composer that sets profileDir sets all three consistently."
         @tier "domain"
-      preferencesFile : ChromePath
+      preferencesFile : ChromePath!
         @label "Preferences file"
         @description "The anchored path of the Preferences file written before launch (profileDir/Default/Preferences); Required, no default."
         @tier "domain"

@@ -7,6 +7,7 @@ app std-dev-persona-picker [
 ]
 uses Spec from "almadar-std/dev-persona-picker"
 uses Personas from "std/behaviors/std-dev-personas"
+uses Binding from "std/behaviors/std-identity-binding"
 
 type PersonaOption = { id : string!, name : string }
 type PersonaListReply = { success : boolean, personas : [PersonaOption], error : string }
@@ -15,7 +16,8 @@ type PersonaTokenReply = { success : boolean, idToken : string, error : string }
 orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity DevPersonaRow [persistent: dev_personas] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string
     email : email
@@ -103,7 +105,11 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
     }
   }
 
-  trait PersonaBinding = Personas.traits.PersonaBinding {
+  ;; the program's binder when it has no real sign-in; renamed so a viewer's bare BEARER_PRESENT never reaches it
+  trait PersonaBinding = Binding.traits.IdentityBinder {
+    events {
+      BEARER_PRESENT: PERSONA_BEARER_PRESENT
+    }
     config {
       identityEntity: DevPersonaRow
     }
@@ -118,11 +124,11 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
   trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
   trait PersonaBearer = Personas.traits.PersonaBearer {
     listens {
-      PersonaEvents.PERSONA_VERIFY_ASK -> BEARER_VERIFY
-      PersonaKeys.HTTP_REPLIED -> JWKS_RAW
-      PersonaKeys.HTTP_FAILED -> JWKS_UNREACHABLE
+      PersonaEvents.PERSONA_VERIFY_ASK -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      PersonaBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
     }
   }
+  trait PersonaBearerKeys = Personas.traits.PersonaBearerKeys { }
   trait PersonaKeys = Personas.traits.PersonaKeys { }
   trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
@@ -392,5 +398,5 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
   }
 
   page "/dev/personas" as DevPersonaPickerPage -> PersonaPicker
-  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
+  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame
 }

@@ -18,6 +18,8 @@ type IcMachine = { transitions : [IcTransition] }
 type IcTrait = { name : string, stateMachine : IcMachine }
 type IcOrbital = { name : string, traits : [IcTrait] }
 type IcProgram = { orbitals : [IcOrbital] }
+type IcPropShape = { requiredOnParent : boolean }
+type IcPatternShape = { props : Map string IcPropShape }
 
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -30,16 +32,19 @@ orbital OrbLintIconFormatOrbital {
     uKeys : Map string [string] = {}
     unitsHeard : boolean = false
     unitsScope : string = ""
+    propsOf : Map string (Map string IcPropShape) = {}
     id : string!
     scope : string = ""
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintIconFormat -> OrbLintIconFormatRun [optimistic] {
+  trait OrbLintIconFormat -> OrbLintIconFormatRun {
     initial: ready
 
     state ready {
       INIT -> ready
+      PATTERNS_HEARD -> ready
+        (set @entity.propsOf (object/mapValues @payload.patterns (fn e (object/get @e "props" {}))))
       UNITS_HEARD -> ready
         (set @entity.uKeys @payload.keys)
         (set @entity.unitsHeard true)
@@ -65,14 +70,14 @@ orbital OrbLintIconFormatOrbital {
                                           { f: (array/flatten (array/map (array/range 0 (array/len @n)) (fn i (if (validate/object (array/nth @n @i)) (array/map (object/get (let ((r0 (array/nth @k @i))) (if (= @r0 null) @nr @r0)) "f") (fn h { p: (str/concat "[" @i "]" (object/get @h "p")), code: (object/get @h "code"), msg: (object/get @h "msg") })) []))))  }
                                           (if (validate/object @n)
                                             (let ((noc : [IcCand] [])) (let ((cs (array/concat
-                                                        (if (object/has @n "icon") [{ p: ".icon", v: (object/get @n "icon") }] @noc)
+                                                        (if (and (object/has @n "icon") (not (and (= (object/get @n "icon") null) (let ((pp (object/get @entity.propsOf (default (as (object/get @n "type") string) "") null))) (and (!= @pp null) (not (object/get (object/get @pp "icon" {}) "requiredOnParent" false))))))) [{ p: ".icon", v: (object/get @n "icon") }] @noc)
                                                         (let ((lst (object/get @n "actions" null))) (if (validate/array @lst) (array/flatten (array/map (array/range 0 (array/len @lst)) (fn i (let ((a (array/nth @lst @i))) (if (and (validate/object @a) (object/has @a "icon")) [{ p: (str/concat ".actions[" @i "].icon"), v: (object/get @a "icon") }] []))))) @noc))
                                                         (let ((lst (object/get @n "itemActions" null))) (if (validate/array @lst) (array/flatten (array/map (array/range 0 (array/len @lst)) (fn i (let ((a (array/nth @lst @i))) (if (and (validate/object @a) (object/has @a "icon")) [{ p: (str/concat ".itemActions[" @i "].icon"), v: (object/get @a "icon") }] []))))) @noc)))))
                                               { f: (array/concat
                                                   (array/flatten (array/map @cs (fn c
                                                     (let ((v (object/get @c "v")))
                                                       (if (not (validate/string @v))
-                                                        [{ p: (object/get @c "p"), code: @config.codes.uiIconInvalidFormat.code, msg: "Icon value must be a string" }]
+                                                        (if (validate/array @v) [] [{ p: (object/get @c "p"), code: @config.codes.uiIconInvalidFormat.code, msg: "Icon value must be a string" }])
                                                         (if (str/startsWith @v (quote "@")) []
                                                           (if (= (str/trim @v) "")
                                                             [{ p: (object/get @c "p"), code: @config.codes.uiIconEmpty.code, msg: "Icon name cannot be empty" }]
@@ -85,9 +90,9 @@ orbital OrbLintIconFormatOrbital {
                                                         []))))) ) }))
                                             @nr)))) IcVal)))
                                   (if (= @fr null) []
-                                    (array/map (object/get @fr "f") (fn h { code: (object/get @h "code"), path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @tj " (" (object/get @td "name" "") ")].stateMachine.transitions[" @ti "].effects[" @ej "].pattern" (object/get @h "p")), message: (object/get @h "msg"), suggestion: "", severity: "error" }))))
+                                    (array/map (object/get @fr "f") (fn h (let ((out : OrbFinding { code: (object/get @h "code"), path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @tj " (" (object/get @td "name" "") ")].stateMachine.transitions[" @ti "].effects[" @ej "].pattern" (object/get @h "p")), message: (object/get @h "msg"), suggestion: "", severity: "error" })) @out)))))
                                 []))))) []))))))))))))))))
-[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_UNITS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_UNITS before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+[(let ((out : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_UNITS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_UNITS before LINT_INPUT; this rule did not hear it", severity: "error" })) @out)]))
         (set @entity.unitsHeard false)
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
@@ -107,6 +112,9 @@ orbital OrbLintIconFormatOrbital {
       LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : IcProgram!  scope : string! }
         @description "The lint input: the file read, its language decided and the program lowered."
       OrbLintInput.LINT_INPUT -> LINT_INPUT
+      PATTERNS_HEARD { patterns : Map string IcPatternShape! }
+        @description "std-orb-lint-input's LINT_PATTERNS: the installed pattern registry, read for which props a pattern requires."
+      OrbLintInput.LINT_PATTERNS -> PATTERNS_HEARD
       UNITS_HEARD { scope : string!  keys : Map string [string]!  guardKeys : Map string [string]!  emitStr : [string]!  guardEmitStr : [string]!  itemRoots : Map string [string]!  guardItemRoots : Map string [string]! }
         @description "std-orb-lint-input's LINT_UNITS: the object keys, string emits and @item/@index roots of every transition, tick and config unit."
       OrbLintInput.LINT_UNITS -> UNITS_HEARD

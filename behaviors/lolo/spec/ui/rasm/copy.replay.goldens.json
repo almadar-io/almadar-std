@@ -1,0 +1,40 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-copy.lolo",
+ "trait": "RasmCopy",
+ "note": "G-CROSS-869: a Rasm page copies text through the ClipboardWrite host contract.",
+ "cases": [
+  {
+   "id": "copy-asks-the-clipboard-write-contract-and-a-written-reply-is-copied",
+   "config": { "id": "prompt", "text": "Build me a habit tracker" },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "ready", "event": "COPY", "payload": {}, "expect": { "state": "asking", "effects": [ { "type": "host/ask" } ] } },
+    { "from": "asking", "event": "CLIPBOARD_WRITTEN", "payload": { "written": true }, "expect": { "state": "copied", "emits": [ { "event": "COPIED", "payload": { "id": "prompt" } } ] } }
+   ]
+  },
+  {
+   "id": "a-refused-ask-fails-with-the-reason",
+   "config": { "id": "prompt", "text": "Build me a habit tracker" },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "asking", "event": "CLIPBOARD_REFUSED", "payload": { "error": "ClipboardWrite is not answered by this host" }, "expect": { "state": "failed", "emits": [ { "event": "COPY_FAILED", "payload": { "id": "prompt", "error": "ClipboardWrite is not answered by this host" } } ] } }
+   ]
+  },
+  {
+   "id": "control-a-reply-that-wrote-nothing-is-no-copy",
+   "config": { "id": "prompt", "text": "Build me a habit tracker" },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "asking", "event": "CLIPBOARD_WRITTEN", "payload": { "written": false }, "expect": { "state": "failed", "neverEmits": [ "COPIED" ] } }
+   ]
+  },
+  {
+   "id": "control-empty-text-asks-nothing",
+   "config": { "id": "prompt", "text": "" },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "ready", "event": "COPY", "payload": {}, "expect": { "state": "failed", "effects": [ { "type": "set" }, { "type": "emit" } ], "emits": [ { "event": "COPY_FAILED", "payload": { "id": "prompt", "error": "there is no text to copy" } } ] } }
+   ]
+  }
+ ]
+}

@@ -8,6 +8,23 @@ uses Frame from "std/behaviors/std-http-frame"
 uses Timeout from "std/behaviors/std-timeout"
 type HttpHeader = { name : string!, value : string! }
 orbital MigrationAdapterFirestoreOrbital {
+  entity MigrationAdapterFirestoreRun [runtime] {
+    id : string!
+    askKey : string = ""
+    adapter : string = ""
+    recipe : FirestoreRecipe = { adapterId: "", documentUnit: false, documentKind: root, nodesField: "", edgesField: "", edgeKind: root }
+    refs : [ImportRawDocument] = []
+    cursor : number = 0
+    docs : [FirestoreDocument] = []
+    unreadable : [ImportSkip] = []
+    docSets : [FirestoreUnitSet] = []
+    nodeBuilds : [FirestoreNodeBuild] = []
+    nodeSets : [FirestoreUnitSet] = []
+    edgeSets : [FirestoreUnitSet] = []
+    sets : [FirestoreUnitSet] = []
+    ledger : [ImportSkip] = []
+  }
+
   entity FirestoreSourceCall [runtime] {
     id : string!
   }
@@ -27,24 +44,7 @@ orbital MigrationAdapterFirestoreOrbital {
   type FirestoreStrings = [string]
   type FirestoreNodeBuild = { ref : string!, unit : FirestoreUnitSet? }
 
-  entity MigrationAdapterFirestoreRun [runtime] {
-    id : string!
-    askKey : string = ""
-    adapter : string = ""
-    recipe : FirestoreRecipe = {}
-    refs : [ImportRawDocument] = []
-    cursor : number = 0
-    docs : [FirestoreDocument] = []
-    unreadable : [ImportSkip] = []
-    docSets : [FirestoreUnitSet] = []
-    nodeBuilds : [FirestoreNodeBuild] = []
-    nodeSets : [FirestoreUnitSet] = []
-    edgeSets : [FirestoreUnitSet] = []
-    sets : [FirestoreUnitSet] = []
-    ledger : [ImportSkip] = []
-  }
-
-  trait MigrationAdapterFirestore -> MigrationAdapterFirestoreRun [optimistic] {
+  trait MigrationAdapterFirestore -> MigrationAdapterFirestoreRun {
     initial: idle
 
     state idle {

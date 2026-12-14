@@ -9,6 +9,7 @@ app std-orb-lint-state-shape [
 uses Spec from "almadar-std/lint-state-shape"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type LintSeverity = "warning" | "error"
 
 type StateShapeExpr = string | number | boolean | [StateShapeExpr?] | Map string StateShapeExpr?
 type StateShapeForm = [StateShapeExpr?]
@@ -46,7 +47,7 @@ orbital OrbLintStateShapeOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintStateShape -> OrbLintStateShapeRun [optimistic] {
+  trait OrbLintStateShape -> OrbLintStateShapeRun {
     initial: ready
 
     state ready {
@@ -60,7 +61,7 @@ orbital OrbLintStateShapeOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (if (and @entity.embedded (= @entity.embedsScope @payload.scope))
-(let ((orbitals (object/get @payload.program "orbitals" [])) (embC @entity.embConfig) (embG @entity.embGuards) (embE @entity.embEffects))
+(let ((sev : LintSeverity "error") (orbitals (object/get @payload.program "orbitals" [])) (embC @entity.embConfig) (embG @entity.embGuards) (embE @entity.embEffects))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((o (array/nth @orbitals @oi)))
               (let ((trList (object/get @o "traits" []))
@@ -83,17 +84,17 @@ orbital OrbLintStateShapeOrbital {
                     (let ((tpath (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @td "name" "") ")]")))
                       (let ((sts (object/get @sm "states" [])) (where (str/concat @tpath ".stateMachine")))
                         (if (= (array/len @sts) 0)
-                          [{ code: @config.codes.tNoInitialState.code, path: (str/concat @where ".states"), message: "State machine must have at least one state", suggestion: "Add at least one state to the state machine", severity: "error" }]
+                          [{ code: @config.codes.tNoInitialState.code, path: (str/concat @where ".states"), message: "State machine must have at least one state", suggestion: "Add at least one state to the state machine", severity: @sev }]
                           (let ((names (array/map @sts (fn s (object/get @s "name" "")))) (inits (array/map (array/filter @sts (fn s (= (object/get @s "isInitial" false) true))) (fn s (object/get @s "name" "")))))
                             (array/flatten [
-                              (object/get (array/reduce @names (let ((d0 : SsDupAcc { seen: [], rows: [] })) @d0) (fn (da nm) { seen: (array/append (object/get @da "seen") @nm), rows: (if (array/includes (object/get @da "seen") @nm) (array/append (object/get @da "rows") { code: @config.codes.tDuplicateState.code, path: (str/concat @where ".states[" (array/len (object/get @da "seen")) "]"), message: (str/concat "Duplicate state name: '" @nm "'"), suggestion: "Each state must have a unique name", severity: "error" }) (object/get @da "rows")) })) "rows")
-                              (if (= (array/len @inits) 0) [{ code: @config.codes.tNoInitialState.code, path: (str/concat @where ".states"), message: "State machine must have an initial state", suggestion: "Mark one state with isInitial: true", severity: "error" }] [])
-                              (if (> (array/len @inits) 1) [{ code: @config.codes.tMultipleInitialStates.code, path: (str/concat @where ".states"), message: (str/concat "Multiple initial states found: [" (str/join (array/map @inits (fn n (str/concat "\"" @n "\""))) ", ") "]"), suggestion: "Only one state should be marked as initial", severity: "error" }] [])
+                              (object/get (array/reduce @names (let ((d0 : SsDupAcc { seen: [], rows: [] })) @d0) (fn (da nm) { seen: (array/append (object/get @da "seen") @nm), rows: (if (array/includes (object/get @da "seen") @nm) (array/append (object/get @da "rows") { code: @config.codes.tDuplicateState.code, path: (str/concat @where ".states[" (array/len (object/get @da "seen")) "]"), message: (str/concat "Duplicate state name: '" @nm "'"), suggestion: "Each state must have a unique name", severity: @sev }) (object/get @da "rows")) })) "rows")
+                              (if (= (array/len @inits) 0) [{ code: @config.codes.tNoInitialState.code, path: (str/concat @where ".states"), message: "State machine must have an initial state", suggestion: "Mark one state with isInitial: true", severity: @sev }] [])
+                              (if (> (array/len @inits) 1) [{ code: @config.codes.tMultipleInitialStates.code, path: (str/concat @where ".states"), message: (str/concat "Multiple initial states found: [" (str/join (array/map @inits (fn n (str/concat "\"" @n "\""))) ", ") "]"), suggestion: "Only one state should be marked as initial", severity: @sev }] [])
                               (if (and (> (array/len @inits) 0) (or (array/includes @routeSet (object/get @td "name" "")) (and (object/has @td "id") (array/includes @routeSet (object/get @td "id")))) (array/some (let ((efl : [StateShapeExpr?] [0 (array/map (let ((trl (object/get (object/get @td "stateMachine" {}) "transitions" null))) (if (validate/array @trl) @trl [])) (fn a (array/filter (object/get @a "effects" []) (fn r (not (validate/object @r)))))) (array/map (let ((tkl (object/get @td "ticks" null))) (if (validate/array @tkl) @tkl [])) (fn k (array/filter (object/get @k "effects" []) (fn r (not (validate/object @r))))))])) (array/flatten (object/values (default (as (tree/index @efl @config.renderOps) SsRIdx) {})))) (fn c (let ((sv (as (array/nth (object/get @c "node") 1) SsStr))) (if (= @sv null) true (if (= (str/slice @sv 0 8) (quote "@config.")) (let ((dv (as (object/get (object/get (object/get @td "config" {}) (str/slice @sv 8 (str/len @sv)) {}) "default" null) SsStr))) (if (= @dv null) true (array/includes @config.mainSlots @dv))) (array/includes @config.mainSlots @sv)))))))
                                 (let ((init0 (array/first @inits)))
                                   (if (array/some (object/get @sm "transitions" []) (fn tr (and (= (object/get @tr "event" "") "INIT") (let ((frm (object/get @tr "from" ""))) (let ((froms (if (validate/string @frm) (array/append [] @frm) @frm))) (or (array/includes @froms @init0) (array/includes @froms "*")))))))
                                     []
-                                    [{ code: @config.codes.tMissingInitTransition.code, path: (str/concat @where ".transitions"), message: (str/concat "Route trait should have INIT transition on initial state '" @init0 "'"), suggestion: "Add a transition: { from: 'initialState', to: 'initialState', event: 'INIT', effects: [...] }", severity: "error" }]))
+                                    [{ code: @config.codes.tMissingInitTransition.code, path: (str/concat @where ".transitions"), message: (str/concat "Route trait should have INIT transition on initial state '" @init0 "'"), suggestion: "Add a transition: { from: 'initialState', to: 'initialState', event: 'INIT', effects: [...] }", severity: @sev }]))
                                 [])
                               (if (> (array/len @inits) 0)
                                 (let ((init0 (array/first @inits)))
@@ -101,7 +102,7 @@ orbital OrbLintStateShapeOrbital {
                                     (let ((ev (array/nth (object/get @sm "events" []) @ei)))
                                       (if (and (= (object/get @ev "input" false) true)
                                                (not (array/some (object/get @sm "transitions" []) (fn tr (and (= (object/get @tr "event" "") (object/get @ev "key" "")) (let ((frm (object/get @tr "from" ""))) (let ((froms (if (validate/string @frm) (array/append [] @frm) @frm))) (or (array/includes @froms @init0) (array/includes @froms "*")))))))))
-                                        [{ code: @config.codes.tExternalInputNotResting.code, path: (str/concat @where ".events[" @ei "]"), message: (str/concat "Input '" (object/get @ev "key" "") "' is not accepted from the initial state '" @init0 "'"), suggestion: "Declare as an input only a complete command the trait handles from its initial state (e.g. a persistor's DO_CREATE), or add that transition", severity: "error" }]
+                                        [{ code: @config.codes.tExternalInputNotResting.code, path: (str/concat @where ".events[" @ei "]"), message: (str/concat "Input '" (object/get @ev "key" "") "' is not accepted from the initial state '" @init0 "'"), suggestion: "Declare as an input only a complete command the trait handles from its initial state (e.g. a persistor's DO_CREATE), or add that transition", severity: @sev }]
                                         []))))))
                                 [])])))))))))))))))))))
 [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the trait embeds (LINT_EMBEDS), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; this rule did not hear it", severity: "error" }]))

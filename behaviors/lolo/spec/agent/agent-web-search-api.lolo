@@ -1,0 +1,26 @@
+app agent-web-search-api-spec [
+  version: "1.0.0",
+  description: "Design contract for the web search tool of an agent loop over a keyed JSON search API. WEB_SEARCH { key, query } is a declared input the loop dispatches and answers under the call id its key carries. One GET of the configured path with the query goes to the composed HTTP client, whose credential header the host fills; a 200 JSON answer is walked down resultsPath to a list and answered as TOOL_RESULT with the phrase and each result's title, address and snippet. An empty query, a search while one is in flight, a status other than 200, an answer with no list at resultsPath, an unreachable API or a timeout, and an answer over the limit answer TOOL_FAILED with the reason; nothing is truncated."
+]
+
+orbital AgentWebSearchApiSpec {
+  expects entity AgentWebSearchApiCall [runtime] {
+    id : string!
+    callId : string
+    query : string
+  }
+  expects trait AgentWebSearchApi {
+    state ready {
+      WEB_SEARCH -> searching
+    }
+    state searching {
+      SEARCH_API_ANSWERED -> ready
+      SEARCH_API_UNREACHABLE -> ready
+    }
+    emits {
+      TOOL_RESULT { callId : string!  result : string! }
+      TOOL_FAILED { callId : string!  error : string! }
+    }
+  }
+  expects page boot -> AgentWebSearchApi
+}

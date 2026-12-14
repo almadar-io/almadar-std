@@ -1,7 +1,6 @@
 app std-github-repo [
   version: "1.0.0",
   net: { "raw.githubusercontent.com:443": [tcp], "api.github.com:443": [tcp] },
-  env: ["ALMADAR_REPOS_DIR"],
   fs: { env ALMADAR_REPOS_DIR: "**": [read], cwd: "data/github-cache/**": [read, write, remove, create], cwd: "data/github-cache/": [create] },
   description: "std-github-repo — reads a public repository: one folder's listing and one file's text. With the local knob on, each read is tried first on the folder the ALMADAR_REPOS_DIR environment variable names, which holds a checkout of each repository under its own name, and GitHub is asked only when the checkout cannot answer (the variable unset, the folder or file absent, a path that climbs with ..); every answer says where it was read in source (local or github). A local read is the files as they are on disk, committed or not, minus the names localSkip lists; a GitHub read is always the branch the knob names. GITHUB_DIR { key, repo, dir } answers GITHUB_DIR_READ { key, repo, dir, sha, entries }: the folders and then the files directly inside dir (empty for the root), each with its name, its path from the root, its kind (dir or file) and, for a file, its size in bytes; sha is the tree the listing was read from. GITHUB_TREE { key, repo } answers GITHUB_TREE_READ { key, repo, commit, sha, truncated, files } from GitHub's tree at the branch's commit (never the local checkout): every file with its path, size and content hash, in one answer, so a caller that needs the whole repository asks once instead of once per folder; a tree that could not be read answers GITHUB_TREE_FAILED { key, repo, error }. What is read from GitHub is kept in the cache folder (the cacheDir knob, under the working directory, granted in fs by the program) so every visitor of the program shares it: per repository a commit file (the branch's commit, its ETag and when it was last checked), a tree file (the whole tree at that commit, read once from the API with git/trees recursive; a tree GitHub cut short is reported by truncated on the answer) and one file per file text, named by the file's content hash from the tree. A kept tree answers for refreshMinutes with no call to GitHub; after that the next ask asks GitHub for the branch's commit with the kept ETag, and the tree is read again only when the commit moved. A check GitHub refuses or that cannot be sent answers from the kept tree. GITHUB_FILE { key, repo, path } answers GITHUB_FILE_READ { key, repo, path, text }: the tree says the file's content hash, text kept under that hash answers with no call, and otherwise the file is read from the raw file host at the commit the tree was read at and kept, so kept text can never differ from its listing; a file the tree does not list is read and not kept. When a tree is read anew, the kept texts of that repository whose hash it no longer holds are removed. Every cache file is written under a temporary name and renamed, so a reader never sees half a file; a cache folder that cannot be read or written is a miss, never a failure of the ask. The API calls carry the GITHUB_TOKEN credential as a bearer when the host holds one (5,000 calls an hour instead of the 60 a caller with none gets) and are sent without it when it does not. A listing or a file that could not be read answers GITHUB_DIR_FAILED or GITHUB_FILE_FAILED { key, repo, error }, never an empty listing or empty text. key comes back on every answer. The owner knob holds the account every repository is read under; the agent knob is the name sent to the API, which refuses a caller that gives none."
 ]
@@ -97,7 +96,7 @@ orbital GithubRepoOrbital {
             (emit GITHUB_TREE_ASK { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), dir: (default (array/nth @parts 2) ""), want: "dir" })))
       LOCAL_LISTED -> ready
         (let ((none : [GithubEntry] []))
-          (set @entity.lists (object/set @entity.lists ?key { entries: (array/sort (array/filter ?entries (fn e (not (array/includes @config.localSkip @e.name)))) "name" "asc"), sized: @none })))
+          (set @entity.lists (object/set @entity.lists ?key { entries: (array/sort (array/filter ?value.entries (fn e (not (array/includes @config.localSkip @e.name)))) "name" "asc"), sized: @none })))
         (emit LOCAL_NEXT { key: ?key })
       LOCAL_NEXT -> ready when (and (object/has @entity.lists ?key) (< (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "sized")) (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "entries"))))
         (let (
@@ -120,7 +119,7 @@ orbital GithubRepoOrbital {
               (dir (default (array/nth @parts 2) ""))
             )
             (let ((cur : GithubLocalEntry (default (array/nth @list.entries (array/len @list.sized)) { name: "", kind: "" })))
-              (set @entity.lists (object/set @entity.lists ?key { entries: @list.entries, sized: (array/append @list.sized { name: @cur.name, path: (str/concat (if (= @dir "") "" (str/concat @dir "/")) @cur.name), kind: (if (= @cur.kind "dir") "dir" "file"), size: (if (= @cur.kind "dir") 0 (default ?size 0)) }) })))))
+              (set @entity.lists (object/set @entity.lists ?key { entries: @list.entries, sized: (array/append @list.sized { name: @cur.name, path: (str/concat (if (= @dir "") "" (str/concat @dir "/")) @cur.name), kind: (if (= @cur.kind "dir") "dir" "file"), size: (if (= @cur.kind "dir") 0 (default ?value.size 0)) }) })))))
         (emit LOCAL_NEXT { key: ?key })
       LOCAL_SIZED -> ready when (not (object/has @entity.lists ?key))
       LOCAL_NEXT -> ready when (and (object/has @entity.lists ?key) (>= (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "sized")) (array/len (object/get (default (object/get @entity.lists ?key null) { entries: [], sized: [] }) "entries"))))
@@ -142,7 +141,7 @@ orbital GithubRepoOrbital {
         (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir ?repo "~" @config.branch ".head.json") } { key: (str/concat ?want "|" ?key "|" ?repo "|" ?dir), emit: { success: HEAD_FILE, failure: HEAD_FILE_MISSED } })
       HEAD_FILE -> ready
         (let ((none : GithubHead { commit: "", etag: "", at: 0 }))
-          (emit HEAD_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?data) "") GithubHead) @none), key: ?key }))
+          (emit HEAD_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?value.data) "") GithubHead) @none), key: ?key }))
       HEAD_CACHED -> ready when (and ?found (or (<= @config.refreshMinutes 0) (< (- (time/epoch-ms (time/now)) (object/get (default ?value { commit: "", etag: "", at: 0 }) "at")) (* @config.refreshMinutes 60000))))
         (let ((head : GithubHead (default ?value { commit: "", etag: "", at: 0 })))
           (os/read-file { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/nth (str/split ?key "|") 2) "") "~" @config.branch ".tree.json") } { key: (str/concat ?key "|" @head.commit "|" @head.at "|" @head.etag), emit: { success: TREE_FILE, failure: TREE_FILE_MISSED } }))
@@ -177,7 +176,7 @@ orbital GithubRepoOrbital {
         (emit TREE_FETCH { key: ?key })
       TREE_FILE -> ready
         (let ((blank : GithubTree { sha: "", tree: [] }))
-          (emit TREE_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?data) "") GithubTree) @blank), key: ?key }))
+          (emit TREE_CACHED { found: true, value: (default (json/parse (default (bytes/to-string ?value.data) "") GithubTree) @blank), key: ?key }))
       TREE_FILE_MISSED -> ready
         (emit TREE_FETCH { key: ?key })
       TREE_FETCH -> ready
@@ -255,7 +254,7 @@ orbital GithubRepoOrbital {
         (emit TREE_FAILED { key: ?key })
       STALE_FILE -> ready
         (let ((blank : GithubTree { sha: "", tree: [] }))
-          (emit STALE_CACHED { found: (!= (default (bytes/to-string ?data) "") ""), value: (default (json/parse (default (bytes/to-string ?data) "") GithubTree) @blank), key: ?key }))
+          (emit STALE_CACHED { found: (!= (default (bytes/to-string ?value.data) "") ""), value: (default (json/parse (default (bytes/to-string ?value.data) "") GithubTree) @blank), key: ?key }))
       STALE_FILE_MISSED -> ready
         (emit TREE_FAILED { key: ?key })
       TREE_FAILED -> ready
@@ -277,7 +276,7 @@ orbital GithubRepoOrbital {
           )
           (let ((kept : GithubTree (default (object/get @entity.trees ?key null) @blank)))
             (when (object/has @entity.trees ?key)
-              (emit CACHE_DROP { names: (array/map (array/filter ?entries (fn e (and (str/startsWith @e.name @prefix) (not (str/includes @e.name ".tmp-")) (not (array/some @kept.tree (fn r (= (str/concat @prefix (default @r.sha "")) @e.name))))))) (fn e @e.name)) }))))
+              (emit CACHE_DROP { names: (array/map (array/filter ?value.entries (fn e (and (str/startsWith @e.name @prefix) (not (str/includes @e.name ".tmp-")) (not (array/some @kept.tree (fn r (= (str/concat @prefix (default @r.sha "")) @e.name))))))) (fn e @e.name)) }))))
       CACHE_DROP -> ready when (> (array/len ?names) 0)
         (os/remove { anchor: "cwd" path: (str/concat @config.cacheDir (default (array/first ?names) "")) } { key: (str/concat "drop|" (str/join (array/drop ?names 1) "|")), emit: { success: CACHE_DROPPED, failure: CACHE_DROPPED } })
       CACHE_DROP -> ready when (= (array/len ?names) 0)
@@ -395,16 +394,16 @@ orbital GithubRepoOrbital {
       TREE_NOT_SENT { key : string! error : string }
       TreeRequest.HTTP_REQUEST_FAILED -> TREE_NOT_SENT
       TreeRequest.HTTP_REQUEST_REFUSED -> TREE_NOT_SENT
-      HEAD_FILE { key : string! data : bytes! }
+      HEAD_FILE { value : { data : bytes! }!  key : string! }
         @description "The os/read-file answer for a repository's kept commit file."
       HEAD_FILE_MISSED { key : string! error : string kind : string }
-      TREE_FILE { key : string! data : bytes! }
+      TREE_FILE { value : { data : bytes! }!  key : string! }
         @description "The os/read-file answer for a repository's kept tree file."
       TREE_FILE_MISSED { key : string! error : string kind : string }
-      STALE_FILE { key : string! data : bytes! }
+      STALE_FILE { value : { data : bytes! }!  key : string! }
         @description "The os/read-file answer for a kept tree asked for because GitHub could not answer."
       STALE_FILE_MISSED { key : string! error : string kind : string }
-      TEXTS_LISTED { key : string! entries : [GithubCacheEntry]! }
+      TEXTS_LISTED { value : { entries : [GithubCacheEntry]! }!  key : string! }
         @description "The os/list-dir answer for the cache folder after a repository's tree was read anew (key is the repository): its kept texts whose content hash the tree no longer holds are removed."
       CACHE_WRITTEN { key : string! }
         @description "A cache file was written under a temporary name; it is renamed to its own."
@@ -413,9 +412,9 @@ orbital GithubRepoOrbital {
       CACHE_DONE { }
       CACHE_FAILED { error : string kind : string }
         @description "A cache folder, write, rename or listing failed: nothing is kept, the next ask reads GitHub again."
-      LOCAL_LISTED { key : string! entries : [GithubLocalEntry]! }
+      LOCAL_LISTED { value : { entries : [GithubLocalEntry]! }!  key : string! }
         @description "The os/list-dir answer for a folder of the local checkout."
-      LOCAL_SIZED { key : string! kind : string size : number }
+      LOCAL_SIZED { value : { kind : string  size : number }!  key : string! }
         @description "The os/stat answer for one listed entry."
       LOCAL_MISSED { key : string! error : string }
         @description "The local checkout could not answer; GitHub is asked instead."
@@ -464,7 +463,7 @@ orbital GithubRepoOrbital {
         (os/read-file { anchor: { env: "ALMADAR_REPOS_DIR" }, path: (str/concat ?repo "/" ?path) } { key: (str/concat ?key "|" ?repo "|" ?path) emit: { success: LOCAL_FILE_READ, failure: LOCAL_FILE_MISSED } })
       LOCAL_FILE_READ -> ready
         (let ((parts (str/split ?key "|")))
-          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "local", text: (default (bytes/to-string ?data) "") }))
+          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "local", text: (default (bytes/to-string ?value.data) "") }))
       LOCAL_FILE_MISSED -> ready
         (let ((parts (str/split ?key "|")))
           (emit GITHUB_FILE_ASK { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) "") }))
@@ -476,7 +475,7 @@ orbital GithubRepoOrbital {
         (emit FILE_FETCH { key: (str/concat ?key "|" ?repo "|" ?path "||" ?commit) })
       TEXT_FILE -> ready
         (let ((parts (str/split ?key "|")))
-          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "github", text: (default (bytes/to-string ?data) "") }))
+          (emit GITHUB_FILE_READ { key: (default (array/nth @parts 0) ""), repo: (default (array/nth @parts 1) ""), path: (default (array/nth @parts 2) ""), source: "github", text: (default (bytes/to-string ?value.data) "") }))
       TEXT_FILE_MISSED -> ready
         (emit FILE_FETCH { key: ?key })
       PIN_FAILED -> ready
@@ -546,13 +545,13 @@ orbital GithubRepoOrbital {
       RepoTree.GITHUB_PINNED -> PINNED
       PIN_FAILED { key : string! repo : string! path : string! error : string! }
       RepoTree.GITHUB_PIN_FAILED -> PIN_FAILED
-      TEXT_FILE { key : string! data : bytes! }
+      TEXT_FILE { value : { data : bytes! }!  key : string! }
         @description "The os/read-file answer for the text kept under a content hash."
       TEXT_FILE_MISSED { key : string! error : string kind : string }
       CACHE_WRITTEN { key : string! }
       CACHE_DONE { }
       CACHE_FAILED { error : string kind : string }
-      LOCAL_FILE_READ { key : string! data : bytes! }
+      LOCAL_FILE_READ { value : { data : bytes! }!  key : string! }
         @description "The os/read-file answer for a file of the local checkout."
       LOCAL_FILE_MISSED { key : string! error : string }
         @description "The local checkout could not answer; GitHub is asked instead."

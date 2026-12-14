@@ -1,0 +1,196 @@
+{
+ "atom": "connect/atoms/std-code-scan.lolo",
+ "trait": "CodeScan",
+ "cases": [
+  {
+   "id": "scan-code-asks-the-host-and-waits",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCAN_CODE",
+     "payload": {
+      "facing": "environment",
+      "formats": [
+       "qr_code"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "scanning",
+      "effects": [
+       {
+        "type": "browser/scan-code"
+       }
+      ],
+      "entity": {
+       "busy": true,
+       "facing": "environment"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-second-scan-code-while-waiting-asks-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "scanning",
+     "event": "SCAN_CODE",
+     "payload": {
+      "facing": "environment",
+      "formats": [
+       "qr_code"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "scanning",
+      "neverEffects": [
+       "browser/scan-code"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "code-scanned-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "scanning",
+     "event": "CODE_SCANNED",
+     "payload": {
+      "text": "hello",
+      "format": "qr_code"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-code-scanned-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CODE_SCANNED",
+     "payload": {
+      "text": "hello",
+      "format": "qr_code"
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "scan-failed-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "scanning",
+     "event": "SCAN_FAILED",
+     "payload": {
+      "error": "denied",
+      "kind": "denied"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-scan-failed-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCAN_FAILED",
+     "payload": {
+      "error": "denied",
+      "kind": "denied"
+     },
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "scan-cancelled-returns-to-idle",
+   "config": {},
+   "entity": {
+    "id": "x",
+    "busy": true
+   },
+   "steps": [
+    {
+     "from": "scanning",
+     "event": "SCAN_CANCELLED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-scan-cancelled-while-idle-does-nothing",
+   "config": {},
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SCAN_CANCELLED",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "state": "idle"
+     }
+    }
+   ]
+  }
+ ]
+}

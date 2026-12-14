@@ -1,0 +1,25 @@
+app host-contracts [
+  version: "1.0.0",
+  description: "The host contracts of the one generic host ask, (host/ask \"<Contract>\" payload { key, emit }). Each expects trait is one contract: its name, the payload the program sends (HOST_ASK) and the payload the host answers (HOST_REPLY). The kernel refuses an undeclared contract, a payload and a reply that do not fit; a client host answers by contract name with raw I/O ({ ok }, { error, kind } or { unprovided }). Add a device capability by declaring a contract here and answering it in the host, never by adding an operator."
+]
+
+orbital HostContracts {
+  expects trait ClipboardWrite {
+    emits {
+      HOST_ASK { text : string! }
+      HOST_REPLY { written : boolean! }
+    }
+  }
+  expects trait OpenExternalUrl {
+    emits {
+      HOST_ASK { url : url! }
+      HOST_REPLY { opened : boolean! }
+    }
+  }
+  expects trait GpuAdapterInfo {
+    emits {
+      HOST_ASK { preferShared : boolean }
+      HOST_REPLY { name : string!  memoryBytes : number!  shared : boolean! }
+    }
+  }
+}

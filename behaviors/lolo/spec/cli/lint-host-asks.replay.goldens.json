@@ -1,0 +1,517 @@
+{
+  "atom": "cli/atoms/std-orb-lint-host-asks.lolo",
+  "trait": "OrbLintHostAsks",
+  "note": "G-CROSS-805's prevention rung 2: the kernel's hosts fact (program/read { hosts }, std-orb-lint-input's LINT_HOSTS) lists each host ask the program calls that a target host's shell does not answer, against the shells' generated host-asks.json tables. ORB_HOST_ASK_UNANSWERED names each, only when the app header declares `hosts: [...]`. Controls: every target answers is clean; an app with no hosts header is clean even when some shell lacks an answer; a pass the hosts fact did not answer reports the missing index. G-CROSS-1061 adds ORB_HOST_PATTERN_UNPAINTED from the same fact's `unpainted` rows (pattern, hosts, pages).",
+  "cases": [
+    {
+      "id": "a-host-ask-a-declared-target-does-not-answer-is-reported",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": true,
+            "targets": [
+              "web",
+              "desktop"
+            ],
+            "unanswered": [
+              {
+                "op": "browser/open-file-picker",
+                "hosts": [
+                  "desktop"
+                ]
+              }
+            ],
+            "unpainted": []
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [
+                    {
+                      "code": "ORB_HOST_ASK_UNANSWERED",
+                      "path": "hosts.browser/open-file-picker",
+                      "message": "The program calls the host ask 'browser/open-file-picker', which the shell of desktop does not answer, so the ask is refused there",
+                      "suggestion": "Drop the host from the header's `hosts: [...]`, or call the operator only where every target host answers it",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "control-every-declared-target-answers-the-asks-is-clean",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": true,
+            "targets": [
+              "web",
+              "desktop"
+            ],
+            "unanswered": [],
+            "unpainted": []
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "control-an-app-that-declares-no-hosts-is-clean-whatever-the-shells-answer",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": false,
+            "targets": [
+              "web",
+              "chrome",
+              "desktop",
+              "android",
+              "ios",
+              "terminal"
+            ],
+            "unanswered": [
+              {
+                "op": "browser/open-file-picker",
+                "hosts": [
+                  "desktop"
+                ]
+              }
+            ],
+            "unpainted": []
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "control-a-pass-without-the-hosts-fact-reports-the-missing-index",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [
+                    {
+                      "code": "ORB_LINT_INDEX_MISSING",
+                      "path": "",
+                      "message": "the lint input arrived without the kernel's hosts fact (LINT_HOSTS), so this rule cannot tell which host asks a target host does not answer",
+                      "suggestion": "std-orb-lint-input sends LINT_HOSTS before LINT_INPUT; this rule did not hear it",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "a-pattern-a-declared-target-renderer-does-not-paint-is-reported-with-its-page",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": true,
+            "targets": [
+              "web",
+              "desktop"
+            ],
+            "unanswered": [],
+            "unpainted": [
+              {
+                "pattern": "box",
+                "hosts": [
+                  "desktop"
+                ],
+                "pages": [
+                  "OsamaHome"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [
+                    {
+                      "code": "ORB_HOST_PATTERN_UNPAINTED",
+                      "path": "hosts.box",
+                      "message": "The program paints the pattern 'box' (page OsamaHome), which the renderer of desktop does not paint, so the page shows a not-supported notice there",
+                      "suggestion": "Draw the page with patterns every target renderer paints, or drop the host from the header's `hosts: [...]`",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "control-every-declared-target-renderer-paints-the-patterns-is-clean",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": true,
+            "targets": [
+              "web",
+              "desktop"
+            ],
+            "unanswered": [],
+            "unpainted": []
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    },
+    {
+      "id": "control-an-app-that-declares-no-hosts-is-clean-whatever-the-renderers-paint",
+      "steps": [
+        {
+          "event": "HOSTS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "declared": false,
+            "targets": [
+              "web",
+              "chrome",
+              "desktop",
+              "android",
+              "ios",
+              "terminal"
+            ],
+            "unanswered": [
+              {
+                "op": "browser/open-file-picker",
+                "hosts": [
+                  "desktop"
+                ]
+              }
+            ],
+            "unpainted": [
+              {
+                "pattern": "box",
+                "hosts": [
+                  "desktop"
+                ],
+                "pages": [
+                  "OsamaHome"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": []
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "host-asks",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintHostAsks"
+        }
+      ]
+    }
+  ]
+}

@@ -22,7 +22,7 @@ import {
   type OperatorTables,
 } from '@almadar/core/i18n';
 import { installKernelEvaluator, type KernelEvaluatorExports } from '@almadar/core';
-import { readVocabularyPacks } from '@almadar/core/language-data';
+import { installedVocabularyPacks } from '@almadar/core/language-data';
 
 const PKG_ROOT = join(import.meta.dirname, '..');
 
@@ -46,7 +46,7 @@ describe('i18n operator tables', () => {
   });
 
   it('English + every first-party pack pass the coverage gate against canonical-operators.json', () => {
-    for (const pack of readVocabularyPacks(PKG_ROOT, join(PKG_ROOT, '.no-user-store'))) registerVocabulary(pack.vocabulary);
+    for (const pack of installedVocabularyPacks(PKG_ROOT, { ...process.env, HOME: join(PKG_ROOT, '.no-user-store') })) registerVocabulary(pack.vocabulary);
     const langs = installedLanguages();
     expect(langs).toEqual(expect.arrayContaining(['en', 'ar', 'sl']));
     const names = canonicalOperatorNames();

@@ -52,7 +52,7 @@ orbital OrbLintBindingRootsOrbital {
     vocabUnread : boolean = false
   }
 
-  trait OrbLintBindingRoots -> OrbLintBindingRootsRun [optimistic] {
+  trait OrbLintBindingRoots -> OrbLintBindingRootsRun {
     initial: ready
 
     state ready {
@@ -75,7 +75,7 @@ orbital OrbLintBindingRootsOrbital {
         (set @entity.entitiesScope @payload.scope)
       LINT_INPUT -> ready when @entity.vocabUnread
         (set @entity.scope @payload.scope)
-        (set @entity.findings [{ code: @config.codes.lintUiVocabUnread.code, path: "uiVocabulary", message: "the installed @almadar/core declares no readable UI vocabulary, so the delivery roots and @event.source keys are unknown", suggestion: "Reinstall @almadar/core so its language data declares orbLanguage.uiVocabulary", severity: "error" }])
+        (set @entity.findings [{ code: @config.codes.lintUiVocabUnread.code, path: "uiVocabulary", message: (quote "the installed @almadar/core declares no readable UI vocabulary, so the delivery roots and @event.source keys are unknown"), suggestion: "Reinstall @almadar/core so its language data declares orbLanguage.uiVocabulary", severity: "error" }])
         (set @entity.entitiesHeard false)
         (emit LINT_FINISH { })
       LINT_INPUT -> ready when (not @entity.vocabUnread)
@@ -189,7 +189,7 @@ orbital OrbLintBindingRootsOrbital {
                   (if (and (not @fmtAll) (not (validate/pattern @s "^@[\\p{L}_][\\p{L}0-9_]*(\\.[\\p{L}0-9_]+|\\[\\d+\\])*$")))
                     [{ code: @config.codes.bindingInvalidFormat.code, path: @p, message: (str/concat "Invalid binding format: '" @s "'"), suggestion: "Use @root.field.nested format", severity: "error" }]
                     (if (= @r "fromEntity")
-                      (if (!= @c "ensures") [{ code: @config.codes.bindingFromEntityOutsideEnsures.code, path: @p, message: (str/concat (quote "@") "fromEntity is the row before a transition and exists only inside its `@ensures`"), suggestion: "Read the current row with @entity; state a before/after relation in an `@ensures` under the transition", severity: "error" }] @nof)
+                      (if (!= @c "ensures") [{ code: @config.codes.bindingFromEntityOutsideEnsures.code, path: @p, message: (str/concat (quote "@") "fromEntity is the row before a transition and exists only inside its `@ensures`"), suggestion: (quote "Read the current row with @entity; state a before/after relation in an `@ensures` under the transition"), severity: "error" }] @nof)
                       (if (array/includes @dRoots @r)
                         (if (= @c "tick")
                           [{ code: @config.codes.bindingDispatchRootInTick.code, path: @p, message: (str/concat (quote "@") @r " is not available in a tick: a tick firing has no delivery"), suggestion: "Read the trait's own state and entity in a tick", severity: "error" }]
@@ -199,7 +199,7 @@ orbital OrbLintBindingRootsOrbital {
                               @nof
                               [{ code: @config.codes.bindingEventInvalidPath.code, path: @p, message: (str/concat (quote "@") "event." (str/join @rest ".") " does not follow the delivery record"), suggestion: (str/concat (quote "@") "event has `event`, `payload.<field>` and `source.<field>`"), severity: "error" }])))
                         (if (and (= @r "state") (> (array/len @parts) 1))
-                          [{ code: @config.codes.bindingStateNoPath.code, path: @p, message: (str/concat (quote "@") "state should not have a path - it returns the state name directly"), suggestion: "Use @state without a path", severity: "error" }]
+                          [{ code: @config.codes.bindingStateNoPath.code, path: @p, message: (str/concat (quote "@") "state should not have a path - it returns the state name directly"), suggestion: (quote "Use @state without a path"), severity: "error" }]
                           (if (and (= @r "now") (> (array/len @parts) 1))
                             [{ code: @config.codes.bindingNowNoPath.code, path: @p, message: (str/concat (quote "@") "now should not have a path - it returns the current timestamp directly"), suggestion: "Use @now without a path", severity: "error" }]
                             (if (and (validate/pattern @r "^[A-Z][a-zA-Z0-9]*$") (> (array/len @known) 0) (not (object/has @knownIdx @r)))

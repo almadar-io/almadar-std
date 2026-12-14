@@ -1,0 +1,471 @@
+{
+  "atom": "cli/atoms/std-orb-lint-time-format.lolo",
+  "trait": "OrbLintTimeFormat",
+  "note": "G-CROSS-1008: a time/format literal pattern with a letter outside the pattern language (and outside the ISO letters T and Z) is ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS; each case feeds the call hits through SITES_HEARD and finishes. Controls: the kernel's tokens, the ISO letters, a bound pattern and a program with no call.",
+  "cases": [
+    {
+      "id": "g-cross-1008-a-pattern-of-another-language-copies-its-letters",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "time/format": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                  "node": [
+                    "time/format",
+                    [
+                      "time/today"
+                    ],
+                    "yyyy-MM-dd"
+                  ],
+                  "at": 3
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [
+                    {
+                      "code": "ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                      "message": "time/format pattern \"yyyy-MM-dd\" holds the letter(s) y, d, which are not tokens of the pattern language, so they are copied to the output as themselves",
+                      "suggestion": "Write the pattern with the tokens YYYY YY MMMM MMM MM M DD D dddd ddd HH H mm m ss s (for example YYYY-MM-DD).",
+                      "severity": "warning"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-1008-an-am-pm-token-is-not-in-the-language",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "time/format": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                  "node": [
+                    "time/format",
+                    [
+                      "time/today"
+                    ],
+                    "YYYY/MM/DD hh:mm A"
+                  ],
+                  "at": 3
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [
+                    {
+                      "code": "ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                      "message": "time/format pattern \"YYYY/MM/DD hh:mm A\" holds the letter(s) h, A, which are not tokens of the pattern language, so they are copied to the output as themselves",
+                      "suggestion": "Write the pattern with the tokens YYYY YY MMMM MMM MM M DD D dddd ddd HH H mm m ss s (for example YYYY-MM-DD).",
+                      "severity": "warning"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-kernels-own-tokens-are-clean",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "time/format": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                  "node": [
+                    "time/format",
+                    [
+                      "time/today"
+                    ],
+                    "MMMM D, YYYY HH:mm:ss dddd"
+                  ],
+                  "at": 3
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-iso-letters-t-and-z-are-clean",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "time/format": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                  "node": [
+                    "time/format",
+                    [
+                      "time/today"
+                    ],
+                    "YYYY-MM-DDTHH:mm:ssZ"
+                  ],
+                  "at": 3
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pattern-that-is-a-binding-is-not-read",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "time/format": [
+                {
+                  "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0][2]",
+                  "node": [
+                    "time/format",
+                    [
+                      "time/today"
+                    ],
+                    "@config.format"
+                  ],
+                  "at": 3
+                }
+              ]
+            },
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-time-format-call-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "SITES_HEARD",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {},
+            "trait": [],
+            "entity": []
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app"
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintTimeFormat",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "time-format",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

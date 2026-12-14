@@ -84,9 +84,9 @@ orbital RasmSourceOrbital {
         (set @entity.shown @config.open)
         (behavior/describe @config.subject { emit: { success: SOURCE_DESCRIBED, failure: SOURCE_DESCRIBE_FAILED } })
       SOURCE_DESCRIBED -> ready
-        (set @entity.text ?result.source.text)
-        (set @entity.ranges ?result.source.transitions)
-        (set @entity.transitions ?result.machine.stateMachine.transitions)
+        (set @entity.text ?value.source.text)
+        (set @entity.ranges ?value.source.transitions)
+        (set @entity.transitions ?value.machine.stateMachine.transitions)
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
@@ -106,7 +106,6 @@ orbital RasmSourceOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       SOURCE_AT -> ready
         (set @entity.state ?state)
         (set @entity.from ?from)
@@ -178,12 +177,12 @@ orbital RasmSourceOrbital {
                                 (array/map (array/range 0 (array/len @vis)) (fn i (let ((row (array/nth @vis @i))) (if (or (= @row null) (= @row.kind "arrived") (= @row.kind "leaves")) { type: draw-text, id: (str/concat @config.id "-gap-" @i), text: "", position: { x: @r.x, y: @r.y, z: @config.z }, anchor: "top-left", align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @font, hit: false }
                                   (let ((nd { type: draw-text, id: (str/concat @config.id "-line-" @i), text: @row.text, position: { x: (+ @r.x @pad), y: (+ (+ @r.y @pad) (* @i @lh)), z: (+ @config.z 1) }, anchor: "top-left", align: "left", baseline: "top", color: (if (= @row.kind "hot") (if (= @hot null) "#000000" @hot.textColor) (if (= @code null) "#000000" @code.textColor)), font: @font, hit: false,
                                     animation: { durationMs: (+ (* @turnMs 0.6) (* @i @config.staggerMs)), loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (* @i @config.staggerMs) (+ (* @turnMs 0.6) (* @i @config.staggerMs))) 0), opacity: 0 }, { at: 1, opacity: 1 }] } })) (let ((rs (if (= @row null) [] @row.runs))) (if (or (= @rs null) (= (array/len @rs) 0)) @nd (object/merge @nd { runs: @rs })))))))))
-                              texts: (if @whole [] (array/concat (if (= (array/len @arrived) 0) [] [{ id: (str/concat @config.id "-caption-" 0), key: @config.arrivedLabel, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y @pad) (* 0 @lh)), z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "top", color: (if (= @hot null) null @hot.textColor), font: @capFont, role: "heading", animation: { durationMs: @turnMs, loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 0.8 }] } }]) [{ id: (str/concat @config.id "-caption-" (if (= (array/len @arrived) 0) 0 (+ 1 (array/len @arrived)))), key: @config.leavesLabel, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y @pad) (* (array/reduce (array/range 0 (array/len @vis)) 0 (fn at k (let ((v (array/nth @vis @k))) (if (= @v.kind "leaves") @k @at)))) @lh)), z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "top", color: (if (= @hot null) null @hot.textColor), font: @capFont, role: "heading", animation: { durationMs: @turnMs, loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 0.8 }] } }])) }))))))))))))))))))
+                              texts: (let ((noText : [RasmText] [])) (if @whole @noText (array/concat (if (or (= (array/len @arrived) 0) (not (validate/required @config.arrivedLabel))) @noText [{ id: (str/concat @config.id "-caption-" 0), key: (as @config.arrivedLabel MessageKey), x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y @pad) (* 0 @lh)), z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "top", color: (if (= @hot null) null @hot.textColor), font: @capFont, role: "heading", animation: { durationMs: @turnMs, loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 0.8 }] } }]) (if (validate/required @config.leavesLabel) [{ id: (str/concat @config.id "-caption-" (if (= (array/len @arrived) 0) 0 (+ 1 (array/len @arrived)))), key: (as @config.leavesLabel MessageKey), x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y @pad) (* (array/reduce (array/range 0 (array/len @vis)) 0 (fn at k (let ((v (array/nth @vis @k))) (if (= @v.kind "leaves") @k @at)))) @lh)), z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "top", color: (if (= @hot null) null @hot.textColor), font: @capFont, role: "heading", animation: { durationMs: @turnMs, loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 0.8 }] } }] @noText)))) }))))))))))))))))))
     }
 
     emits {
       SOURCE_DESCRIBED -> internal {
-        result : DescribedSubject!
+        value : DescribedSubject!
       }
         @description "The subject described."
         @tier "internal"
@@ -239,7 +238,7 @@ orbital RasmSourceOrbital {
     }
 
     listens {
-      SOURCE_DESCRIBED { result : DescribedSubject! }
+      SOURCE_DESCRIBED { value : DescribedSubject! }
         @description "The subject's machine and source, from behavior/describe."
       SOURCE_DESCRIBE_FAILED { error : string! }
         @description "The subject could not be described."
@@ -300,11 +299,11 @@ orbital RasmSourceOrbital {
         @label "Scope"
         @description "moves paints the transition that arrived and those that leave the state, under captions; whole paints every line of the subject trait, the lines of the transition that arrived highlighted."
         @tier "presentation"
-      arrivedLabel : MessageKey
+      arrivedLabel : MessageKey?
         @label "Arrived caption"
         @description "The caption over the transition that brought the machine to its state."
         @tier "presentation"
-      leavesLabel : MessageKey
+      leavesLabel : MessageKey?
         @label "Leaves caption"
         @description "The caption over the transitions that leave the state."
         @tier "presentation"

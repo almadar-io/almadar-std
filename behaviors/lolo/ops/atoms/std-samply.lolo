@@ -4,7 +4,7 @@ app std-samply [
   sys: [self-signal],
   env: ["PATH", "HOME"],
   fs: { env HOME: ".almadar/profile": [create], env HOME: ".almadar/profile/samply/": [create, read], env HOME: ".almadar/profile/samply/**": [read] },
-  description: "std-samply — samples where a process spends its CPU time with samply, through the composed std-cli, and answers its hottest functions. SAMPLY_START { key, pid, rateHz } attaches samply to a running process (os/spawn, its own child) and answers SAMPLY_STARTED; SAMPLY_STOP { key } sends it INT, the signal samply saves on (its --duration does not end an attached recording). SAMPLY_RECORD { key, argv, rateHz } instead runs a command under samply to its end, through std-cli. Either way it samples at rateHz a second, writing <key>.json and its symbol sidecar into the outputDir knob (a directory under HOME, created if missing), then reads both and answers SAMPLY_HOT { key, startTime, samples, cpuUs, functions, output }: output the recorded command's standard output (empty for an attached recording), startTime the recording's start in milliseconds since 1970, samples the weighted sample count over every thread, cpuUs the CPU microseconds those samples cover, and functions each function a sample was in, as { name, lib, selfSamples, totalSamples, selfCpuUs, totalCpuUs } (self: the sample was in the function itself; total: the function was anywhere on the sampled stack, counted once per sample), by self CPU time, highest first, so a thread waiting in the kernel ranks by the CPU it used, not by how often it was seen. A thread's first sample carries the CPU it used before the recording began (samply's delta starts from the thread's start when it attaches), so that sample's CPU is not counted. A frame the symbol sidecar names is reported by that name; one it does not name keeps samply's own label (its address in hex), never a guess. One recording at a time: a second start while one runs answers SAMPLY_FAILED { key, code: busy, error }; a stop with nothing attached answers code idle. A samply run that exits non-zero (on macOS, attaching to a running process needs `samply setup` once), a file that cannot be read or a profile that is not samply's format answers SAMPLY_FAILED { key, code, error }.  Subject-agnostic: it knows nothing of what the process is."
+  description: "std-samply — samples where a process spends its CPU time with samply, through the composed std-cli, and answers its hottest functions. SAMPLY_START { key, pid, rateHz } attaches samply to a running process (os/spawn, its own child) and answers SAMPLY_STARTED; SAMPLY_STOP { key } sends it INT, the signal samply saves on (its --duration does not end an attached recording). SAMPLY_RECORD { key, argv, rateHz } instead runs a command under samply to its end, through std-cli. Either way it samples at rateHz a second, writing <key>.json and its symbol sidecar into the outputDir knob (a directory under HOME, created if missing), then reads both and answers SAMPLY_HOT { key, startTime, samples, cpuUs, functions, output, file }: file the absolute path of the saved recording (<key>.json, kept after the run), output the recorded command's standard output (empty for an attached recording), startTime the recording's start in milliseconds since 1970, samples the weighted sample count over every thread, cpuUs the CPU microseconds those samples cover, and functions each function a sample was in, as { name, lib, selfSamples, totalSamples, selfCpuUs, totalCpuUs } (self: the sample was in the function itself; total: the function was anywhere on the sampled stack, counted once per sample), by self CPU time, highest first, so a thread waiting in the kernel ranks by the CPU it used, not by how often it was seen. A thread's first sample carries the CPU it used before the recording began (samply's delta starts from the thread's start when it attaches), so that sample's CPU is not counted. A frame the symbol sidecar names is reported by that name; one it does not name keeps samply's own label (its address in hex), never a guess. One recording at a time: a second start while one runs answers SAMPLY_FAILED { key, code: busy, error }; a stop with nothing attached answers code idle. A samply run that exits non-zero (on macOS, attaching to a running process needs `samply setup` once), a file that cannot be read or a profile that is not samply's format answers SAMPLY_FAILED { key, code, error }.  Subject-agnostic: it knows nothing of what the process is."
 ]
 ;; @capabilities "sample a process's CPU time with samply and rank its hottest functions"
 uses Spec from "almadar-std/samply"
@@ -77,18 +77,18 @@ orbital SamplyOrbital {
       SAMPLY_DIR_MADE -> ready
         (os/realpath { anchor: { env: "HOME" }, path: @config.outputDir } { emit: { success: SAMPLY_DIR_RESOLVED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_DIR_RESOLVED -> ready when (= @entity.pid 0)
-        (set @entity.dir ?path)
+        (set @entity.dir ?value.path)
         (emit SAMPLY_RUN { stage: @entity.key, argv: (array/concat
-          ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--"]
+          ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?value.path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--"]
           @entity.argv) })
       SAMPLY_DIR_RESOLVED -> ready when (> @entity.pid 0)
-        (set @entity.dir ?path)
-        (os/spawn "samply" ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--pid", (str/concat @entity.pid)]
+        (set @entity.dir ?value.path)
+        (os/spawn "samply" ["record", "--save-only", "--unstable-presymbolicate", "-o", (str/concat ?value.path "/" @entity.key ".json"), "--rate", (str/concat @entity.rateHz), "--pid", (str/concat @entity.pid)]
           { cwd: null, env: { PATH: null, HOME: null }, stdin: "null", stdout: "null", stderr: "null", detached: false } { emit: { success: SAMPLY_SPAWNED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_SPAWNED -> ready
-        (set @entity.samplyPid ?pid)
+        (set @entity.samplyPid ?value.pid)
         (emit SAMPLY_STARTED { key: @entity.key })
-        (os/wait ?pid { key: "samply-attached", emit: { success: SAMPLY_ATTACH_ENDED, failure: SAMPLY_HOST_FAILED } })
+        (os/wait ?value.pid { key: "samply-attached", emit: { success: SAMPLY_ATTACH_ENDED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_STOP -> ready when (and @entity.running (> @entity.samplyPid 0))
         (os/kill @entity.samplyPid "INT" { emit: { success: SAMPLY_SIGNALLED, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_STOP -> ready when (not (and @entity.running (> @entity.samplyPid 0)))
@@ -104,15 +104,15 @@ orbital SamplyOrbital {
         (set @entity.output ?stdout)
         (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.outputDir @entity.key ".json") } { emit: { success: SAMPLY_PROFILE_READ, failure: SAMPLY_HOST_FAILED } })
       SAMPLY_PROFILE_READ -> ready
-        (set @entity.profileText (default (bytes/to-string ?data) ""))
+        (set @entity.profileText (default (bytes/to-string ?value.data) ""))
         (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.outputDir @entity.key ".syms.json") } { emit: { success: SAMPLY_SYMS_READ, failure: SAMPLY_HOST_FAILED } })
-      SAMPLY_SYMS_READ -> ready when (or (== (json/parse @entity.profileText SamplyProfile) null) (== (json/parse (default (bytes/to-string ?data) "") SamplySyms) null))
+      SAMPLY_SYMS_READ -> ready when (or (== (json/parse @entity.profileText SamplyProfile) null) (== (json/parse (default (bytes/to-string ?value.data) "") SamplySyms) null))
         (set @entity.running false)
         (set @entity.profileText "")
         (emit SAMPLY_FAILED { key: @entity.key, code: "unreadable", error: "the recording or its symbol sidecar is not samply's format" })
-      SAMPLY_SYMS_READ -> ready when (and (!= (json/parse @entity.profileText SamplyProfile) null) (!= (json/parse (default (bytes/to-string ?data) "") SamplySyms) null))
+      SAMPLY_SYMS_READ -> ready when (and (!= (json/parse @entity.profileText SamplyProfile) null) (!= (json/parse (default (bytes/to-string ?value.data) "") SamplySyms) null))
         (let ((profile : SamplyProfile (json/parse @entity.profileText SamplyProfile))
-              (syms : SamplySyms (json/parse (default (bytes/to-string ?data) "") SamplySyms)))
+              (syms : SamplySyms (json/parse (default (bytes/to-string ?value.data) "") SamplySyms)))
           (do
             (set @entity.symbols {})
             (set @entity.symbols (array/reduce @syms.data @entity.symbols (fn acc lib
@@ -154,6 +154,7 @@ orbital SamplyOrbital {
             (set @entity.profileText "")
             (emit SAMPLY_HOT {
               key: @entity.key,
+              file: (str/concat @entity.dir "/" @entity.key ".json"),
               output: @entity.output,
               startTime: @profile.meta.startTime,
               samples: (array/reduce (array/filter @entity.hits (fn h @h.leaf)) 0 (fn acc h (+ @acc @h.weight))),
@@ -180,6 +181,7 @@ orbital SamplyOrbital {
         cpuUs : number!
         functions : [SamplyFunction]!
         output : string!
+        file : string!
       }
         @description "A recording's hottest functions, and the recorded command's own standard output (empty for an attached recording): self and total samples and CPU microseconds per function, by self samples."
         @tier "domain"
@@ -240,31 +242,30 @@ orbital SamplyOrbital {
       }
         @description "End the attached recording."
       SAMPLY_SPAWNED {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "os/spawn's success: samply's own pid."
       SAMPLY_SIGNALLED {
       }
         @description "os/kill's success."
       SAMPLY_ATTACH_ENDED {
+        value : { code : number?  signal : number? }!
         key : string
-        code : number?
-        signal : number?
       }
         @description "The attached samply ended and saved its recording."
       SAMPLY_DIR_MADE {
       }
         @description "os/mkdir's success."
       SAMPLY_DIR_RESOLVED {
-        path : string!
+        value : { path : string! }!
       }
         @description "os/realpath's success."
       SAMPLY_PROFILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The recording, read."
       SAMPLY_SYMS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "The symbol sidecar, read."
       SAMPLY_HOST_FAILED {

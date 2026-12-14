@@ -16,7 +16,7 @@ orbital StepFlowOrbital {
 
     type StepItemsSaved = Event { row : @entity } "Fired when a decision has been persisted"
 
-    type StepItemsSaveFailed = Event { error : string, code : string } "Fired when a persist intent fails"
+    type StepItemsSaveFailed = Event { error : string!, code : string } "Fired when a persist intent fails"
 
     type StepFlowSceneView = {
       phase : "loading" | "running" | "approved" | "rejected" | "escalated" | "error"!
@@ -207,7 +207,7 @@ orbital StepFlowOrbital {
         (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: (default @entity.id ""), wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       REJECT -> rejected
         (set @entity.finalStatus rejected)
-        (set @entity.rejectionReason ?reason)
+        (when (validate/required ?reason) (set @entity.rejectionReason ?reason))
         (emit STEP_FLOW_SCENE { scene: { phase: "rejected", retrying: false, errorTitle: "", id: (default @entity.id ""), wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ESCALATE -> escalated
         (set @entity.finalStatus escalated)
@@ -387,7 +387,7 @@ orbital StepFlowOrbital {
         @synonyms "update, persist, store, commit"
         @tier "presentation"
       StepItemsSaveFailed {
-        error : string
+        error : string!
         code : string
       }
         @description "Indicates a failure to save step item data."

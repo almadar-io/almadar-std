@@ -1,0 +1,573 @@
+{
+ "atom": "cli/atoms/std-orb-lint-string-binding.lolo",
+ "trait": "OrbLintStringBinding",
+ "cases": [
+  {
+   "id": "fires-on-text-around-a-binding",
+   "steps": [
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_INPUT",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "T",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "emit",
+                "GO",
+                {
+                 "msg": "Hello @user.name"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_EXPR_ASK",
+        "payload": {
+         "requestId": "string-binding:",
+         "items": [
+          {
+           "e": [
+            "emit",
+            "GO",
+            {
+             "msg": "Hello @user.name"
+            }
+           ],
+           "eff": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_EXPR_NODES",
+     "payload": {
+      "requestId": "string-binding:",
+      "nodes": [
+       [
+        {
+         "k": "nil",
+         "ks": [],
+         "hd": "",
+         "nms": [],
+         "rt": "",
+         "nm": "",
+         "pa": [],
+         "bd": -1,
+         "wh": "",
+         "tx": "",
+         "pv": false,
+         "hs": false,
+         "sl": [],
+         "lb": [],
+         "lv": [
+          "emit"
+         ]
+        },
+        {
+         "k": "bind",
+         "ks": [],
+         "hd": "",
+         "nms": [],
+         "rt": "none",
+         "nm": "user",
+         "pa": [],
+         "bd": -1,
+         "wh": "i",
+         "tx": "Hello @user.name",
+         "pv": false,
+         "hs": false,
+         "sl": [],
+         "lb": [],
+         "lv": null
+        }
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "string-binding",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_STRING_INLINE_BINDING",
+           "path": "orbitals[0 (A)].traits[0 (T)].stateMachine.transitions[0].effects[0]",
+           "message": "The string \"Hello @user.name\" carries the binding @user inside text; a string is literal text",
+           "suggestion": "Build the text with (str/concat \"...\" @binding), and write a bare binding as @binding",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-whole-string-binding-is-a-binding",
+   "steps": [
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_INPUT",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "T",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "set",
+                "@entity.x",
+                "@user.name"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_EXPR_ASK",
+        "payload": {
+         "requestId": "string-binding:",
+         "items": [
+          {
+           "e": [
+            "set",
+            "@entity.x",
+            "@user.name"
+           ],
+           "eff": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_EXPR_NODES",
+     "payload": {
+      "requestId": "string-binding:",
+      "nodes": [
+       [
+        {
+         "k": "bind",
+         "ks": [],
+         "hd": "",
+         "nms": [],
+         "rt": "none",
+         "nm": "user",
+         "pa": [],
+         "bd": -1,
+         "wh": "w",
+         "tx": "@user.name",
+         "pv": false,
+         "hs": false,
+         "sl": [],
+         "lb": [],
+         "lv": null
+        }
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "string-binding",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "plain-text-is-text",
+   "steps": [
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_INPUT",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "T",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "emit",
+                "GO",
+                {
+                 "msg": "Hello there"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_EXPR_ASK",
+        "payload": {
+         "requestId": "string-binding:",
+         "items": [
+          {
+           "e": [
+            "emit",
+            "GO",
+            {
+             "msg": "Hello there"
+            }
+           ],
+           "eff": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_EXPR_NODES",
+     "payload": {
+      "requestId": "string-binding:",
+      "nodes": [
+       [
+        {
+         "k": "nil",
+         "ks": [],
+         "hd": "",
+         "nms": [],
+         "rt": "",
+         "nm": "",
+         "pa": [],
+         "bd": -1,
+         "wh": "",
+         "tx": "",
+         "pv": false,
+         "hs": false,
+         "sl": [],
+         "lb": [],
+         "lv": [
+          "Hello there"
+         ]
+        }
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "string-binding",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-email-address-is-text",
+   "steps": [
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_INPUT",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "T",
+           "stateMachine": {
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "GO",
+              "effects": [
+               [
+                "emit",
+                "GO",
+                {
+                 "msg": "a@b.com"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_EXPR_ASK",
+        "payload": {
+         "requestId": "string-binding:",
+         "items": [
+          {
+           "e": [
+            "emit",
+            "GO",
+            {
+             "msg": "a@b.com"
+            }
+           ],
+           "eff": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_EXPR_NODES",
+     "payload": {
+      "requestId": "string-binding:",
+      "nodes": [
+       [
+        {
+         "k": "bind",
+         "ks": [],
+         "hd": "",
+         "nms": [],
+         "rt": "local",
+         "nm": "b",
+         "pa": [],
+         "bd": -1,
+         "wh": "i",
+         "tx": "a@b.com",
+         "pv": false,
+         "hs": false,
+         "sl": [],
+         "lb": [],
+         "lv": null
+        }
+       ]
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "string-binding",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-expressions-finishes-clean",
+   "steps": [
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_INPUT",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": []
+      },
+      "scope": ""
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "trait": "OrbLintStringBinding",
+     "from": "ready",
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "string-binding",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

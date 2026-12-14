@@ -39,8 +39,8 @@ orbital BeatGridOrbital {
     state opening {
       INIT -> opening
       GRID_ARENA -> decoding
-        (set @entity.arena @payload.arena)
-        (audio/decode @payload.arena (default @entity.pendingData (bytes/from-string "")) { mono: true } { emit: { success: GRID_DECODED, failure: GRID_FAILED } })
+        (set @entity.arena @payload.value.arena)
+        (audio/decode @payload.value.arena (default @entity.pendingData (bytes/from-string "")) { mono: true } { emit: { success: GRID_DECODED, failure: GRID_FAILED } })
         (set @entity.pendingData null)
       GRID_FAILED -> idle
         (set @entity.pendingData null)
@@ -50,11 +50,11 @@ orbital BeatGridOrbital {
     state decoding {
       INIT -> decoding
       GRID_DECODED -> borrowing
-        (set @entity.block @payload.block)
-        (set @entity.sampleRate @payload.sampleRate)
-        (set @entity.frames @payload.frames)
-        (set @entity.hopSeconds (default (/ @config.hop @payload.sampleRate) 0))
-        (mem/borrow @payload.block "shared" { emit: { success: GRID_BORROWED, failure: GRID_FAILED } })
+        (set @entity.block @payload.value.block)
+        (set @entity.sampleRate @payload.value.sampleRate)
+        (set @entity.frames @payload.value.frames)
+        (set @entity.hopSeconds (default (/ @config.hop @payload.value.sampleRate) 0))
+        (mem/borrow @payload.value.block "shared" { emit: { success: GRID_BORROWED, failure: GRID_FAILED } })
       GRID_FAILED -> failing when (not (= @entity.arena null))
         (set @entity.errorText @payload.error)
         (set @entity.errorKind @payload.kind)
@@ -64,10 +64,10 @@ orbital BeatGridOrbital {
     state borrowing {
       INIT -> borrowing
       GRID_BORROWED -> releasing
-        (set @entity.borrow @payload.borrow)
-        (set @entity.envelope (signal/envelope @payload.borrow { channels: 1, channel: 0, window: @config.window, hop: @config.hop }))
-        (set @entity.bands (signal/frames @payload.borrow { sampleRate: @entity.sampleRate, channels: 1, channel: 0, window: @config.window, hop: @config.hop, bands: @config.bands }))
-        (mem/release @payload.borrow { emit: { success: GRID_RELEASED, failure: GRID_FAILED } })
+        (set @entity.borrow @payload.value.borrow)
+        (set @entity.envelope (signal/envelope @payload.value.borrow { channels: 1, channel: 0, window: @config.window, hop: @config.hop }))
+        (set @entity.bands (signal/frames @payload.value.borrow { sampleRate: @entity.sampleRate, channels: 1, channel: 0, window: @config.window, hop: @config.hop, bands: @config.bands }))
+        (mem/release @payload.value.borrow { emit: { success: GRID_RELEASED, failure: GRID_FAILED } })
       GRID_FAILED -> failing when (not (= @entity.arena null))
         (set @entity.errorText @payload.error)
         (set @entity.errorKind @payload.kind)
@@ -185,13 +185,13 @@ orbital BeatGridOrbital {
         @description "The grid of the analyzed file: tempo in beats per minute, beat and bar times in seconds from the start, the envelope, bands and onset curves with one value per hopSeconds, and per bar the mean of each band (barBands, in the order of the bands config) and of the envelope (barEnergy) over the bar's frames (a bar runs to the next bar's start, the last to the end of the file)."
       GRID_ERROR -> external { error : string! kind : string! }
         @description "Decoding or reading the signal failed; kind is the kernel's answer (invalid, closed, unsupported, denied)."
-      GRID_ARENA { arena : Arena! }
+      GRID_ARENA { value : { arena : Arena! }! }
         @description "Internal: the arena was created."
         @tier "internal"
-      GRID_DECODED { block : Block! sampleRate : int! channels : int! frames : int! }
+      GRID_DECODED { value : { block : Block!  sampleRate : int!  channels : int!  frames : int! }! }
         @description "Internal: the file was decoded into a block."
         @tier "internal"
-      GRID_BORROWED { borrow : Borrow! }
+      GRID_BORROWED { value : { borrow : Borrow! }! }
         @description "Internal: the block is borrowed for reading."
         @tier "internal"
       GRID_RELEASED {}
@@ -223,9 +223,9 @@ orbital BeatGridOrbital {
         @synonyms "detect tempo, find beats, beat detection, bpm, analyze track"
       GRID_RESET {}
         @description "Drop a grid that failed while its borrow was held."
-      GRID_ARENA { arena : Arena! }
-      GRID_DECODED { block : Block! sampleRate : int! channels : int! frames : int! }
-      GRID_BORROWED { borrow : Borrow! }
+      GRID_ARENA { value : { arena : Arena! }! }
+      GRID_DECODED { value : { block : Block!  sampleRate : int!  channels : int!  frames : int! }! }
+      GRID_BORROWED { value : { borrow : Borrow! }! }
       GRID_RELEASED {}
       GRID_ONSET_READY {}
       GRID_TEMPO_READY {}

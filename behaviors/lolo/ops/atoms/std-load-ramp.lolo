@@ -1,6 +1,6 @@
 app std-load-ramp [
   version: "1.0.0",
-  description: "std-load-ramp — a stepped load test of one HTTP server by closed-loop virtual users (spec/ops/load-ramp.lolo). LOAD_START { key, steps, stepMs, thinkMs, journey, prefix, stream, identities? } runs one step per entry of steps, the number of virtual users that step holds: users are added, never removed, between steps, so step n runs steps[n] users at once (a ramp, as k6 stages or Gatling's incrementUsersPerSec ramp it). Each user is one keyed row of std-load-user's LoadVu (composed here, on its own entity, so the ramp's own step clock, a deadline at the step's start plus stepMs (EXEC-TICK-9), is due on the ramp's row alone, EXEC-TICK-5), named vu<i>, with its own client id (<key>-vu<i>): with stream on it first mints a stream ticket (POST <prefix>/api/events/ticket?clientId=<id>) and opens the live stream (GET <prefix>/api/events?ticket=<t>, kept open for the user's life on its own key <vu>/s), then sends the journey's requests in order, forever, each after the one before has answered and thinkMs has passed (std-delay); {client} in a request's path or body is the user's client id. identities lists the headers users send: user i sends entry i modulo the count on every request and its stream; a credential is not one of them (std-http-client refuses it), it is the credential knob, one host credential every user carries. Every answer is one sample: its latency in ms (the dispatch clock from send to answer, measured at the client, so it includes the client's own queueing), its HTTP status (0 for a transport failure) and its label. A step lasts stepMs from the moment its last user was started; only samples answered while it runs count. At its end the step's result is LOAD_STEP_DONE { key, result }, result { step, vus, requests, ok, http4xx, http5xx, transport, rps, p50, p90, p95, p99, max } (ms, nearest-rank percentiles over that step's samples), and the ramp waits for LOAD_CONTINUE { key } so the caller can read the server between steps; after the last step LOAD_CONTINUE stops every user (each closes its stream and returns to its defaults once its call in flight answers) and answers LOAD_DONE { key, results }. LOAD_STOP { key } ends the run at once the same way. The HTTP client is std-http-keyed on host and port (plain HTTP/1.1, no keep-alive: every call its own connection). Subject-agnostic: it knows no app; the journey is the caller's."
+  description: "std-load-ramp — a stepped load test of one HTTP server by closed-loop virtual users (spec/ops/load-ramp.lolo). LOAD_START { key, steps, stepMs, thinkMs, journey, prefix, stream, identities?, spawnBatch?, stopP95Ms?, stopErrorRate? } runs one step per entry of steps, the number of virtual users that step holds: users are added, never removed, between steps, so step n runs steps[n] users at once (a ramp, as k6 stages or Gatling's incrementUsersPerSec ramp it). Each user is one keyed row of std-load-user's LoadVu (composed here, on its own entity, so the ramp's own step clock, a deadline at the step's start plus stepMs (EXEC-TICK-9), is due on the ramp's row alone, EXEC-TICK-5), named vu<i>, with its own client id (<key>-vu<i>): with stream on it first mints a stream ticket (POST <prefix>/api/events/ticket?clientId=<id>) and opens the live stream (GET <prefix>/api/events?ticket=<t>, kept open for the user's life on its own key <vu>/s), then sends the journey's requests in order, forever, each after the one before has answered and thinkMs has passed (std-delay); {client} in a request's path or body is the user's client id. identities lists the headers users send: user i sends entry i modulo the count on every request and its stream; a credential is not one of them (std-http-client refuses it), it is the credential knob, one host credential every user carries. Every answer is one sample: its latency in ms (the dispatch clock from send to answer, measured at the client, so it includes the client's own queueing), its HTTP status (0 for a transport failure) and its label. A step lasts stepMs from the moment its last user was started; only samples answered while it runs count. At its end the step's result is LOAD_STEP_DONE { key, result }, result { step, vus, requests, ok, http4xx, http5xx, transport, rps, p50, p90, p95, p99, max } (ms, nearest-rank percentiles over that step's samples), and the ramp waits for LOAD_CONTINUE { key } so the caller can read the server between steps; after the last step, or after a step past the stop bound (its p95 over stopP95Ms when that is above 0, or its errors, requests less ok, over stopErrorRate of its requests; by default neither stops), LOAD_CONTINUE stops every user (each closes its stream and returns to its defaults once its call in flight answers) and answers LOAD_DONE { key, results }. LOAD_STOP { key } ends the run at once the same way. LOAD_SUMMARIZE { key, results } while idle answers LOAD_SUMMARY { key, summary }: per step of the results of any number of runs, the runs that reached it, the min, median (nearest rank) and max of p50, p95 and rps, and the requests, ok answers and errors summed over those runs. The HTTP client is std-http-keyed on host and port (plain HTTP/1.1; with keepAlive and a pool, answered connections are reused, otherwise every call is its own connection). Subject-agnostic: it knows no app; the journey is the caller's."
 ]
 uses Spec from "almadar-std/load-ramp"
 uses User from "std/behaviors/std-load-user"
@@ -8,6 +8,7 @@ type HttpHeader = { name : string!, value : string! }
 type LoadRequest = { label : string!, method : string!, path : string!, body : string! }
 type LoadIdentity = { headers : [HttpHeader]! }
 type LoadStepResult = { step : number!, vus : number!, requests : number!, ok : number!, http4xx : number!, http5xx : number!, transport : number!, rps : number!, p50 : number!, p90 : number!, p95 : number!, p99 : number!, max : number! }
+type LoadStepSummary = { step : number!, vus : number!, runs : number!, p50Min : number!, p50Median : number!, p50Max : number!, p95Min : number!, p95Median : number!, p95Max : number!, rpsMin : number!, rpsMedian : number!, rpsMax : number!, requests : number!, ok : number!, errors : number! }
 
 orbital LoadRampOrbital {
   entity LoadRun [runtime] {
@@ -32,6 +33,9 @@ orbital LoadRampOrbital {
     http5xx : number = 0
     transport : number = 0
     results : [LoadStepResult] @description "Every ended step's result, in order." = []
+    stopP95Ms : number @description "A step whose p95 passes this ends the run at the next LOAD_CONTINUE; 0 never." = 0
+    stopErrorRate : number @description "A step whose errors (requests less ok) pass this share of its requests ends the run at the next LOAD_CONTINUE; 1 never." = 1
+    bounded : boolean @description "The last ended step passed a stop bound." = false
   }
 
   config {
@@ -55,6 +59,14 @@ orbital LoadRampOrbital {
       @label "Credential prefix"
       @description "The text before the credential value, for example Bearer and a space."
       @tier "infra"
+    keepAlive : boolean = false
+      @label "Keep connections"
+      @description "Reuse an answered connection for a later request (std-load-user keepAlive); needs pool."
+      @tier "infra"
+    pool : string = ""
+      @label "Connection pool"
+      @description "The kv store kept connections go back to (std-load-user pool); the composing program grants it."
+      @tier "infra"
   }
 
   trait LoadUsers = User.traits.LoadUsers {
@@ -77,12 +89,14 @@ orbital LoadRampOrbital {
       credential: @config.credential
       credentialHeader: @config.credentialHeader
       credentialPrefix: @config.credentialPrefix
+      keepAlive: @config.keepAlive
+      pool: @config.pool
     }
   }
 
   trait LoadThink = User.traits.LoadThink {}
 
-  trait LoadRamp -> LoadRun [optimistic] {
+  trait LoadRamp -> LoadRun {
     initial: idle
 
     state idle {
@@ -105,7 +119,12 @@ orbital LoadRampOrbital {
         (set @entity.spawnBatch (default @payload.spawnBatch 25))
         (set @entity.batchUntil (default @payload.spawnBatch 25))
         (set @entity.results [])
+        (set @entity.stopP95Ms (default @payload.stopP95Ms 0))
+        (set @entity.stopErrorRate (default @payload.stopErrorRate 1))
+        (set @entity.bounded false)
         (emit VU_SPAWN { at: @entity.vusUp })
+      LOAD_SUMMARIZE -> idle
+        (emit LOAD_SUMMARY { key: @payload.key, summary: (array/map (array/sort (array/unique (array/map @payload.results (fn r @r.step)))) (fn s (let ((xs (array/filter @payload.results (fn r (= @r.step @s)))) (n (array/len @xs)) (mid (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) (p50s (array/sort (array/map @xs (fn r @r.p50)))) (p95s (array/sort (array/map @xs (fn r @r.p95)))) (rpss (array/sort (array/map @xs (fn r @r.rps))))) { step: @s, vus: (default (object/get (default (array/first @xs) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) "vus") 0), runs: @n, p50Min: (default (array/first @p50s) 0), p50Median: (default (array/nth @p50s @mid) 0), p50Max: (default (array/last @p50s) 0), p95Min: (default (array/first @p95s) 0), p95Median: (default (array/nth @p95s @mid) 0), p95Max: (default (array/last @p95s) 0), rpsMin: (default (array/first @rpss) 0), rpsMedian: (default (array/nth @rpss @mid) 0), rpsMax: (default (array/last @rpss) 0), requests: (array/sum (array/map @xs (fn r @r.requests))), ok: (array/sum (array/map @xs (fn r @r.ok))), errors: (array/sum (array/map @xs (fn r (- @r.requests @r.ok)))) }))) })
     }
 
     state spawning {
@@ -141,6 +160,7 @@ orbital LoadRampOrbital {
           (do
             (set @entity.results (array/append @entity.results { step: @entity.stepIndex, vus: @entity.vusUp, requests: @n, ok: @entity.ok, http4xx: @entity.http4xx, http5xx: @entity.http5xx, transport: @entity.transport, rps: (default (/ (math/round (* (default (/ @n (/ @entity.stepMs 1000)) 0) 100)) 100) 0), p50: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) 0), p90: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.9 @n)) 1))) 0), p95: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.95 @n)) 1))) 0), p99: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.99 @n)) 1))) 0), max: (default (array/last @sorted) 0) }))
             (emit LOAD_STEP_DONE { key: @entity.runKey, result: (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) })))
+        (set @entity.bounded (let ((r (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }))) (or (and (> @entity.stopP95Ms 0) (> @r.p95 @entity.stopP95Ms)) (> (- @r.requests @r.ok) (* @r.requests @entity.stopErrorRate)))))
         (set @entity.samples [])
       LOAD_STOP -> halting
         (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
@@ -150,11 +170,11 @@ orbital LoadRampOrbital {
     state pausing {
       INIT -> pausing
       SAMPLE -> pausing
-      LOAD_CONTINUE -> spawning when (< (+ @entity.stepIndex 1) (array/len @entity.steps))
+      LOAD_CONTINUE -> spawning when (and (< (+ @entity.stepIndex 1) (array/len @entity.steps)) (not @entity.bounded))
         (set @entity.stepIndex (+ @entity.stepIndex 1))
         (set @entity.batchUntil (+ @entity.vusUp @entity.spawnBatch))
         (emit VU_SPAWN { at: @entity.vusUp })
-      LOAD_CONTINUE -> halting when (>= (+ @entity.stepIndex 1) (array/len @entity.steps))
+      LOAD_CONTINUE -> halting when (or (>= (+ @entity.stepIndex 1) (array/len @entity.steps)) @entity.bounded)
         (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
         (emit VU_HALT { left: @entity.vusUp })
       LOAD_STOP -> halting
@@ -190,6 +210,9 @@ orbital LoadRampOrbital {
         (set @entity.http4xx 0)
         (set @entity.http5xx 0)
         (set @entity.transport 0)
+        (set @entity.stopP95Ms 0)
+        (set @entity.stopErrorRate 1)
+        (set @entity.bounded false)
     }
 
     ticks {
@@ -221,6 +244,11 @@ orbital LoadRampOrbital {
         error : string!
       }
         @description "A run that could not start: no step or no journey request."
+      LOAD_SUMMARY -> external {
+        key : string!
+        summary : [LoadStepSummary]!
+      }
+        @description "Per step of the asked results: runs that reached it, min, median and max of p50, p95 and rps, and the summed errors."
       VU_SPAWN {
         at : number!
       }
@@ -263,6 +291,8 @@ orbital LoadRampOrbital {
         stream : boolean!
         identities : [LoadIdentity]?
         spawnBatch : number?
+        stopP95Ms : number?
+        stopErrorRate : number?
       }
         @description "Start a stepped load run: steps lists the users each step holds, each step measured for stepMs."
         @synonyms "load test, stress test, ramp users"
@@ -274,6 +304,11 @@ orbital LoadRampOrbital {
         key : string!
       }
         @description "End the run now: every user stops."
+      LOAD_SUMMARIZE -> input {
+        key : string!
+        results : [LoadStepResult]!
+      }
+        @description "Summarize the step results of one or more runs of the same plan, answered as LOAD_SUMMARY."
       SAMPLE {
         label : string!
         ms : number!

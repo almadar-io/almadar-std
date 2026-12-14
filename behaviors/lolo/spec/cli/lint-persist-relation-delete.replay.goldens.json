@@ -1,0 +1,750 @@
+{
+  "atom": "cli/atoms/std-orb-lint-persist-relation-delete.lolo",
+  "trait": "OrbLintPersistRelationDelete",
+  "note": "A persist delete of an entity another entity points at needs a composed std-relation-guard (writeEntity) or std-cascade-on-delete (parentEntity) for it. Cases: unguarded, guarded, cascaded, a guard for another entity, an entity nothing points at.",
+  "cases": [
+    {
+      "id": "an-unguarded-delete-of-a-pointed-at-entity-is-refused",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent",
+                          "onDelete": "restrict"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Parent",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [
+                    {
+                      "code": "ORB_PERSIST_RELATION_DELETE_UNGUARDED",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                      "message": "`persist delete Parent` removes a row another entity points at with a declared @onDelete, and the program composes no guard or cascade for it: the kernel enforces no relation, so that policy never runs",
+                      "suggestion": "Compose std-relation-guard (RelationGuard, writeEntity: Parent) and delete through GUARDED_DELETE, or std-cascade-on-delete (parentEntity: Parent)",
+                      "severity": "error",
+                      "entity": "Parent"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    },
+    {
+      "id": "a-delete-with-a-relation-guard-composed-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent",
+                          "onDelete": "restrict"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Parent",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "G",
+                      "sourceBehavior": {
+                        "behavior": "std/behaviors/std-relation-guard"
+                      },
+                      "config": {
+                        "writeEntity": {
+                          "type": "entity",
+                          "default": "Parent"
+                        }
+                      },
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    },
+    {
+      "id": "a-delete-with-a-cascade-composed-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent",
+                          "onDelete": "restrict"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Parent",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "C",
+                      "sourceBehavior": {
+                        "behavior": "std/behaviors/std-cascade-on-delete"
+                      },
+                      "config": {
+                        "parentEntity": {
+                          "type": "entity",
+                          "default": "Parent"
+                        }
+                      },
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    },
+    {
+      "id": "a-guard-for-another-entity-does-not-cover-it",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent",
+                          "onDelete": "restrict"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Parent",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "G",
+                      "sourceBehavior": {
+                        "behavior": "std/behaviors/std-relation-guard"
+                      },
+                      "config": {
+                        "writeEntity": {
+                          "type": "entity",
+                          "default": "Child"
+                        }
+                      },
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [
+                    {
+                      "code": "ORB_PERSIST_RELATION_DELETE_UNGUARDED",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                      "message": "`persist delete Parent` removes a row another entity points at with a declared @onDelete, and the program composes no guard or cascade for it: the kernel enforces no relation, so that policy never runs",
+                      "suggestion": "Compose std-relation-guard (RelationGuard, writeEntity: Parent) and delete through GUARDED_DELETE, or std-cascade-on-delete (parentEntity: Parent)",
+                      "severity": "error",
+                      "entity": "Parent"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    },
+    {
+      "id": "deleting-an-entity-nothing-points-at-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent",
+                          "onDelete": "restrict"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Child",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    },
+    {
+      "id": "a-relation-without-a-declared-on-delete-states-no-policy-and-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent"
+                        }
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Parent",
+                      "fields": [
+                        {
+                          "name": "id",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "persist",
+                                "delete",
+                                "Parent",
+                                "@payload.id"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "persist-relation-delete",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintPersistRelationDelete"
+        }
+      ]
+    }
+  ]
+}

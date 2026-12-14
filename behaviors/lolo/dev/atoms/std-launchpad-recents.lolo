@@ -34,17 +34,17 @@ orbital LaunchpadRecentsOrbital {
         (set @entity.reading true)
         (os/read-file "~/.almadar/launchpad/recents.json" { key: "read" emit: { success: RECENTS_READ, failure: RECENTS_READ_FAILED } })
       RECENTS_LOAD -> ready when @entity.reading
-      RECENTS_READ -> ready when (= (json/parse (default (bytes/to-string ?data) "") RecentEntries) null)
+      RECENTS_READ -> ready when (= (json/parse (default (bytes/to-string ?value.data) "") RecentEntries) null)
         (set @entity.reading false)
         (emit RECENTS_FAILED { error: "the recents file is not a list of launches" })
-      RECENTS_READ -> ready when (and (!= (json/parse (default (bytes/to-string ?data) "") RecentEntries) null) (= (array/len @entity.pending) 0))
+      RECENTS_READ -> ready when (and (!= (json/parse (default (bytes/to-string ?value.data) "") RecentEntries) null) (= (array/len @entity.pending) 0))
         (set @entity.reading false)
-        (set @entity.items (default (json/parse (default (bytes/to-string ?data) "") RecentEntries) []))
+        (set @entity.items (default (json/parse (default (bytes/to-string ?value.data) "") RecentEntries) []))
         (set @entity.loaded true)
         (emit RECENTS_LOADED { items: @entity.items })
-      RECENTS_READ -> ready when (and (!= (json/parse (default (bytes/to-string ?data) "") RecentEntries) null) (> (array/len @entity.pending) 0))
+      RECENTS_READ -> ready when (and (!= (json/parse (default (bytes/to-string ?value.data) "") RecentEntries) null) (> (array/len @entity.pending) 0))
         (set @entity.reading false)
-        (set @entity.items (array/reduce @entity.pending (default (json/parse (default (bytes/to-string ?data) "") RecentEntries) []) (fn acc e (array/prepend (array/filter @acc (fn x (!= @x.behavior @e.behavior))) @e))))
+        (set @entity.items (array/reduce @entity.pending (default (json/parse (default (bytes/to-string ?value.data) "") RecentEntries) []) (fn acc e (array/prepend (array/filter @acc (fn x (!= @x.behavior @e.behavior))) @e))))
         (set @entity.pending [])
         (set @entity.loaded true)
         (emit RECENTS_LOADED { items: @entity.items })
@@ -99,7 +99,7 @@ orbital LaunchpadRecentsOrbital {
         @description "The recents file could not be read as a list or written."
         @tier "domain"
       RECENTS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: os/read-file's success."
         @tier "internal"
@@ -113,7 +113,7 @@ orbital LaunchpadRecentsOrbital {
         @description "Internal: os/mkdir's success."
         @tier "internal"
       RECENTS_WRITTEN {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "Internal: os/write-file's success."
         @tier "internal"
@@ -140,7 +140,7 @@ orbital LaunchpadRecentsOrbital {
         @description "Remember a launch."
         @synonyms "add recent, remember launch"
       RECENTS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file's success."
       RECENTS_READ_FAILED {
@@ -151,7 +151,7 @@ orbital LaunchpadRecentsOrbital {
       RECENTS_DIR { }
         @description "os/mkdir's success."
       RECENTS_WRITTEN {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "os/write-file's success."
       RECENTS_WRITE_FAILED {

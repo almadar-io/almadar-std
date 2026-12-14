@@ -1,6 +1,6 @@
 app std-agent-google-tools [
   version: "1.0.0",
-  description: "std-agent-google-tools — the Google tools an agent loop offers over a composed std-gmail and std-drive: search mail, read one mail, draft a mail or a reply, find files in Drive and read a Drive file as text. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id, asks the connector under the tag `agent:` plus that id, and ends the call with TOOL_RESULT or TOOL_FAILED when the answer with that tag arrives. The connectors never send mail, so no tool sends; a draft stays in the mailbox for the person to read and send. An answer with another tag, or one that arrives when no request is in flight, is ignored."
+  description: "std-agent-google-tools — the Google tools an agent loop offers over a composed std-gmail and std-drive: search mail, read one mail, draft a mail or a reply, find files in Drive and read a Drive file as text. Each tool is a declared input std-agent-tool-loop dispatches; the atom reads the call id from the key the loop dispatches the input with, asks the connector under the tag `agent:` plus that id, and ends the call with TOOL_RESULT or TOOL_FAILED when the answer with that tag arrives. The connectors never send mail, so no tool sends; a draft stays in the mailbox for the person to read and send. An answer with another tag, or one that arrives when no request is in flight, is ignored."
 ]
 ;; @capabilities "search and read Gmail, draft a mail or a reply, find Google Drive files, read a Drive file as text, as agent tools"
 uses Spec from "almadar-std/agent-google-tools"
@@ -16,32 +16,45 @@ orbital AgentGoogleToolsOrbital {
     byId : boolean @description "True while the mail request in flight asked for one message by its message id; it only words an empty answer." = false
   }
 
-  trait AgentGoogleTools -> AgentGoogleCall [optimistic] {
+  trait AgentGoogleTools -> AgentGoogleCall {
+    config {
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
+        @tier "policy"
+    }
+
     initial: ready
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready
-        (set @entity.callId @payload.callId)
-        (set @entity.tag (str/concat "agent:" @payload.callId))
 
       GMAIL_SEARCH -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (set @entity.byId false)
         (emit LIST_INBOX { tag: @entity.tag, query: (default @payload.query ""), maxResults: (default @payload.maxResults 10) })
       GMAIL_READ -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (set @entity.byId true)
         (emit LIST_INBOX { tag: @entity.tag, query: (str/concat "rfc822msgid:" @payload.messageId), maxResults: 1 })
       GMAIL_DRAFT -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit CREATE_DRAFT { tag: @entity.tag, to: @payload.to, subject: @payload.subject, body: @payload.body, threadId: (default @payload.threadId ""), inReplyTo: (default @payload.inReplyTo "") })
       DRIVE_FIND -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit DRIVE_LIST_FILES { tag: @entity.tag, folderId: (default @payload.folderId ""), query: (default @payload.query ""), maxResults: (default @payload.maxResults 25) })
       DRIVE_READ -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.tag (str/concat "agent:" @entity.callId))
         (emit DRIVE_GET_FILE { tag: @entity.tag, fileId: @payload.fileId })
     }
 
     state waiting {
       INIT -> ready
-      TOOL_PENDING -> waiting
       INBOX_LISTED -> ready when (and (== @payload.tag @entity.tag) (not @entity.byId) (== (array/len @payload.messages) 0))
         (emit TOOL_RESULT { callId: @entity.callId, result: "no mail matches" })
       INBOX_LISTED -> ready when (and (== @payload.tag @entity.tag) (not @entity.byId) (> (array/len @payload.messages) 0))
@@ -114,17 +127,20 @@ orbital AgentGoogleToolsOrbital {
 
     listens {
       GMAIL_SEARCH -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         query : string? @description "A Gmail search such as from:ana subject:claim newer_than:7d; leave out for the inbox mail of the last day"
         maxResults : number? @description "How many messages to read; leave out for 10"
       }
         @description "Search the person's Gmail. Each message comes with its message id, thread id, sender, date, subject and text."
         @synonyms "read inbox, check email, search mail, find an email"
       GMAIL_READ -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         messageId : string! @description "The message id of the mail, as GMAIL_SEARCH gave it (the Message-ID header, for example <abc@mail.example.com>)"
       }
         @description "Read one mail of the person's Gmail by its message id: sender, date, subject and text."
         @synonyms "open an email, read this mail"
       GMAIL_DRAFT -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         to : string! @description "The recipient's email address"
         subject : string! @description "The subject line"
         body : string! @description "The text of the mail"
@@ -134,6 +150,7 @@ orbital AgentGoogleToolsOrbital {
         @description "Write a mail as a draft in the person's Gmail. It is not sent: the person reads it in Gmail and sends it."
         @synonyms "draft email, write a reply, prepare a mail"
       DRIVE_FIND -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         folderId : string? @description "The id of a folder to look in; leave out for all of Drive"
         query : string? @description "A Drive search such as name contains 'policy' or fullText contains 'claim 4471'; leave out to list"
         maxResults : number? @description "How many files to list; leave out for 25"
@@ -141,15 +158,11 @@ orbital AgentGoogleToolsOrbital {
         @description "Find files and folders in the person's Google Drive: list a folder, or search by name or content. Each comes with its file id and a link that opens it."
         @synonyms "find a document, list my files, search drive, google drive"
       DRIVE_READ -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         fileId : string! @description "The id of the file, from DRIVE_FIND"
       }
         @description "Read a text file of the person's Google Drive and answer its text. A file that is not text, such as an image or a PDF, fails."
         @synonyms "open a file, read a document, get file text"
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       INBOX_LISTED {
         tag : string!
         messages : [GoogleToolMessage]!

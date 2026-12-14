@@ -118,7 +118,7 @@ orbital RecordDrawerOrbital {
         (set @entity.stack (array/append (array/take @entity.stack (- (array/len @entity.stack) 1)) { kind: (object/get (array/last @entity.stack) kind), id: ?id, label: (if (= (default (object/get (array/last @entity.stack) label) "") "") ?label (object/get (array/last @entity.stack) label)), status: (default ?status "") }))
         (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       ACTION -> open
-        (emit DRAWER_ACTION { event: (default ?event ?itemId), id: @entity.recordId, kind: @entity.recordKind })
+        (emit DRAWER_ACTION { event: (default (default ?event ?itemId) ""), id: @entity.recordId, kind: @entity.recordKind })
       OPEN_PAGE -> closed when @config.openPage
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
@@ -257,7 +257,7 @@ orbital RecordDrawerOrbital {
         @description "Each entry names a kind of record and its children, the nodes that show it (`children: [<trait.X />]`). The drawer renders the children of the shown record kind; every such trait hears OPEN_RECORD with the kind, so a host routes it to all of them. Empty: `contentTrait` shows every record."
         @synonyms "record kinds, drawer contents, cross-linked records"
         @tier "domain"
-      contentTrait : trait
+      contentTrait : trait?
         @label "What does the drawer hold?"
         @description "The trait that shows the record; it hears OPEN_RECORD with the record's id."
         @synonyms "drawer content, record detail, body"
@@ -348,7 +348,7 @@ orbital RecordDrawerOrbital {
           gap: xs
           children: (array/concat (if (if (= (array/len @config.kinds) 0) @entity.scene.openPage (and @entity.scene.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
         }
-        children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k @k.children))) }])
+        children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (default @k.children [])))) }])
         })
       DRAWER_SCENE -> idle when (not ?scene.open)
         (set @entity.scene ?scene)
@@ -414,8 +414,8 @@ orbital RecordDrawerOrbital {
         @description "The drawer was dismissed; RecordDrawerModel closes."
         @tier "presentation"
       ACTION_PRESSED -> external {
-        event : string
-        itemId : string
+        event : string?
+        itemId : string?
       }
         @description "A title-row action was pressed; RecordDrawerModel emits DRAWER_ACTION with the shown record."
         @tier "presentation"

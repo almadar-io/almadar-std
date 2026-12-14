@@ -7,8 +7,10 @@ app std-review-pins [
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
 type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, targetOrbital : string, targetState : string, targetEvent : string, targetSlot : string, targetPath : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
-type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
-type ReviewProgram = { name : string, orbitals : [orbital] }
+type ReviewLink = { name : string!, version : string!, behavior : behavior!, label : string!, route : string!, path : string? }
+type ReviewGrants = { env : [string]? }
+type ReviewGrantedOrbital = { osGrants : ReviewGrants? }
+type ReviewProgram = { name : string, orbitals : [orbital], osGrants : ReviewGrants? }
 type ReviewProgramRead = { program : ReviewProgram! }
 type ReviewTraitName = { name : string }
 type ReviewOrbitalTraits = { traits : [ReviewTraitName] }
@@ -22,6 +24,7 @@ type ReviewPinState = { pin : string!, status : string!, label : string!, detail
 orbital ReviewPinsOrbital {
   entity ReviewPin [persistent: review_pins] {
     @create none "A substrate atom: the composing program decides who may leave a pin, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who may change a pin, so this atom states no updater of its own."
     @read none "A substrate atom: the composing program scopes who reads the pins of a subject."
     id : string!
     subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
@@ -220,6 +223,7 @@ orbital ReviewPinsOrbital {
         (set @entity.pendingPin (if (= @entity.draftAction "") "" ?id))
         (set @entity.draftAction "")
         (emit PIN_LEFT { id: ?id, subject: @entity.viewSubject, route: @entity.viewRoute })
+        (emit PINS_PAINT {})
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PIN_WRITE_FAILED -> ready
         (set @entity.problem ?error)
@@ -250,6 +254,7 @@ orbital ReviewPinsOrbital {
         (persist create ReviewPin { subject: @entity.viewSubject, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: @entity.activeId, createdAt: (str/concat "" @now) } { emit: { success: REPLY_WRITTEN, failure: PIN_WRITE_FAILED } })
       REPLY_WRITTEN -> ready
         (set @entity.replyBody "")
+        (emit PINS_PAINT {})
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
       PINS_SELECTED -> ready
         (set @entity.selectedIds ?selectedIds)
@@ -512,7 +517,7 @@ orbital ReviewPinsOrbital {
         @label "Most pins read"
         @description "The most pins and replies of one subject the board reads."
         @tier "policy"
-      contentTrait : trait
+      contentTrait : trait?
         @label "Reviewed view"
         @description "The trait whose view reviewers pin feedback on."
         @tier "domain"
@@ -602,7 +607,7 @@ orbital ReviewPinsOrbital {
     live : boolean @description "Whether the board has a state that is still moving." = false
   }
 
-  trait ReviewPinsRefresh -> ReviewPinsClock [client] {
+  trait ReviewPinsRefresh -> ReviewPinsClock {
     initial: ready
 
     state ready {
@@ -612,7 +617,7 @@ orbital ReviewPinsOrbital {
     }
 
     ticks {
-      pinsLiveRefresh every 10s
+      pinsLiveRefresh every 10s [background]
         when @entity.live
         (emit PINS_REFRESH {})
     }
@@ -817,18 +822,18 @@ orbital ReviewPinsOrbital {
       INIT -> idle when (and (!= (default ?version "") "") (array/some @config.reviews (fn r (and (= @r.name (default ?name "")) (= @r.version (default ?version "")) (= (default @r.path "") "")))))
         (let ((link (array/find @config.reviews (fn r (and (= @r.name ?name) (= @r.version ?version))))))
           (do
-            (set @entity.openedBehavior @link.behavior)
+            (set @entity.openedBehavior @link.behavior.behavior)
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
             (emit REVIEW_OPEN { subject: (str/concat @link.name "/" ?version), route: @link.route })
-            (if (array/some @entity.leaves (fn l (= @l.behavior @link.behavior)))
-              (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @link.behavior)))))
+            (if (array/some @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))
+              (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))))
                 (do
                   (set @entity.wanted "")
                   (emit LOAD_BEHAVIOR { behavior: @leaf.behavior, value: @leaf.value })))
               (if @entity.listed
-                (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior })
-                (set @entity.wanted @link.behavior)))))
+                (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior.behavior })
+                (set @entity.wanted @link.behavior.behavior)))))
       REOPEN -> idle when (!= @entity.openedPath "")
         (emit GUEST_START_ROUTE { route: @entity.openedRoute })
         (emit LOAD_PROGRAM_FILE { path: @entity.openedPath })
@@ -938,7 +943,7 @@ orbital ReviewPinsOrbital {
         (set @entity.programEnv {})
         (os/read-file (str/concat @config.appsDir "/" (str/replace (str/join (array/dropLast (str/split ?path "/") 1) "/") (str/concat @config.appsDir "/") "") "/app.env") { emit: { success: PROGRAM_ENV_READ, failure: PROGRAM_ENV_UNREAD } })
       PROGRAM_ENV_READ -> idle
-        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string ?data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
+        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string ?value.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
           (if (array/some @entries (fn e (= (array/nth @e 1) null)))
             (emit REVIEW_REFUSED { title: "This review could not be opened", message: "app.env holds a quoted value that is not a JSON string" })
             (do
@@ -949,7 +954,8 @@ orbital ReviewPinsOrbital {
       PROGRAM_ENV_UNREAD -> idle when (!= (default ?kind "") "not-found")
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (str/concat "app.env could not be read: " (default ?error "")) })
       PROGRAM_FILE_READ -> idle
-        (emit REVIEW_PROGRAM { program: ?result.program, integrations: @config.integrations, env: @entity.programEnv })
+        (let ((declared (array/concat (default ?value.program.osGrants.env []) (array/flatten (array/map (default ?value.program.orbitals []) (fn o (let ((g : ReviewGrantedOrbital (default (as @o ReviewGrantedOrbital) {}))) (default @g.osGrants.env []))))))))
+          (emit REVIEW_PROGRAM { program: ?value.program, integrations: @config.integrations, env: (object/fromEntries (array/filter (object/entries @entity.programEnv) (fn e (array/includes @declared (array/nth @e 0))))) }))
       PROGRAM_FILE_FAILED -> idle
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (default ?error "") })
     }
@@ -960,7 +966,7 @@ orbital ReviewPinsOrbital {
         integrations : "mock" | "live"!
         env : Map string string!
       }
-        @description "The review link's prebuilt program, read and ready to open on the stage, with the env its app.env beside it declares (empty when it has none)."
+        @description "The review link's prebuilt program, read and ready to open on the stage, with the env of the app.env beside it, only the names the program itself grants (G-CROSS-709): a name no header declares is one the program cannot read, and passing it would only make the opener refuse the open."
       REVIEW_REFUSED -> external {
         title : string!
         message : string!
@@ -975,7 +981,7 @@ orbital ReviewPinsOrbital {
       }
         @description "Read this prebuilt program file."
       PROGRAM_ENV_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       PROGRAM_ENV_UNREAD {
@@ -984,7 +990,7 @@ orbital ReviewPinsOrbital {
       }
         @tier "internal"
       PROGRAM_FILE_READ {
-        result : ReviewProgramRead!
+        value : ReviewProgramRead!
       }
         @tier "internal"
       PROGRAM_FILE_FAILED {

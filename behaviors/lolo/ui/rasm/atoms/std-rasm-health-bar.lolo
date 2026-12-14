@@ -1,0 +1,151 @@
+app std-rasm-health-bar [
+  version: "0.1.0",
+  description: "std-rasm-health-bar — a game health display painted on the orbital canvas: one heart per point (full for the current ones), a fill bar, or the number alone, with the value text and an optional level. RASM_METER_SET { id, value } changes the current value. Covers the health-bar pattern (current, max, format, level, showLabel); labelSuffix is not painted; frameAsset and fillAsset images and `animated` are not realised."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmHealthBarOrbital {
+  entity RasmHealthBarRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    value : number @description "The value shown." = 0
+  }
+
+  trait RasmHealthBar -> RasmHealthBarRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.value @config.current)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEALTH_BAR_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEALTH_BAR_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEALTH_BAR_PAINT { n: @entity.paints })
+      RASM_METER_SET -> ready when (= ?id @config.id)
+        (set @entity.value ?value)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit HEALTH_BAR_PAINT { n: @entity.paints })
+      HEALTH_BAR_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (tk (default (object/get @entity.looks @config.trackLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (fl0 (default (object/get @entity.looks @config.fillLook null) {})) (frac (math/clamp (default (/ (- @entity.value 0) (math/max 1 (- @config.max 0))) 0) 0 1)) (pip @config.pipSize) (n (math/max 1 @config.max)) (hearts (= @config.format "hearts")) (numeric (= @config.format "numeric")) (barY (+ @r.y (/ (- @r.h 12) 2))) (tw (math/max 1 (- @r.w (* 2 @p)))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (and @config.showLabel (or @numeric (not @hearts))) [{ id: (str/concat @config.id ":value"), key: (let ((kk (as { k: (str/concat (if (> @config.level 0) (str/concat "L" @config.level " ") "") "" @entity.value "/" @config.max) } RasmKey))) @kk.k), x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) @p)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font }] []) []))) @out),
+            nodes: (let ((out : [node] (array/concat (if @hearts (array/map (array/range @n) (fn i { type: draw-shape, id: (str/concat @config.id ":heart:" @i), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @p) (* (+ @i 1) (+ @pip @config.pipGap))) (+ (+ @r.x @p) (* @i (+ @pip @config.pipGap)))), y: (+ @r.y (/ (- @r.h @pip) 2)), z: (+ @config.z 1) }, d: @config.heart, scale: (* @pip 0.041666666666666664), fill: (if (< @i @entity.value) @fl0.fill @tk.fill), stroke: (if (< @i @entity.value) @fl0.stroke @tk.stroke), strokeWidth: 1, spring: @fl0.spring, hit: false })) []) (if (or (not @hearts) @numeric) (if @numeric [] [{ type: draw-shape, id: (str/concat @config.id ":track"), shape: rect, anchor: "top-left", position: { x: (+ @r.x @p), y: @barY, z: @config.z }, width: @tw, height: 12, fill: @tk.fill, stroke: @tk.stroke, strokeWidth: @tk.strokeWidth, corners: @tk.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ (+ @r.x @p) @tw) (* @tw @frac)) (+ @r.x @p)), y: @barY, z: (+ @config.z 1) }, width: (* @tw @frac), height: 12, fill: @fl0.fill, corners: @fl0.corners, spring: @fl0.spring, hit: false }]) [])))) @out)
+          }))
+      HEALTH_BAR_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      HEALTH_BAR_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_METER_SET { id : string!  value : number! }
+        @description "Take a new value when `id` is this atom's id and repaint."
+    }
+
+    config {
+      id : string = "health-bar"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      trackLook : string = "range/default/track"
+        @label "Track look"
+        @description "The theme look key of the empty track."
+        @tier "presentation"
+      fillLook : string = "range/default/fill"
+        @label "Fill look"
+        @description "The theme look key of the filled part."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the label and value text."
+        @tier "presentation"
+      current : number = 3
+        @label "Current"
+        @description "The current value shown from the start."
+        @tier "domain"
+      max : number = 5
+        @label "Max"
+        @description "The most the value can be: the number of hearts or pips."
+        @tier "domain"
+      format : "hearts" | "bar" | "numeric" = "hearts"
+        @label "Format"
+        @description "How the value is drawn: one heart per point, a fill bar, or the number alone."
+        @tier "presentation"
+      level : number = 0
+        @label "Level"
+        @description "When above 0 a level text is painted before the value."
+        @tier "presentation"
+      showLabel : boolean = true
+        @label "Show label"
+        @description "Paint the value text."
+        @tier "presentation"
+      pipSize : number = 24
+        @label "Pip size"
+        @description "The size in px of one heart."
+        @tier "presentation"
+      pipGap : number = 4
+        @label "Pip gap"
+        @description "The gap in px between hearts."
+        @tier "presentation"
+      heart : string = "M12 21 C5 15 3 11 3 8 A4.5 4.5 0 0 1 12 6.5 A4.5 4.5 0 0 1 21 8 C21 11 19 15 12 21 Z"
+        @label "Heart"
+        @description "The SVG path (24-unit grid) of one heart."
+        @tier "presentation"
+      pad : number = 4
+        @label "Pad"
+        @description "The inset in px of the content from the rect."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmHealthBarStart -> RasmHealthBar
+}

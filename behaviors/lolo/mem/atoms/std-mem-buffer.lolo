@@ -16,7 +16,7 @@ orbital MemBufferOrbital {
     pendingData : bytes = ""
   }
 
-  trait MemBuffer -> ByteBuffer [optimistic] {
+  trait MemBuffer -> ByteBuffer {
     initial: idle
 
     state idle {
@@ -34,8 +34,8 @@ orbital MemBufferOrbital {
     state opening {
       INIT -> opening
       BUFFER_ARENA -> allocating
-        (set @entity.arena @payload.arena)
-        (mem/alloc @payload.arena @entity.capacity 1 { emit: { success: BUFFER_BLOCK, failure: BUFFER_FAILED } })
+        (set @entity.arena @payload.value.arena)
+        (mem/alloc @payload.value.arena @entity.capacity 1 { emit: { success: BUFFER_BLOCK, failure: BUFFER_FAILED } })
       BUFFER_FAILED -> idle
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
@@ -43,7 +43,7 @@ orbital MemBufferOrbital {
     state allocating {
       INIT -> allocating
       BUFFER_BLOCK -> ready
-        (set @entity.block @payload.block)
+        (set @entity.block @payload.value.block)
         (emit BUFFER_OPENED {})
       BUFFER_FAILED -> dropping when (not (= @entity.arena null))
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
@@ -71,8 +71,8 @@ orbital MemBufferOrbital {
     state writeBorrowing {
       INIT -> writeBorrowing
       BUFFER_WRITE_BORROWED -> writing
-        (set @entity.borrow @payload.borrow)
-        (mem/write @payload.borrow @entity.pendingOffset @entity.pendingData { emit: { success: BUFFER_WRITTEN, failure: BUFFER_FAILED } })
+        (set @entity.borrow @payload.value.borrow)
+        (mem/write @payload.value.borrow @entity.pendingOffset @entity.pendingData { emit: { success: BUFFER_WRITTEN, failure: BUFFER_FAILED } })
       BUFFER_FAILED -> ready
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
@@ -109,9 +109,9 @@ orbital MemBufferOrbital {
     state readBorrowing {
       INIT -> readBorrowing
       BUFFER_READ_BORROWED -> releasing
-        (emit BUFFER_DATA { data: (mem/read @payload.borrow @entity.pendingOffset @entity.pendingLength) })
-        (set @entity.borrow @payload.borrow)
-        (mem/release @payload.borrow { emit: { success: BUFFER_RELEASED, failure: BUFFER_FAILED } })
+        (emit BUFFER_DATA { data: (mem/read @payload.value.borrow @entity.pendingOffset @entity.pendingLength) })
+        (set @entity.borrow @payload.value.borrow)
+        (mem/release @payload.value.borrow { emit: { success: BUFFER_RELEASED, failure: BUFFER_FAILED } })
       BUFFER_FAILED -> ready
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
@@ -156,16 +156,16 @@ orbital MemBufferOrbital {
         @description "The bytes a BUFFER_READ asked for."
       BUFFER_ERROR -> external { error : string! kind : string! }
         @description "A buffer call failed; kind is the kernel's answer (denied, invalid, closed, borrowed)."
-      BUFFER_ARENA { arena : Arena! }
+      BUFFER_ARENA { value : { arena : Arena! }! }
         @description "Internal: the arena was created."
         @tier "internal"
-      BUFFER_BLOCK { block : Block! }
+      BUFFER_BLOCK { value : { block : Block! }! }
         @description "Internal: the block was allocated."
         @tier "internal"
-      BUFFER_WRITE_BORROWED { borrow : Borrow! }
+      BUFFER_WRITE_BORROWED { value : { borrow : Borrow! }! }
         @description "Internal: the block is exclusively borrowed for a write."
         @tier "internal"
-      BUFFER_READ_BORROWED { borrow : Borrow! }
+      BUFFER_READ_BORROWED { value : { borrow : Borrow! }! }
         @description "Internal: the block is shared-borrowed for a read."
         @tier "internal"
       BUFFER_WRITTEN {}
@@ -197,10 +197,10 @@ orbital MemBufferOrbital {
         @description "Read length bytes from the offset; answers BUFFER_DATA."
       BUFFER_CLOSE {}
         @description "Free the block and drop the arena."
-      BUFFER_ARENA { arena : Arena! }
-      BUFFER_BLOCK { block : Block! }
-      BUFFER_WRITE_BORROWED { borrow : Borrow! }
-      BUFFER_READ_BORROWED { borrow : Borrow! }
+      BUFFER_ARENA { value : { arena : Arena! }! }
+      BUFFER_BLOCK { value : { block : Block! }! }
+      BUFFER_WRITE_BORROWED { value : { borrow : Borrow! }! }
+      BUFFER_READ_BORROWED { value : { borrow : Borrow! }! }
       BUFFER_WRITTEN {}
       BUFFER_RELEASED {}
       BUFFER_RELEASED_AFTER_FAILURE {}

@@ -42,6 +42,7 @@ orbital RasmRailOrbital {
 
     state ready {
       INIT -> ready
+        (when (!= @config.focusAnchor "") (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -57,13 +58,14 @@ orbital RasmRailOrbital {
       RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id)))) (cur @entity.rect)) (not (and (!= @mine null) (!= @cur null) (= @mine.rect.x @cur.x) (= @mine.rect.y @cur.y) (= @mine.rect.w @cur.w) (= @mine.rect.h @cur.h)))))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (emit RAIL_LAYOUT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id)))) (cur @entity.rect)) (not (and (!= @mine null) (!= @cur null) (= @mine.rect.x @cur.x) (= @mine.rect.y @cur.y) (= @mine.rect.w @cur.w) (= @mine.rect.h @cur.h))))))
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id)))) (cur @entity.rect)) (not (and (!= @mine null) (!= @cur null) (= @mine.rect.x @cur.x) (= @mine.rect.y @cur.y) (= @mine.rect.w @cur.w) (= @mine.rect.h @cur.h))))))
       RASM_BREAKPOINT -> ready when (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant))
         (set @entity.variant (default (array/find ?chain (fn n (object/has @config.variants @n))) ""))
         (emit RAIL_LAYOUT { n: @entity.paints })
       RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
       RASM_CARDS -> ready when (= ?id @config.id)
         (set @entity.cards ?cards)
+        (when (!= @config.focusAnchor "") (emit RASM_FOCUS_GROUP { owner: @config.id, anchor: @config.focusAnchor, ids: (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i ":plate"))) }))
         (set @entity.offset 0)
         (set @entity.hot -1)
         (set @entity.focus -1)
@@ -161,6 +163,13 @@ orbital RasmRailOrbital {
     }
 
     emits {
+      RASM_FOCUS_GROUP -> external {
+        owner : string!
+        anchor : string!
+        ids : [string]!
+      }
+        @description "With focusAnchor set: the plate ids of the cards now held, in order, for std-rasm-focus to visit after the anchor (empty when the cards are dropped)."
+        @tier "domain"
       RAIL_LAYOUT -> internal {
         n : number!
       }
@@ -316,6 +325,10 @@ orbital RasmRailOrbital {
       order : number = 0
         @label "Order"
         @description "Reading order of the first card's semantic node; card i takes order + i."
+        @tier "domain"
+      focusAnchor : string = ""
+        @label "Focus anchor"
+        @description "The id in the page's focus order after which the card plates are visited. Set, the grid reports its current plate ids as RASM_FOCUS_GROUP every time its records change, so Tab reaches cards that come and go with the data; empty, it reports nothing."
         @tier "domain"
       action : event = RASM_ACTION
         @label "Action"

@@ -108,7 +108,7 @@ export const JSON_OPERATORS: Record<string, StdOperatorMeta> = {
     lambdaArgPosition: 1,
     params: [
       { name: 'value', type: tv('T'), description: 'The value to fold' },
-      { name: 'step', type: fn([tv('T'), childrenOf('T', 'R')], tv('R')), description: 'The step (fn (node childResults) ...): one node and its children\'s results' },
+      { name: 'step', type: fn([tv('T'), childrenOf('T', 'R')], tv('R'), true), description: 'The step (fn (node childResults) ...): one node and its children\'s results' },
       { name: 'shape', type: SHAPE, description: 'The name of the value\'s recursive type' },
       { name: 'definition', type: STRING, description: 'Written by the compiler, never by hand: the declared type\'s .orb field definition as JSON text, its recursive back-references the by-name reference to the shape', optional: true },
     ],

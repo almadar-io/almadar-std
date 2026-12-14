@@ -77,9 +77,9 @@ orbital StdAssetPackOrbital {
         (set @entity.assetByKey (default (object/fromEntries (array/map @config.expectedKeys (fn k [@k { key: @k, url: @config.placeholderUrl, role: "placeholder", category: "missing", name: @k }]))) {}))
         (emit ASSET_PACK_FAILED { pack: @config.assetPack, message: (str/concat "HTTP " (str/concat @payload.status " or invalid JSON at " @config.packPath)) })
         (emit ASSET_PACK_PUBLISH { })
-      PACK_FILE_READ -> loading when (and (!= (bytes/to-string @payload.data) null) (json/valid (bytes/to-string @payload.data)))
-        (emit PACK_TEXT { text: (bytes/to-string @payload.data) })
-      PACK_FILE_READ -> failed when (not (and (!= (bytes/to-string @payload.data) null) (json/valid (bytes/to-string @payload.data))))
+      PACK_FILE_READ -> loading when (and (!= (bytes/to-string @payload.value.data) null) (json/valid (bytes/to-string @payload.value.data)))
+        (emit PACK_TEXT { text: (bytes/to-string @payload.value.data) })
+      PACK_FILE_READ -> failed when (not (and (!= (bytes/to-string @payload.value.data) null) (json/valid (bytes/to-string @payload.value.data))))
         (set @entity.assetPackStatus "failed")
         (set @entity.assetPackMissing @config.expectedKeys)
         (set @entity.assetPackCursor 0)
@@ -167,7 +167,7 @@ orbital StdAssetPackOrbital {
     }
 
     listens {
-      PACK_FILE_READ { data : bytes! }
+      PACK_FILE_READ { value : { data : bytes! }! }
       PACK_TEXT { text : string! }
       ASSET_PACK_PUBLISH { }
       ASSET_PACK_REPORT_NEXT { cursor : number! }
@@ -230,7 +230,7 @@ orbital StdAssetPackOrbital {
     }
 
     emits {
-      PACK_FILE_READ { data : bytes! }
+      PACK_FILE_READ { value : { data : bytes! }! }
         @description "Internal: the pack manifest file read."
         @tier "internal"
       PACK_LOAD_FAILED { error : string!  kind : string }

@@ -41,18 +41,6 @@ orbital RatingReviewOrbital {
 
     type ReviewSaveFailed = Event { error : string, code : string } "Fired when persist fails"
 
-  entity Review [persistent: reviews] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string!
-    rating : number @description "The star rating the reviewer gave." @synonyms "stars, score, value"
-    comment : string @description "The reviewer's written comment." @synonyms "text, body, content"
-    authorName : string @description "Display name of the reviewer." @synonyms "author, reviewer, name"
-    avatarIcon : string @description "Icon shown beside the reviewer's name." @synonyms "avatar, icon"
-    createdAt : string
-    helpful : number @description "How many readers marked the review helpful." @synonyms "helpful count, upvotes" = 0
-  }
-
   entity ReviewView [runtime] {
     id : string!
     reviews : [ReviewRow] @description "A list of individual review entries." @synonyms "reviews, entries, items" = []
@@ -64,6 +52,18 @@ orbital RatingReviewOrbital {
     draftRating : number @description "The user's tentative star rating for the review." @synonyms "rating, star_value, score" = 0
     draftComment : string @description "The text content of a review in draft state." @synonyms "comment, text, body, content" = ""
     errorMessage : string @description "Text displayed when an error occurs during review submission." @synonyms "error text, error message, failure message" = ""
+  }
+
+  entity Review [persistent: reviews] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    rating : number @description "The star rating the reviewer gave." @synonyms "stars, score, value"
+    comment : string @description "The reviewer's written comment." @synonyms "text, body, content"
+    authorName : string @description "Display name of the reviewer." @synonyms "author, reviewer, name"
+    avatarIcon : string @description "Icon shown beside the reviewer's name." @synonyms "avatar, icon"
+    createdAt : string
+    helpful : number @description "How many readers marked the review helpful." @synonyms "helpful count, upvotes" = 0
   }
 
   entity RatingReviewBoardWebView [runtime] {
@@ -83,7 +83,7 @@ orbital RatingReviewOrbital {
     scene : ReviewSubmitScene = { phase: "composing", draftRating: 0, draftComment: "", errorMessage: "" }
   }
 
-  trait RatingReviewBoardModel -> ReviewView [optimistic] {
+  trait RatingReviewBoardModel -> ReviewView {
     @description "The review board mechanism with no drawing: it loads the reviews, sorts them, counts helpful votes, runs the compose and submit loop, and announces every change as REVIEW_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
@@ -2359,7 +2359,7 @@ orbital RatingReviewOrbital {
     }
   }
 
-  trait RatingReviewSubmitModel -> ReviewView [optimistic] {
+  trait RatingReviewSubmitModel -> ReviewView {
     @description "The standalone review form mechanism with no drawing: it takes the star rating and the comment, persists the review, and announces every change as REVIEW_SUBMIT_SCENE, which a view draws."
     initial: composing
 

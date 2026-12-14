@@ -1,0 +1,21 @@
+app lint-client-oracle-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb lint client-oracle <file>`; see the atom."
+]
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+
+orbital LintClientOracleSpec {
+  expects trait OrbLintClientOracle {
+    state ready
+    emits {
+      LINT_FOUND { rule : string!  findings : [OrbFinding]! }
+    }
+  }
+  expects trait OrbLintClientOracleCli {
+    state ready
+    emits {
+      LINT_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbLintClientOracle, OrbLintClientOracleCli
+}

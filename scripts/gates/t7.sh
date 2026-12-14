@@ -3,6 +3,7 @@
 # (`orb goldens --parity`), and the cases where they differ are ratcheted against scripts/gates/known-failures/kernel-parity.txt.
 # A change to either kernel that makes a case differ fails here until the other kernel follows or the line is ledgered.
 set -u
+. "$(dirname "$0")/ratchet.sh"
 cd "${T4_ROOT:-$(dirname "$0")/../..}"
 ORB=${ORB:-orb}
 G=${GATES_DIR:-scripts/gates}
@@ -24,4 +25,4 @@ for f in $files; do
   fi
 done
 echo "t7 kernel parity: $count files played on both kernels"
-$ORB gate $G/known-failures/kernel-parity.txt "$obs"
+ratchet $G/known-failures/kernel-parity.txt "$obs"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # T5 gate: every std lint rule names a finding code only from its declared `codes` record (orb lint finding-codes); failures ratchet against scripts/gates/known-failures/finding-codes.txt.
 set -u
+. "$(dirname "$0")/ratchet.sh"
 cd "$(dirname "$0")/../.."
 ORB=${ORB:-orb}
 mkdir -p scripts/gates/.observed scripts/gates/known-failures
@@ -21,4 +22,4 @@ for f in $files; do
   fi
 done
 echo "t5 finding-codes: $count lint atoms checked"
-$ORB gate scripts/gates/known-failures/finding-codes.txt "$obs"
+ratchet scripts/gates/known-failures/finding-codes.txt "$obs"

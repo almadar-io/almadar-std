@@ -1,0 +1,30 @@
+app mock-seed-access-staff-fixture [
+  version: "1.0.0",
+  env: ["ALMADAR_PERSONA_OWNS"],
+  description: "Replay fixture for std-mock-seed access-check wiring over a second identity roster: HrStaff is its one identity entity, kept apart from mock-seed-access-fixture so each program declares exactly one roster."
+]
+
+orbital MockSeedHostOrbital {
+  uses Seed from "std/behaviors/std-mock-seed"
+
+  trait MockStream = Seed.traits.MockStream { }
+
+  trait MockSeed = Seed.traits.MockSeed {
+    config {
+      seedOrbital: "MockSeedHostOrbital"
+      seedTrait: "MockSeed"
+    }
+  }
+
+  page boot as MockSeedHostBoot -> MockSeed, MockStream
+
+  entity HrStaff [persistent: hrstaffs, identity] {
+    @update (!= @user.id "anonymous")
+    @delete (!= @user.id "anonymous")
+
+    @read none "A test fixture: its rows are read by the test alone."
+    @create (= @user.role "hr")
+    id : string!
+    role : string
+  }
+}

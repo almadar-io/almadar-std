@@ -1,0 +1,80 @@
+app mock-seed-access-person-fixture [
+  version: "1.0.0",
+  env: ["ALMADAR_PERSONA_OWNS"],
+  description: "Replay fixture for std-mock-seed access-check wiring over a program whose one identity entity is Person: it declares the entities, with their access policies, whose rows the Person-roster goldens stamp, kept apart from mock-seed-access-fixture so each program declares exactly one roster."
+]
+
+uses Seed from "std/behaviors/std-mock-seed"
+
+orbital MockSeedHostOrbital = Seed.orbitals.MockSeedOrbital {
+  traits {
+    MockSeed {
+      config {
+        seedOrbital: "MockSeedHostOrbital"
+        seedTrait: "MockSeedHostOrbitalMockSeed"
+      }
+    }
+  }
+}
+
+orbital FixtureData {
+  trait FixtureIdle -> Person {
+    initial: ready
+    state ready { FIXTURE_IDLE -> ready }
+  }
+
+  page boot as FixtureDataPage -> FixtureIdle
+
+  entity Person [persistent: people, identity] {
+    @update (!= @user.id "anonymous")
+    @delete (!= @user.id "anonymous")
+    @create none "A test fixture: the seed goldens write the roster before any viewer owns a row."
+
+    @read public "A test fixture: its rows are read by the test alone."
+    id : string!
+    role : string = ""
+  }
+
+  entity Ticket [persistent: tickets] {
+    @update (!= @user.id "anonymous")
+    @delete (!= @user.id "anonymous")
+
+    @read public "A test fixture: its rows are read by the test alone."
+    @create (= @user.role "agent")
+    id : string!
+  }
+
+  entity TicketCard [persistent: tickets] {
+    @update (!= @user.id "anonymous")
+    @delete (!= @user.id "anonymous")
+
+    @read public "A test fixture: its rows are read by the test alone."
+    @create (= @user.role "agent")
+    id : string!
+  }
+
+  entity Tag [persistent: tags] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read public "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+
+  entity Counter [runtime] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read public "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+
+  entity Note [persistent: notes] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read public "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+
+  entity Doc [persistent: docs] {
+    @read (= @user.id (object/get @entity authorId))
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    id : string!
+    authorId : Person
+  }
+}

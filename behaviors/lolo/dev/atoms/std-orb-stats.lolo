@@ -1,6 +1,6 @@
 app std-orb-stats [
   version: "1.0.0",
-  exec: [exe, "orb"],
+  exec: ["orb"],
   sys: [processes],
   env: ["PATH", "HOME"],
   description: "std-orb-stats — what the orb running this program reports about itself. ORB_STATS_ASK reads the kernel's counters with program/inputs { stats: true } (registeredSchemas, registeredTraits, activeInstances, cachedEntities, and heldBytes: the bytes of value data its rows, frames, open guests and arenas hold, EXEC-COST-2) and answers ORB_KERNEL_READ { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes }; every ask also reads the uptime of the orb process: os/pid gives the host process id, the composed std-process-sample reads that process's start time, and the time since it started is answered as ORB_UPTIME_READ { uptimeMs }, so the figure is the process's, not the session's or the first ask's; the first ask also runs `orb --version` through std-cli (the orb on PATH) and answers ORB_VERSION_READ { version } with the output trimmed; the version is read once per mount, and every later ask answers ORB_VERSION_READ again with it, so a client that joined later still gets it. A kernel read that the host refuses, a version run that exits non-zero or cannot start, a pid the host cannot give, a reading the host refuses, or a process the host lists no process for or will not measure (code missing or unmeasured), answers ORB_STATS_FAILED { stat, code, error } (stat kernel, version or process-uptime) and the other stats are still answered. Subject-agnostic: it knows nothing of who asks.",
@@ -40,11 +40,11 @@ orbital OrbStatsOrbital {
         (program/inputs { stats: true } { emit: { success: ORB_INPUTS, failure: ORB_INPUTS_FAILED } })
         (os/pid { key: "orb", emit: { success: ORB_PID, failure: ORB_PID_FAILED } })
       ORB_INPUTS -> ready
-        (emit ORB_KERNEL_READ { registeredSchemas: ?result.stats.registeredSchemas, registeredTraits: ?result.stats.registeredTraits, activeInstances: ?result.stats.activeInstances, cachedEntities: ?result.stats.cachedEntities, heldBytes: ?result.stats.heldBytes })
+        (emit ORB_KERNEL_READ { registeredSchemas: ?value.stats.registeredSchemas, registeredTraits: ?value.stats.registeredTraits, activeInstances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, heldBytes: ?value.stats.heldBytes })
       ORB_INPUTS_FAILED -> ready
         (emit ORB_STATS_FAILED { stat: "kernel", code: "inputs_refused", error: ?error })
       ORB_PID -> ready
-        (emit ORB_PROCESS_SAMPLE { key: "orb", pids: [?pid] })
+        (emit ORB_PROCESS_SAMPLE { key: "orb", pids: [?value.pid] })
       ORB_PID_FAILED -> ready
         (emit ORB_STATS_FAILED { stat: "process-uptime", code: ?kind, error: ?error })
       ORB_PROCESS_READ -> ready when (> (array/len ?processes) 0)
@@ -107,7 +107,7 @@ orbital OrbStatsOrbital {
         @description "The reading of the orb process, handed to std-process-sample."
         @tier "internal"
       ORB_INPUTS {
-        result : OrbInputsRead!
+        value : OrbInputsRead!
       }
         @description "Internal: program/inputs' success."
         @tier "internal"
@@ -157,7 +157,7 @@ orbital OrbStatsOrbital {
       }
         @description "std-process-sample's failure."
       ORB_PID {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "os/pid's success."
       ORB_PID_FAILED {
@@ -166,7 +166,7 @@ orbital OrbStatsOrbital {
       }
         @description "os/pid's failure."
       ORB_INPUTS {
-        result : OrbInputsRead!
+        value : OrbInputsRead!
       }
         @description "program/inputs' success."
       ORB_INPUTS_FAILED {

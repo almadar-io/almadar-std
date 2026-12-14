@@ -71,7 +71,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
@@ -152,7 +152,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
@@ -228,7 +228,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
@@ -310,7 +310,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
@@ -392,7 +392,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
@@ -448,7 +448,7 @@ orbital LearnScatterFitOrbital {
         })
         (emit LEARN_SCATTER_FIT_UPDATED { slope: @entity.slope, intercept: @entity.intercept, r: @entity.r, rSquared: @entity.rSquared, pointCount: (array/len @entity.points), narration: @entity.narration })
 
-      GUESS_LINE -> idle when (== @entity.active true)
+      GUESS_LINE -> idle when (and (== @entity.active true) (!= ?value null))
         (let (
             (gSlope (if (== ?param "slope") ?value @entity.guessSlope))
             (gIntercept (if (== ?param "intercept") ?value @entity.guessIntercept))
@@ -638,7 +638,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @newIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @newSlope @config.axisXMax) @newIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
           )
@@ -718,7 +718,7 @@ orbital LearnScatterFitOrbital {
               { x: @config.axisXMin, y: (math/clamp @entity.guessIntercept @config.axisYMin @config.axisYMax) },
               { x: @config.axisXMax, y: (math/clamp (+ (* @entity.guessSlope @config.axisXMax) @entity.guessIntercept) @config.axisYMin @config.axisYMax) }
             ]})
-            (residualCurves (if @config.showResiduals
+            (residualCurves : [LearnScatterFitCurve] (if @config.showResiduals
               (array/map @pts (fn p { label: "", color: @config.residualColor, dash: @config.residualDash, samples: [ { x: (object/get @p x), y: (object/get @p y) }, { x: (object/get @p x), y: (+ (* @newSlope (object/get @p x)) @newIntercept) } ] }))
               []))
             (baseCurves (if (and @config.guessMode (not @entity.revealed))
@@ -799,7 +799,7 @@ orbital LearnScatterFitOrbital {
         @tier "domain"
       GUESS_LINE {
         param : string
-        value : number
+        value : number?
       }
         @description "Learner dragged a guess-the-line slider — param is slope or intercept; the guess is scored against the least-squares fit."
         @tier "domain"

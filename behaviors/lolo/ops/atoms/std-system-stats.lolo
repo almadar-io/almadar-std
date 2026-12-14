@@ -59,10 +59,10 @@ orbital SystemStatsOrbital {
         (set @entity.unavailable [])
         (os/memory-info { emit: { success: STATS_MEMORY, failure: STATS_MEMORY_FAILED } })
       STATS_MEMORY -> ready
-        (set @entity.memoryTotal ?total)
-        (set @entity.memoryUsed ?used)
-        (set @entity.memoryAvailable ?available)
-        (set @entity.memoryPercent ?usedPercent)
+        (set @entity.memoryTotal ?value.total)
+        (set @entity.memoryUsed ?value.used)
+        (set @entity.memoryAvailable ?value.available)
+        (set @entity.memoryPercent ?value.usedPercent)
         (os/cpu-usage { emit: { success: STATS_CPU, failure: STATS_CPU_FAILED } })
       STATS_MEMORY_FAILED -> ready
         (set @entity.memoryTotal 0)
@@ -73,7 +73,7 @@ orbital SystemStatsOrbital {
         (emit STATS_FAILED { stat: "memory", code: (default ?kind "unknown"), error: ?error })
         (os/cpu-usage { emit: { success: STATS_CPU, failure: STATS_CPU_FAILED } })
       STATS_CPU -> ready
-        (set @entity.cpuPercent ?percent)
+        (set @entity.cpuPercent ?value.percent)
         (os/load-avg { emit: { success: STATS_LOAD, failure: STATS_LOAD_FAILED } })
       STATS_CPU_FAILED -> ready
         (set @entity.cpuPercent 0)
@@ -81,9 +81,9 @@ orbital SystemStatsOrbital {
         (emit STATS_FAILED { stat: "cpu", code: (default ?kind "unknown"), error: ?error })
         (os/load-avg { emit: { success: STATS_LOAD, failure: STATS_LOAD_FAILED } })
       STATS_LOAD -> ready
-        (set @entity.load1 ?one)
-        (set @entity.load5 ?five)
-        (set @entity.load15 ?fifteen)
+        (set @entity.load1 ?value.one)
+        (set @entity.load5 ?value.five)
+        (set @entity.load15 ?value.fifteen)
         (os/uptime { emit: { success: STATS_UPTIME, failure: STATS_UPTIME_FAILED } })
       STATS_LOAD_FAILED -> ready
         (set @entity.load1 0)
@@ -93,7 +93,7 @@ orbital SystemStatsOrbital {
         (emit STATS_FAILED { stat: "load", code: (default ?kind "unknown"), error: ?error })
         (os/uptime { emit: { success: STATS_UPTIME, failure: STATS_UPTIME_FAILED } })
       STATS_UPTIME -> ready
-        (set @entity.uptimeSeconds ?seconds)
+        (set @entity.uptimeSeconds ?value.seconds)
         (emit STATS_PROCESSES {})
       STATS_UPTIME_FAILED -> ready
         (set @entity.uptimeSeconds 0)
@@ -173,10 +173,7 @@ orbital SystemStatsOrbital {
         @description "The reading of the watched processes, handed to std-process-sample."
         @tier "internal"
       STATS_MEMORY {
-        total : number!
-        available : number!
-        used : number!
-        usedPercent : number!
+        value : { total : number!  available : number!  used : number!  usedPercent : number! }!
       }
         @description "Internal: os/memory-info's success."
         @tier "internal"
@@ -187,9 +184,9 @@ orbital SystemStatsOrbital {
         @description "Internal: os/memory-info's failure."
         @tier "internal"
       STATS_CPU {
-        percent : number!
+        value : { percent : number! }!
       }
-        @description "Internal: os/cpu-usage's success."
+        @description "Internal:os/cpu-usage's success."
         @tier "internal"
       STATS_CPU_FAILED {
         error : string!
@@ -198,11 +195,9 @@ orbital SystemStatsOrbital {
         @description "Internal: os/cpu-usage's failure."
         @tier "internal"
       STATS_LOAD {
-        one : number!
-        five : number!
-        fifteen : number!
+        value : { one : number!  five : number!  fifteen : number! }!
       }
-        @description "Internal: os/load-avg's success."
+        @description "Internal:os/load-avg's success."
         @tier "internal"
       STATS_LOAD_FAILED {
         error : string!
@@ -211,9 +206,9 @@ orbital SystemStatsOrbital {
         @description "Internal: os/load-avg's failure."
         @tier "internal"
       STATS_UPTIME {
-        seconds : number!
+        value : { seconds : number! }!
       }
-        @description "Internal: os/uptime's success."
+        @description "Internal:os/uptime's success."
         @tier "internal"
       STATS_UPTIME_FAILED {
         error : string!
@@ -260,10 +255,7 @@ orbital SystemStatsOrbital {
       STATS_FINISH { }
         @description "Self: the sample is complete."
       STATS_MEMORY {
-        total : number!
-        available : number!
-        used : number!
-        usedPercent : number!
+        value : { total : number!  available : number!  used : number!  usedPercent : number! }!
       }
         @description "os/memory-info's success."
       STATS_MEMORY_FAILED {
@@ -272,7 +264,7 @@ orbital SystemStatsOrbital {
       }
         @description "os/memory-info's failure."
       STATS_CPU {
-        percent : number!
+        value : { percent : number! }!
       }
         @description "os/cpu-usage's success."
       STATS_CPU_FAILED {
@@ -281,9 +273,7 @@ orbital SystemStatsOrbital {
       }
         @description "os/cpu-usage's failure."
       STATS_LOAD {
-        one : number!
-        five : number!
-        fifteen : number!
+        value : { one : number!  five : number!  fifteen : number! }!
       }
         @description "os/load-avg's success."
       STATS_LOAD_FAILED {
@@ -292,7 +282,7 @@ orbital SystemStatsOrbital {
       }
         @description "os/load-avg's failure."
       STATS_UPTIME {
-        seconds : number!
+        value : { seconds : number! }!
       }
         @description "os/uptime's success."
       STATS_UPTIME_FAILED {

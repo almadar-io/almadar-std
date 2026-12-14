@@ -1,0 +1,262 @@
+{
+  "atom": "ui/rasm/page-tablet-grid.lolo",
+  "trait": "TabletPageSurface",
+  "note": "G-STD-434 render probe: a std-rasm-page whose last section is a grid with a tablet shape. At each declared breakpoint the surface resizes, and the page stack places the sections and the footer grid places its children; every rect stays inside the surface width in CSS px. The cold-load case resizes at the canvas device width first and then at its CSS width, as a shell does before it learns the density. The goldens pin the std half: the surface announces the tablet breakpoint and places the page at the CSS width it was given, including after a cold-load resize at the device width; the grid then lays out from that rect (std-rasm-grid goldens). A footer at the device width in a browser therefore comes from the size the shell reports, not from std.",
+  "cases": [
+    {
+      "id": "a-tablet-width-places-the-footer-grid-inside-the-view",
+      "steps": [
+        {
+          "trait": "TabletPageSurface",
+          "from": "ready",
+          "event": "SURFACE_RESIZE",
+          "payload": {
+            "width": 703,
+            "height": 1000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "breakpoint": "tablet",
+              "sizedW": 703
+            },
+            "emits": [
+              {
+                "event": "RASM_RESIZE",
+                "payload": {
+                  "width": 703,
+                  "height": 1000
+                }
+              },
+              {
+                "event": "RASM_BREAKPOINT",
+                "payload": {
+                  "name": "tablet",
+                  "width": 703,
+                  "chain": [
+                    "tablet",
+                    "phone"
+                  ]
+                }
+              },
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    {
+                      "id": "page",
+                      "rect": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 703,
+                        "h": 1000
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "s",
+            "breakpoints": [
+              {
+                "name": "phone",
+                "min": 0
+              },
+              {
+                "name": "tablet",
+                "min": 640
+              },
+              {
+                "name": "desktop",
+                "min": 1024
+              },
+              {
+                "name": "wide",
+                "min": 1440
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-cold-load-at-device-width-then-css-width-places-the-footer-grid-inside-the-css-view",
+      "steps": [
+        {
+          "trait": "TabletPageSurface",
+          "from": "ready",
+          "event": "SURFACE_RESIZE",
+          "payload": {
+            "width": 1406,
+            "height": 2000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "breakpoint": "desktop"
+            }
+          },
+          "entity": {
+            "id": "s",
+            "breakpoints": [
+              {
+                "name": "phone",
+                "min": 0
+              },
+              {
+                "name": "tablet",
+                "min": 640
+              },
+              {
+                "name": "desktop",
+                "min": 1024
+              },
+              {
+                "name": "wide",
+                "min": 1440
+              }
+            ]
+          }
+        },
+        {
+          "trait": "TabletPageSurface",
+          "from": "ready",
+          "event": "SURFACE_RESIZE",
+          "payload": {
+            "width": 703,
+            "height": 1000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "breakpoint": "tablet",
+              "sizedW": 703
+            },
+            "emits": [
+              {
+                "event": "RASM_RESIZE",
+                "payload": {
+                  "width": 703,
+                  "height": 1000
+                }
+              },
+              {
+                "event": "RASM_BREAKPOINT",
+                "payload": {
+                  "name": "tablet",
+                  "width": 703,
+                  "chain": [
+                    "tablet",
+                    "phone"
+                  ]
+                }
+              },
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    {
+                      "id": "page",
+                      "rect": {
+                        "x": 0,
+                        "y": 0,
+                        "w": 703,
+                        "h": 1000
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-desktop-width-keeps-the-four-column-footer",
+      "steps": [
+        {
+          "trait": "TabletPageSurface",
+          "from": "ready",
+          "event": "SURFACE_RESIZE",
+          "payload": {
+            "width": 1280,
+            "height": 800
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "breakpoint": "desktop",
+              "sizedW": 1280
+            }
+          },
+          "entity": {
+            "id": "s",
+            "breakpoints": [
+              {
+                "name": "phone",
+                "min": 0
+              },
+              {
+                "name": "tablet",
+                "min": 640
+              },
+              {
+                "name": "desktop",
+                "min": 1024
+              },
+              {
+                "name": "wide",
+                "min": 1440
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-phone-width-takes-the-tablet-shape-s-smaller-fallback",
+      "steps": [
+        {
+          "trait": "TabletPageSurface",
+          "from": "ready",
+          "event": "SURFACE_RESIZE",
+          "payload": {
+            "width": 375,
+            "height": 800
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "breakpoint": "phone",
+              "sizedW": 375
+            }
+          },
+          "entity": {
+            "id": "s",
+            "breakpoints": [
+              {
+                "name": "phone",
+                "min": 0
+              },
+              {
+                "name": "tablet",
+                "min": 640
+              },
+              {
+                "name": "desktop",
+                "min": 1024
+              },
+              {
+                "name": "wide",
+                "min": 1440
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

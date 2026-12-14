@@ -66,8 +66,8 @@ orbital A11yTreeOrbital {
       PAGE_MEASURED -> idle when (and (= @payload.key (str/concat @entity.runKey ":measure")) (!= (json/parse @payload.json TreeMeasure) null))
         (set @entity.items (let ((m (json/parse @payload.json TreeMeasure))) @m.items))
         (set @entity.resolved (array/map @entity.items (fn i { selector: @i.selector, snippet: @i.snippet, role: (if (!= @i.roleAttr "") @i.roleAttr (if (= @i.tag "a") "link" (if (= @i.tag "button") "button" (if (= @i.tag "img") "img" (if (and (= @i.tag "input") (array/includes ["button" "submit" "reset"] @i.type)) "button" ""))))), name: (if (!= @i.labelledby "") @i.labelledby (if (!= @i.ariaLabel "") @i.ariaLabel (if (= @i.tag "img") (if (!= @i.alt "") @i.alt @i.title) (if (= @i.tag "input") (if (!= @i.value "") @i.value @i.title) (if (!= @i.content "") @i.content @i.title))))), visible: @i.visible, href: @i.href, hidden: @i.hidden, decorative: (and (= @i.tag "img") @i.altPresent (= @i.alt "")), imageLink: (and (= @i.tag "a") @i.containsImage) })))
-        (set @entity.findings (array/concat
-          (array/map (array/filter @entity.resolved (fn r (and (not @r.hidden) (not @r.decorative) (array/includes @config.nameRoles @r.role) (= @r.name "")))) (fn r (let ((d (array/find @config.catalog (fn c (= @c.key (if (and (= @r.role "link") @r.imageLink) "name-missing-image-link" (str/concat "name-missing:" @r.role))))))) {
+        (set @entity.findings
+          (array/reduce (array/filter @entity.resolved (fn r (and (not @r.hidden) (not @r.decorative) (array/includes @config.nameRoles @r.role) (= @r.name "")))) [] (fn acc r (array/append @acc (let ((d (array/find @config.catalog (fn c (= @c.key (if (and (= @r.role "link") @r.imageLink) "name-missing-image-link" (str/concat "name-missing:" @r.role))))))) {
             id: (str/concat @entity.pageUrl "#" (if (and (= @r.role "link") @r.imageLink) "name-missing-image-link" "name-missing") "#" @r.selector),
             pageUrl: @entity.pageUrl,
             rule: (if (and (= @r.role "link") @r.imageLink) "name-missing-image-link" "name-missing"),
@@ -80,8 +80,9 @@ orbital A11yTreeOrbital {
             snippet: @r.snippet,
             evidence: "",
             count: 1
-          })))
-          (array/map (array/filter @entity.resolved (fn r (and (not @r.hidden) (array/includes @config.mismatchRoles @r.role) (!= @r.name "") (> (array/len (str/find-pattern @r.visible "[\\p{L}\\p{N}]")) 0) (not (str/includes (str/concat " " (str/trim (str/lower (str/replace-pattern @r.name "[^\\p{L}\\p{N}]+" " "))) " ") (str/concat " " (str/trim (str/lower (str/replace-pattern @r.visible "[^\\p{L}\\p{N}]+" " "))) " ")))))) (fn r (let ((d (array/find @config.catalog (fn c (= @c.key "name-mismatch"))))) {
+          })))))
+        (set @entity.findings
+          (array/reduce (array/filter @entity.resolved (fn r (and (not @r.hidden) (array/includes @config.mismatchRoles @r.role) (!= @r.name "") (> (array/len (str/find-pattern @r.visible "[\\p{L}\\p{N}]")) 0) (not (str/includes (str/concat " " (str/trim (str/lower (str/replace-pattern @r.name "[^\\p{L}\\p{N}]+" " "))) " ") (str/concat " " (str/trim (str/lower (str/replace-pattern @r.visible "[^\\p{L}\\p{N}]+" " "))) " ")))))) @entity.findings (fn acc r (array/append @acc (let ((d (array/find @config.catalog (fn c (= @c.key "name-mismatch"))))) {
             id: (str/concat @entity.pageUrl "#name-mismatch#" @r.selector),
             pageUrl: @entity.pageUrl,
             rule: "name-mismatch",
@@ -94,9 +95,10 @@ orbital A11yTreeOrbital {
             snippet: @r.snippet,
             evidence: "",
             count: 1
-          })))
+          })))))
+        (set @entity.findings
           (let ((links (array/filter @entity.resolved (fn r (and (not @r.hidden) (= @r.role "link") (!= @r.name ""))))))
-            (array/map (array/filter @links (fn l i (and (== @i (array/findIndex @links (fn x (= (str/lower @x.name) (str/lower @l.name))))) (> (array/len (array/unique (array/map (array/filter @links (fn x (= (str/lower @x.name) (str/lower @l.name)))) (fn x @x.href)))) 1)))) (fn l (let ((d (array/find @config.catalog (fn c (= @c.key "duplicate-name"))))) {
+            (array/reduce (array/filter @links (fn l i (and (== @i (array/findIndex @links (fn x (= (str/lower @x.name) (str/lower @l.name))))) (> (array/len (array/unique (array/map (array/filter @links (fn x (= (str/lower @x.name) (str/lower @l.name)))) (fn x @x.href)))) 1)))) @entity.findings (fn acc l (array/append @acc (let ((d (array/find @config.catalog (fn c (= @c.key "duplicate-name"))))) {
               id: (str/concat @entity.pageUrl "#duplicate-name#" @l.selector),
               pageUrl: @entity.pageUrl,
               rule: "duplicate-name",
@@ -109,9 +111,10 @@ orbital A11yTreeOrbital {
               snippet: @l.snippet,
               evidence: "",
               count: (array/len (array/filter @links (fn x (= (str/lower @x.name) (str/lower @l.name)))))
-            }))))
+            }))))))
+        (set @entity.findings
           (let ((vis (array/filter @entity.resolved (fn r (not @r.hidden)))))
-            (array/map (array/filter @vis (fn r i (and (> @i 0) (let ((p (array/nth @vis (- @i 1)))) (and (= @p.role "link") (= @r.role "link") (!= @r.name "") (= @p.href @r.href) (= (str/lower @p.name) (str/lower @r.name))))))) (fn r (let ((d (array/find @config.catalog (fn c (= @c.key "redundant-link"))))) {
+            (array/reduce (array/filter @vis (fn r i (and (> @i 0) (let ((p (array/nth @vis (- @i 1)))) (and (= @p.role "link") (= @r.role "link") (!= @r.name "") (= @p.href @r.href) (= (str/lower @p.name) (str/lower @r.name))))))) @entity.findings (fn acc r (array/append @acc (let ((d (array/find @config.catalog (fn c (= @c.key "redundant-link"))))) {
               id: (str/concat @entity.pageUrl "#redundant-link#" @r.selector),
               pageUrl: @entity.pageUrl,
               rule: "redundant-link",

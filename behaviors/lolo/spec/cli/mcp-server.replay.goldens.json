@@ -463,7 +463,9 @@
           "from": "versioning",
           "event": "MCP_WAITED",
           "payload": {
-            "code": 0
+            "value": {
+              "code": 0
+            }
           },
           "entity": {
             "reply": "orb 18.0.5 (language ^1)"
@@ -489,7 +491,9 @@
           "from": "versioning",
           "event": "MCP_WAITED",
           "payload": {
-            "code": 0
+            "value": {
+              "code": 0
+            }
           },
           "entity": {
             "reply": "something else"
@@ -515,7 +519,9 @@
           "from": "versioning",
           "event": "MCP_WAITED",
           "payload": {
-            "code": 0
+            "value": {
+              "code": 0
+            }
           },
           "entity": {
             "reply": "orb 18.0.5"
@@ -760,7 +766,9 @@
           "from": "versioning",
           "event": "MCP_PATH_READ",
           "payload": {
-            "value": "/usr/bin:/bin"
+            "value": {
+             "value": "/usr/bin:/bin"
+            }
           },
           "expect": {
             "effects": [
@@ -774,7 +782,7 @@
                   "env": {
                     "PATH": [
                       "default",
-                      "@payload.value",
+                      "@payload.value.value",
                       ""
                     ]
                   },
@@ -849,7 +857,9 @@
           "from": "working",
           "event": "MCP_FILE",
           "payload": {
-            "data": "YXBwICAgeA=="
+            "value": {
+              "data": "YXBwICAgeA=="
+            }
           },
           "expect": {
             "state": "working",
@@ -876,7 +886,9 @@
           "from": "working",
           "event": "MCP_FILE",
           "payload": {
-            "data": "YXBwIHg="
+            "value": {
+              "data": "YXBwIHg="
+            }
           },
           "expect": {
             "state": "working",
@@ -905,7 +917,7 @@
           "from": "working",
           "event": "MCP_PRINTED",
           "payload": {
-            "result": "app x [\n]"
+            "value": "app x [\n]"
           },
           "expect": {
             "emits": [
@@ -937,7 +949,7 @@
           "from": "working",
           "event": "MCP_PRINTED",
           "payload": {
-            "result": "app x [\n]"
+            "value": "app x [\n]"
           },
           "expect": {
             "emits": [
@@ -970,7 +982,7 @@
           "from": "working",
           "event": "MCP_PRINTED",
           "payload": {
-            "result": "app x [\n]"
+            "value": "app x [\n]"
           },
           "expect": {
             "neverEmits": [
@@ -1002,7 +1014,9 @@
           "from": "working",
           "event": "MCP_FORMAT_WRITTEN",
           "payload": {
-            "bytes": 9
+            "value": {
+              "bytes": 9
+            }
           },
           "expect": {
             "emits": [
@@ -1128,7 +1142,7 @@
           "from": "working",
           "event": "MCP_PRINTED",
           "payload": {
-            "result": "app x [\n]"
+            "value": "app x [\n]"
           },
           "expect": {
             "effects": [
@@ -1186,7 +1200,7 @@
           "from": "working",
           "event": "MCP_PRINTED",
           "payload": {
-            "result": "app x [\n]"
+            "value": "app x [\n]"
           },
           "expect": {
             "effects": [
@@ -1517,7 +1531,7 @@
           "from": "versioning",
           "event": "MCP_INPUTS",
           "payload": {
-            "result": {
+            "value": {
               "inputs": [
                 {
                   "event": "HOOK_A"
@@ -1545,7 +1559,7 @@
           "from": "working",
           "event": "MCP_PLAYED",
           "payload": {
-            "result": [
+            "value": [
               {
                 "trait": "T",
                 "event": "GO",
@@ -1724,6 +1738,56 @@
                 }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-hook-dispatch-success-is-the-tool-s-result",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_HOOK_DONE",
+          "payload": {
+            "value": {
+              "ok": true
+            }
+          },
+          "entity": {
+            "tool": "HOOK_A"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "MCP_TOOL_DONE",
+                "payload": {
+                  "result": {
+                    "ok": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-hook-dispatch-failure-is-a-tool-error",
+      "steps": [
+        {
+          "trait": "McpServer",
+          "from": "working",
+          "event": "MCP_TOOL_FAILED",
+          "payload": {
+            "error": "no such hook"
+          },
+          "entity": {
+            "tool": "HOOK_A"
+          },
+          "expect": {
+            "state": "serving"
           }
         }
       ]

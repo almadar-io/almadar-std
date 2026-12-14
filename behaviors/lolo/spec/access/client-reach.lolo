@@ -1,0 +1,32 @@
+app client-reach [
+  version: "1.0.0",
+  description: "client-reach — S-W0 fixture: a routed panel whose button sends GO, and a boot signer whose SIGN only the program's own cascade delivers."
+]
+orbital ReachOrbital {
+  entity Obj [runtime] {
+    id : string!
+    went : string = ""
+  }
+
+  trait Panel -> Obj {
+    initial: idle
+    state idle {
+      INIT -> idle
+        (render-ui main <Button label="Go" action={GO} />)
+      GO -> idle
+        (set @entity.went "go")
+    }
+  }
+
+  trait Signer -> Obj {
+    initial: idle
+    state idle {
+      INIT -> idle
+      SIGN -> idle
+        (set @entity.went "signed")
+    }
+  }
+
+  page "/" as Home -> Panel
+  page boot as Bg -> Signer
+}

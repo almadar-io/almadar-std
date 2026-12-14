@@ -31,7 +31,7 @@ orbital OrbComposeOrbital {
     }
   }
 
-  trait OrbCompose -> ComposeRun [optimistic] {
+  trait OrbCompose -> ComposeRun {
     initial: ready
 
     state ready {
@@ -75,15 +75,15 @@ orbital OrbComposeOrbital {
       COMPOSE_READ_FAILED -> ready
         (emit COMPOSE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: Could not read " @entity.file ": " (default @payload.error "")) })
       COMPOSE_READ -> reading
-        (program/read (bytes/to-string @payload.data) { key: "program" emit: { success: COMPOSE_PROGRAM, failure: COMPOSE_PROGRAM_FAILED } })
+        (program/read (bytes/to-string @payload.value.data) { key: "program" emit: { success: COMPOSE_PROGRAM, failure: COMPOSE_PROGRAM_FAILED } })
       COMPOSE_PROGRAM_FAILED -> ready
         (emit COMPOSE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " @entity.file ": " (default @payload.error "")) })
       COMPOSE_RESOLVED -> reading
-        (set @entity.programs (array/append @entity.programs @payload.result.program))
+        (set @entity.programs (array/append @entity.programs @payload.value.program))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit COMPOSE_NEXT { })
       COMPOSE_PROGRAM -> reading
-        (set @entity.programs (array/append @entity.programs @payload.result))
+        (set @entity.programs (array/append @entity.programs @payload.value))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit COMPOSE_NEXT { })
     }
@@ -93,11 +93,11 @@ orbital OrbComposeOrbital {
       COMPOSE_FAILED -> ready
         (emit COMPOSE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       COMPOSE_COMPOSED -> ready when (= @entity.out "")
-        (emit COMPOSE_ANSWERED { status: 200, body: (json/stringify @payload.result), stderr: "" })
+        (emit COMPOSE_ANSWERED { status: 200, body: (json/stringify @payload.value), stderr: "" })
       COMPOSE_COMPOSED -> writing when (and (!= @entity.out "") (not (os/path-is-absolute @entity.out)))
-        (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string (json/stringify @payload.result)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
+        (os/write-file { anchor: "cwd" path: @entity.out } (bytes/from-string (json/stringify @payload.value)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
       COMPOSE_COMPOSED -> writing when (and (!= @entity.out "") (os/path-is-absolute @entity.out))
-        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string (json/stringify @payload.result)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
+        (os/write-file (str/concat "/" (str/slice @entity.out 1 (str/len @entity.out))) (bytes/from-string (json/stringify @payload.value)) { key: "composed" emit: { success: COMPOSE_WRITTEN, failure: COMPOSE_WRITE_FAILED } })
     }
 
     state writing {
@@ -129,13 +129,13 @@ orbital OrbComposeOrbital {
       COMPOSE_OPEN { }
         @description "Internal: the file at the cursor is open for reading."
         @tier "internal"
-      COMPOSE_READ { data : bytes! }
+      COMPOSE_READ { value : { data : bytes! }! }
         @description "A program file read."
         @tier "internal"
       COMPOSE_READ_FAILED { error : string }
         @description "A program file could not be read."
         @tier "internal"
-      COMPOSE_RESOLVED { result : ComposeResolved! }
+      COMPOSE_RESOLVED { value : ComposeResolved! }
         @description "A program file resolved with its uses followed."
         @tier "internal"
       COMPOSE_WRITTEN { }
@@ -144,13 +144,13 @@ orbital OrbComposeOrbital {
       COMPOSE_WRITE_FAILED { error : string }
         @description "The composed program file could not be written."
         @tier "internal"
-      COMPOSE_PROGRAM { result : behavior! }
+      COMPOSE_PROGRAM { value : behavior! }
         @description "A program file parsed."
         @tier "internal"
       COMPOSE_PROGRAM_FAILED { error : string }
         @description "A program file could not be parsed."
         @tier "internal"
-      COMPOSE_COMPOSED { result : behavior! }
+      COMPOSE_COMPOSED { value : behavior! }
         @description "The programs composed into one app program."
         @tier "internal"
       COMPOSE_FAILED { error : string }

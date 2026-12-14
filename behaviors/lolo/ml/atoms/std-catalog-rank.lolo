@@ -1,0 +1,86 @@
+app std-catalog-rank [
+  version: "1.0.0",
+  description: "std-catalog-rank — the ONE ranking by meaning in std: CATALOG_RANK { rows, queryVector, take?, minScore? } takes candidate rows that carry their `vectors` (a Map keyed `description`, as std-catalog-vectors attaches them) and the query's vector, and answers CATALOG_RANKED { rows } best first by cosine similarity of each row's description vector to the query, each row with its `score`, rows under `minScore` dropped, at most `take` kept (no `take` keeps all), rows of equal score keeping the order they arrived in. Nothing is ranked around a gap: an empty query vector, a row with no description vector, or a row whose vector has other dimensions than the query's answers CATALOG_RANK_REFUSED { code, detail } naming the row. The caller keeps how it gets its query vector (std-llm's LLM_EMBED, or std-catalog-vectors' resolver) and where its rows come from (std-catalog-vectors' CATALOG_VECTORS_ROWS); a plain `behavior/catalog` listing carries no vectors, so ranking it refuses."
+]
+;; @capabilities "rank catalog rows by meaning, cosine similarity to a query vector, best matches first, score floor, refuse rows without vectors"
+
+type RankCandidate = {
+  behavior : string!
+  package : string!
+  topic : string!
+  level : string!
+  description : string!
+  traits : [trait]
+  value : behavior!
+  vectors : Map string [number]!
+  importPath : string
+  exposure : string
+  pattern : string
+  capabilities : [string]
+}
+type RankedCandidate = {
+  behavior : string!
+  package : string!
+  topic : string!
+  level : string!
+  description : string!
+  traits : [trait]
+  value : behavior!
+  importPath : string
+  exposure : string
+  pattern : string
+  capabilities : [string]
+  score : number!
+}
+
+orbital CatalogRankOrbital {
+  entity CatalogRankRun [runtime] {
+    id : string!
+  }
+
+  trait CatalogRank -> CatalogRankRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CATALOG_RANK -> idle when (= (array/len @payload.queryVector) 0)
+        (emit CATALOG_RANK_REFUSED { code: "ORB_VECTOR_QUERY_UNEMBEDDED", detail: "no vector for the search query" })
+      CATALOG_RANK -> idle when (and (> (array/len @payload.queryVector) 0) (array/some @payload.rows (fn r (= (array/len (object/get (default @r.vectors {}) "description" [])) 0))))
+        (emit CATALOG_RANK_REFUSED { code: "ORB_VECTOR_ROW_UNEMBEDDED", detail: (str/concat "candidate " (object/get (default (array/find @payload.rows (fn r (= (array/len (object/get (default @r.vectors {}) "description" [])) 0))) {}) "behavior" "") " has no embedding vector: a plain behavior/catalog listing carries none, and a ranking by meaning needs rows from std-catalog-vectors") })
+      CATALOG_RANK -> idle when (and (> (array/len @payload.queryVector) 0) (not (array/some @payload.rows (fn r (= (array/len (object/get (default @r.vectors {}) "description" [])) 0)))) (array/some @payload.rows (fn r (= (array/cosine (object/get (default @r.vectors {}) "description" []) @payload.queryVector) null))))
+        (emit CATALOG_RANK_REFUSED { code: "ORB_VECTOR_DIMS_MISMATCH", detail: (str/concat "candidate " (object/get (default (array/find @payload.rows (fn r (= (array/cosine (object/get (default @r.vectors {}) "description" []) @payload.queryVector) null))) {}) "behavior" "") " was embedded with other dimensions than the query (" (array/len @payload.queryVector) ")") })
+      CATALOG_RANK -> idle when (and (> (array/len @payload.queryVector) 0) (not (array/some @payload.rows (fn r (= (array/len (object/get (default @r.vectors {}) "description" [])) 0)))) (not (array/some @payload.rows (fn r (= (array/cosine (object/get (default @r.vectors {}) "description" []) @payload.queryVector) null)))))
+        (emit CATALOG_RANKED {
+          rows: (let ((sorted (array/sort (array/flatten (array/map @payload.rows (fn r (let ((s (array/cosine (object/get (default @r.vectors {}) "description" []) @payload.queryVector))) (if (and (object/has @payload minScore) (< (default @s 0) (default @payload.minScore 0))) [] [(object/merge (object/pick @r ["behavior", "package", "topic", "level", "description", "traits", "value", "importPath", "exposure", "pattern", "capabilities"]) { score: (default @s 0) })]))))) score desc))) (array/take @sorted (default @payload.take (array/len @sorted))))
+        })
+    }
+
+    emits {
+      CATALOG_RANKED -> external {
+        rows : [RankedCandidate]!
+      }
+        @description "The candidate rows ranked by the cosine similarity of their description vector to the query's, best first, each with its score; rows under minScore dropped and at most take kept."
+        @synonyms "ranked behaviors, top matches, search results by meaning"
+        @tier "primary"
+      CATALOG_RANK_REFUSED -> external {
+        code : string!
+        detail : string!
+      }
+        @description "The rows cannot be ranked: the query has no vector, a row has no description vector, or a row's vector has other dimensions than the query's. The detail names the row."
+        @tier "primary"
+    }
+
+    listens {
+      CATALOG_RANK -> input {
+        rows : [RankCandidate]!
+        queryVector : [number]!
+        take : number?
+        minScore : number?
+      }
+        @description "Rank these rows, which carry their description vectors, against the query vector."
+        @synonyms "rank by meaning, order by similarity"
+    }
+  }
+
+  page boot as CatalogRankPage -> CatalogRank
+}

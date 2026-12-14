@@ -114,12 +114,13 @@ orbital HoverOrbital {
         (emit PROBE_FAILED { key: @entity.runKey, probe: "hover", error: "the page measurement is not the visibility shape", code: "probe_bad_measure" })
       PAGE_MEASURED -> restoring when (and (= @payload.key (str/concat @entity.runKey ":after")) (!= (json/parse @payload.json HoverAfter) null))
         (let ((after (json/parse @payload.json HoverAfter)) (t (array/nth @entity.triggers @entity.at)))
-          (set @entity.findings (array/concat @entity.findings (array/map
+          (set @entity.findings (array/reduce
             (array/filter @config.rules (fn r (or
               (and (= @r.reason "not-dismissible") (> (array/len @after.visible) 0))
               (and (= @r.reason "not-hoverable") @entity.hoverLost)
               (and (= @r.reason "gap") (> @entity.gap @config.gapTolerance)))))
-            (fn r {
+            @entity.findings
+            (fn acc r (array/append @acc {
               id: (str/concat @entity.pageUrl "#hover-content#" @t.selector "#" @r.reason),
               pageUrl: @entity.pageUrl,
               rule: "hover-content",

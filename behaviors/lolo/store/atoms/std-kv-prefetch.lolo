@@ -48,7 +48,7 @@ orbital KvPrefetchOrbital {
         (set @entity.wantedAt @now)
         (set @entity.queue (array/take ?items @config.limit))
       INDEX_READ -> ready
-        (set @entity.known (if (and ?found (validate/required ?value)) (object/get (default ?value { items: [] }) items []) []))
+        (set @entity.known (if (and ?value.found (validate/required ?value.value)) (object/get (default ?value.value { items: [] }) items []) []))
         (set @entity.loaded true)
         (set @entity.queue (array/filter @entity.queue (fn i (not (array/some @entity.known (fn k (and (= (object/get @k id "") (object/get @i id "")) (= (object/get @k version "") (object/get @i version "")))))))))
         (emit PrefetchStep)
@@ -133,9 +133,9 @@ orbital KvPrefetchOrbital {
 
     state clearing {
       INIT -> clearing
-      CLEAR_LISTED -> idle when (> (array/len ?entries) 0)
-        (kv/batch @config.store (array/map ?entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CLEAR_DONE, failure: CLEAR_DONE } })
-      CLEAR_LISTED -> idle when (= (array/len ?entries) 0)
+      CLEAR_LISTED -> idle when (> (array/len ?value.entries) 0)
+        (kv/batch @config.store (array/map ?value.entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CLEAR_DONE, failure: CLEAR_DONE } })
+      CLEAR_LISTED -> idle when (= (array/len ?value.entries) 0)
       CLEAR_DONE -> idle
     }
 
@@ -190,8 +190,7 @@ orbital KvPrefetchOrbital {
       }
         @description "Empty the store: the call site maps the sign-out event here."
       INDEX_READ {
-        found : boolean!
-        value : PrefetchIndex
+        value : { found : boolean!  value : PrefetchIndex }!
       }
       INDEX_MISSED {
         error : string
@@ -210,7 +209,7 @@ orbital KvPrefetchOrbital {
         kind : string
       }
       CLEAR_LISTED {
-        entries : [{ key : string!, value : a }]!
+        value : { entries : [{ key : string!, value : a }]! }!
       }
       CLEAR_DONE {
       }

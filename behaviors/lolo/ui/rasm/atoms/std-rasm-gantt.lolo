@@ -1,0 +1,146 @@
+app std-rasm-gantt [
+  version: "0.1.0",
+  description: "std-rasm-gantt — a task timeline on the Rasm canvas: one row per task with its plain title at the reading start and a bar over a day axis (start and end as day numbers from `rangeStart`, `dayWidth` px per day), the bar look chosen by the task status (gantt/bar/<status>, gantt/bar/idle when none), straight dependency lines between linked bars and an optional today marker. A release over a bar emits the bar event with { id }. Date strings, grouping, the empty state and scroll are not covered: days are numbers."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmGanttTask = { id : string!, title : string!, start : number!, end : number!, status : string, group : string? }
+type RasmGanttLink = { from : string!, to : string! }
+
+orbital RasmGanttOrbital {
+  entity RasmGanttRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmGantt -> RasmGanttRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GANTT_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GANTT_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit GANTT_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some @config.tasks (fn t (= (str/concat @config.id ":bar:" @t.id) ?id))))
+        (let ((t (default (array/find @config.tasks (fn q (= (str/concat @config.id ":bar:" @q.id) ?id))) { id: "", title: "", start: 0, end: 0, status: "idle" })))
+          (emit @config.barEvent { id: @t.id }))
+      GANTT_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (fr (default (object/get @entity.looks "gantt/frame/idle" null) {})) (hd (default (object/get @entity.looks "gantt/header/idle" null) {})) (td (default (object/get @entity.looks "gantt/today/idle" null) {})))
+          (let ((n (array/len @config.tasks)) (x0 (if @rtl (- (+ @r.x @r.w) @config.labelWidth) (+ @r.x @config.labelWidth))))
+            (let ((span (math/max 1 (array/reduce @config.tasks 1 (fn a t (math/max (default @a 1) (- (default @t.end 0) @config.rangeStart)))))))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: [],
+                nodes: (array/concat
+                  [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerHeight (* @n @config.rowHeight)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, hit: false }]
+                  (array/flatten (array/map (array/range @n) (fn i (let ((t (array/nth @config.tasks @i))) (let ((bl (default (object/get @entity.looks (str/concat "gantt/bar/" (default @t.status "idle")) null) (default (object/get @entity.looks "gantt/bar/idle" null) {}))) (y (+ (+ @r.y @config.headerHeight) (* @i @config.rowHeight))) (bx (* (- @t.start @config.rangeStart) @config.dayWidth)) (bw (math/max 2 (* (- @t.end @t.start) @config.dayWidth)))) [{ type: draw-text, id: (str/concat @config.id ":title:" @t.id), text: @t.title, anchor: "top-left", position: { x: (if @rtl (+ @r.x (- @r.w 8)) (+ @r.x 8)), y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: @fr.textColor, font: @fr.font, hit: false } { type: draw-shape, id: (str/concat @config.id ":bar:" @t.id), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- @x0 @bx) @bw) (+ @x0 @bx)), y: (+ @y 4), z: (+ @config.z 1) }, width: @bw, height: (- @config.rowHeight 8), fill: @bl.fill, stroke: @bl.stroke, strokeWidth: @bl.strokeWidth, corners: @bl.corners, spring: @bl.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title:" @t.id), disabled: false, focused: false } }])))))
+                  (array/flatten (array/map @config.links (fn lnk (let ((a (default (array/find @config.tasks (fn t (= @t.id @lnk.from))) null)) (b (default (array/find @config.tasks (fn t (= @t.id @lnk.to))) null))) (if (or (= @a null) (= @b null)) [] (let ((ia (default (array/indexOf @config.tasks @a) 0)) (ib (default (array/indexOf @config.tasks @b) 0))) [{ type: draw-shape, id: (str/concat @config.id ":link:" @lnk.from ":" @lnk.to), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/concat "M " (if @rtl (- @x0 (* (- @a.end @config.rangeStart) @config.dayWidth)) (+ @x0 (* (- @a.end @config.rangeStart) @config.dayWidth))) " " (+ (+ (+ @r.y @config.headerHeight) (* @ia @config.rowHeight)) (/ @config.rowHeight 2)) " L " (if @rtl (- @x0 (* (- @b.start @config.rangeStart) @config.dayWidth)) (+ @x0 (* (- @b.start @config.rangeStart) @config.dayWidth))) " " (+ (+ (+ @r.y @config.headerHeight) (* @ib @config.rowHeight)) (/ @config.rowHeight 2))), scale: 1, fill: "rgba(0,0,0,0)", stroke: @fr.stroke, strokeWidth: 1, hit: false }]))))))
+                  (if (>= @config.today 0) [{ type: draw-shape, id: (str/concat @config.id ":today"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @x0 (* (- @config.today @config.rangeStart) @config.dayWidth)) (+ @x0 (* (- @config.today @config.rangeStart) @config.dayWidth))), y: @r.y, z: (+ @config.z 3) }, width: 2, height: (+ @config.headerHeight (* @n @config.rowHeight)), fill: @td.fill, hit: false }] []))
+              }))))
+      GANTT_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      GANTT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.barEvent -> external {
+        id : string!
+      }
+        @description "A task bar was released over; the payload is { id }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A release over a task bar."
+    }
+
+    config {
+      id : string = "gantt"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      tasks : [RasmGanttTask] = []
+        @label "Tasks"
+        @description "The rows from the top: id, plain title, start and end day numbers (end exclusive), a status naming the bar look, and an optional group."
+        @tier "domain"
+      links : [RasmGanttLink] = []
+        @label "Links"
+        @description "Dependency lines from the end of one task bar to the start of another."
+        @tier "domain"
+      rangeStart : number = 0
+        @label "Range start"
+        @description "The first day number shown."
+        @tier "presentation"
+      dayWidth : number = 28
+        @label "Day width"
+        @description "The width in px of one day."
+        @tier "presentation"
+      rowHeight : number = 32
+        @label "Row height"
+        @description "The height in px of one task row."
+        @tier "presentation"
+      labelWidth : number = 180
+        @label "Label width"
+        @description "The room in px for the task titles at the reading start."
+        @tier "presentation"
+      headerHeight : number = 28
+        @label "Header height"
+        @description "The height in px of the day ruler band."
+        @tier "presentation"
+      today : number = -1
+        @label "Today"
+        @description "The day number drawn as a vertical marker; a negative value draws none."
+        @tier "presentation"
+      barEvent : event = GANTT_BAR
+        @label "Bar event"
+        @description "The event emitted with { id } when a task bar is released over."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmGanttStart -> RasmGantt
+}
