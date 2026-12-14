@@ -59,6 +59,9 @@ orbital ShareLinkReviewOrbital {
     viewFileId : string @description "The file of the set open for commenting; blank shows the tiles." = ""
     moment : string @description "The moment a hub shortcut asked the page to open at: comment, changes or approve; blank when none." = ""
     historyId : string @description "The decision-history row whose drawer is open; blank when none." = ""
+    reports : [ReviewRequest] @description "The hub's report rows (the requests of the report kind), newest first." = []
+    suggestDraft : string @description "The text the holder is typing as a suggested edit." = ""
+    suggestSent : string @description "The suggested text the holder just sent, shown while it waits." = ""
   }
 
   entity ReviewLink [persistent: review_links] {
@@ -108,6 +111,10 @@ orbital ShareLinkReviewOrbital {
     publishAt : instant? @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule" @mock "+5d, +9d, +14d, +5d"
     openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
     files : [ReviewFile] @description "The files of a set the request holds (a banner set); empty for a request with one file or none, which uses mediaUrl. Each file is its own tile with its own comments." @synonyms "file set, attachments, banner set" = []
+    platform : string @description "The network a post is for (for example linkedin, facebook, instagram); the review page shows it as a badge; blank shows none." @synonyms "network, channel, social platform" = ""
+    suggestedBody : string @description "The text the holder suggested instead of the post's copy; blank when none." @synonyms "suggested edit, proposed text" = ""
+    suggestedBy : string @description "The name the holder typed with the suggested text." = ""
+    suggestionStatus : "none" | "pending" | "accepted" | "declined" @description "Where the holder's suggested text stands: waiting for the team, accepted into the copy, or declined." @synonyms "suggestion state" = none
   }
 
   entity ReviewDecision [persistent: review_decisions] {
@@ -133,6 +140,9 @@ orbital ShareLinkReviewOrbital {
 
     state idle {
       INIT -> idle
+      EXTEND_LINK -> idle when (and (validate/required ?id) (> (default ?days 0) 0))
+        (persist update ReviewLink { id: ?id, expiresAt: (time/add @now (* ?days 86400000) "ms") } { emit: { failure: LINK_WRITE_FAILED } })
+        (emit LINK_EXTENDED { id: ?id })
       ISSUE_LINK -> issuing when (validate/required ?targetId)
         (set @entity.pendingTargetId ?targetId)
         (emit LINK_TOKEN_MINT {
@@ -145,10 +155,10 @@ orbital ShareLinkReviewOrbital {
         (emit LINK_TOKEN_MINT {
           key: ?scopeId
           fields: [{ name: "targetId", value: ?scopeId }, { name: "title", value: (default ?title "") }, { name: "mediaType", value: "none" }, { name: "status", value: "open" }, { name: "linkKind", value: "hub" }, { name: "scopeId", value: ?scopeId }, { name: "issuedBy", value: (default @user.id "") }, { name: "issuerName", value: (default ?managerName (default @user.name "")) }]
-          ttlMs: (* (default ?days @config.defaultDays) 86400000)
+          ttlMs: (* (default ?days @config.hubDays) 86400000)
         })
       ADD_REQUEST -> idle when (and (validate/required ?scopeId) (validate/required ?itemId))
-        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath ""), files: (default ?files []) } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
+        (persist create ReviewRequest { scopeId: ?scopeId, itemId: ?itemId, parentId: (default ?parentId ""), version: (default ?version 1), kind: (default ?kind ""), title: (default ?title ""), description: (default ?description ""), status: (if (= (default ?status "") "done") "done" (if (= (default ?status "") "upcoming") "upcoming" "waiting")), dueAt: ?dueAt, body: (default ?body ""), mediaUrl: (default ?mediaUrl ""), mediaType: (if (= (default ?mediaType "") "image") "image" (if (= (default ?mediaType "") "video") "video" "none")), publishAt: ?publishAt, openPath: (default ?openPath ""), files: (default ?files []), platform: (default ?platform "") } { emit: { success: REQUEST_ADDED, failure: REQUEST_NOT_ADDED } })
       REQUEST_ADDED -> idle
       REQUEST_NOT_ADDED -> idle
         (notify error (str/concat (i18n/t "couldntAddRequest") " " (default ?error "")))
@@ -187,6 +197,11 @@ orbital ShareLinkReviewOrbital {
         id : string!
       }
         @description "A review link was revoked and stops working."
+        @tier "secondary"
+      LINK_EXTENDED -> external {
+        id : string!
+      }
+        @description "A review link's expiry was moved the given days from now."
         @tier "secondary"
       LINK_FAILED -> external {
         message : string
@@ -245,6 +260,7 @@ orbital ShareLinkReviewOrbital {
         publishAt : instant?
         openPath : string?
         files : [ReviewFile]?
+        platform : string?
       }
         @description "Add a request to a scope's hub (or a new version of an item): a creative to review, a post to approve, a form to fill in."
         @synonyms "ask client, send for approval, new version"
@@ -262,6 +278,13 @@ orbital ShareLinkReviewOrbital {
         id : string!
       }
         @description "Stop a review link working."
+        @tier "domain"
+      EXTEND_LINK {
+        id : string!
+        days : number!
+      }
+        @description "Give a link that has an expiry that many more days, counted from now."
+        @synonyms "extend link, renew link, keep link open longer"
         @tier "domain"
       LINK_TOKEN_MINTED {
         key : string!
@@ -289,7 +312,11 @@ orbital ShareLinkReviewOrbital {
         @tier "infra"
       defaultDays : number = 14
         @label "Days a review link works"
-        @description "How long a link stays usable when the request names no duration."
+        @description "How long an item link stays usable when the request names no duration."
+        @tier "policy"
+      hubDays : number = 14
+        @label "Days a hub link works"
+        @description "How long a hub link stays usable when the request names no duration; 0 means it never expires and works until it is revoked."
         @tier "policy"
     }
   }
@@ -303,9 +330,12 @@ orbital ShareLinkReviewOrbital {
 
     state opening {
       INIT -> opening
+        (when (validate/required @config.guestLanguage) (locale/set (default @config.guestLanguage "") { emit: { success: GUEST_LOCALE_BOUND, failure: GUEST_LOCALE_REFUSED }, ifUnbound: true }))
         (set @entity.wantedItem (default ?itemId ""))
         (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
+      GUEST_LOCALE_BOUND -> opening
+      GUEST_LOCALE_REFUSED -> opening
       LINK_FOUND -> closed when (and (= (default ?row.linkKind "item") "item") (!= @entity.wantedItem "") (!= @entity.wantedItem ?row.targetId))
         (render-ui main <Stack direction={vertical} gap={sm}>
           <Typography.traits.TypographyRender content={(i18n/t "notFound")} variant={h3} />
@@ -365,7 +395,8 @@ orbital ShareLinkReviewOrbital {
         (set @entity.openToken (default ?token ""))
         (emit LINK_TOKEN_RESOLVE { key: "review", token: (default ?token "") })
       REQUESTS_READ -> hub
-        (set @entity.requests (array/filter ?data (fn r (= @r.scopeId @entity.scopeId))))
+        (set @entity.requests (array/filter ?data (fn r (and (= @r.scopeId @entity.scopeId) (or (= @config.reportKind "") (!= @r.kind @config.reportKind))))))
+        (set @entity.reports (if (= @config.reportKind "") [] (array/sort (array/filter ?data (fn r (and (= @r.scopeId @entity.scopeId) (= @r.kind @config.reportKind)))) "publishAt" "desc")))
         (emit HUB_PAINT {})
       REQUESTS_UNREAD -> hub
         (notify error (i18n/t "loadFailed"))
@@ -388,6 +419,9 @@ orbital ShareLinkReviewOrbital {
                 (if (or (= @r.mediaType "image") (array/some (default @r.files []) (fn f (= @f.mediaType "image")))) [{ type: button, variant: ghost, size: sm, icon: message-square, label: (i18n/t "commentOnImage"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "comment" } }] [])
                 (if (or (= @r.mediaType "video") (array/some (default @r.files []) (fn f (= @f.mediaType "video")))) [{ type: button, variant: ghost, size: sm, icon: message-square, label: (i18n/t "commentOnVideo"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "comment" } }] [])
                 [{ type: button, variant: ghost, size: sm, icon: message-square, label: (if (!= @config.requestChangesLabel "") @config.requestChangesLabel (i18n/t "requestChanges")), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "changes" } }, { type: button, variant: ghost, size: sm, icon: check, label: (i18n/t "approveAVersion"), action: SHORTCUT_OPEN, actionPayload: { itemId: @r.itemId, moment: "approve" } }]) }] [])) }))) }))
+          (if (> (array/len @entity.reports) 0) [{ type: stack, direction: vertical, gap: sm, children: (array/concat
+            [{ type: typography, variant: h3, content: (i18n/t "reportsHeading") }]
+            (array/map @entity.reports (fn r { type: button, variant: secondary, size: sm, icon: file-text, label: (str/concat @r.title (if (validate/required @r.publishAt) (str/concat " · " (time/format-locale @r.publishAt "month")) "")), href: @r.mediaUrl }))) }] [])
           [{ type: stack, direction: vertical, gap: sm, children: [
             { type: typography, variant: h3, content: (i18n/t "inviteColleague") },
             { type: input, inputType: email, label: (i18n/t "colleagueEmail"), value: @entity.inviteEmail, onChange: INVITE_EMAIL_TYPED },
@@ -521,7 +555,11 @@ orbital ShareLinkReviewOrbital {
             [{ type: typography, variant: h2, content: @entity.viewTitle }]
             (if (= @entity.linkKind "hub") [{ type: badge, label: (str/concat (i18n/t "version") " " @entity.viewVersion) }] [])) }]
           (if (and @config.versionButtons (> (array/len @entity.requests) 1)) [{ type: stack, direction: horizontal, gap: sm, children: (array/map (array/sort @entity.requests "version" "asc") (fn q { type: button, variant: (if (= @q.version @entity.viewVersion) primary secondary), size: sm, label: (str/concat (i18n/t "version") " " @q.version), action: VERSION_PICK, actionPayload: { version: @q.version } })) }] [])
+          (let ((q (array/find @entity.requests (fn x (= @x.id @entity.curId))))) (if (and (!= @q null) (!= (default @q.platform "") "")) [{ type: badge, label: (object/get { linkedin: (i18n/t "platformLinkedin"), facebook: (i18n/t "platformFacebook"), instagram: (i18n/t "platformInstagram") } @q.platform @q.platform) }] []))
           (if (!= @entity.viewBody "") [{ type: typography, variant: body, content: @entity.viewBody }] [])
+          (let ((q (array/find @entity.requests (fn x (= @x.id @entity.curId))))) (array/concat
+            (if (!= @entity.suggestSent "") [{ type: typography, variant: caption, color: muted, content: (str/concat (i18n/t "suggestionPending") ": " @entity.suggestSent) }] (if (and (!= @q null) (= @q.suggestionStatus "pending")) [{ type: typography, variant: caption, color: muted, content: (str/concat (i18n/t "suggestionPending") ": " (default @q.suggestedBody "")) }] []))
+            (if (and @config.suggestEdits @entity.viewOpen (!= @entity.viewBody "") (!= @entity.curId "")) [{ type: textarea, aria-label: (i18n/t "suggestEdit"), value: @entity.suggestDraft, onChange: SUGGEST_TYPED }, { type: button, variant: secondary, size: sm, icon: message-square, label: (i18n/t "suggestEdit"), action: SUGGEST_SAVE }] [])))
           (if (and (> (array/len @entity.files) 0) (= @entity.viewFileId "")) [{ type: stack, direction: horizontal, gap: md, children: (array/map @entity.files (fn f { type: stack, direction: vertical, gap: xs, children: [{ type: button, variant: secondary, icon: (if (= @f.mediaType "video") video image), label: @f.name, action: FILE_PICK, actionPayload: { fileId: @f.id } }, { type: badge, label: (str/concat (let ((p (array/find @entity.pins (fn x (= @x.subject (str/concat @entity.curId ":" @f.id)))))) (if (= @p null) 0 (array/len @p.pins))) " " (i18n/t "commentsCount")) }] })) }] [])
           (if (and (> (array/len @entity.files) 0) (!= @entity.viewFileId "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (i18n/t "allFiles"), action: FILE_BACK }] [])
           [{ type: input, label: (i18n/t "yourName"), value: @entity.draftName, onChange: NAME_TYPED }]
@@ -553,6 +591,22 @@ orbital ShareLinkReviewOrbital {
         (emit PAINT {})
       LINK_PIN_REFUSED -> open
         (notify error (default ?message (i18n/t "saveFailed")))
+      SUGGEST_TYPED -> open
+        (set @entity.suggestDraft (default ?value ""))
+      SUGGEST_SAVE -> open when (and @config.suggestEdits @entity.viewOpen (validate/required @entity.curId) (validate/required @entity.draftName) (validate/required @entity.suggestDraft))
+        (persist update ReviewRequest { id: @entity.curId, suggestedBody: @entity.suggestDraft, suggestedBy: @entity.draftName, suggestionStatus: "pending" } {
+          emit: { failure: SuggestionFailed, success: SuggestionSaved }
+        })
+      SUGGEST_SAVE -> open
+        (notify warning (i18n/t "nameAndSuggestionRequired"))
+      SuggestionSaved -> open
+        (set @entity.suggestSent @entity.suggestDraft)
+        (emit SUGGESTION_MADE { targetId: @entity.wantedItem, scopeId: @entity.scopeId, requestId: @entity.curId, suggestedBy: @entity.draftName, suggestedBody: @entity.suggestDraft })
+        (set @entity.suggestDraft "")
+        (notify success (i18n/t "suggestionSent"))
+        (emit PAINT {})
+      SuggestionFailed -> open
+        (notify error (i18n/t "saveFailed"))
       PIN_START -> open when @entity.viewOpen
         (set @entity.placing (not @entity.placing))
         (set @entity.pinOpen false)
@@ -714,6 +768,31 @@ orbital ShareLinkReviewOrbital {
     }
 
     emits {
+      GUEST_LOCALE_BOUND { locale : string! }
+        @description "The guest language is bound to the session."
+        @tier "internal"
+      GUEST_LOCALE_REFUSED { error : string!, kind : string! }
+        @description "The guest language is not one of the program's locales."
+        @tier "internal"
+      SUGGESTION_MADE -> external {
+        targetId : string!
+        scopeId : string
+        requestId : string!
+        suggestedBy : string!
+        suggestedBody : string!
+      }
+        @description "A holder suggested an edit of a post's text; the team accepts or declines it."
+        @synonyms "client suggested edit, text suggestion, proposed copy"
+        @tier "primary"
+      SuggestionSaved {
+        id : string
+      }
+        @tier "internal"
+      SuggestionFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
       LINK_DECIDED -> external {
         targetId : string!
         decision : string!
@@ -791,6 +870,25 @@ orbital ShareLinkReviewOrbital {
     }
 
     listens {
+      GUEST_LOCALE_BOUND { locale : string! }
+        @tier "internal"
+      GUEST_LOCALE_REFUSED { error : string!, kind : string! }
+        @tier "internal"
+      SUGGEST_TYPED {
+        value : string
+      }
+        @tier "presentation"
+      SUGGEST_SAVE
+        @tier "presentation"
+      SuggestionSaved {
+        id : string
+      }
+        @tier "internal"
+      SuggestionFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
       HISTORY_PAINT {
       }
         @tier "internal"
@@ -1066,6 +1164,18 @@ orbital ShareLinkReviewOrbital {
         @label "Heading over the holder's comments"
         @description "Shown over the pin list when the shown version has pins; {count} is how many. Blank shows no heading."
         @tier "presentation"
+      guestLanguage : string = ""
+        @label "Language of the guest pages"
+        @description "A declared locale code the page binds to the session when it opens (unless one is already bound); blank leaves the address's language."
+        @tier "presentation"
+      reportKind : string = ""
+        @label "Kind of request that is a report"
+        @description "Requests of this kind leave the three groups and are listed as a Reports section of file links (title and month of publishAt, the file at mediaUrl); blank shows no reports section."
+        @tier "presentation"
+      suggestEdits : boolean = false
+        @label "Can the holder suggest an edit of a post's text?"
+        @description "On: an open request with body text offers a text box and Suggest an edit; the suggestion waits on the request for the team to accept or decline (HubDesk)."
+        @tier "policy"
     }
   }
 
@@ -1278,6 +1388,7 @@ orbital ShareLinkReviewOrbital {
     key : string @description "The caller's key of the scope check in flight, echoed on its answer." = ""
     queuedKeys : [string] @description "The keys of the scope checks that arrived while one was in flight, oldest first; one per key, the latest token." = []
     queuedTokens : [string] @description "The token of each queued key, in the same order." = []
+    answer : string @description "The answer to a suggested edit in flight: accepted or declined." = ""
   }
 
   ;; The one resolver another page composes: turns a link token into who and what it names (the link id, its hub scope, the colleague's address), through LinkResolve's hash check, and refuses a link that is revoked, expired, unknown or not a hub link.
@@ -1392,6 +1503,17 @@ orbital ShareLinkReviewOrbital {
         (set @entity.days (default ?days 0))
         (set @entity.managerName (default ?managerName ""))
         (fetch ReviewLink { filter: { scopeId: ?scopeId, linkKind: "hub", status: "open" }, limit: 1, emit: { success: HUB_CHECKED, failure: HUB_CHECK_FAILED } })
+      EXTEND_LINKS -> extending when (and (validate/required ?scopeId) (> (default ?days 0) 0) (!= @user.role "anonymous"))
+        (set @entity.key ?scopeId)
+        (set @entity.days ?days)
+        (fetch ReviewLink { filter: { scopeId: ?scopeId, linkKind: ?linkKind, status: "open" }, limit: 100, emit: { success: LINKS_TO_EXTEND, failure: HUB_CHECK_FAILED } })
+      REVOKE_LINKS -> revoking when (and (validate/required ?scopeId) (!= @user.role "anonymous"))
+        (set @entity.key ?scopeId)
+        (fetch ReviewLink { filter: { scopeId: ?scopeId, linkKind: ?linkKind, status: "open" }, limit: 100, emit: { success: LINKS_TO_REVOKE, failure: HUB_CHECK_FAILED } })
+      ANSWER_SUGGESTION -> answering when (and (validate/required ?scopeId) (validate/required ?itemId) (or (= ?answer "accepted") (= ?answer "declined")) (!= @user.role "anonymous"))
+        (set @entity.key ?scopeId)
+        (set @entity.answer ?answer)
+        (fetch ReviewRequest { filter: { scopeId: ?scopeId, itemId: ?itemId, suggestionStatus: "pending" }, limit: 100, emit: { success: SUGGESTIONS_FOUND, failure: HUB_CHECK_FAILED } })
       COMPLETE_REQUEST -> closing when (and (validate/required ?scopeId) (validate/required ?itemId) (!= @user.role "anonymous"))
         (set @entity.key ?scopeId)
         (fetch ReviewRequest { filter: { scopeId: ?scopeId, itemId: ?itemId }, limit: 100, emit: { success: REQUESTS_FOUND, failure: HUB_CHECK_FAILED } })
@@ -1403,6 +1525,33 @@ orbital ShareLinkReviewOrbital {
         (emit HUB_LINK_EXISTS { scopeId: @entity.key })
       HUB_CHECKED -> idle
         (emit HUB_LINK_NEEDED { scopeId: @entity.key, title: @entity.title, days: (if (> @entity.days 0) @entity.days @config.defaultDays), managerName: @entity.managerName })
+      HUB_CHECK_FAILED -> idle
+        (emit HUB_LINK_FAILED { scopeId: @entity.key })
+    }
+
+    state extending {
+      INIT -> idle
+      LINKS_TO_EXTEND -> idle
+        (persist batch (array/map (default ?data []) (fn l ["update" "ReviewLink" @l.id { expiresAt: (time/add @now (* @entity.days 86400000) "ms") }])) { emit: { failure: HUB_CHECK_FAILED } })
+        (emit LINKS_EXTENDED { scopeId: @entity.key, count: (array/len (default ?data [])) })
+      HUB_CHECK_FAILED -> idle
+        (emit HUB_LINK_FAILED { scopeId: @entity.key })
+    }
+
+    state revoking {
+      INIT -> idle
+      LINKS_TO_REVOKE -> idle
+        (persist batch (array/map (default ?data []) (fn l ["update" "ReviewLink" @l.id { status: "revoked" }])) { emit: { failure: HUB_CHECK_FAILED } })
+        (emit LINKS_REVOKED { scopeId: @entity.key, count: (array/len (default ?data [])) })
+      HUB_CHECK_FAILED -> idle
+        (emit HUB_LINK_FAILED { scopeId: @entity.key })
+    }
+
+    state answering {
+      INIT -> idle
+      SUGGESTIONS_FOUND -> idle
+        (persist batch (array/map (default ?data []) (fn r ["update" "ReviewRequest" @r.id (if (= @entity.answer "accepted") { body: @r.suggestedBody, suggestionStatus: "accepted" } { suggestionStatus: "declined" })])) { emit: { failure: HUB_CHECK_FAILED } })
+        (emit SUGGESTION_ANSWERED { scopeId: @entity.key, answer: @entity.answer, body: (default (array/first (array/map (default ?data []) (fn r @r.suggestedBody))) "") })
       HUB_CHECK_FAILED -> idle
         (emit HUB_LINK_FAILED { scopeId: @entity.key })
     }
@@ -1440,6 +1589,37 @@ orbital ShareLinkReviewOrbital {
       }
         @description "Every request of the item moved to Done on the hub."
         @tier "domain"
+      LINKS_EXTENDED -> external {
+        scopeId : string!
+        count : number
+      }
+        @description "The open links of the scope got more days, counted from now."
+        @tier "domain"
+      LINKS_REVOKED -> external {
+        scopeId : string!
+        count : number
+      }
+        @description "The open links of the scope were revoked and stop working."
+        @tier "domain"
+      SUGGESTION_ANSWERED -> external {
+        scopeId : string!
+        answer : string!
+        body : string
+      }
+        @description "The team accepted (the suggested text replaced the post's copy) or declined the holder's suggested edit; body is the accepted text."
+        @tier "domain"
+      LINKS_TO_EXTEND {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      LINKS_TO_REVOKE {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      SUGGESTIONS_FOUND {
+        data : [ReviewRequest]
+      }
+        @tier "internal"
       HUB_CHECKED {
         data : [ReviewLink]
       }
@@ -1465,6 +1645,41 @@ orbital ShareLinkReviewOrbital {
         @description "Make sure a scope (a client) has an open hub link: issue one only when it has none. The link's plain token appears only when it is issued (LINK_ISSUED)."
         @synonyms "ensure client portal link, give the client a link"
         @tier "domain"
+      EXTEND_LINKS -> input {
+        scopeId : string!
+        linkKind : string!
+        days : number!
+      }
+        @description "Give every open link of a scope (linkKind item or hub) that many more days, counted from now; a manager's Extend link."
+        @synonyms "extend client link, renew link, keep link open longer"
+        @tier "domain"
+      REVOKE_LINKS -> input {
+        scopeId : string!
+        linkKind : string!
+      }
+        @description "Turn off every open link of a scope (linkKind item or hub); the page then says the link is closed."
+        @synonyms "revoke client page, turn off link, disable client link"
+        @tier "domain"
+      ANSWER_SUGGESTION -> input {
+        scopeId : string!
+        itemId : string!
+        answer : string!
+      }
+        @description "Accept (answer accepted: the suggested text replaces the post's copy) or decline (declined) the holder's suggested edit of an item."
+        @synonyms "accept client edit, decline client edit, approve suggested text"
+        @tier "domain"
+      LINKS_TO_EXTEND {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      LINKS_TO_REVOKE {
+        data : [ReviewLink]
+      }
+        @tier "internal"
+      SUGGESTIONS_FOUND {
+        data : [ReviewRequest]
+      }
+        @tier "internal"
       COMPLETE_REQUEST -> input {
         scopeId : string!
         itemId : string!
@@ -1490,7 +1705,7 @@ orbital ShareLinkReviewOrbital {
     config {
       defaultDays : number = 14
         @label "Days a hub link works"
-        @description "How long a hub link issued by ENSURE_HUB_LINK works when the request names no duration."
+        @description "How long a hub link issued by ENSURE_HUB_LINK works when the request names no duration; 0 means it never expires and works until it is revoked."
         @tier "policy"
     }
   }

@@ -57,6 +57,7 @@ orbital ProfitabilityOrbital {
     periodStart : string @description "First date the cost read counts; blank = open." = ""
     periodEnd : string @description "Last date the cost read counts; blank = open." = ""
     periodEndBound : string @description "The last instant of periodEnd." = ""
+    held : [ProfitCostGroup] @description "Cost rows already read from the first source while the extra source is read." = []
   }
 
   trait ProfitabilityCompute -> ProfitabilityRun {
@@ -388,9 +389,26 @@ orbital ProfitabilityOrbital {
       INIT -> idle
       ProfitCostRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The other-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+      ProfitCostRead -> readingExtra when @config.includeExtraCosts
+        (set @entity.held (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })))
+        (fetch @config.extraCostEntity {
+          filter: (and (or (= @entity.scope "") (= (object/get @entity @config.extraCostScopeField) @entity.scope)) (or (= @entity.periodStart "") (and (validate/required (object/get @entity @config.extraCostDateField)) (>= (object/get @entity @config.extraCostDateField) @entity.periodStart))) (or (= @entity.periodEnd "") (and (validate/required (object/get @entity @config.extraCostDateField)) (<= (object/get @entity @config.extraCostDateField) @entity.periodEndBound))))
+          limit: @config.maxRows
+          emit: { failure: ProfitExtraCostReadFailed, success: ProfitExtraCostRead }
+        })
       ProfitCostRead -> idle
         (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })) })
       ProfitCostReadFailed -> idle
+        (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+    }
+
+    state readingExtra {
+      INIT -> idle
+      ProfitExtraCostRead -> idle when (> ?totalCount (array/len ?data))
+        (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The extra-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+      ProfitExtraCostRead -> idle
+        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/concat @entity.held (array/map ?data (fn r { group: (if (= @config.extraCostGroupField "") "" (str/concat "" (default (object/get @r @config.extraCostGroupField) ""))), amount: (default (object/get @r @config.extraCostAmountField) 0) }))) })
+      ProfitExtraCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
     }
 
@@ -417,6 +435,16 @@ orbital ProfitabilityOrbital {
         code : string
       }
         @tier "internal"
+      ProfitExtraCostRead {
+        data : [@entity @config.extraCostEntity]!
+        totalCount : number!
+      }
+        @tier "internal"
+      ProfitExtraCostReadFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
     }
 
     listens {
@@ -438,6 +466,16 @@ orbital ProfitabilityOrbital {
         code : string
       }
         @tier "internal"
+      ProfitExtraCostRead {
+        data : [@entity @config.extraCostEntity]!
+        totalCount : number!
+      }
+        @tier "internal"
+      ProfitExtraCostReadFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
     }
 
     config {
@@ -455,6 +493,25 @@ orbital ProfitabilityOrbital {
         @tier "internal"
       costDateField : string = date
         @label "Cost date field"
+        @tier "internal"
+      includeExtraCosts : boolean = false
+        @label "Count a second cost source"
+        @description "Whether a second cost entity is read and summed into the same cost answer, beside the first one."
+        @tier "policy"
+      extraCostEntity : entity = ProfitCostRecord
+        @label "Second cost records"
+        @tier "internal"
+      extraCostAmountField : string = amount
+        @label "Second cost amount field"
+        @tier "internal"
+      extraCostGroupField : string = ""
+        @label "Second cost group field"
+        @tier "internal"
+      extraCostScopeField : string = scope
+        @label "Second cost scope field"
+        @tier "internal"
+      extraCostDateField : string = date
+        @label "Second cost date field"
         @tier "internal"
       maxRows : number = 5000
         @label "Most cost rows read"

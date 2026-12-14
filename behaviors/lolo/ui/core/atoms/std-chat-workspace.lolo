@@ -34,6 +34,8 @@ orbital ChatWorkspaceOrbital {
   type RailMembershipsLoaded = Event { data : [WorkspaceMembership]! }
   type RailPeopleLoaded = Event { data : [WorkspacePerson]! }
   type FeedPeopleLoaded = Event { data : [WorkspacePerson]! }
+  type PanelPeopleLoaded = Event { data : [WorkspacePerson]! }
+  type PanelPeopleLoadFailed = Event { error : string, code : string }
   type RailLoadFailed = Event { error : string, code : string }
   type HeaderChannelLoaded = Event { data : [WorkspaceChannel]! }
   type HeaderLoadFailed = Event { error : string, code : string }
@@ -373,7 +375,7 @@ orbital ChatWorkspaceOrbital {
             align: center
             justify: between
             className: "px-3 pt-2 pb-1"
-            children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.channelsTitle }, { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newChannelLabel, action: NEW_CHANNEL }]
+            children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.channelsTitle }, (if @config.canCreate { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newChannelLabel, action: NEW_CHANNEL } { type: stack, direction: horizontal, gap: none, children: [] })]
           }, (if (> (array/len @entity.channelRows) 0) {
             type: data-list
             variant: compact
@@ -456,6 +458,10 @@ orbital ChatWorkspaceOrbital {
       channelsTitle : string = (i18n/t "channels")
         @label "Title over the channels"
         @tier "presentation"
+      canCreate : boolean = true
+        @label "Can create channels"
+        @description "Show the New channel button; bind it to the roles that may create channels."
+        @tier "policy"
       newChannelLabel : string = (i18n/t "newChannel")
         @label "Label of the new-channel button"
         @tier "presentation"
@@ -1889,6 +1895,14 @@ orbital ChatWorkspaceOrbital {
 
     state idle {
       INIT -> idle
+        (fetch WorkspacePerson {
+          limit: @config.maxRows
+          emit: { failure: PanelPeopleLoadFailed, success: PanelPeopleLoaded }
+        })
+      PanelPeopleLoaded -> idle
+        (set @entity.feedPeople ?data)
+      PanelPeopleLoadFailed -> idle
+        (emit PANEL_FAILED { error: (default ?error "") })
       THREAD_REQUESTED -> idle
         (fetch WorkspaceMessage {
           limit: @config.maxRows
@@ -1902,9 +1916,9 @@ orbital ChatWorkspaceOrbital {
           filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity pinned) true))
         })
       ThreadRowsLoaded -> idle
-        (emit THREAD_FED { rows: ?data })
+        (emit THREAD_FED { rows: (array/map ?data (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) }))) })
       PinnedRowsLoaded -> idle
-        (emit PINNED_FED { rows: ?data })
+        (emit PINNED_FED { rows: (array/map ?data (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) }))) })
       PanelLoadFailed -> idle
         (emit PANEL_FAILED { error: (default ?error "") })
       REPLY_PRESSED -> idle
@@ -1933,6 +1947,15 @@ orbital ChatWorkspaceOrbital {
         @synonyms "reply, send reply"
         @tier "domain"
       PanelLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      PanelPeopleLoaded -> internal {
+        data : [WorkspacePerson]!
+      }
+        @tier "internal"
+      PanelPeopleLoadFailed -> internal {
         error : string
         code : string
       }
@@ -2003,7 +2026,7 @@ orbital ChatWorkspaceOrbital {
             direction: vertical
             gap: sm
             className: "flex-1 min-h-0 overflow-y-auto p-2"
-            children: [{ type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE_PRESSED }, {
+            children: [(if @config.canAdd { type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE_PRESSED } { type: stack, direction: horizontal, gap: none, children: [] }), {
               type: data-list
               variant: compact
               look: borderless
@@ -2035,6 +2058,13 @@ orbital ChatWorkspaceOrbital {
         (render-ui main null)
       MEMBERS_FAILED -> open
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadMembers") " — " ?error) (i18n/t "couldntLoadMembers")))
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: sm
+          className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4"
+          children: [{ type: typography, variant: h4, weight: semibold, content: @config.membersTitle }, { type: typography, variant: body, color: error, content: (if (validate/required ?error) (str/concat (i18n/t "couldntLoadMembers") " — " ?error) (i18n/t "couldntLoadMembers")) }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: secondary, size: sm, label: @config.retryLabel, action: MEMBERS_SHOW, actionPayload: { channel: @entity.panelChannel, name: @entity.panelName, isPrivate: @entity.panelPrivate } }, { type: button, variant: ghost, size: sm, label: @config.closeLabel, action: HIDE }] }]
+        })
     }
 
     emits {
@@ -2122,9 +2152,15 @@ orbital ChatWorkspaceOrbital {
       canRemove : boolean = false
         @label "Can remove members"
         @tier "policy"
+      canAdd : boolean = true
+        @label "Can add people"
+        @description "Show the Add people button; bind it to the roles that may add people."
+        @tier "policy"
       addPeopleLabel : string = (i18n/t "addPeople")
         @tier "presentation"
       closeLabel : string = (i18n/t "close")
+        @tier "presentation"
+      retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
     }
   }
@@ -3175,7 +3211,7 @@ orbital ChatWorkspaceOrbital {
         (emit MEMBER_OPENED { id: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) ""), name: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.memberName "")))) "") })
       MEMBER_ROW_ACTION -> ready when (or (= ?action "remove") (= ?action "leave"))
         (emit MEMBER_REMOVE_PRESSED { id: ?id, channel: @entity.rasmMembersChannel, member: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) "") })
-      ADD_PEOPLE_TAPPED -> ready when @entity.rasmMembersOpen
+      ADD_PEOPLE_TAPPED -> ready when (and @entity.rasmMembersOpen @config.canAdd)
         (set @entity.rasmMembersOpen false)
         (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
         (emit ADD_PEOPLE { channel: @entity.rasmMembersChannel, name: @entity.rasmMembersName, isPrivate: @entity.rasmMembersPrivate })
@@ -3353,6 +3389,10 @@ orbital ChatWorkspaceOrbital {
       canRemove : boolean = false
         @label "Can the viewer remove members?"
         @description "Offer Remove on the other members' rows, as MembersPanel's canRemove does; set it to the same value."
+        @tier "policy"
+      canAdd : boolean = true
+        @label "Can the viewer add people?"
+        @description "Accept the Add people press, as MembersPanel's canAdd does; set it to the same value."
         @tier "policy"
       titleKey : MessageKey = "members"
         @label "Title"

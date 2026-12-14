@@ -10,6 +10,12 @@ app std-oauth-connect [
 orbital OAuthConnectOrbital {
   uses OAuth from "std/behaviors/std-oauth"
 
+  type Crumb = {
+    label : string!
+    href : string
+    isCurrent : boolean
+  }
+
   entity ConnectView [runtime] {
     id : string!
     connected : boolean @description "Whether the person's account at the provider is connected." = false
@@ -80,6 +86,11 @@ orbital OAuthConnectOrbital {
       @label "Manage address"
       @description "Where the person reviews or removes the app's access at the provider; empty shows no manage button."
       @synonyms "manage access url"
+      @tier "presentation"
+    breadcrumbs : [Crumb] = []
+      @label "Breadcrumbs"
+      @description "The trail shown above the connect card's heading, each { label, href, isCurrent }; empty shows none."
+      @synonyms "crumbs, back links, page trail"
       @tier "presentation"
     returnPath : string = "/settings/connect"
       @label "Connect page path"
@@ -196,6 +207,10 @@ orbital OAuthConnectOrbital {
         @label "Manage address"
         @description "Where the person reviews the app's access at the provider; empty shows no button."
         @tier "presentation"
+      crumbs : [Crumb] = @config.breadcrumbs
+        @label "Breadcrumbs"
+        @description "The trail shown above the heading; empty shows none."
+        @tier "presentation"
     }
 
     initial: loading
@@ -204,6 +219,7 @@ orbital OAuthConnectOrbital {
       INIT -> loading
         (emit OAUTH_CONNECTION { provider: @config.providerKey })
         (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          (if (> (array/len @config.crumbs) 0) { type: breadcrumb, items: @config.crumbs } null),
           { type: typography, content: @config.heading, variant: h4 },
           { type: skeleton, variant: form, rows: 3 }
         ] })
@@ -216,6 +232,7 @@ orbital OAuthConnectOrbital {
         (emit CONNECT_SHOWN {})
       CONNECT_LOAD_FAILED -> failed
         (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          (if (> (array/len @config.crumbs) 0) { type: breadcrumb, items: @config.crumbs } null),
           { type: typography, content: @config.heading, variant: h4 },
           { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
         ] })
@@ -233,6 +250,7 @@ orbital OAuthConnectOrbital {
         (emit CONNECT_SHOWN {})
       CONNECT_SHOWN -> ready
         (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          (if (> (array/len @config.crumbs) 0) { type: breadcrumb, items: @config.crumbs } null),
           { type: typography, content: @config.heading, variant: h4 },
           (if @entity.connected
             { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
@@ -277,6 +295,7 @@ orbital OAuthConnectOrbital {
       AUTH_READY -> authorizing
         (set @entity.authUrl ?authUrl)
         (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          (if (> (array/len @config.crumbs) 0) { type: breadcrumb, items: @config.crumbs } null),
           { type: typography, content: @config.heading, variant: h4 },
           { type: card, padding: lg, children: [{ type: stack, direction: vertical, gap: md, children: [
             { type: typography, content: (i18n/t "authorizeHint"), variant: body },
@@ -298,6 +317,7 @@ orbital OAuthConnectOrbital {
         (notify error (i18n/t "disconnectError"))
       CONNECT_LOAD_FAILED -> failed
         (render-ui main { type: stack, direction: vertical, gap: lg, children: [
+          (if (> (array/len @config.crumbs) 0) { type: breadcrumb, items: @config.crumbs } null),
           { type: typography, content: @config.heading, variant: h4 },
           { type: stack, direction: vertical, gap: sm, children: [{ type: alert, variant: error, message: (i18n/t "loadError") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, label: (i18n/t "retry"), action: RETRY, variant: secondary, size: sm }] }] }
         ] })

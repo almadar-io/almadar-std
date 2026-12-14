@@ -18,6 +18,7 @@ type RasmKey = { k : MessageKey! }
 type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill", wide : boolean, align : "start" | "end" | "center" }
 type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
+type RasmTableRows = [RasmTableRow]
 type RasmTableStep = { on : string!, row : string!, key : string!, value : MessageKey!, tone : string }
 
 orbital RasmTableOrbital {
@@ -71,7 +72,7 @@ orbital RasmTableOrbital {
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_TABLE_LOADING -> ready when (!= ?id @config.id)
       RASM_POINTER -> ready when @config.pressable
-        (let ((rws (if @entity.live @entity.rows @config.rows)))
+        (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id)))
             (let ((release (and (>= @i 0) (= ?kind "up") (= @entity.pressId ?id))) (down (and (>= @i 0) (= ?kind "down"))) (enter (and (>= @i 0) (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
               (do
@@ -85,7 +86,7 @@ orbital RasmTableOrbital {
                     (emit TABLE_PAINT { n: @entity.paints })))))))
       RASM_POINTER -> ready when (not @config.pressable)
       RASM_FOCUS -> ready when @config.pressable
-        (let ((rws (if @entity.live @entity.rows @config.rows)))
+        (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((id (if (>= (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) 0) ?id "")))
             (when (!= @id @entity.focusId)
               (do
@@ -94,7 +95,7 @@ orbital RasmTableOrbital {
                 (emit TABLE_PAINT { n: @entity.paints })))))
       RASM_FOCUS -> ready when (not @config.pressable)
       RASM_ACTIVATE -> ready when @config.pressable
-        (let ((rws (if @entity.live @entity.rows @config.rows)))
+        (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id)))
             (when (>= @i 0)
               (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))))
@@ -111,7 +112,7 @@ orbital RasmTableOrbital {
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (not (array/some @config.steps (fn s (array/includes ?order @s.on)))))
       TABLE_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})) (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {})) (total (math/max 1 (array/reduce (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) 0 (fn acc c (+ @acc @c.share))))) (ph (and @entity.loading @config.skeleton)) (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows @config.rows))) (sk (default (object/get @entity.looks (str/concat @config.lookSet "/skeleton/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {}))) (pulse { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }) (inner (- @r.w (* 2 @config.padX))) (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})) (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {})) (total (math/max 1 (array/reduce (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) 0 (fn acc c (+ @acc @c.share))))) (ph (and @entity.loading @config.skeleton)) (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))) (sk (default (object/get @entity.looks (str/concat @config.lookSet "/skeleton/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {}))) (pulse { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }) (inner (- @r.w (* 2 @config.padX))) (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
           (let ((cols (array/map (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn i (let ((c (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @i)) (before (array/reduce (array/filter (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn j (< @j @i))) 0 (fn acc j (+ @acc (let ((cj (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @j))) (if (= @cj null) 0 @cj.share))))))) (let ((w (* @inner (/ (default @c.share 0) @total))) (x0 (* @inner (/ @before @total)))) (let ((cx (if (= @entity.dir "rtl") (- (+ @r.x @r.w) (+ @config.padX (+ @x0 @w))) (+ @r.x (+ @config.padX @x0)))) (ctr (= (default @c.align "start") "center")) (toRight (if (= @entity.dir "rtl") (not (= (default @c.align "start") "end")) (= (default @c.align "start") "end")))) { c: @c, w: @w, x: @cx, al: (if @ctr "center" (if @toRight "right" "left")), ax: (if @ctr (+ @cx (/ @w 2)) (if @toRight (+ @cx @w) @cx)) })))))))
             (do (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @config.headerH (* (array/len @rws) @config.rowH)) })
             (emit RASM_PAINT {

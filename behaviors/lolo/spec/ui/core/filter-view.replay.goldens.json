@@ -4,30 +4,216 @@
   "cases": [
     {
       "id": "a scene is stored and the bar drawn with its chips and all-label",
-      "entity": { "id": "v" },
-      "steps": [{
-        "from": "idle",
-        "event": "FILTER_SCENE",
-        "payload": { "scene": { "filters": [{ "field": "status", "label": "Status", "filterType": "select", "options": ["active"] }], "allCount": "3", "selections": [{ "field": "status", "value": "active" }], "entity": "FilterTarget" } },
-        "expect": {
-          "fired": true,
-          "state": "idle",
-          "entity": { "scene": { "filters": [{ "field": "status", "label": "Status", "filterType": "select", "options": ["active"] }], "allCount": "3", "selections": [{ "field": "status", "value": "active" }], "entity": "FilterTarget" } },
-          "rendered": [{ "slot": "main", "props": { "children.0.type": "filter-group", "children.0.entity": "FilterTarget" } }],
-          "neverEmits": ["FILTER", "CLEAR_FILTERS"]
-        },
-        "options": { "render": true, "renderProps": true }
-      }]
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FILTER_SCENE",
+          "payload": {
+            "scene": {
+              "filters": [
+                {
+                  "field": "status",
+                  "label": "Status",
+                  "filterType": "select",
+                  "options": [
+                    "active"
+                  ]
+                }
+              ],
+              "allCount": "3",
+              "selections": [
+                {
+                  "field": "status",
+                  "value": "active"
+                }
+              ],
+              "entity": "FilterTarget"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "scene": {
+                "filters": [
+                  {
+                    "field": "status",
+                    "label": "Status",
+                    "filterType": "select",
+                    "options": [
+                      "active"
+                    ]
+                  }
+                ],
+                "allCount": "3",
+                "selections": [
+                  {
+                    "field": "status",
+                    "value": "active"
+                  }
+                ],
+                "entity": "FilterTarget"
+              }
+            },
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.type": "filter-group",
+                  "children.0.entity": "FilterTarget"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILTER",
+              "CLEAR_FILTERS"
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
     },
     {
       "id": "control: a scene with no facets draws no filter group",
-      "entity": { "id": "v" },
-      "steps": [{
-        "from": "idle",
-        "event": "FILTER_SCENE",
-        "payload": { "scene": { "filters": [], "allCount": "", "selections": [], "entity": "FilterTarget" } },
-        "expect": { "fired": true, "state": "idle", "neverEmits": ["FILTER", "CLEAR_FILTERS"] }
-      }]
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FILTER_SCENE",
+          "payload": {
+            "scene": {
+              "filters": [],
+              "allCount": "",
+              "selections": [],
+              "entity": "FilterTarget"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "FILTER",
+              "CLEAR_FILTERS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "facet labels from the view config are drawn with the model counts after them",
+      "entity": {
+        "id": "v"
+      },
+      "config": {
+        "facetLabels": [
+          {
+            "field": "status",
+            "label": "State",
+            "optionLabels": {
+              "active": "Live"
+            }
+          }
+        ],
+        "countSeparator": " · "
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FILTER_SCENE",
+          "payload": {
+            "scene": {
+              "filters": [
+                {
+                  "field": "status",
+                  "filterType": "select",
+                  "options": [
+                    "active",
+                    "paused"
+                  ],
+                  "optionCounts": {
+                    "active": 2
+                  }
+                }
+              ],
+              "allCount": "2",
+              "selections": [],
+              "entity": "FilterTarget"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.filters.0.label": "State",
+                  "children.0.filters.0.optionLabels.active": "Live · 2",
+                  "children.0.filters.0.optionLabels.paused": "paused"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a facet with no facetLabels entry shows its data label and option values",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FILTER_SCENE",
+          "payload": {
+            "scene": {
+              "filters": [
+                {
+                  "field": "kind",
+                  "label": "Kind",
+                  "filterType": "select",
+                  "options": [
+                    "a"
+                  ]
+                }
+              ],
+              "allCount": "",
+              "selections": [],
+              "entity": "FilterTarget"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.filters.0.label": "Kind",
+                  "children.0.filters.0.optionLabels.a": "a"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
     }
   ]
 }
