@@ -1033,6 +1033,7 @@ orbital GuestSessionOrbital {
         (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "navigate", guest: @entity.guestHandle, route: @entity.guestRoute, remount: true }) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestRoute, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } }))
       GUEST_LEG_FAILED -> live when (not (array/some (default ?errors []) (fn i (or (= (default @i.kind "") "closed") (= (default @i.code "") "SESSION_ENDED")))))
+        (log (str/concat "guest.leg-failed: " (default ?error "")) warn)
         (emit GUEST_LEG_DONE { guest: @entity.guestHandle, leg: @entity.guestLeg, error: ?error })
         (when (= @entity.guestKernel "lolo") (do (set @entity.guestKernelThen "") (set @entity.guestKernelLeg "") (emit GUEST_KERNEL_NEXT {})))
       GUEST_LEG_FAILED -> live when (array/some (default ?errors []) (fn i (= (default @i.kind "") "closed")))
