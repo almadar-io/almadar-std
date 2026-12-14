@@ -45,9 +45,9 @@ orbital VoteOrbital {
           limit: @config.maxRows
         })
       VoteLoaded -> idle
-        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: (default @entity.targetId ""), error: "" } })
       VoteLoadFailed -> idle
-        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: (default @entity.targetId ""), error: ?error } })
     }
 
     state idle {
@@ -68,7 +68,7 @@ orbital VoteOrbital {
         (persist update Vote (object/set ?data targetId ?targetId) {
           emit: { failure: VoteCastFailed, success: VoteCasted }
         })
-        (emit VOTE_SCENE { scene: { phase: "clearing", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
+        (emit VOTE_SCENE { scene: { phase: "clearing", direction: @entity.direction, targetId: (default @entity.targetId ""), error: "" } })
       ;; Rebinds the trait to a new target and refetches scoped to it, no
       ;; skeleton repaint — same rationale as std-browse's REFETCH_FILTER:
       ;; a populated body shouldn't flicker to a spinner mid-refetch.
@@ -80,9 +80,9 @@ orbital VoteOrbital {
           limit: @config.maxRows
         })
       VoteLoaded -> idle
-        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: (default @entity.targetId ""), error: "" } })
       VoteLoadFailed -> idle
-        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: (default @entity.targetId ""), error: ?error } })
     }
 
     state voting {
@@ -92,9 +92,9 @@ orbital VoteOrbital {
           limit: @config.maxRows
         })
       VoteCasted -> idle
-        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: (default @entity.targetId ""), error: "" } })
       VoteCastFailed -> error
-        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: (default @entity.targetId ""), error: ?error } })
     }
 
     state error {

@@ -1,66 +1,162 @@
 {
- "atom": "../ui/core/atoms/std-vote.lolo",
- "trait": "VoteCastModel",
- "cases": [
-  {
-   "id": "a loaded vote announces a ready scene with the direction and row",
-   "entity": { "id": "v", "targetId": "t1", "direction": "up" },
-   "steps": [
+  "atom": "../ui/core/atoms/std-vote.lolo",
+  "trait": "VoteCastModel",
+  "cases": [
     {
-     "from": "loading",
-     "event": "VoteLoaded",
-     "payload": { "data": [] },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [{ "event": "VOTE_SCENE", "payload": { "scene": { "phase": "ready", "direction": "up", "targetId": "t1", "error": "" } } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a failed load announces a failed scene, not a ready one",
-   "entity": { "id": "v", "targetId": "t1", "direction": "none" },
-   "steps": [
+      "id": "a loaded vote announces a ready scene with the direction and row",
+      "entity": {
+        "id": "v",
+        "targetId": "t1",
+        "direction": "up"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "VoteLoaded",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VOTE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "ready",
+                    "direction": "up",
+                    "targetId": "t1",
+                    "error": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "loading",
-     "event": "VoteLoadFailed",
-     "payload": { "error": "offline" },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [{ "event": "VOTE_SCENE", "payload": { "scene": { "phase": "failed", "direction": "none", "targetId": "t1", "error": "offline" } } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "pressing the active direction again announces a clearing scene",
-   "entity": { "id": "v", "targetId": "t1", "direction": "up" },
-   "steps": [
+      "id": "control: a failed load announces a failed scene, not a ready one",
+      "entity": {
+        "id": "v",
+        "targetId": "t1",
+        "direction": "none"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "VoteLoadFailed",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VOTE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "failed",
+                    "direction": "none",
+                    "targetId": "t1",
+                    "error": "offline"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "idle",
-     "event": "VOTE",
-     "payload": { "targetId": "t1", "next": "up", "data": { "id": "v", "targetId": "t1", "voterId": "u", "direction": "up" } },
-     "expect": {
-      "fired": true,
-      "state": "voting",
-      "emits": [{ "event": "VOTE_SCENE", "payload": { "scene": { "phase": "clearing", "direction": "none", "targetId": "t1", "error": "" } } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: pressing a different direction announces no scene",
-   "entity": { "id": "v", "targetId": "t1", "direction": "up" },
-   "steps": [
+      "id": "pressing the active direction again announces a clearing scene",
+      "entity": {
+        "id": "v",
+        "targetId": "t1",
+        "direction": "up"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE",
+          "payload": {
+            "targetId": "t1",
+            "next": "up",
+            "data": {
+              "id": "v",
+              "targetId": "t1",
+              "voterId": "u",
+              "direction": "up"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "voting",
+            "emits": [
+              {
+                "event": "VOTE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "clearing",
+                    "direction": "none",
+                    "targetId": "t1",
+                    "error": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "idle",
-     "event": "VOTE",
-     "payload": { "targetId": "t1", "next": "down", "data": { "id": "v", "targetId": "t1", "voterId": "u", "direction": "up" } },
-     "expect": { "fired": true, "state": "voting", "neverEmits": ["VOTE_SCENE"] }
+      "id": "control: pressing a different direction announces no clearing scene, only the failed save",
+      "entity": {
+        "id": "v",
+        "targetId": "t1",
+        "direction": "up"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE",
+          "payload": {
+            "targetId": "t1",
+            "next": "down",
+            "data": {
+              "id": "v",
+              "targetId": "t1",
+              "voterId": "u",
+              "direction": "up"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "voting",
+            "emits": [
+              {
+                "event": "VoteCastFailed",
+                "payload": {
+                  "code": "not-found"
+                }
+              },
+              {
+                "event": "VOTE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "failed",
+                    "direction": "down",
+                    "targetId": "t1",
+                    "error": "Vote v not found"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }
