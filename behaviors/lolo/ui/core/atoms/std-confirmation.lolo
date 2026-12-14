@@ -80,7 +80,7 @@ orbital ConfirmActionOrbital {
           emit: { failure: ConfirmActionLoadFailed, success: ConfirmActionLoaded }
         })
         (set @entity.pendingId ?id)
-        (set @entity.name (if (= ?row null) "" (default ?row.name "")))
+        (set @entity.name (if (= ?row null) "" @config.nameOf))
         (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: ?id } })
     }
 
@@ -151,6 +151,11 @@ orbital ConfirmActionOrbital {
     }
 
     config {
+      nameOf : SExpr = (default ?row.name "")
+        @label "What names the row in the dialog?"
+        @description "An expression over the requested row (?row) that gives the name the dialog shows; the default reads the row's name field. A composer whose row names itself another way (a recipient, a title) writes its own."
+        @synonyms "row name, item label, confirm target name"
+        @tier "presentation"
       title : string = ""
         @label "Modal title"
         @description "Literal heading carried in the scene; empty leaves the view to its own title"

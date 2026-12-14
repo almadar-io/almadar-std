@@ -84,7 +84,19 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-635`
+- **G-STD-637** [mechanical] — `std-profitability` answers a COMPUTE_PROFITABILITY that arrives while another runs with PROFITABILITY_FAILED `busy` and drops it, so a caller that changes its request quickly (Project Friday P&L: By person, then Weekly within the first computation) shows an error toast and keeps the older result. The atom should keep the latest waiting request and run it when the current one ends, answering a replaced waiting request as superseded; the `busy` code and `spec/store/profitability.replay.goldens.json` change with it. Seen on the local box 2026-12-14; workaround: choose the period again after the first result paints.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+Next code: `G-STD-638`
+
+- **G-STD-636** [mechanical] — A call site's config literal is typed by its own shape, not by the knob's declared type: almadar-io-story passes std-rasm-table `rows` whose cell `text` lowers to a namespaced message key, yet the checker types it `string`, so `(if @entity.live @entity.rows @config.rows)` (entity `[RasmTableRow]`, `text : MessageKey`) failed ORB_X_OPERATOR_ARG_TYPE_MISMATCH and every use of `rws` after it went undetermined (270 errors, 2026-12-14; with the table's unrouted RASM_EXTENT, 990, so almadar.io could not build). Worked around in std-rasm-table: the config rows are narrowed, `(default (as @config.rows RasmTableRows) [])`, and the story routes InsTb/C1Tb RASM_EXTENT to their stacks. Left: the checker (orbital-core) should type a knob literal by the knob's declared type, after which the narrowing can go; frozen until v20. Prevention rung: type system.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (type system).
 
 - **G-STD-631** [mechanical] — The .lolo kernel (std-kernel-dispatch, P-044) cannot play std-rasm-app-nav-drawer's role-gated and phone-width cases: the T7 parity run stops with `cascade-cap: the dispatch reached its 2000-step cap before KernelDispatch handled KERNEL_STEPPED` (or KernelParity's PARITY_NEXT), so parity is never judged; the native kernel plays the same cases green. Occurrences: the four 2026-12-14 app-nav-drawer lines in `scripts/gates/known-failures/kernel-parity.txt`. Reproduction: `orb goldens --parity behaviors/lolo/spec/ui/rasm/app-nav-drawer.replay.goldens.json`. Owner: almadar-std (the .lolo kernel's per-step cost on a Rasm page with many kit traits). Prevention rung: none (a cost limit, not a structural defect). Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: no.
 

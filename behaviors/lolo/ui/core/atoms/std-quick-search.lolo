@@ -3,12 +3,13 @@ app std-quick-search [
   locales: [en, ar, sl],
   description: "std-quick-search as a Function: split into a model and two views. QuickSearchModel holds the typed text and the records, asks the app for them and navigates, and announces every change as QUICK_SEARCH_SCENE { scene }; QuickSearch draws the scene as the web search box and QuickSearchRasm paints it through a Rasm textfield and list; both hand typing, picks and Enter back as QUICK_SEARCH_TYPED_PRESSED, QUICK_SEARCH_PICK_PRESSED and QUICK_SEARCH_SUBMIT_PRESSED. std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. With askEachQuery on, the box asks on every typed text instead, carrying it, and keeps only rows answering its current text, for a library too large to hold in the page. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
 ]
-type QuickSearchRow = { id : string!, label : string, detail : string }
+type QuickSearchRow = { id : string!, label : string, detail : string, scopeId : string }
+type QuickSearchScope = { kind : string, id : string, label : string }
 type QuickSearchTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
-type QuickSearchHit = { key : string!, value : string!, label : string!, description : string!, detail : string!, tone : QuickSearchTone! }
+type QuickSearchHit = { key : string!, value : string!, label : string!, description : string!, detail : string!, tone : QuickSearchTone!, scopeId : string! }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 type QuickSearchSuggestion = { value : string!, label : string!, kind : string!, badge : string!, badgeVariant : QuickSearchTone!, description : string }
-type QuickSearchSceneView = { enabled : boolean!, query : string!, resultsValue : string!, suggestions : [QuickSearchSuggestion]! }
+type QuickSearchSceneView = { enabled : boolean!, query : string!, resultsValue : string!, suggestions : [QuickSearchSuggestion]!, scopeActive : boolean, scopeKind : string, scopeLabel : string }
 orbital QuickSearchOrbital {
   entity QuickSearchView [runtime] {
     id : string!
@@ -26,6 +27,7 @@ orbital QuickSearchOrbital {
     query : string @description "The text typed in the box." = ""
     hits : [QuickSearchHit] @description "Every record the app handed over, each with the address it opens and its kind." = []
     asked : boolean @description "Whether the app was asked for its records since the box mounted." = false
+    scopeCleared : boolean @description "Whether the viewer removed the scope chip, so the box searches everywhere." = false
   }
 
   trait QuickSearchModel -> @rebindable QuickSearchData [client] {
@@ -56,19 +58,25 @@ orbital QuickSearchOrbital {
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_ROWS -> idle when (and @config.askEachQuery (!= (default ?searchTerm "") (str/trim @entity.query)))
       QUICK_SEARCH_ROWS -> idle when (or (not @config.askEachQuery) (= (default ?searchTerm "") (str/trim @entity.query)))
-        (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, detail: (default @r.detail ""), tone: (default ?kindTone "neutral") }))))
+        (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, detail: (default @r.detail ""), tone: (default ?kindTone "neutral"), scopeId: (default @r.scopeId "") }))))
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_PAINT -> idle when @config.enabled
         (emit QUICK_SEARCH_SCENE { scene: {
           enabled: true
           query: @entity.query
           resultsValue: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query)))
-          suggestions: (if (= (str/trim @entity.query) "") [] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, kind: @h.key, badge: @h.description, badgeVariant: @h.tone, description: @h.detail })))
+          scopeActive: (and (!= @config.scope.id "") (not @entity.scopeCleared))
+          scopeKind: @config.scope.kind
+          scopeLabel: @config.scope.label
+          suggestions: (if (= (str/trim @entity.query) "") [] (array/map (array/take (array/filter @entity.hits (fn h (and (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))) (or (not (and (!= @config.scope.id "") (not @entity.scopeCleared))) (= @h.scopeId @config.scope.id))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, kind: @h.key, badge: @h.description, badgeVariant: @h.tone, description: @h.detail })))
         } })
       QUICK_SEARCH_PICKED -> idle when (!= (default ?value "") "")
         (navigate ?value)
       QUICK_SEARCH_SUBMITTED -> idle when (!= (str/trim (default ?searchTerm "")) "")
         (navigate (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim (default ?searchTerm "")))))
+      QUICK_SEARCH_SCOPE_CLEARED -> idle
+        (set @entity.scopeCleared true)
+        (emit QUICK_SEARCH_PAINT { })
     }
 
     emits {
@@ -89,6 +97,7 @@ orbital QuickSearchOrbital {
       QuickSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
       QuickSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
       QuickSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      QuickSearch.QUICK_SEARCH_SCOPE_CLEAR_PRESSED -> QUICK_SEARCH_SCOPE_CLEARED
       QuickSearchRasm.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
       QuickSearchRasm.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
       QuickSearchRasm.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
@@ -119,6 +128,9 @@ orbital QuickSearchOrbital {
       }
         @description "The viewer pressed Enter with text typed and no suggestion highlighted; the box opens the results page for the text."
         @tier "internal"
+      QUICK_SEARCH_SCOPE_CLEARED
+        @description "The viewer removed the scope chip; the box searches everywhere from now on."
+        @tier "internal"
       QUICK_SEARCH_PAINT
         @description "Internal: draw the box."
         @tier "internal"
@@ -138,6 +150,11 @@ orbital QuickSearchOrbital {
         @description "Off, the box asks the app once for every record and narrows them itself as the viewer types. On, every typed text is a QUICK_SEARCH_LOAD carrying it, and rows whose searchTerm is not the box's current text are ignored, so a large library is matched by the app's store instead of being held in the page."
         @synonyms "server search, search as you type, remote suggestions"
         @tier "policy"
+      scope : QuickSearchScope = { kind: "", id: "", label: "" }
+        @label "Search inside"
+        @description "The record the page is about (a client, project or task: its kind, id and label). While its id is set the box suggests only records whose scopeId is that id, shows the label as a removable chip and offers one click to search everywhere; an empty id searches everywhere."
+        @synonyms "search in context, scoped search, search within"
+        @tier "policy"
       maxSuggestions : number = 8
         @label "Most record suggestions"
         @description "Most records listed under the results suggestion."
@@ -155,13 +172,15 @@ orbital QuickSearchOrbital {
         (set @entity.scene ?scene)
         (render-ui main {
           type: search-input
-          placeholder: @config.placeholder
+          placeholder: (if @entity.scene.scopeActive (i18n/t "searchInScope" { label: @entity.scene.scopeLabel }) @config.placeholder)
+          scopeLabel: (if @entity.scene.scopeActive @entity.scene.scopeLabel "")
+          scopeEvent: QUICK_SEARCH_SCOPE_CLEAR
           debounceMs: @config.debounceMs
           event: QUICK_SEARCH_INPUT
           suggestionEvent: QUICK_SEARCH_PICK
           submitEvent: QUICK_SEARCH_SUBMIT
           expandOnCompact: @config.expandOnPhone
-          suggestions: (if (= (str/trim @entity.scene.query) "") [] (array/concat [{ value: @entity.scene.resultsValue, label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.scene.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map @entity.scene.suggestions (fn s { value: @s.value, label: @s.label, badge: (object/get @config.kindLabels @s.kind @s.badge), badgeVariant: @s.badgeVariant, description: @s.description }))))
+          suggestions: (if (= (str/trim @entity.scene.query) "") [] (array/concat [{ value: @entity.scene.resultsValue, label: (if @entity.scene.scopeActive (i18n/t "searchEverywhereFor" { query: (str/trim @entity.scene.query) }) (i18n/t "seeAllResultsFor" { query: (str/trim @entity.scene.query) })), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map @entity.scene.suggestions (fn s { value: @s.value, label: @s.label, badge: (object/get @config.kindLabels @s.kind @s.badge), badgeVariant: @s.badgeVariant, description: @s.description }))))
         })
       QUICK_SEARCH_SCENE -> idle when (not ?scene.enabled)
         (set @entity.scene ?scene)
@@ -172,6 +191,8 @@ orbital QuickSearchOrbital {
         (emit QUICK_SEARCH_PICK_PRESSED { value: (default ?value ""), label: (default ?label "") })
       QUICK_SEARCH_SUBMIT -> idle
         (emit QUICK_SEARCH_SUBMIT_PRESSED { searchTerm: (default ?searchTerm "") })
+      QUICK_SEARCH_SCOPE_CLEAR -> idle
+        (emit QUICK_SEARCH_SCOPE_CLEAR_PRESSED { })
     }
 
     emits {
@@ -190,6 +211,9 @@ orbital QuickSearchOrbital {
         searchTerm : string
       }
         @description "The viewer pressed Enter with no suggestion highlighted; QuickSearchModel opens the results page."
+        @tier "presentation"
+      QUICK_SEARCH_SCOPE_CLEAR_PRESSED -> external { }
+        @description "The viewer removed the scope chip; QuickSearchModel answers QUICK_SEARCH_SCOPE_CLEARED."
         @tier "presentation"
     }
 
@@ -215,6 +239,9 @@ orbital QuickSearchOrbital {
         searchTerm : string
       }
         @description "The box reported Enter with text typed."
+        @tier "presentation"
+      QUICK_SEARCH_SCOPE_CLEAR
+        @description "The box reported the scope chip removed."
         @tier "presentation"
     }
 
