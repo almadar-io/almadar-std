@@ -1,0 +1,147 @@
+app std-orb-lint-hot-loop [
+  version: "1.0.0",
+  inbound: ["cli-lint-hot-loop"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-hot-loop — the `orb lint hot-loop <file>` command. It reads the lines the author tagged `[hot]` from the lint input's LINT_HOT_LINES fact (a transition or a tick, with the loops the kernel found under it) and never walks the program. A hot line with at least one loop and none of them compiled warns ORB_HOT_LOOP_NOT_COMPILED, naming the line, its trait and each loop as `<at> <operator>: <reason>`; a hot line with no loop warns ORB_HOT_LINE_NO_LOOP; a hot line with one compiled loop and an untagged line are clean. Findings answer status 500 and exit 1, clean answers `lint hot-loop: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-hot-loop"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type HlLoop = { at : string, operator : string, compiled : boolean, reason : string }
+type HlLine = { path : string!, trait : string!, line : string!, loops : [HlLoop]! }
+type HlProgram = { name : string }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintHotLoopCodes = { lintIndexMissing : LintCodeDecl, hotLoopNotCompiled : LintCodeDecl, hotLineNoLoop : LintCodeDecl }
+
+orbital OrbLintHotLoopOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintHotLoopRun [runtime] {
+    id : string!
+    scope : string = ""
+    lines : [HlLine] = []
+    linesScope : string = ""
+    heard : boolean = false
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintHotLoop -> OrbLintHotLoopRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      HOT_LINES_HEARD -> ready
+        (set @entity.lines @payload.lines)
+        (set @entity.linesScope @payload.scope)
+        (set @entity.heard true)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (if (and @entity.heard (= @entity.linesScope @payload.scope)) (array/flatten (array/map @entity.lines (fn l (let ((lp : [HlLoop] (object/get @l "loops" []))) (if (= (array/len @lp) 0) [{ code: @config.codes.hotLineNoLoop.code, path: (object/get @l "path"), message: (str/concat (object/get @l "line") " is marked [hot] but has no loop; remove [hot]"), suggestion: "remove the [hot] tag from this line", severity: "warning" }] (if (array/some @lp (fn x (object/get @x "compiled" false))) [] [{ code: @config.codes.hotLoopNotCompiled.code, path: (object/get @l "path"), message: (str/concat (object/get @l "line") " in trait " (object/get @l "trait") " is marked [hot] but none of its loops compiled: " (str/join (array/map @lp (fn x (str/concat (object/get @x "at" "") " " (object/get @x "operator" "") ": " (object/get @x "reason" "")))) "; ")), suggestion: "rewrite the loops so one compiles, or remove [hot]", severity: "warning" }])))))) [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the hot lines (LINT_HOT_LINES), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_HOT_LINES before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+        (set @entity.heard false)
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "hot-loop", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : HlProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      HOT_LINES_HEARD { scope : string!  lines : [HlLine]! }
+        @description "std-orb-lint-input's LINT_HOT_LINES: the lines tagged [hot] with the loops under each."
+      OrbLintInput.LINT_HOT_LINES -> HOT_LINES_HEARD
+    }
+    config {
+      codes : LintHotLoopCodes = { lintIndexMissing: { code: "ORB_LINT_INDEX_MISSING", category: "lint", description: "The lint input arrived without a shared program fact the rule reads (the structural index, sites, units, embeds or entities), so the rule cannot check the program" }, hotLoopNotCompiled: { code: "ORB_HOT_LOOP_NOT_COMPILED", category: "perf", description: "A line tagged [hot] has loops and none of them runs compiled" }, hotLineNoLoop: { code: "ORB_HOT_LINE_NO_LOOP", category: "perf", description: "A line tagged [hot] has no loop, so the tag does nothing" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintHotLoopCli -> OrbLintHotLoopRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint hot-loop <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint hot-loop <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "hot-loop") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint hot-loop: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "hot-loop") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint hot-loop: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-hot-loop" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint hot-loop` with its arguments and working directory."
+        @synonyms "orb lint hot-loop"
+      OrbLintHotLoop.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintHotLoopCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintHotLoopOrbitalStart -> OrbLintHotLoop, OrbLintHotLoopCli, OrbLintInput, Packs, Versions
+}

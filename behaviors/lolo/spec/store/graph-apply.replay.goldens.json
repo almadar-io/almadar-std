@@ -1,0 +1,2325 @@
+{
+ "atom": "store/atoms/std-graph.lolo",
+ "trait": "GraphStore",
+ "store": "memory",
+ "cases": [
+  {
+   "id": "a-batch-applies-its-ops-in-order-over-one-load-and-answers-each-op",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g1:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g1",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g1",
+      "ops": [
+       {
+        "kind": "addNode",
+        "nodeId": "b",
+        "nodeType": "Concept",
+        "name": "B"
+       },
+       {
+        "kind": "addEdge",
+        "source": "a",
+        "target": "b",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "b",
+        "target": "a",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "b",
+        "target": "b",
+        "edgeType": "related"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "c",
+        "nodeType": "Topic",
+        "name": "C"
+       },
+       {
+        "kind": "addEdge",
+        "source": "a",
+        "target": "zz",
+        "edgeType": "related"
+       },
+       {
+        "kind": "addEdge",
+        "source": "a",
+        "target": "b",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "removeEdge",
+        "source": "a",
+        "target": "b",
+        "edgeType": "related"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "a",
+        "nodeType": "Concept",
+        "name": "A again"
+       }
+      ]
+     },
+     "expect": {
+      "entity": {
+       "applyResults": [
+        {
+         "index": 0,
+         "ok": true,
+         "reason": ""
+        },
+        {
+         "index": 1,
+         "ok": true,
+         "reason": ""
+        },
+        {
+         "index": 2,
+         "ok": false,
+         "reason": "cycle"
+        },
+        {
+         "index": 3,
+         "ok": false,
+         "reason": "self-edge"
+        },
+        {
+         "index": 4,
+         "ok": false,
+         "reason": "unknown-node-type"
+        },
+        {
+         "index": 5,
+         "ok": false,
+         "reason": "missing-node"
+        },
+        {
+         "index": 6,
+         "ok": false,
+         "reason": "duplicate-edge"
+        },
+        {
+         "index": 7,
+         "ok": false,
+         "reason": "missing-edge"
+        },
+        {
+         "index": 8,
+         "ok": false,
+         "reason": "duplicate-node"
+        }
+       ],
+       "pendingUpdates": [
+        {
+         "rowId": "g1:a",
+         "depth": 1,
+         "dependencyIds": [
+          "b"
+         ],
+         "dependencyClosure": [
+          "b"
+         ]
+        }
+       ]
+      },
+      "emits": [
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g1",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 1,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 2,
+           "ok": false,
+           "reason": "cycle"
+          },
+          {
+           "index": 3,
+           "ok": false,
+           "reason": "self-edge"
+          },
+          {
+           "index": 4,
+           "ok": false,
+           "reason": "unknown-node-type"
+          },
+          {
+           "index": 5,
+           "ok": false,
+           "reason": "missing-node"
+          },
+          {
+           "index": 6,
+           "ok": false,
+           "reason": "duplicate-edge"
+          },
+          {
+           "index": 7,
+           "ok": false,
+           "reason": "missing-edge"
+          },
+          {
+           "index": 8,
+           "ok": false,
+           "reason": "duplicate-node"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED",
+       "GRAPH_REJECTED",
+       "GRAPH_WRITTEN"
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ORDER",
+     "payload": {
+      "graphId": "g1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_ORDERED",
+        "payload": {
+         "graphId": "g1",
+         "order": [
+          "b",
+          "a"
+         ],
+         "cyclic": false,
+         "cyclicIds": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_REACH",
+     "payload": {
+      "graphId": "g1",
+      "nodeId": "a",
+      "direction": "descendants",
+      "edgeTypes": [
+       "prerequisite"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_REACHED",
+        "payload": {
+         "graphId": "g1",
+         "nodeId": "a",
+         "direction": "descendants",
+         "ids": [
+          "b"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-batch-whose-every-op-is-refused-writes-nothing-and-answers",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g2:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g2",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g2"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g2",
+      "ops": [
+       {
+        "kind": "addNode",
+        "nodeId": "c",
+        "nodeType": "Topic",
+        "name": "C"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g2",
+         "results": [
+          {
+           "index": 0,
+           "ok": false,
+           "reason": "unknown-node-type"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED",
+       "GRAPH_WRITTEN"
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ORDER",
+     "payload": {
+      "graphId": "g2"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_ORDERED",
+        "payload": {
+         "graphId": "g2",
+         "order": [
+          "a"
+         ],
+         "cyclic": false,
+         "cyclicIds": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-batch-that-removes-a-node-drops-its-edges-and-recomputes-its-dependents",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g3:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g3",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g3"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g3",
+      "nodeId": "b",
+      "nodeType": "Concept",
+      "name": "B"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g3"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g3",
+      "nodeId": "c",
+      "nodeType": "Concept",
+      "name": "C"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g3"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ADD_EDGE",
+     "payload": {
+      "graphId": "g3",
+      "source": "a",
+      "target": "b",
+      "edgeType": "prerequisite"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addEdge",
+         "graphId": "g3"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ADD_EDGE",
+     "payload": {
+      "graphId": "g3",
+      "source": "b",
+      "target": "c",
+      "edgeType": "prerequisite"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addEdge",
+         "graphId": "g3"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g3",
+      "ops": [
+       {
+        "kind": "removeNode",
+        "nodeId": "b"
+       }
+      ]
+     },
+     "expect": {
+      "entity": {
+       "applyResults": [
+        {
+         "index": 0,
+         "ok": true,
+         "reason": ""
+        }
+       ],
+       "scratchEdges": []
+      },
+      "emits": [
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g3",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_REACH",
+     "payload": {
+      "graphId": "g3",
+      "nodeId": "a",
+      "direction": "descendants",
+      "edgeTypes": [
+       "prerequisite"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_REACHED",
+        "payload": {
+         "graphId": "g3",
+         "nodeId": "a",
+         "direction": "descendants",
+         "ids": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-batch-updates-a-node-and-keeps-the-fields-it-does-not-send",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g4:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g4",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN",
+        "payload": {
+         "op": "addNode",
+         "graphId": "g4"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g4",
+      "ops": [
+       {
+        "kind": "updateNode",
+        "nodeId": "a",
+        "name": "Renamed"
+       },
+       {
+        "kind": "updateNode",
+        "nodeId": "zz",
+        "name": "Nope"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g4",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 1,
+           "ok": false,
+           "reason": "missing-node"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-batch-of-many-ops-completes-in-one-dispatch-far-under-the-cascade-cap",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g5:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g5",
+      "ops": [
+       {
+        "kind": "addNode",
+        "nodeId": "n0",
+        "nodeType": "Concept",
+        "name": "N0"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n1",
+        "nodeType": "Concept",
+        "name": "N1"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n2",
+        "nodeType": "Concept",
+        "name": "N2"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n3",
+        "nodeType": "Concept",
+        "name": "N3"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n4",
+        "nodeType": "Concept",
+        "name": "N4"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n5",
+        "nodeType": "Concept",
+        "name": "N5"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n6",
+        "nodeType": "Concept",
+        "name": "N6"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n7",
+        "nodeType": "Concept",
+        "name": "N7"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n8",
+        "nodeType": "Concept",
+        "name": "N8"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n9",
+        "nodeType": "Concept",
+        "name": "N9"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n10",
+        "nodeType": "Concept",
+        "name": "N10"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n11",
+        "nodeType": "Concept",
+        "name": "N11"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n12",
+        "nodeType": "Concept",
+        "name": "N12"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n13",
+        "nodeType": "Concept",
+        "name": "N13"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n14",
+        "nodeType": "Concept",
+        "name": "N14"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n15",
+        "nodeType": "Concept",
+        "name": "N15"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n16",
+        "nodeType": "Concept",
+        "name": "N16"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n17",
+        "nodeType": "Concept",
+        "name": "N17"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n18",
+        "nodeType": "Concept",
+        "name": "N18"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n19",
+        "nodeType": "Concept",
+        "name": "N19"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n20",
+        "nodeType": "Concept",
+        "name": "N20"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n21",
+        "nodeType": "Concept",
+        "name": "N21"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n22",
+        "nodeType": "Concept",
+        "name": "N22"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n23",
+        "nodeType": "Concept",
+        "name": "N23"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n24",
+        "nodeType": "Concept",
+        "name": "N24"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n25",
+        "nodeType": "Concept",
+        "name": "N25"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n26",
+        "nodeType": "Concept",
+        "name": "N26"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n27",
+        "nodeType": "Concept",
+        "name": "N27"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n28",
+        "nodeType": "Concept",
+        "name": "N28"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n29",
+        "nodeType": "Concept",
+        "name": "N29"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n30",
+        "nodeType": "Concept",
+        "name": "N30"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n31",
+        "nodeType": "Concept",
+        "name": "N31"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n32",
+        "nodeType": "Concept",
+        "name": "N32"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n33",
+        "nodeType": "Concept",
+        "name": "N33"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n34",
+        "nodeType": "Concept",
+        "name": "N34"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n35",
+        "nodeType": "Concept",
+        "name": "N35"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n36",
+        "nodeType": "Concept",
+        "name": "N36"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n37",
+        "nodeType": "Concept",
+        "name": "N37"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n38",
+        "nodeType": "Concept",
+        "name": "N38"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n39",
+        "nodeType": "Concept",
+        "name": "N39"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n40",
+        "nodeType": "Concept",
+        "name": "N40"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n41",
+        "nodeType": "Concept",
+        "name": "N41"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n42",
+        "nodeType": "Concept",
+        "name": "N42"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n43",
+        "nodeType": "Concept",
+        "name": "N43"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n44",
+        "nodeType": "Concept",
+        "name": "N44"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n45",
+        "nodeType": "Concept",
+        "name": "N45"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n46",
+        "nodeType": "Concept",
+        "name": "N46"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n47",
+        "nodeType": "Concept",
+        "name": "N47"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n48",
+        "nodeType": "Concept",
+        "name": "N48"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n49",
+        "nodeType": "Concept",
+        "name": "N49"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n50",
+        "nodeType": "Concept",
+        "name": "N50"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n51",
+        "nodeType": "Concept",
+        "name": "N51"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n52",
+        "nodeType": "Concept",
+        "name": "N52"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n53",
+        "nodeType": "Concept",
+        "name": "N53"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n54",
+        "nodeType": "Concept",
+        "name": "N54"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n55",
+        "nodeType": "Concept",
+        "name": "N55"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n56",
+        "nodeType": "Concept",
+        "name": "N56"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n57",
+        "nodeType": "Concept",
+        "name": "N57"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n58",
+        "nodeType": "Concept",
+        "name": "N58"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n59",
+        "nodeType": "Concept",
+        "name": "N59"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "n60",
+        "nodeType": "Concept",
+        "name": "N60"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n1",
+        "target": "n0",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n2",
+        "target": "n1",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n3",
+        "target": "n2",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n4",
+        "target": "n3",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n5",
+        "target": "n4",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n6",
+        "target": "n5",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n7",
+        "target": "n6",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n8",
+        "target": "n7",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n9",
+        "target": "n8",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n10",
+        "target": "n9",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n11",
+        "target": "n10",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n12",
+        "target": "n11",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n13",
+        "target": "n12",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n14",
+        "target": "n13",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n15",
+        "target": "n14",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n16",
+        "target": "n15",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n17",
+        "target": "n16",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n18",
+        "target": "n17",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n19",
+        "target": "n18",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n20",
+        "target": "n19",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n21",
+        "target": "n20",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n22",
+        "target": "n21",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n23",
+        "target": "n22",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n24",
+        "target": "n23",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n25",
+        "target": "n24",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n26",
+        "target": "n25",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n27",
+        "target": "n26",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n28",
+        "target": "n27",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n29",
+        "target": "n28",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n30",
+        "target": "n29",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n31",
+        "target": "n30",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n32",
+        "target": "n31",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n33",
+        "target": "n32",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n34",
+        "target": "n33",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n35",
+        "target": "n34",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n36",
+        "target": "n35",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n37",
+        "target": "n36",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n38",
+        "target": "n37",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n39",
+        "target": "n38",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n40",
+        "target": "n39",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n41",
+        "target": "n40",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n42",
+        "target": "n41",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n43",
+        "target": "n42",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n44",
+        "target": "n43",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n45",
+        "target": "n44",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n46",
+        "target": "n45",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n47",
+        "target": "n46",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n48",
+        "target": "n47",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n49",
+        "target": "n48",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n50",
+        "target": "n49",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n51",
+        "target": "n50",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n52",
+        "target": "n51",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n53",
+        "target": "n52",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n54",
+        "target": "n53",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n55",
+        "target": "n54",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n56",
+        "target": "n55",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n57",
+        "target": "n56",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n58",
+        "target": "n57",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n59",
+        "target": "n58",
+        "edgeType": "prerequisite"
+       },
+       {
+        "kind": "addEdge",
+        "source": "n60",
+        "target": "n59",
+        "edgeType": "prerequisite"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g5",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 1,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 2,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 3,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 4,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 5,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 6,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 7,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 8,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 9,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 10,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 11,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 12,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 13,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 14,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 15,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 16,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 17,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 18,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 19,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 20,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 21,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 22,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 23,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 24,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 25,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 26,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 27,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 28,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 29,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 30,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 31,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 32,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 33,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 34,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 35,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 36,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 37,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 38,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 39,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 40,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 41,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 42,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 43,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 44,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 45,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 46,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 47,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 48,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 49,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 50,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 51,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 52,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 53,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 54,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 55,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 56,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 57,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 58,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 59,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 60,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 61,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 62,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 63,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 64,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 65,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 66,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 67,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 68,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 69,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 70,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 71,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 72,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 73,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 74,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 75,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 76,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 77,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 78,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 79,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 80,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 81,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 82,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 83,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 84,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 85,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 86,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 87,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 88,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 89,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 90,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 91,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 92,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 93,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 94,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 95,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 96,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 97,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 98,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 99,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 100,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 101,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 102,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 103,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 104,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 105,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 106,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 107,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 108,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 109,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 110,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 111,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 112,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 113,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 114,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 115,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 116,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 117,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 118,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 119,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 120,
+           "ok": true,
+           "reason": ""
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ORDER",
+     "payload": {
+      "graphId": "g5"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_ORDERED",
+        "payload": {
+         "graphId": "g5",
+         "order": [
+          "n0",
+          "n1",
+          "n2",
+          "n3",
+          "n4",
+          "n5",
+          "n6",
+          "n7",
+          "n8",
+          "n9",
+          "n10",
+          "n11",
+          "n12",
+          "n13",
+          "n14",
+          "n15",
+          "n16",
+          "n17",
+          "n18",
+          "n19",
+          "n20",
+          "n21",
+          "n22",
+          "n23",
+          "n24",
+          "n25",
+          "n26",
+          "n27",
+          "n28",
+          "n29",
+          "n30",
+          "n31",
+          "n32",
+          "n33",
+          "n34",
+          "n35",
+          "n36",
+          "n37",
+          "n38",
+          "n39",
+          "n40",
+          "n41",
+          "n42",
+          "n43",
+          "n44",
+          "n45",
+          "n46",
+          "n47",
+          "n48",
+          "n49",
+          "n50",
+          "n51",
+          "n52",
+          "n53",
+          "n54",
+          "n55",
+          "n56",
+          "n57",
+          "n58",
+          "n59",
+          "n60"
+         ],
+         "cyclic": false,
+         "cyclicIds": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_REACH",
+     "payload": {
+      "graphId": "g5",
+      "nodeId": "n3",
+      "direction": "descendants",
+      "edgeTypes": [
+       "prerequisite"
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_REACHED",
+        "payload": {
+         "graphId": "g5",
+         "nodeId": "n3",
+         "direction": "descendants",
+         "ids": [
+          "n2",
+          "n1",
+          "n0"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-batch-that-removes-and-re-adds-a-node-stores-the-re-added-row",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g6:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g6",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A",
+      "layer": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN"
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g6",
+      "ops": [
+       {
+        "kind": "removeNode",
+        "nodeId": "a"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "a",
+        "nodeType": "Concept",
+        "name": "A moved",
+        "layer": 3,
+        "sequence": 2
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GraphBatchWritten",
+        "payload": {
+         "completedCount": 1,
+         "totalCount": 1
+        }
+       },
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g6",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 1,
+           "ok": true,
+           "reason": ""
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED"
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_ORDER",
+     "payload": {
+      "graphId": "g6"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_ORDERED",
+        "payload": {
+         "graphId": "g6",
+         "order": [
+          "a"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-batch-that-changes-nothing-on-a-kept-node-writes-no-update",
+   "config": {
+    "nodeTypes": [
+     "Concept"
+    ],
+    "edgeTypes": [
+     "prerequisite",
+     "related"
+    ],
+    "orderEdgeTypes": [
+     "prerequisite"
+    ]
+   },
+   "entity": {
+    "id": "g7:n"
+   },
+   "steps": [
+    {
+     "event": "GRAPH_ADD_NODE",
+     "payload": {
+      "graphId": "g7",
+      "nodeId": "a",
+      "nodeType": "Concept",
+      "name": "A",
+      "layer": 1
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GRAPH_WRITTEN"
+       }
+      ]
+     }
+    },
+    {
+     "event": "GRAPH_APPLY",
+     "payload": {
+      "graphId": "g7",
+      "ops": [
+       {
+        "kind": "removeNode",
+        "nodeId": "a"
+       },
+       {
+        "kind": "addNode",
+        "nodeId": "a",
+        "nodeType": "Concept",
+        "name": "A",
+        "layer": 1
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "GraphBatchWritten",
+        "payload": {
+         "completedCount": 0,
+         "totalCount": 0
+        }
+       },
+       {
+        "event": "GRAPH_APPLIED",
+        "payload": {
+         "graphId": "g7",
+         "results": [
+          {
+           "index": 0,
+           "ok": true,
+           "reason": ""
+          },
+          {
+           "index": 1,
+           "ok": true,
+           "reason": ""
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "GRAPH_FAILED"
+      ]
+     }
+    }
+   ]
+  }
+ ],
+ "note": "Each step's state is its own first transition; the store's answers and the writes that follow are asserted through emits and the entity."
+}

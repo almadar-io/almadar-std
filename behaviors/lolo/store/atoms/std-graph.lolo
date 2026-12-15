@@ -10,6 +10,8 @@ type GraphDepRow = { id : string!, deps : [string]! }
 type GraphDepRows = [GraphDepRow]
 type GraphNodeUpdate = { rowId : string, depth : number, dependencyIds : [string], dependencyClosure : [string] }
 type GraphNodeRow = { id : string!, graphId : string, nodeId : string, nodeType : string, name : string, layer : number, sequence : number, depth : number, dependencyIds : [string], dependencyClosure : [string], properties : Map string GraphPropertyValue, embedding : [number], embeddedText : string, embeddingModel : string, createdAt : instant, updatedAt : instant }
+type GraphOp = { kind : "addNode" | "updateNode" | "removeNode" | "addEdge" | "removeEdge"!, nodeId : string?, nodeType : string?, name : string?, layer : number?, sequence : number?, properties : (Map string GraphPropertyValue)?, source : string?, target : string?, edgeType : string?, direction : string?, strength : number?, metadata : (Map string string)? }
+type GraphOpResult = { index : number!, ok : boolean!, reason : string! }
 type GraphEdgeRow = { id : string!, graphId : string, relId : string, source : string, target : string, edgeType : string, direction : string, strength : number, sourceGraphId : string, targetGraphId : string, metadata : Map string string, createdAt : instant }
 orbital GraphOrbital {
   entity GraphNode [persistent: graph_nodes] {
@@ -58,6 +60,10 @@ orbital GraphOrbital {
     engineOrder : [string] @intrinsic = []
     engineCyclicIds : [string] @intrinsic = []
     reachIds : [string] @intrinsic = []
+    reqOps : [GraphOp] @intrinsic = []
+    baseNodes : [GraphNodeRow] @intrinsic = []
+    baseEdges : [GraphEdgeRow] @intrinsic = []
+    applyResults : [GraphOpResult] @intrinsic = []
   }
 
   entity GraphEdge [persistent: graph_edges] {
@@ -147,6 +153,13 @@ orbital GraphOrbital {
         (set @entity.reqNodeId ?nodeId)
         (fetch GraphNode { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxNodes, emit: { success: GraphNodesLoaded, failure: GraphFailed } })
 
+      GRAPH_APPLY -> loadingNodes
+        (set @entity.reqOp "apply")
+        (set @entity.reqGraphId ?graphId)
+        (set @entity.reqKey (default @payload.key ""))
+        (set @entity.reqOps ?ops)
+        (fetch GraphNode { filter: (= (object/get @entity graphId) ?graphId), limit: @config.maxNodes, emit: { success: GraphNodesLoaded, failure: GraphFailed } })
+
       GRAPH_RECOMPUTE -> loadingNodes
         (set @entity.reqOp "recompute")
         (set @entity.reqGraphId ?graphId)
@@ -184,7 +197,7 @@ orbital GraphOrbital {
       INIT -> idle
       GraphEdgesLoaded -> loadingEdges when (> ?totalCount (array/len ?data))
         (emit GraphFailed { error: (str/concat "GraphEdge has " ?totalCount " edges in one graph, over the maxEdges cap of " @config.maxEdges), code: "GRAPH_EDGES_OVER_CAP" })
-      GraphEdgesLoaded -> computed when (= @entity.reqOp "reach")
+      GraphEdgesLoaded -> computed when (and (<= ?totalCount (array/len ?data)) (= @entity.reqOp "reach"))
         (set @entity.scratchEdges ?data)
         (let ((noStrs : GraphStrings []))
           (set @entity.reachIds
@@ -211,7 +224,71 @@ orbital GraphOrbital {
               seen [])
             (fn nid (= @nid @entity.reqNodeId)))))
         (emit GraphComputed)
-      GraphEdgesLoaded -> computed when (!= @entity.reqOp "reach")
+      GraphEdgesLoaded -> loadingEdges when (and (<= ?totalCount (array/len ?data)) (= @entity.reqOp "apply"))
+        (let ((noStrs : GraphStrings []) (noNodes : [GraphNodeRow] []) (noEdges : [GraphEdgeRow] []) (noResults : [GraphOpResult] []))
+          (let ((folded (array/reduce (array/range 0 (array/len @entity.reqOps)) { nodes: @entity.scratchNodes, edges: ?data, results: @noResults }
+                  (fn acc i
+                    (let ((op : GraphOp (default (array/nth @entity.reqOps @i) { kind: "addNode" }))
+                          (nodes (object/get @acc nodes @noNodes))
+                          (edges (object/get @acc edges @noEdges))
+                          (results (object/get @acc results @noResults)))
+                      (let ((ids (array/map @nodes (fn n (object/get @n nodeId ""))))
+                            (k (object/get @op kind ""))
+                            (nid (object/get @op nodeId ""))
+                            (src (object/get @op source ""))
+                            (tgt (object/get @op target ""))
+                            (et (object/get @op edgeType "")))
+                        (let ((present (array/some @edges (fn e (and (= (object/get @e source "") @src) (= (object/get @e target "") @tgt) (= (object/get @e edgeType "") @et))))))
+                          (let ((reason (if (= @k "addNode")
+                                  (if (not (array/includes @config.nodeTypes (object/get @op nodeType ""))) "unknown-node-type" (if (array/includes @ids @nid) "duplicate-node" ""))
+                                  (if (or (= @k "updateNode") (= @k "removeNode"))
+                                    (if (array/includes @ids @nid) "" "missing-node")
+                                    (if (= @k "addEdge")
+                                      (if (= @src @tgt) "self-edge"
+                                        (if (not (array/includes @config.edgeTypes @et)) "unknown-edge-type"
+                                          (if (not (and (array/includes @ids @src) (array/includes @ids @tgt))) "missing-node"
+                                            (if @present "duplicate-edge"
+                                              (if (and (array/includes @config.orderEdgeTypes @et)
+                                                       (array/includes
+                                                         (object/get
+                                                           (array/reduce (array/range 0 (+ (array/len @ids) 1)) { seen: @noStrs, frontier: (array/append @noStrs @tgt) }
+                                                             (fn a j
+                                                               (let ((seen (array/unique (array/concat (object/get @a seen @noStrs) (object/get @a frontier @noStrs)))))
+                                                                 {
+                                                                   seen: @seen
+                                                                   frontier: (array/reject
+                                                                     (array/unique (array/map (array/filter @edges (fn e (and (array/includes @config.orderEdgeTypes (object/get @e edgeType "")) (array/includes (object/get @a frontier @noStrs) (object/get @e source ""))))) (fn e (object/get @e target ""))))
+                                                                     (fn x (array/includes @seen @x)))
+                                                                 })))
+                                                           seen @noStrs)
+                                                         @src))
+                                                "cycle" "")))))
+                                      (if @present "" "missing-edge"))))))
+                            (if (!= @reason "")
+                              { nodes: @nodes, edges: @edges, results: (array/append @results { index: @i, ok: false, reason: @reason }) }
+                              {
+                                nodes: (if (= @k "addNode")
+                                  (array/append @nodes { id: (str/concat @entity.reqGraphId ":" @nid), graphId: @entity.reqGraphId, nodeId: @nid, nodeType: (object/get @op nodeType ""), name: (object/get @op name ""), layer: (object/get @op layer 0), sequence: (object/get @op sequence 0), depth: 0, dependencyIds: @noStrs, dependencyClosure: @noStrs, properties: (object/get @op properties {}) })
+                                  (if (= @k "updateNode")
+                                    (array/map @nodes (fn n (if (!= (object/get @n nodeId "") @nid) @n
+                                      (object/merge @n (if (= (object/get @op name null) null) {} { name: (object/get @op name "") }) (if (= (object/get @op layer null) null) {} { layer: (object/get @op layer 0) }) (if (= (object/get @op sequence null) null) {} { sequence: (object/get @op sequence 0) }) (if (= (object/get @op properties null) null) {} { properties: (object/get @op properties {}) })))))
+                                    (if (= @k "removeNode") (array/reject @nodes (fn n (= (object/get @n nodeId "") @nid))) @nodes)))
+                                edges: (if (= @k "removeNode")
+                                  (array/reject @edges (fn e (or (= (object/get @e source "") @nid) (= (object/get @e target "") @nid))))
+                                  (if (= @k "addEdge")
+                                    (array/append @edges { id: (str/concat @entity.reqGraphId ":rel-" @src "-" @et "-" @tgt), graphId: @entity.reqGraphId, relId: (str/concat "rel-" @src "-" @et "-" @tgt), source: @src, target: @tgt, edgeType: @et, direction: (object/get @op direction "directed"), strength: (object/get @op strength 0), sourceGraphId: "", targetGraphId: "", metadata: (object/get @op metadata {}) })
+                                    (if (= @k "removeEdge") (array/reject @edges (fn e (and (= (object/get @e source "") @src) (= (object/get @e target "") @tgt) (= (object/get @e edgeType "") @et)))) @edges)))
+                                results: (array/append @results { index: @i, ok: true, reason: "" })
+                              })))))))))
+            (do
+              (set @entity.baseNodes @entity.scratchNodes)
+              (set @entity.baseEdges ?data)
+              (set @entity.scratchNodes (object/get @folded nodes @noNodes))
+              (set @entity.applyResults (object/get @folded results @noResults))
+              (set @entity.scratchEdges (object/get @folded edges @noEdges))
+              (set @entity.reqOp "applyCompute")
+              (emit GraphEdgesLoaded { data: @entity.scratchEdges, totalCount: (array/len @entity.scratchEdges) }))))
+      GraphEdgesLoaded -> computed when (and (<= ?totalCount (array/len ?data)) (!= @entity.reqOp "reach") (!= @entity.reqOp "apply"))
         (set @entity.scratchEdges ?data)
         (let ((noStrs : GraphStrings []) (noDeps : GraphDepRows []) (noLayers : GraphLayerRecords []))
           (let ((nodeIds (array/map
@@ -300,6 +377,38 @@ orbital GraphOrbital {
       GraphComputed -> writing when (= @entity.reqOp "removeNode")
         (persist batch (array/concat (array/prepend (array/map (array/filter @entity.scratchEdges (fn e (or (= (object/get @e source "") @entity.reqNodeId) (= (object/get @e target "") @entity.reqNodeId)))) (fn e ["delete" "GraphEdge" (object/get @e id "")])) ["delete" "GraphNode" (str/concat @entity.reqGraphId ":" @entity.reqNodeId)]) (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs)) }]))) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
 
+      GraphComputed -> writing when (= @entity.reqOp "applyCompute")
+        (let ((noStrs : GraphStrings [])
+              (baseNodeIds (array/map @entity.baseNodes (fn n (object/get @n id ""))))
+              (baseEdgeIds (array/map @entity.baseEdges (fn e (object/get @e id ""))))
+              (nodeIds (array/map @entity.scratchNodes (fn n (object/get @n id ""))))
+              (edgeIds (array/map @entity.scratchEdges (fn e (object/get @e id "")))))
+          (let ((goneEdges (array/filter @entity.baseEdges (fn e (not (array/includes @edgeIds (object/get @e id ""))))))
+                (goneNodes (array/filter @entity.baseNodes (fn n (not (array/includes @nodeIds (object/get @n id ""))))))
+                (newNodes (array/filter @entity.scratchNodes (fn n (not (array/includes @baseNodeIds (object/get @n id ""))))))
+                (newEdges (array/filter @entity.scratchEdges (fn e (not (array/includes @baseEdgeIds (object/get @e id ""))))))
+                (keptNodes (array/filter @entity.scratchNodes (fn n (let ((b (array/find @entity.baseNodes (fn x (= (object/get @x id "") (object/get @n id ""))))))
+                  (and (!= @b null)
+                    (or (!= (object/get @b name "") (object/get @n name "")) (!= (object/get @b nodeType "") (object/get @n nodeType "")) (!= (object/get @b layer 0) (object/get @n layer 0)) (!= (object/get @b sequence 0) (object/get @n sequence 0)) (!= (object/get @b properties {}) (object/get @n properties {}))
+                      (array/some @entity.pendingUpdates (fn x (= (object/get @x rowId "") (object/get @n id ""))))))))))
+                (keptEdges (array/filter @entity.scratchEdges (fn e (let ((b (array/find @entity.baseEdges (fn x (= (object/get @x id "") (object/get @e id ""))))))
+                  (and (!= @b null) (or (!= (object/get @b strength 0) (object/get @e strength 0)) (!= (object/get @b direction "") (object/get @e direction "")) (!= (object/get @b metadata {}) (object/get @e metadata {})))))))))
+            (let ((count (+ (array/len @goneEdges) (array/len @goneNodes) (array/len @newNodes) (array/len @newEdges) (array/len @keptNodes) (array/len @keptEdges))))
+              (do
+                (when (> @count 0)
+                  (persist batch (array/concat
+                    (array/map @goneEdges (fn e ["delete" "GraphEdge" (object/get @e id "")]))
+                    (array/map @goneNodes (fn n ["delete" "GraphNode" (object/get @n id "")]))
+                    (array/map @newNodes (fn n (let ((u (array/find @entity.pendingUpdates (fn x (= (object/get @x rowId "") (object/get @n id ""))))))
+                      ["create" "GraphNode" (object/merge @n { createdAt: @now, updatedAt: @now } (if (= @u null) {} { depth: (object/get @u depth 0), dependencyIds: (object/get @u dependencyIds @noStrs), dependencyClosure: (object/get @u dependencyClosure @noStrs) }))])))
+                    (array/map @newEdges (fn e ["create" "GraphEdge" (object/merge @e { createdAt: @now })]))
+                    (array/map @keptNodes (fn n (let ((u (array/find @entity.pendingUpdates (fn x (= (object/get @x rowId "") (object/get @n id ""))))))
+                      ["update" "GraphNode" (object/get @n id "") (object/merge
+                        { name: (object/get @n name ""), nodeType: (object/get @n nodeType ""), layer: (object/get @n layer 0), sequence: (object/get @n sequence 0), properties: (object/get @n properties {}), updatedAt: @now }
+                        (if (= @u null) {} { depth: (object/get @u depth 0), dependencyIds: (object/get @u dependencyIds @noStrs), dependencyClosure: (object/get @u dependencyClosure @noStrs) }))])))
+                    (array/map @keptEdges (fn e ["update" "GraphEdge" (object/get @e id "") { strength: (object/get @e strength 0), direction: (object/get @e direction ""), metadata: (object/get @e metadata {}) }])))
+                    { emit: { success: GraphBatchWritten, failure: GraphFailed } }))
+                (when (= @count 0) (emit GraphBatchWritten { completedCount: 0, totalCount: 0 }))))))
       GraphComputed -> writing when (and (= @entity.reqOp "recompute") (> (array/len @entity.pendingUpdates) 0))
         (persist batch (array/map @entity.pendingUpdates (fn u ["update" "GraphNode" (object/get @u rowId "") { depth: (object/get @u depth 0), dependencyIds: (let ((noStrs : GraphStrings [])) (object/get @u dependencyIds @noStrs)), dependencyClosure: (let ((noStrs : GraphStrings [])) (object/get @u dependencyClosure @noStrs))}])) { emit: { success: GraphBatchWritten, failure: GraphFailed } })
       GraphComputed -> idle when (and (= @entity.reqOp "recompute") (= (array/len @entity.pendingUpdates) 0))
@@ -312,7 +421,9 @@ orbital GraphOrbital {
       INIT -> idle
       GraphWritten -> idle
         (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId, key: @entity.reqKey })
-      GraphBatchWritten -> idle when (= ?completedCount ?totalCount)
+      GraphBatchWritten -> idle when (and (= ?completedCount ?totalCount) (= @entity.reqOp "applyCompute"))
+        (emit GRAPH_APPLIED { graphId: @entity.reqGraphId, results: @entity.applyResults, key: @entity.reqKey })
+      GraphBatchWritten -> idle when (and (= ?completedCount ?totalCount) (!= @entity.reqOp "applyCompute"))
         (emit GRAPH_WRITTEN { op: @entity.reqOp, graphId: @entity.reqGraphId, key: @entity.reqKey })
       GraphBatchWritten -> idle when (!= ?completedCount ?totalCount)
         (emit GRAPH_FAILED { error: (str/concat "the graph write landed " ?completedCount " of " ?totalCount " operations"), graphId: @entity.reqGraphId, key: @entity.reqKey })
@@ -328,6 +439,14 @@ orbital GraphOrbital {
       }
         @description "A graph write finished: addNode, updateNode, addEdge, removeEdge, removeNode or recompute."
         @synonyms "graph saved, node saved, edge saved"
+        @tier "primary"
+      GRAPH_APPLIED -> external {
+        graphId : string!
+        results : [GraphOpResult]!
+        key : string!
+      }
+        @description "A GRAPH_APPLY batch finished: one result per op, in the order sent, each ok or refused with the same reason its single write would give."
+        @synonyms "batch written, graph changes applied"
         @tier "primary"
       GRAPH_REJECTED -> external {
         reason : string!
@@ -457,6 +576,13 @@ orbital GraphOrbital {
         key : string?
       }
         @description "Topologically sort a graph over its order edge types and report the nodes on or behind a cycle."
+        @tier "internal"
+      GRAPH_APPLY {
+        graphId : string!
+        ops : [GraphOp]!
+        key : string?
+      }
+        @description "Apply many node and edge changes to one graph in order over one read: each op is checked as its single write would be, refused ops are reported and skipped, then depths and closures are recomputed once and every change is written in one batch."
         @tier "internal"
       GRAPH_RECOMPUTE {
         graphId : string!

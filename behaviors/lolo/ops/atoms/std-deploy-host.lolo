@@ -625,6 +625,11 @@ orbital DeployHostOrbital {
         @description "Which stack service reads which stack file (a path relative to <root>/stack, as rsync names it). A runtime deploy runs docker compose up -d, which recreates a service whose compose config changed, and then recreates only the services whose listed file the deploy's rsync changed, so a bind-mounted file such as the CDN's Cdnfile is read again. A service not listed is recreated only when its compose config changed."
         @synonyms "bind mounts, mounted files, recreate on change"
         @tier "infra"
+      serverRoot : string = "/srv/orb"
+        @label "Root inside the server"
+        @description "Where root is mounted inside the stack's orb container, so a command run there names an app's files (<serverRoot>/apps/<app>/current/app.orb)."
+        @synonyms "container root, mount point"
+        @tier "infra"
       appExtensions : [string] = []
         @description "Postgres extensions ensured, as the superuser, in every app database this host creates, after the database and role (DH_APP_START carries them to the release); the stack's postgres image must carry them, for example vector from the pgvector image."
       reloads : [StackReload] = []
@@ -708,6 +713,12 @@ orbital DeployHostOrbital {
         (set @entity.version @payload.version)
         (emit DH_REMOTE { host: @config.host, stage: "#rollback|link", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/apps/" @payload.app) "'") "'\\''") "' && test -d 'releases/" @payload.version "' && ln -sfn 'releases/" @payload.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current") })
 
+      DB_SEED -> idle when (not (and (!= @config.host "") (= @config.runtime "docker") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (validate/pattern @payload.database "^[a-z_][a-z0-9_]*$")))
+        (emit DEPLOY_FAILED { app: @payload.app, step: "db", error: "a database seed needs the host knob, runtime docker, an app name and a lower-case database name" })
+      DB_SEED -> running when (and (!= @config.host "") (= @config.runtime "docker") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (validate/pattern @payload.database "^[a-z_][a-z0-9_]*$"))
+        (set @entity.op "db")
+        (set @entity.app @payload.app)
+        (emit DH_REMOTE { host: @config.host, stage: "#seed|db", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && " (if @payload.reset (str/concat "mkdir -p ../data/db-backups && { ! docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='" @payload.database "'\" | grep -q 1 || docker compose exec -T postgres pg_dump -U postgres -Fc " @payload.database " > ../data/db-backups/" @payload.database "-$(date -u +%Y%m%d%H%M%S).dump; } && docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"DROP DATABASE IF EXISTS " @payload.database " WITH (FORCE)\" -c \"CREATE DATABASE " @payload.database " OWNER " @payload.database "\" && " (str/join (array/map @config.appExtensions (fn ax (str/concat "docker compose exec -T postgres psql -U postgres -d " @payload.database " -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS " @ax "\" && "))) "")) "") "docker compose exec -T orb orb store seed '" (str/join (str/split (str/concat @config.serverRoot "/apps/" @payload.app "/current/app.orb") "'") "'\\''") "' 2>&1" (if @payload.reset (str/concat "; rc=$?; cd '../apps/" @payload.app "' && m=$(( $(ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1) + 1 )) && cp -a \"$(readlink current)\" \"releases/$m\" && ln -sfn \"releases/$m\" current.next && perl -e 'rename shift, shift or exit 1' current.next current && echo \"restarted as release $m\"; exit $rc") "")) })
       SET_STACK_ENV -> idle when (or (= @config.host "") (!= @config.runtime "docker"))
         (emit DEPLOY_FAILED { app: "", step: "config", error: "a stack env needs the host knob and runtime docker" })
       SET_STACK_ENV -> running when (and (!= @config.host "") (= @config.runtime "docker"))
@@ -738,6 +749,8 @@ orbital DeployHostOrbital {
         (emit DEPLOY_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
       SET_STACK_ENV -> running
         (emit DEPLOY_FAILED { app: "", step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
+      DB_SEED -> running
+        (emit DEPLOY_FAILED { app: @payload.app, step: "db", error: (str/concat "a " @entity.op " call is in flight") })
 
       DH_RSYNC_DONE -> running when (and (= @payload.stage "#runtime|context") (= @payload.exitCode 0))
         (emit DH_REMOTE { host: @config.host, stage: "#runtime|keep", cmd: (str/concat "cd '" (str/join (str/split @config.root "'") "'\\''") "' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/") })
@@ -840,7 +853,11 @@ orbital DeployHostOrbital {
         (set @entity.reason "")
         (set @entity.envName "")
         (set @entity.envApply false)
-      DH_REMOTE_DONE -> idle when (and (!= @payload.exitCode 0) (not (and (= @payload.stage "#runtime|start") (!= @entity.prevImage ""))) (not (= @payload.stage "#runtime|prune")) (not (= @payload.stage "#binary|restart")))
+      DH_REMOTE_DONE -> idle when (= @payload.stage "#seed|db")
+        (emit DB_SEEDED { app: @entity.app, ok: (= @payload.exitCode 0), output: (default @payload.stdout "") })
+        (set @entity.op "")
+        (set @entity.app "")
+      DH_REMOTE_DONE -> idle when (and (!= @payload.exitCode 0) (not (and (= @payload.stage "#runtime|start") (!= @entity.prevImage ""))) (not (= @payload.stage "#runtime|prune")) (not (= @payload.stage "#binary|restart")) (not (= @payload.stage "#seed|db")))
         (emit DEPLOY_FAILED { app: @entity.app, step: (default (array/nth (str/split @payload.stage "|") 1) "remote"), error: (if (= @payload.stage "#runtime|undo") (str/concat "start: " @entity.reason " | undo: " @payload.stderr) @payload.stderr) })
         (set @entity.op "")
         (set @entity.app "")
@@ -944,6 +961,13 @@ orbital DeployHostOrbital {
         version : number!
       }
         @description "current points at this earlier release again."
+        @tier "primary"
+      DB_SEEDED -> external {
+        app : string!
+        ok : boolean!
+        output : string!
+      }
+        @description "The app's database was seeded by orb store seed on the server (after a backup, drop and recreate when the request asked for reset); output is the command's report, one line per table."
         @tier "primary"
       STACK_ENV_SET -> external {
         name : string!
@@ -1060,6 +1084,13 @@ orbital DeployHostOrbital {
       }
         @description "Point the app's current at an earlier release folder."
         @synonyms "roll back app, revert release"
+      DB_SEED -> input {
+        app : string!
+        database : string!
+        reset : boolean!
+      }
+        @description "Seed the app's Postgres database from its declared mock data with orb store seed, run in the server's orb container; with reset, first back the database up under <root>/data/db-backups, drop it and create it again empty, and after the seed copy the current release to a new release number and point current at it, so the host opens the app afresh on the new data."
+        @synonyms "seed database, reset database, reseed app"
       SET_STACK_ENV -> input {
         name : string!
         value : string!

@@ -1,0 +1,509 @@
+app std-browser-e2e [
+  version: "1.0.0",
+  env: ["ORB_E2E_SECRET"],
+  description: "std-browser-e2e — runs end-to-end scenarios against a served app in a real browser, one step at a time, through a composed std-chrome tab (the composer composes ChromeOrbital and wires its page requests and ChromeCalls answers to this trait). A scenario is a name and steps; a step's do is one of navigate (url, joined to baseUrl when it starts with /), clear (wipe the cookies and storage of baseUrl's origin, so the next sign-in starts clean), click (a CSS selector, or the exact visible text of a control, looked for among controlSelector or, when the step also names a selector, among the elements it matches, such as the options of an open picker; within narrows it to controls inside the table row, list item or card that shows every one of those texts), focus (click a field by its CSS selector to type into it; not judged, since a field emits no event), type (text, or with secret true the value of the environment variable ORB_E2E_SECRET, which no report or failure prints), key (keyName), see and notSee (text, polled with PAGE_TEXT every seeEveryMs up to seeTries times), viewport (width, height, mobile), shot (a full-page PNG written to reportDir/<scenario>/<name>.png), check (a page check of the checks knob by name, which answers { ok, problems }), sweep (click every visible, enabled control of the page that the skip list does not name, one at a time, and judge each; a drag handle, aria-roledescription sortable or draggable, is moved, not clicked, so a sweep leaves it to a scenario) and wait (ms). A type step with replace selects what the focused field holds first, so the text replaces it. The text of a type, see, notSee or click step may hold {run}, replaced by the run's start time. Before the first scenario it registers preloadSource on every document the tab loads: it turns on the shell's verify bridge (__ALMADAR_VERIFY__, so window.__orbitalVerification records every transition with its time) and keeps the page's errors and the UI events its controls emit. A click is read again every clickSettleMs, up to clickSettleTries times, until something answers it, then judged by std-verify-affordance (the kernel's judge_click): found when the control was there to click, answered when the click navigated, linked to the page it is on or was already the selected or current one, changed what a person sees (the location, theme or language, an open dialog, menu or popover, a status or alert message, an expanded, pressed, selected or checked control) or a transition recorded after it took an event the click emitted on the UI bus; a found click nothing answered is a dead control and fails its scenario. A sweep finds each control again by its text and which of that text it is. A sweep closes what a click opened with Escape and reloads the page when the location changed or a dialog is still open. Every failed step adds a failure line to its scenario and the run goes on. When every scenario is played it writes reportDir/report.json ({ ok, scenarios: [{ scenario, ok, failures, steps, shots }] }) and reportDir/report.txt, and stops Chrome.",
+  fs: { cwd: ".orbital/**": [read, write, create], cwd: ".orbital": [create] }
+]
+;; @capabilities "end-to-end scenarios in a real browser: navigate, click, type, see, screenshots, page checks, dead-control sweeps judged by the kernel's click verdict"
+
+uses Affordance from "std/behaviors/std-verify-affordance"
+uses Delay from "std/behaviors/std-delay"
+
+type E2eStep = { do : "navigate" | "clear" | "click" | "focus" | "type" | "key" | "see" | "notSee" | "viewport" | "shot" | "check" | "sweep" | "wait"!, url : string, selector : string, text : string, secret : boolean, keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End", width : number, height : number, mobile : boolean, name : string, skip : [string], within : [string], replace : boolean, ms : number }
+type E2eScenario = { name : string!, steps : [E2eStep]! }
+type E2eCheck = { name : string!, expression : string! }
+type E2eCheckResult = { ok : boolean!, problems : [string]! }
+type E2eProbe = { now : number!, answered : boolean!, emitted : [string]!, fired : [string]!, modal : boolean!, url : string!, bridge : boolean!, sig : string! }
+type E2eControl = { i : number!, text : string!, nth : number!, self : boolean! }
+type E2eMarked = { url : string!, items : [E2eControl]! }
+type E2eOutcome = { scenario : string!, ok : boolean!, failures : [string]!, steps : number!, shots : [string]! }
+type E2ePrecondition = { kind : string!, proof : string, reason : string }
+type E2eAffordanceStep = { trait : string!, from : string!, event : string!, to : string!, declared : boolean!, navigates : boolean!, precondition : E2ePrecondition }
+type E2eVerdict = { status : string!, reason : string! }
+
+orbital BrowserE2eOrbital {
+  entity BrowserE2eRun [runtime] {
+    id : string!
+    at : number @description "The scenario being played." = 0
+    step : number @description "The step of that scenario being played." = 0
+    cur : E2eStep @description "The step being played." = { do: "wait", ms: 0 }
+    stage : string @description "Which answer the step waits for." = ""
+    failures : [string] @description "The failures of the scenario being played." = []
+    shots : [string] @description "The screenshots the scenario being played wrote." = []
+    outcomes : [E2eOutcome] @description "What each finished scenario found." = []
+    allOk : boolean = true
+    tries : number @description "PAGE_TEXT reads of the see or notSee step being played." = 0
+    t0 : number @description "The page clock just before the click being judged." = 0
+    label : string @description "The control being clicked, as the report names it." = ""
+    target : string @description "The selector the click uses." = ""
+    navigated : boolean = false
+    sigBefore : string @description "The page signature just before the click being judged." = ""
+    selfLink : boolean @description "The control being clicked links to the page it is on." = false
+    nth : number @description "Which control of that text the sweep is on." = 0
+    probe : E2eProbe? @description "What the page recorded after the click being judged."
+    sweepUrl : string = ""
+    sweepItems : [E2eControl] = []
+    sweepAt : number = 0
+    error : string = ""
+    runId : string @description "The run's start time in milliseconds; {run} in a step's text is replaced by it, so a scenario finds the rows this run made." = ""
+    watch : string @description "The key of the watchdog armed for the step or sweep click being played." = ""
+  }
+
+  trait E2eAffordance = Affordance.traits.Affordance {
+    listens {
+      BrowserE2e.E2E_JUDGE -> AFFORDANCE_REQUEST
+    }
+  }
+
+  trait E2eDelay = Delay.traits.Delay {
+    listens {
+      BrowserE2e.E2E_WAIT -> START
+      BrowserE2e.E2E_WATCH -> START
+    }
+  }
+
+  trait BrowserE2e -> BrowserE2eRun {
+    config {
+      baseUrl : string = "http://localhost:8088"
+        @label "App address"
+        @tier "domain"
+      reportDir : string = ".orbital/e2e"
+        @label "Report directory, relative to the working directory"
+        @tier "domain"
+      scenarios : [E2eScenario] = []
+        @label "Scenarios"
+        @tier "domain"
+      controlSelector : string = "a[href], button, [role=button], [role=tab], [role=menuitem], [role=link], [role=checkbox], [role=switch], summary"
+        @label "What counts as a control, for click by text and sweeps"
+        @tier "domain"
+      stepTimeoutMs : number = 60000
+        @label "How long one step, or one click of a sweep, may wait for its answer before it fails and the run moves on"
+        @tier "domain"
+      clickSettleTries : number = 8
+        @label "Reads after a click before it is judged unanswered (a drawer that loads its record opens a moment later)"
+        @tier "domain"
+      clickSettleMs : number = 300
+        @label "Time between those reads"
+        @tier "domain"
+      seeTries : number = 40
+        @label "Reads before see or notSee fails"
+        @tier "domain"
+      seeEveryMs : number = 250
+        @label "Time between those reads"
+        @tier "domain"
+      checks : [E2eCheck] = [
+        { name: "errors", expression: "(()=>{const S=window.__e2e||{errors:[]};const p=S.errors.splice(0);return JSON.stringify({ok:p.length===0,problems:p})})" },
+        { name: "activeNav", expression: "(()=>{const a=document.querySelectorAll('[aria-current=page]');return JSON.stringify({ok:a.length>0,problems:a.length>0?[]:['no menu item is marked current on '+location.pathname]})})" },
+        { name: "clipped", expression: "(()=>{const p=[];document.querySelectorAll('body *').forEach(e=>{if(e.children.length>0)return;const t=(e.innerText||'').trim().replace(/\\s+/g,' ');if(!t)return;const r=e.getBoundingClientRect();if(r.width<4||r.height<4)return;const cs=getComputedStyle(e);if(cs.visibility==='hidden')return;if(e.scrollWidth>e.clientWidth+1&&(cs.overflow!=='visible'||cs.textOverflow==='ellipsis')){const m='\"'+t+'\" is cut off ('+e.clientWidth+' of '+e.scrollWidth+' px shown)';if(!p.includes(m))p.push(m)}});const vw=document.documentElement.clientWidth;document.querySelectorAll('table,[role=table],[role=grid]').forEach(tb=>{const r=tb.getBoundingClientRect();const box=tb.parentElement?tb.parentElement.getBoundingClientRect():r;if(r.width>0&&(r.right>vw+1||tb.scrollWidth>tb.clientWidth+1||(tb.parentElement&&tb.parentElement.scrollWidth>tb.parentElement.clientWidth+1)))p.push('a table is wider than the space it has ('+Math.round(Math.max(r.width,tb.scrollWidth))+' px in '+Math.round(box.width)+' px)')});return JSON.stringify({ok:p.length===0,problems:p})})" },
+        { name: "loading", expression: "(()=>{const sk=[...document.querySelectorAll('[aria-busy=true],[data-loading=true],[class*=skeleton],[class*=Skeleton],[class*=animate-pulse]')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0});return JSON.stringify({ok:sk.length===0,problems:sk.length===0?[]:[sk.length+' element(s) still loading after the page loaded']})})" },
+        { name: "bridge", expression: "(()=>{const ok=!!(window.__orbitalVerification&&window.__orbitalVerification.getTransitions);return JSON.stringify({ok:ok,problems:ok?[]:['the shell verify bridge is not attached: clicks cannot be judged']})})" },
+        { name: "overflow", expression: "(()=>{const p=[];const vis=e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};document.querySelectorAll('[role=row],tr').forEach((row,ri)=>{const cells=[...row.querySelectorAll(':scope > [role=cell], :scope > [role=gridcell], :scope > td, :scope > th, :scope > [role=columnheader]')].filter(vis);cells.forEach(c=>{const cr=c.getBoundingClientRect();[...c.querySelectorAll('*')].filter(vis).forEach(k=>{const kr=k.getBoundingClientRect();if(kr.right>cr.right+1||kr.left<cr.left-1){const t=(k.innerText||k.getAttribute('aria-label')||k.tagName).trim().replace(/\\s+/g,' ');const m='row '+ri+': \"'+t+'\" spills out of its cell';if(!p.includes(m))p.push(m)}})})});return JSON.stringify({ok:p.length===0,problems:p})})" }
+      ]
+        @label "Page checks a check step runs by name; each expression returns JSON { ok, problems }"
+        @tier "domain"
+      preloadSource : string = "(()=>{window.__ALMADAR_VERIFY__=true;const S=window.__e2e={errors:[],emits:[]};addEventListener('error',e=>S.errors.push('error: '+String(e.message||e.error)));addEventListener('unhandledrejection',e=>S.errors.push('unhandled rejection: '+String(e.reason&&e.reason.message||e.reason)));const ce=console.error.bind(console);console.error=(...a)=>{S.errors.push('console.error: '+a.map(x=>x&&x.message?x.message:String(x)).join(' '));ce(...a)};let bus;Object.defineProperty(window,'__kflowEventBus',{configurable:true,get(){return bus},set(b){bus=b;if(b&&b.onAny){b.onAny(ev=>{const t=String(ev&&ev.type||'');if(t.startsWith('UI:'))S.emits.push({t:Date.now(),ev:t.slice(3).split('.').pop()})})}}});})()"
+        @label "Script run in every document before the app: verify bridge, page errors, UI events"
+        @tier "internal"
+      probeScript : string = "((a)=>{const v=window.__orbitalVerification;const S=window.__e2e||{errors:[],emits:[]};const now=Date.now();const at=t=>{const m=/^t-(\\d+)-/.exec(String(t.id||''));return m?Number(m[1]):0};const T=(v&&v.getTransitions?v.getTransitions():[]).filter(t=>at(t)>=a.t0);const em=S.emits.filter(x=>x.t>=a.t0).map(x=>x.ev);return JSON.stringify({now:now,answered:a.t0>0&&T.some(t=>em.includes(t.event)),emitted:em,fired:T.filter(t=>t.event!=='INIT').map(t=>t.traitName+':'+t.event),modal:!!document.querySelector('[role=dialog],[aria-modal=true]'),url:location.href,bridge:!!v,sig:[location.href,document.documentElement.className,document.documentElement.lang,document.documentElement.dir,document.querySelectorAll('[role=dialog],[aria-modal=true],[role=menu],[role=listbox],[data-state=open],[popover]:popover-open').length,document.querySelectorAll('[role=status],[role=alert]').length,(document.querySelector('[role=status],[role=alert]')||{}).textContent||'',[...document.querySelectorAll('[aria-expanded=true],[aria-pressed=true],[aria-selected=true],[aria-checked=true]')].length].join('|')})})"
+        @label "Page function { t0 } reading the transitions and UI events since t0, and a signature of what a person sees change (location, theme, language, open dialogs, menus and popovers, expanded or pressed controls)"
+        @tier "internal"
+      markScript : string = "((a)=>{document.querySelectorAll('[data-e2e-i]').forEach(x=>x.removeAttribute('data-e2e-i'));const vis=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};const out=[];let k=0;document.querySelectorAll(a.sel).forEach(e=>{const t=((e.innerText||'').trim()||e.getAttribute('aria-label')||e.getAttribute('title')||'').replace(/\\s+/g,' ');if(!vis(e)||e.disabled||e.getAttribute('aria-disabled')==='true'||['sortable','draggable'].includes(e.getAttribute('aria-roledescription')||'')||a.skip.includes(t))return;if(a.within.length){const c=e.closest('tr,[role=row],li,[role=listitem],article,[role=article]');if(!c||!a.within.every(w=>(c.innerText||'').includes(w)))return}e.setAttribute('data-e2e-i',String(k));const nth=out.filter(o=>o.text===t).length;const h=e.getAttribute('href');const self=(!!h&&new URL(h,location.href).href.split('#')[0]===location.href.split('#')[0])||['aria-selected','aria-current','aria-pressed'].some(k=>{const v=e.getAttribute(k);return v==='true'||v==='page'});out.push({i:k,text:t,nth:nth,self:self});k++});return JSON.stringify({url:location.href,items:out})})"
+        @label "Page function { sel, skip } numbering the visible, enabled controls"
+        @tier "internal"
+    }
+
+    initial: starting
+
+    state starting {
+      INIT -> starting
+        (emit CHROME_START {})
+      CHROME_READY -> starting
+        (set @entity.runId (str/concat "" (time/epoch-ms @now)))
+        (set @entity.stage "preload")
+        (emit PAGE_PRELOAD_SOURCE { key: "e2e", source: @config.preloadSource })
+      PAGE_PRELOADED -> running
+        (set @entity.stage "")
+        (emit E2E_NEXT { at: @entity.at })
+      PAGE_FAILED -> finishing
+        (set @entity.allOk false)
+        (emit E2E_FINISH { error: (str/concat "the preload could not be registered: " ?error) })
+      CHROME_FAILED -> finishing
+        (set @entity.allOk false)
+        (emit E2E_FINISH { error: ?message })
+    }
+
+    state running {
+      INIT -> running
+      E2E_NEXT -> running when (>= @entity.at (array/len @config.scenarios))
+        (emit E2E_FINISH { error: "" })
+      E2E_NEXT -> running when (and (< @entity.at (array/len @config.scenarios)) (>= @entity.step (array/len (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "steps"))))
+        (set @entity.failures (if (= @entity.step 0) (array/append @entity.failures (str/concat "scenario " (+ @entity.at 1) " has no steps that match E2eStep, so nothing ran") ) @entity.failures))
+        (set @entity.outcomes (array/append @entity.outcomes { scenario: (let ((nm (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "name"))) (if (= @nm "") (str/concat "scenario " (+ @entity.at 1)) @nm)), ok: (= (array/len @entity.failures) 0), failures: @entity.failures, steps: @entity.step, shots: @entity.shots }))
+        (set @entity.allOk (and @entity.allOk (= (array/len @entity.failures) 0)))
+        (set @entity.at (+ @entity.at 1))
+        (set @entity.step 0)
+        (set @entity.failures [])
+        (set @entity.shots [])
+        (emit E2E_NEXT { at: @entity.at })
+      E2E_NEXT -> running when (and (< @entity.at (array/len @config.scenarios)) (< @entity.step (array/len (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "steps"))))
+        (set @entity.cur (let ((idle : E2eStep { do: "wait", ms: 0 })) (default (as (array/nth (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "steps") @entity.step) E2eStep) @idle)))
+        (set @entity.tries 0)
+        (when (str/includes (default (object/get @entity.cur "text") "") "{run}")
+          (set @entity.cur (object/merge @entity.cur { text: (str/join (str/split (default (object/get @entity.cur "text") "") "{run}") @entity.runId) })))
+        (set @entity.watch (str/concat "step-" @entity.at "-" @entity.step))
+        (when (!= (object/get @entity.cur "do") "sweep") (emit E2E_WATCH { delayMs: @config.stepTimeoutMs, key: (str/concat "step-" @entity.at "-" @entity.step) }))
+        (log (str/concat "e2e " (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "name") " step " (+ @entity.step 1) " " (object/get @entity.cur "do") " " (default (object/get @entity.cur "url") "") (default (object/get @entity.cur "name") "") (default (object/get @entity.cur "text") "")))
+        (emit E2E_RUN {})
+      E2E_DONE -> running
+        (set @entity.stage "")
+        (set @entity.watch "")
+        (set @entity.step (+ @entity.step 1))
+        (emit E2E_NEXT { at: @entity.at })
+      E2E_FAIL -> running
+        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " " (object/get @entity.cur "do") ": " ?message)))
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "navigate")
+        (set @entity.stage "nav")
+        (emit PAGE_NAVIGATE { key: "e2e", url: (if (str/startsWith (default (object/get @entity.cur "url") "") "/") (str/concat @config.baseUrl (default (object/get @entity.cur "url") "")) (default (object/get @entity.cur "url") "")) })
+      PAGE_LOADED -> running when (= @entity.stage "nav")
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "click") (!= (default (object/get @entity.cur "selector") "") "") (= (default (object/get @entity.cur "text") "") ""))
+        (set @entity.label (default (object/get @entity.cur "selector") ""))
+        (set @entity.target (default (object/get @entity.cur "selector") ""))
+        (set @entity.selfLink false)
+        (set @entity.stage "click-before")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: -1 }) ")") })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "click") (!= (default (object/get @entity.cur "text") "") ""))
+        (set @entity.label (default (object/get @entity.cur "text") ""))
+        (set @entity.stage "click-find")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.markScript "(" (json/stringify { sel: (if (= (default (object/get @entity.cur "selector") "") "") @config.controlSelector (default (object/get @entity.cur "selector") "")), skip: [], within: (default (object/get @entity.cur "within") []) }) ")") })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "click") (= (default (object/get @entity.cur "selector") "") "") (= (default (object/get @entity.cur "text") "") ""))
+        (emit E2E_FAIL { message: "a click step names neither a selector nor a text" })
+      PAGE_MEASURED -> running when (and (= @entity.stage "click-find") (let ((m (json/parse ?json E2eMarked))) (or (= @m null) (not (array/some (object/get @m "items") (fn c (= (object/get @c "text") @entity.label)))))) (< (+ @entity.tries 1) @config.seeTries))
+        (set @entity.tries (+ @entity.tries 1))
+        (set @entity.stage "click-find-wait")
+        (emit E2E_WAIT { delayMs: @config.seeEveryMs })
+      PAGE_MEASURED -> running when (and (= @entity.stage "click-find") (let ((m (json/parse ?json E2eMarked))) (or (= @m null) (not (array/some (object/get @m "items") (fn c (= (object/get @c "text") @entity.label)))))) (>= (+ @entity.tries 1) @config.seeTries))
+        (emit E2E_FAIL { message: (str/concat "no visible control reads \"" @entity.label "\"") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "click-find") (let ((m (json/parse ?json E2eMarked))) (and (!= @m null) (array/some (object/get @m "items") (fn c (= (object/get @c "text") @entity.label))))))
+        (let ((m (default (json/parse ?json E2eMarked) { url: "", items: [] })))
+          (let ((hit : E2eControl (default (array/find (object/get @m "items") (fn c (= (object/get @c "text") @entity.label))) { i: 0, text: "", nth: 0, self: false })))
+            (do (set @entity.target (str/concat "[data-e2e-i=\"" (object/get @hit "i") "\"]"))
+                (set @entity.selfLink (object/get @hit "self")))))
+        (set @entity.stage "click-before")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: -1 }) ")") })
+      PAGE_MEASURED -> running when (= @entity.stage "click-before")
+        (let ((pb : E2eProbe (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" })))
+          (do (set @entity.t0 (object/get @pb "now"))
+              (set @entity.sigBefore (object/get @pb "sig"))))
+        (set @entity.stage "click")
+        (emit PAGE_CLICK { key: "e2e", selector: @entity.target })
+      PAGE_CLICKED -> running when (or (= @entity.stage "click") (= @entity.stage "sweep-click"))
+        (set @entity.navigated ?navigated)
+        (set @entity.tries 0)
+        (set @entity.stage (if (= @entity.stage "click") "click-after" "sweep-after"))
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: @entity.t0 }) ")") })
+      PAGE_MEASURED -> running when (and (or (= @entity.stage "click-after") (= @entity.stage "sweep-after")) (< (+ @entity.tries 1) @config.clickSettleTries) (not @entity.navigated) (not @entity.selfLink) (let ((pa : E2eProbe (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" }))) (and (not (object/get @pa "answered")) (= (object/get @pa "sig") @entity.sigBefore))))
+        (set @entity.tries (+ @entity.tries 1))
+        (set @entity.stage (if (= @entity.stage "click-after") "click-settle" "sweep-settle"))
+        (emit E2E_WAIT { delayMs: @config.clickSettleMs })
+      ELAPSED -> running when (and (= (default ?key "") "") (or (= @entity.stage "click-settle") (= @entity.stage "sweep-settle")))
+        (set @entity.stage (if (= @entity.stage "click-settle") "click-after" "sweep-after"))
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: @entity.t0 }) ")") })
+      PAGE_MEASURED -> running when (and (or (= @entity.stage "click-after") (= @entity.stage "sweep-after")) (or (>= (+ @entity.tries 1) @config.clickSettleTries) @entity.navigated @entity.selfLink (let ((pa : E2eProbe (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" }))) (or (object/get @pa "answered") (!= (object/get @pa "sig") @entity.sigBefore)))))
+        (set @entity.probe (json/parse ?json E2eProbe))
+        (set @entity.stage (if (= @entity.stage "click-after") "click-judge" "sweep-judge"))
+        (emit E2E_JUDGE { step: { trait: "", from: "", event: @entity.label, to: "", declared: true, navigates: @entity.navigated, precondition: { kind: "established", proof: "proven", reason: "" } },
+                          observed: { found: true, answered: (let ((pa : E2eProbe (default @entity.probe { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" }))) (or @entity.navigated @entity.selfLink (object/get @pa "answered") (!= (object/get @pa "sig") @entity.sigBefore))) } })
+      AFFORDANCE_ANSWERED -> running when (and (= @entity.stage "click-judge") (= ?verdict.status "fail"))
+        (emit E2E_FAIL { message: (str/concat "dead control \"" @entity.label "\": nothing answered the click (UI events emitted: " (str/join (object/get (default @entity.probe { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" }) "emitted") ", ") ")") })
+      AFFORDANCE_ANSWERED -> running when (and (= @entity.stage "click-judge") (!= ?verdict.status "fail"))
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "type") (default (object/get @entity.cur "secret") false))
+        (set @entity.stage "type-env")
+        (os/getenv "ORB_E2E_SECRET" { key: "e2e-env" emit: { success: E2E_ENV_READ, failure: E2E_ENV_FAILED } })
+      E2E_ENV_READ -> running when (= ?value null)
+        (emit E2E_FAIL { message: "the environment variable ORB_E2E_SECRET is not set" })
+      E2E_ENV_READ -> running when (!= ?value null)
+        (set @entity.stage "type")
+        (emit PAGE_TYPE { key: "e2e", text: (default ?value "") })
+      E2E_ENV_FAILED -> running
+        (emit E2E_FAIL { message: (str/concat "the environment variable ORB_E2E_SECRET could not be read: " (default ?error "")) })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "type") (not (default (object/get @entity.cur "secret") false)) (not (default (object/get @entity.cur "replace") false)))
+        (set @entity.stage "type")
+        (emit PAGE_TYPE { key: "e2e", text: (default (object/get @entity.cur "text") "") })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "type") (not (default (object/get @entity.cur "secret") false)) (default (object/get @entity.cur "replace") false))
+        (set @entity.stage "type-select")
+        (emit PAGE_MEASURE { key: "e2e", expression: "String(document.execCommand('selectAll'))" })
+      PAGE_MEASURED -> running when (= @entity.stage "type-select")
+        (set @entity.stage "type")
+        (emit PAGE_TYPE { key: "e2e", text: (default (object/get @entity.cur "text") "") })
+      PAGE_TYPED -> running when (= @entity.stage "type")
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "clear")
+        (set @entity.stage "clear")
+        (emit PAGE_CLEAR_STORAGE { key: "e2e", origin: @config.baseUrl })
+      PAGE_STORAGE_CLEARED -> running when (= @entity.stage "clear")
+        (emit E2E_DONE {})
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "focus")
+        (set @entity.stage "focus")
+        (emit PAGE_CLICK { key: "e2e", selector: (default (object/get @entity.cur "selector") "") })
+      PAGE_CLICKED -> running when (= @entity.stage "focus")
+        (emit E2E_DONE {})
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "key")
+        (set @entity.stage "key")
+        (emit PAGE_KEY { key: "e2e", keyName: (default (object/get @entity.cur "keyName") "Escape") })
+      PAGE_KEY_SENT -> running when (= @entity.stage "key")
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (or (= (object/get @entity.cur "do") "see") (= (object/get @entity.cur "do") "notSee"))
+        (set @entity.stage "see")
+        (emit PAGE_TEXT { key: "e2e" })
+      PAGE_TEXT_READ -> running when (and (= @entity.stage "see") (= (str/includes ?text (default (object/get @entity.cur "text") "")) (= (object/get @entity.cur "do") "see")))
+        (emit E2E_DONE {})
+      PAGE_TEXT_READ -> running when (and (= @entity.stage "see") (!= (str/includes ?text (default (object/get @entity.cur "text") "")) (= (object/get @entity.cur "do") "see")) (< (+ @entity.tries 1) @config.seeTries))
+        (set @entity.tries (+ @entity.tries 1))
+        (set @entity.stage "see-wait")
+        (emit E2E_WAIT { delayMs: @config.seeEveryMs })
+      PAGE_TEXT_READ -> running when (and (= @entity.stage "see") (!= (str/includes ?text (default (object/get @entity.cur "text") "")) (= (object/get @entity.cur "do") "see")) (>= (+ @entity.tries 1) @config.seeTries))
+        (emit E2E_FAIL { message: (str/concat (if (= (object/get @entity.cur "do") "see") "never saw \"" "still sees \"") (default (object/get @entity.cur "text") "") "\" on " ?url) })
+      ELAPSED -> running when (and (= (default ?key "") "") (= @entity.stage "click-find-wait"))
+        (set @entity.stage "click-find")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.markScript "(" (json/stringify { sel: (if (= (default (object/get @entity.cur "selector") "") "") @config.controlSelector (default (object/get @entity.cur "selector") "")), skip: [], within: (default (object/get @entity.cur "within") []) }) ")") })
+      ELAPSED -> running when (and (= (default ?key "") "") (= @entity.stage "see-wait"))
+        (set @entity.stage "see")
+        (emit PAGE_TEXT { key: "e2e" })
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "viewport")
+        (set @entity.stage "viewport")
+        (emit PAGE_VIEWPORT { key: "e2e", width: (default (object/get @entity.cur "width") 1440), height: (default (object/get @entity.cur "height") 900), deviceScaleFactor: 1, mobile: (default (object/get @entity.cur "mobile") false), textZoom: 1 })
+      PAGE_VIEWPORT_SET -> running when (= @entity.stage "viewport")
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "shot")
+        (set @entity.stage "shot-dir")
+        (os/mkdir { anchor: "cwd", path: (os/path-join @config.reportDir (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "name")) } true { emit: { success: E2E_SHOT_DIR, failure: E2E_SHOT_FAILED } })
+      E2E_SHOT_DIR -> running
+        (set @entity.stage "shot")
+        (emit PAGE_SCREENSHOT { key: "e2e", fullPage: true })
+      PAGE_SCREENSHOT_TAKEN -> running when (= @entity.stage "shot")
+        (set @entity.stage "shot-write")
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "name") (str/concat (default (object/get @entity.cur "name") "shot") ".png")) } ?png { emit: { success: E2E_SHOT_WRITTEN, failure: E2E_SHOT_FAILED } })
+      E2E_SHOT_WRITTEN -> running
+        (set @entity.shots (array/append @entity.shots (os/path-join @config.reportDir (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "name") (str/concat (default (object/get @entity.cur "name") "shot") ".png"))))
+        (emit E2E_DONE {})
+      E2E_SHOT_FAILED -> running
+        (emit E2E_FAIL { message: (str/concat "the screenshot could not be written: " (default ?error "")) })
+
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (= (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
+        (emit E2E_FAIL { message: (str/concat "no page check is named " (default (object/get @entity.cur "name") "")) })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (!= (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
+        (set @entity.stage "check")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat (object/get (default (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) { name: "", expression: "" }) "expression") "()") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "check") (let ((r (json/parse ?json E2eCheckResult))) (and (!= @r null) (object/get @r "ok"))))
+        (emit E2E_DONE {})
+      PAGE_MEASURED -> running when (and (= @entity.stage "check") (let ((r (json/parse ?json E2eCheckResult))) (or (= @r null) (not (object/get @r "ok")))))
+        (emit E2E_FAIL { message: (str/concat (default (object/get @entity.cur "name") "") ": " (let ((r (json/parse ?json E2eCheckResult))) (if (= @r null) (str/concat "the check answered " ?json) (str/join (object/get @r "problems") "; ")))) })
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "wait")
+        (set @entity.stage "wait")
+        (emit E2E_WAIT { delayMs: (default (object/get @entity.cur "ms") 0) })
+      ELAPSED -> running when (and (!= (default ?key "") "") (= (default ?key "") @entity.watch) (str/startsWith @entity.watch "step-"))
+        (set @entity.watch "")
+        (emit E2E_FAIL { message: (str/concat "no answer within " @config.stepTimeoutMs " ms (waiting at " @entity.stage ")") })
+      ELAPSED -> running when (and (!= (default ?key "") "") (= (default ?key "") @entity.watch) (str/startsWith @entity.watch "click-"))
+        (set @entity.watch "")
+        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: \"" @entity.label "\" on " @entity.sweepUrl ": no answer within " @config.stepTimeoutMs " ms (waiting at " @entity.stage ")")))
+        (set @entity.sweepAt (+ @entity.sweepAt 1))
+        (set @entity.stage "sweep-back")
+        (emit PAGE_NAVIGATE { key: "e2e", url: @entity.sweepUrl })
+      ELAPSED -> running when (and (= (default ?key "") "") (= @entity.stage "wait"))
+        (emit E2E_DONE {})
+
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "sweep")
+        (set @entity.stage "sweep-list")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.markScript "(" (json/stringify { sel: @config.controlSelector, skip: (default (object/get @entity.cur "skip") []) }) ")") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-list") (= (json/parse ?json E2eMarked) null))
+        (emit E2E_FAIL { message: (str/concat "the controls could not be listed: " ?json) })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-list") (!= (json/parse ?json E2eMarked) null))
+        (let ((m (default (json/parse ?json E2eMarked) { url: "", items: [] })))
+          (do (set @entity.sweepUrl (object/get @m "url"))
+              (set @entity.sweepItems (object/get @m "items"))))
+        (set @entity.sweepAt 0)
+        (emit E2E_SWEEP_NEXT {})
+      E2E_SWEEP_NEXT -> running when (>= @entity.sweepAt (array/len @entity.sweepItems))
+        (emit E2E_DONE {})
+      E2E_SWEEP_NEXT -> running when (< @entity.sweepAt (array/len @entity.sweepItems))
+        (let ((it : E2eControl (default (array/nth @entity.sweepItems @entity.sweepAt) { i: 0, text: "", nth: 0, self: false })))
+          (do (set @entity.label (object/get @it "text"))
+              (set @entity.nth (object/get @it "nth"))))
+        (set @entity.stage "sweep-mark")
+        (set @entity.watch (str/concat "click-" @entity.at "-" @entity.step "-" @entity.sweepAt))
+        (emit E2E_WATCH { delayMs: @config.stepTimeoutMs, key: (str/concat "click-" @entity.at "-" @entity.step "-" @entity.sweepAt) })
+        (log (str/concat "e2e sweep " (+ @entity.sweepAt 1) "/" (array/len @entity.sweepItems) " \"" @entity.label "\" on " @entity.sweepUrl))
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.markScript "(" (json/stringify { sel: @config.controlSelector, skip: (default (object/get @entity.cur "skip") []) }) ")") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-mark") (let ((m (json/parse ?json E2eMarked))) (or (= @m null) (not (array/some (object/get @m "items") (fn c (and (= (object/get @c "text") @entity.label) (= (object/get @c "nth") @entity.nth))))))))
+        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: \"" @entity.label "\" was gone when its turn came on " @entity.sweepUrl " (an earlier click changed the page)")))
+        (set @entity.sweepAt (+ @entity.sweepAt 1))
+        (set @entity.stage "sweep-back")
+        (emit PAGE_NAVIGATE { key: "e2e", url: @entity.sweepUrl })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-mark") (let ((m (json/parse ?json E2eMarked))) (and (!= @m null) (array/some (object/get @m "items") (fn c (and (= (object/get @c "text") @entity.label) (= (object/get @c "nth") @entity.nth)))))))
+        (let ((m (default (json/parse ?json E2eMarked) { url: "", items: [] })))
+          (let ((hit : E2eControl (default (array/find (object/get @m "items") (fn c (and (= (object/get @c "text") @entity.label) (= (object/get @c "nth") @entity.nth)))) { i: 0, text: "", nth: 0, self: false })))
+            (do (set @entity.target (str/concat "[data-e2e-i=\"" (object/get @hit "i") "\"]"))
+                (set @entity.selfLink (object/get @hit "self")))))
+        (set @entity.stage "sweep-before")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: -1 }) ")") })
+      PAGE_MEASURED -> running when (= @entity.stage "sweep-before")
+        (let ((pb : E2eProbe (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" })))
+          (do (set @entity.t0 (object/get @pb "now"))
+              (set @entity.sigBefore (object/get @pb "sig"))))
+        (set @entity.stage "sweep-click")
+        (emit PAGE_CLICK { key: "e2e", selector: @entity.target })
+      AFFORDANCE_ANSWERED -> running when (= @entity.stage "sweep-judge")
+        (when (= ?verdict.status "fail")
+          (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: dead control \"" @entity.label "\" on " @entity.sweepUrl " (UI events emitted: " (str/join (object/get (default @entity.probe { now: 0, answered: false, emitted: [], fired: [], modal: false, url: "", bridge: false, sig: "" }) "emitted") ", ") ")"))))
+        (set @entity.stage "sweep-esc")
+        (emit PAGE_KEY { key: "e2e", keyName: "Escape" })
+      PAGE_KEY_SENT -> running when (= @entity.stage "sweep-esc")
+        (set @entity.stage "sweep-state")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.probeScript "(" (json/stringify { t0: -1 }) ")") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-state") (let ((p (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: true, url: "", bridge: false, sig: "" }))) (or (object/get @p "modal") (!= (object/get @p "url") @entity.sweepUrl))))
+        (set @entity.sweepAt (+ @entity.sweepAt 1))
+        (set @entity.stage "sweep-back")
+        (emit PAGE_NAVIGATE { key: "e2e", url: @entity.sweepUrl })
+      PAGE_MEASURED -> running when (and (= @entity.stage "sweep-state") (let ((p (default (json/parse ?json E2eProbe) { now: 0, answered: false, emitted: [], fired: [], modal: true, url: "", bridge: false, sig: "" }))) (and (not (object/get @p "modal")) (= (object/get @p "url") @entity.sweepUrl))))
+        (set @entity.sweepAt (+ @entity.sweepAt 1))
+        (emit E2E_SWEEP_NEXT {})
+      PAGE_LOADED -> running when (= @entity.stage "sweep-back")
+        (emit E2E_SWEEP_NEXT {})
+
+      PAGE_FAILED -> running when (or (= @entity.stage "sweep-click") (= @entity.stage "sweep-mark") (= @entity.stage "sweep-before") (= @entity.stage "sweep-after") (= @entity.stage "sweep-esc") (= @entity.stage "sweep-state") (= @entity.stage "sweep-back"))
+        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " sweep: \"" @entity.label "\" on " @entity.sweepUrl ": " ?error)))
+        (set @entity.sweepAt (+ @entity.sweepAt 1))
+        (set @entity.stage "sweep-back")
+        (emit PAGE_NAVIGATE { key: "e2e", url: @entity.sweepUrl })
+      PAGE_FAILED -> running when (and (!= @entity.stage "sweep-click") (!= @entity.stage "sweep-mark") (!= @entity.stage "sweep-before") (!= @entity.stage "sweep-after") (!= @entity.stage "sweep-esc") (!= @entity.stage "sweep-state") (!= @entity.stage "sweep-back"))
+        (emit E2E_FAIL { message: (str/concat ?error " (" ?code ")") })
+      CHROME_FAILED -> finishing
+        (set @entity.allOk false)
+        (emit E2E_FINISH { error: ?message })
+      E2E_FINISH -> finishing
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: E2E_DIR_READY, failure: E2E_WRITE_FAILED } })
+    }
+
+    state finishing {
+      INIT -> finishing
+      E2E_FINISH -> finishing
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: E2E_DIR_READY, failure: E2E_WRITE_FAILED } })
+      E2E_DIR_READY -> finishing
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "report.json") } (bytes/from-string (json/stringify { ok: (and @entity.allOk (= @entity.error "") (> (array/len @entity.outcomes) 0)), error: @entity.error, scenarios: @entity.outcomes })) { emit: { success: E2E_JSON_WRITTEN, failure: E2E_WRITE_FAILED } })
+      E2E_JSON_WRITTEN -> finishing
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "report.txt") }
+          (bytes/from-string (str/join (array/concat
+            (array/flatten (array/map @entity.outcomes (fn o (array/concat [(str/concat (if (object/get @o "ok") "pass  " "fail  ") (object/get @o "scenario"))] (array/map (object/get @o "failures") (fn f (str/concat "  " @f)))))))
+            [(str/concat (array/len (array/filter @entity.outcomes (fn o (object/get @o "ok")))) " passed, " (array/len (array/filter @entity.outcomes (fn o (not (object/get @o "ok"))))) " failed" (if (= @entity.error "") "" (str/concat "; stopped early: " @entity.error)))]) "\n"))
+          { emit: { success: E2E_WRITTEN, failure: E2E_WRITE_FAILED } })
+      E2E_WRITTEN -> finishing
+        (emit CHROME_STOP {})
+      E2E_WRITE_FAILED -> finishing
+        (emit CHROME_STOP {})
+      CHROME_STOPPED -> done
+      CHROME_FAILED -> finishing
+      PAGE_LOADED -> finishing
+      PAGE_MEASURED -> finishing
+      PAGE_FAILED -> finishing
+      E2E_NEXT -> finishing
+    }
+
+    state done {
+      INIT -> done
+    }
+
+    ticks {
+      keepRunning every 500ms in starting, running, finishing [background]
+        (set @entity.at @entity.at)
+    }
+
+    emits {
+      CHROME_START -> external { }
+      CHROME_STOP -> external { }
+      PAGE_PRELOAD_SOURCE -> external { key : string!, source : string! }
+      PAGE_NAVIGATE -> external { key : string!, url : string! }
+      PAGE_MEASURE -> external { key : string!, expression : string! }
+      PAGE_CLICK -> external { key : string!, selector : string! }
+      PAGE_TYPE -> external { key : string!, text : string! }
+      PAGE_CLEAR_STORAGE -> external { key : string!, origin : string! }
+      PAGE_KEY -> external { key : string!, keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End"! }
+      PAGE_TEXT -> external { key : string! }
+      PAGE_VIEWPORT -> external { key : string!, width : number!, height : number!, deviceScaleFactor : number!, mobile : boolean!, textZoom : number! }
+      PAGE_SCREENSHOT -> external { key : string!, fullPage : boolean! }
+      E2E_JUDGE -> external { step : E2eAffordanceStep!, observed : { found : boolean!, answered : boolean! }! }
+        @description "Ask std-verify-affordance for the verdict on one click."
+      E2E_WAIT -> external { delayMs : number! }
+        @description "Arm the composed delay."
+      E2E_WATCH -> external { delayMs : number!, key : string! }
+        @description "Arm the watchdog of one step or sweep click, keyed so a late one is ignored."
+      E2E_NEXT { at : number }
+      E2E_RUN { }
+      E2E_DONE { }
+      E2E_FAIL { message : string! }
+      E2E_SWEEP_NEXT { }
+      E2E_FINISH { error : string! }
+      E2E_ENV_READ { value : string? }
+      E2E_ENV_FAILED { error : string }
+      E2E_SHOT_DIR { }
+      E2E_SHOT_WRITTEN { }
+      E2E_SHOT_FAILED { error : string }
+      E2E_DIR_READY { }
+      E2E_JSON_WRITTEN { }
+      E2E_WRITTEN { }
+      E2E_WRITE_FAILED { }
+    }
+
+    listens {
+      E2eAffordance.AFFORDANCE_ANSWERED -> AFFORDANCE_ANSWERED
+      E2eDelay.ELAPSED -> ELAPSED
+      AFFORDANCE_ANSWERED { verdict : E2eVerdict! }
+        @description "std-verify-affordance's verdict on the click being judged."
+      ELAPSED { waitedMs : number!, key : string }
+        @description "The composed delay passed."
+      CHROME_READY { browser : string! }
+        @description "std-chrome: the tab is ready."
+      CHROME_FAILED { code : string!, message : string! }
+        @description "std-chrome: the browser failed."
+      CHROME_STOPPED { }
+        @description "std-chrome: the browser stopped."
+      PAGE_PRELOADED { key : string! }
+        @description "std-chrome ChromeCalls: the preload is registered."
+      PAGE_LOADED { key : string!, url : string!, title : string! }
+        @description "std-chrome ChromeCalls: a navigation loaded."
+      PAGE_MEASURED { key : string!, json : string! }
+        @description "std-chrome ChromeCalls: a page function answered."
+      PAGE_CLICKED { key : string!, url : string!, navigated : boolean! }
+        @description "std-chrome ChromeCalls: a control was clicked."
+      PAGE_TYPED { key : string! }
+        @description "std-chrome ChromeCalls: text was typed."
+      PAGE_STORAGE_CLEARED { key : string! }
+        @description "std-chrome ChromeCalls: the origin's storage was cleared."
+      PAGE_KEY_SENT { key : string! }
+        @description "std-chrome ChromeCalls: a key was pressed."
+      PAGE_TEXT_READ { key : string!, url : string!, title : string!, lang : string!, text : string! }
+        @description "std-chrome ChromeCalls: the page's text."
+      PAGE_VIEWPORT_SET { key : string! }
+        @description "std-chrome ChromeCalls: the viewport is set."
+      PAGE_SCREENSHOT_TAKEN { key : string!, png : bytes! }
+        @description "std-chrome ChromeCalls: the screenshot."
+      PAGE_FAILED { key : string!, error : string!, code : string! }
+        @description "std-chrome ChromeCalls: a page request failed."
+    }
+  }
+
+  page boot as BrowserE2eBoot -> BrowserE2e, E2eAffordance, E2eDelay
+}
