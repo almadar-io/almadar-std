@@ -1,0 +1,257 @@
+app std-store-seed-run [
+  version: "1.0.0",
+  inbound: ["cli-store-seed"],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-store-seed-run — the seed logic of `orb store seed <app.lolo|app.orb> [--count N] [--seed S]`: it reads the app's program by its path, asks std-mock-seed to plan the app's whole declared mock dataset in one run (identity store first, every relation linked inside the run), then for each planned entity in store order ensures the typed Postgres table and upserts its rows, all as this command's own store session, with no viewer and no page visit. The destination is the Postgres database the app's own driver binds (its url); that driver must bind config.pgHost and config.pgPort. Re-running upserts the same ids."
+]
+uses Args from "std/behaviors/std-args"
+
+orbital StoreSeedOrbital {
+  type OrbCommandArgs = { argv : [string]!, cwd : string! }
+  type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
+  type SeedShape = string | number | boolean | [SeedShape?] | Map string SeedShape?
+  type SeedCell = string | number | boolean | [SeedCell?] | Map string SeedCell?
+  type SeedRow = Map string SeedCell?
+  type SeedPlanned = { entity : string!, rows : [SeedRow]! }
+  type SeedSkipped = { entity : string!, reason : string! }
+  type SeedOutcome = { kind : string?, message : string? }
+  type SeedRelation = { cardinality : string? }
+  type SeedFieldDecl = { name : string?, type : string!, intrinsic : boolean?, derived : SeedShape?, relation : SeedRelation? }
+  type SeedNearest = { field : string!, dimension : number! }
+  type SeedIndex = { fields : [string]!, orderBy : string?, nearest : SeedNearest? }
+  type SeedEntityDecl = { name : string?, collection : string?, persistence : string?, browser : boolean?, fields : [SeedFieldDecl]?, indexes : [SeedIndex]? }
+  type SeedEntityRef = SeedEntityDecl | string
+  type SeedKnob = { default : SeedShape? }
+  type SeedTraitDecl = { config : (Map string SeedKnob)? }
+  type SeedOrbitalDecl = { name : string?, entity : SeedEntityRef?, auxiliaryEntities : [SeedEntityRef]?, traits : [SeedTraitDecl]? }
+  type SeedProgramDecl = { store : string?, orbitals : [SeedOrbitalDecl]? }
+  type SeedResolved = { program : SeedProgramDecl? }
+  type SeedColumn = { name : string!, type : string!, many : boolean! }
+  type SeedTable = { name : string!, collection : string!, fields : [SeedColumn]!, indexes : [SeedIndex]! }
+  type SeedUpsert = { kind : "upsert", entityType : string!, data : SeedRow! }
+  type SeedBatch = { ops : [SeedUpsert]!, onFailure : "atomic" | "stop" }
+
+  entity StoreSeedRun [runtime] {
+    id : string!
+    cwd : string = ""
+    file : string = ""
+    path : string = ""
+    count : number? = null
+    seed : number? = null
+    url : string = ""
+    tables : [SeedTable] = []
+    planned : [SeedPlanned] = []
+    cursor : number = 0
+    offset : number = 0
+    rows : [SeedRow] = []
+    table : SeedTable = { name: "", collection: "", fields: [], indexes: [] }
+    writes : number = 0
+    fails : number = 0
+    lines : [string] = []
+  }
+
+  trait ArgsCli = Args.traits.ArgsParser {
+    listens {
+      StoreSeed.SEED_ARGS_PARSE -> ARGS_PARSE
+    }
+  }
+
+  trait StoreSeed -> StoreSeedRun [optimistic] {
+    initial: ready
+
+    config {
+      pageSize : number = 200
+        @label "Page size"
+        @description "How many rows one Postgres batch upserts."
+        @tier "domain"
+      pgHost : string = "postgres.example.test"
+        @label "Postgres host"
+        @description "The server the composed Postgres driver connects to (its host knob); the app's driver must bind the same host and port."
+        @tier "infra"
+      pgPort : number = 5432
+        @label "Postgres port"
+        @description "The port the composed Postgres driver connects to (its port knob)."
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+      SEED_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>]" })
+      SEED_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (set @entity.cwd (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
+        (emit SEED_ARGS_PARSE { stage: "store-seed" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "count", aliases: [], takesValue: true, repeatable: false }, { name: "seed", aliases: [], takesValue: true, repeatable: false }] })
+    }
+
+    state parsing {
+      INIT -> parsing
+      SEED_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1))
+        (emit SEED_ANSWERED { status: 400, body: "usage: orb store seed <app.lolo|app.orb> [--count <rows>] [--seed <n>]" })
+      SEED_ARGS_DONE -> reading when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1))
+        (set @entity.file (default (array/first @payload.positionals) ""))
+        (set @entity.path (if (os/path-is-absolute @entity.file) @entity.file (str/concat @entity.cwd "/" @entity.file)))
+        (set @entity.count (if (= (array/len (default (object/get @payload.flags "count") [])) 0) null (str/to-number (default (array/first (default (object/get @payload.flags "count") [])) ""))))
+        (set @entity.seed (if (= (array/len (default (object/get @payload.flags "seed") [])) 0) null (str/to-number (default (array/first (default (object/get @payload.flags "seed") [])) ""))))
+        (set @entity.lines [])
+        (set @entity.writes 0)
+        (set @entity.fails 0)
+        (emit SEED_READ_FILE {})
+    }
+
+    state reading {
+      INIT -> reading
+      SEED_READ_FILE -> reading
+        (program/read "" { resolve: true, text: false, path: @entity.path } { key: "app" emit: { success: SEED_RESOLVED, failure: SEED_READ_FAILED } })
+      SEED_READ_FAILED -> ready
+        (emit SEED_ANSWERED { status: 500, body: (str/concat "Error: " (default @payload.error "")) })
+      SEED_RESOLVED -> ready when (let ((prog (default (object/get (as @payload.result SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (not (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort)))))
+        (emit SEED_ANSWERED { status: 500, body: (str/concat "store seed: " @entity.file " binds its store to no Postgres driver with a url on " @config.pgHost ":" @config.pgPort ", the server this command connects to") })
+      SEED_RESOLVED -> planning when (let ((prog (default (object/get (as @payload.result SeedResolved) "program") {}))) (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {}))) (and (object/has @drv "url") (= (object/get (object/get @drv "host" {}) "default") @config.pgHost) (= (object/get (object/get @drv "port" {}) "default") @config.pgPort))))
+        (let ((prog (default (object/get (as @payload.result SeedResolved) "program") {})))
+          (let ((drv (object/get (default (array/first (array/filter (array/flatten (array/map (array/filter (object/get @prog "orbitals" []) (fn o (= (object/get @o "name" "") (object/get @prog "store" "")))) (fn o (object/get @o "traits" [])))) (fn t (object/has (object/get @t "config" {}) "queryCapabilities")))) {}) "config" {})))
+            (set @entity.url (default (as (object/get (object/get @drv "url" {}) "default") string) ""))))
+        (let ((ents (array/filter (array/map (array/flatten (array/map (object/get (default (object/get (as @payload.result SeedResolved) "program") {}) "orbitals" []) (fn o (array/prepend (object/get @o "auxiliaryEntities" []) (object/get @o "entity"))))) (fn e (default (as @e SeedEntityDecl) {}))) (fn ent (and (= (object/get @ent "persistence" "") "persistent") (not (object/get @ent "browser" false)) (!= (object/get @ent "name" "") ""))))))
+          (set @entity.tables (array/map (array/unique (array/map @ents (fn ent (object/get @ent "name" "")))) (fn nm
+            (let ((ent (default (array/first (array/filter @ents (fn x (= (object/get @x "name" "") @nm)))) {})))
+              { name: @nm, collection: (object/get @ent "collection" ""), indexes: (object/get @ent "indexes" []), fields: (array/map (array/filter (object/get @ent "fields" []) (fn f (and (!= (object/get @f "name") null) (!= (object/get @f "intrinsic" false) true) (= (object/get @f "derived") null)))) (fn f { name: (default (object/get @f "name") ""), type: (object/get @f "type" "string"), many: (array/includes ["many", "one-to-many", "many-to-many"] (object/get (object/get @f "relation" {}) "cardinality" "")) })) })))))
+        (emit SEED_PLAN { path: @entity.path, count: @entity.count, seed: @entity.seed, nowMs: @now })
+    }
+
+    state planning {
+      INIT -> planning
+      SEED_PLANNED -> between
+        (set @entity.lines (array/map ?skipped (fn k (str/concat @k.entity ": skipped, " @k.reason))))
+        (set @entity.planned (array/filter ?rows (fn p (array/some @entity.tables (fn t (= @t.name @p.entity))))))
+        (set @entity.cursor 0)
+        (emit SEED_TABLE_NEXT { cursor: 0 })
+      SEED_PLAN_FAILED -> ready
+        (emit SEED_ANSWERED { status: 500, body: (str/concat "store seed: the dataset could not be planned: " (default ?error "")) })
+    }
+
+    state between {
+      INIT -> between
+      SEED_TABLE_NEXT -> ready when (>= @entity.cursor (array/len @entity.planned))
+        (emit SEED_ANSWERED { status: (if (> @entity.fails 0) 500 200), body: (str/concat (str/join @entity.lines "\n") "\n" "store seed: " @entity.writes " rows written to " (array/len @entity.planned) " tables" (if (> @entity.fails 0) (str/concat ", " @entity.fails " tables failed") "") "\n") })
+      SEED_TABLE_NEXT -> ensuring when (< @entity.cursor (array/len @entity.planned))
+        (let ((p (array/nth @entity.planned @entity.cursor)))
+          (do
+            (set @entity.table (default (array/find @entity.tables (fn t (= @t.name @p.entity))) { name: @p.entity, collection: "", fields: [], indexes: [] }))
+            (set @entity.rows @p.rows)
+            (set @entity.offset 0)))
+        (emit PG_ENSURE { key: "ensure", url: @entity.url, entityType: @entity.table.name, collection: @entity.table.collection, fields: @entity.table.fields, indexes: @entity.table.indexes })
+    }
+
+    state ensuring {
+      INIT -> ensuring
+      PG_ENSURED -> writing
+        (emit SEED_WRITE_NEXT {})
+      PG_FAILED -> between
+        (set @entity.fails (+ @entity.fails 1))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": table not ensured: " ?message)))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+    }
+
+    state writing {
+      INIT -> writing
+      SEED_WRITE_NEXT -> between when (>= @entity.offset (array/len @entity.rows))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": " (array/len @entity.rows) " rows")))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+      SEED_WRITE_NEXT -> writing when (< @entity.offset (array/len @entity.rows))
+        (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)) (fn r { kind: "upsert", entityType: @entity.table.name, data: (object/pick @r (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.table.fields (fn c @c.name)))) })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
+      PG_WRITTEN -> writing
+        (set @entity.writes (+ @entity.writes (array/len (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)))))
+        (set @entity.offset (+ @entity.offset @config.pageSize))
+        (emit SEED_WRITE_NEXT {})
+      PG_FAILED -> between
+        (set @entity.fails (+ @entity.fails 1))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write failed: " ?message)))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+    }
+
+    emits {
+      SEED_ANSWERED -> external {
+        status : number!
+        body : string!
+      }
+        @description "The command's answer: one line per table, then the totals."
+        @tier "domain"
+      SEED_ARGS_PARSE -> internal {
+        stage : string!
+        argv : [string]!
+        flags : [ArgFlag]!
+      }
+        @tier "internal"
+      SEED_READ_FILE -> internal { }
+        @tier "internal"
+      SEED_PLAN -> external {
+        path : string!
+        count : number?
+        seed : number?
+        nowMs : instant!
+      }
+        @description "Ask std-mock-seed to plan the app's whole dataset from its path (DATASET_PLAN with path)."
+        @tier "internal"
+      SEED_TABLE_NEXT -> internal {
+        cursor : number!
+      }
+        @tier "internal"
+      SEED_WRITE_NEXT -> internal { }
+        @tier "internal"
+      PG_ENSURE -> external {
+        key : string!
+        url : string!
+        entityType : string!
+        collection : string
+        fields : [SeedColumn]!
+        indexes : [SeedIndex]!
+      }
+        @description "Ask the Postgres driver to create or widen the entity's typed table."
+        @tier "internal"
+      PG_WRITE -> external {
+        key : string!
+        url : string!
+        batch : SeedBatch!
+        collections : Map string string
+      }
+        @description "Ask the Postgres driver to upsert one page of rows."
+        @tier "internal"
+    }
+
+    listens {
+      SEED_CALLED -> inbound "cli-store-seed" answers SEED_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb store seed`."
+        @synonyms "orb store seed, seed app database, seed postgres with mock data, reseed app store"
+      SEED_ARGS_DONE {
+        stage : string!
+        flags : Map string [string]!
+        positionals : [string]!
+        errors : [string]!
+        words : [string]!
+      }
+        @description "std-args's ARGS_PARSED."
+      SEED_RESOLVED { result : SeedResolved! }
+        @description "The app program read and resolved by its path in the kernel."
+      SEED_READ_FAILED { error : string }
+        @description "The program could not be read or lowered."
+      SEED_PLANNED { rows : [SeedPlanned]!  skipped : [SeedSkipped]! }
+        @description "std-mock-seed's DATASET_PLANNED: each entity's rows in store order."
+      SEED_PLAN_FAILED { error : string }
+        @description "std-mock-seed's DATASET_FAILED."
+      PG_ENSURED { key : string! }
+        @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+      PG_WRITTEN { key : string!  outcomes : [SeedOutcome]! }
+        @description "The Postgres driver's ROWS_WRITTEN."
+      PG_FAILED { key : string!  message : string! }
+        @description "The Postgres driver's STORE_FAILED or STORE_UNSUPPORTED."
+      ArgsCli.ARGS_PARSED -> SEED_ARGS_DONE
+    }
+  }
+
+  page boot as StoreSeedStart -> StoreSeed, ArgsCli
+}

@@ -67,6 +67,12 @@
           },
           "expect": {
             "state": "idle"
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
           }
         },
         {
@@ -78,9 +84,15 @@
             "state": "idle",
             "effects": [
               {
-                "type": "kv/put"
+                "type": "when"
               }
             ]
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
           }
         },
         {
@@ -97,6 +109,12 @@
             "neverEmits": [
               "CACHED_ANSWER"
             ]
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
           }
         }
       ]
@@ -271,6 +289,7 @@
                 "type": "kv/get",
                 "arg1": [
                   "str/concat",
+                  "v2:",
                   [
                     "default",
                     "@user.id",
@@ -287,7 +306,7 @@
     },
     {
       "id": "a-host-answer-is-kept-under-the-viewers-id",
-      "note": "the host's answer is written where only this viewer reads it",
+      "note": "the host answer is written only for a signed-in viewer, under v2:<viewer id>",
       "steps": [
         {
           "event": "ANSWERED",
@@ -307,19 +326,113 @@
                 "type": "set"
               },
               {
-                "type": "kv/put",
-                "arg1": [
-                  "str/concat",
-                  [
-                    "default",
-                    "@user.id",
-                    ""
-                  ],
-                  ":",
-                  "@payload.key"
-                ]
+                "type": "when"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-viewers-first-ask-deletes-answers-kept-for-anyone-else",
+      "note": "another viewer and the pre-v2 anonymous keys are removed, so a shared browser never shows them",
+      "steps": [
+        {
+          "event": "ASKED",
+          "payload": {
+            "key": "home"
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle"
+          }
+        },
+        {
+          "event": "CACHE_OTHERS_LISTED",
+          "payload": {
+            "entries": [
+              {
+                "key": "v2:u-bo:home",
+                "value": {
+                  "key": "home"
+                }
+              },
+              {
+                "key": "anonymous:client-browse:",
+                "value": {
+                  "key": "client-browse:"
+                }
+              },
+              {
+                "key": "v2:u-ana:home",
+                "value": {
+                  "key": "home"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "kv/batch"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-only-the-viewers-own-answers-deletes-nothing",
+      "note": "paired control: nothing to sweep when every kept answer is the viewer own",
+      "steps": [
+        {
+          "event": "ASKED",
+          "payload": {
+            "key": "home"
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle"
+          }
+        },
+        {
+          "event": "CACHE_OTHERS_LISTED",
+          "payload": {
+            "entries": [
+              {
+                "key": "v2:u-ana:home",
+                "value": {
+                  "key": "home"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u-ana",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": []
           }
         }
       ]

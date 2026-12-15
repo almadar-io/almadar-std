@@ -41,7 +41,7 @@ orbital RasmThemeOrbital {
     basePalette : Map string string @description "The worn system's colour layer before its mode is laid over it." = {}
     baseLooks : Map string RasmLook @description "The worn system's look table before its mode is laid over it." = {}
     modes : Map string RasmSystemMode @description "The worn system's modes by name (day, night, …): each lays its palette and looks over the system's." = {}
-    mode : string @description "The mode worn: the mode knob, then the last RASM_MODE_SET a worn mode answered; empty wears none." = ""
+    mode : string @description "The mode worn: the mode knob, then the last RASM_MODE_SET; a name the worn system does not declare is kept and worn once a system declaring it is (RASM_SYSTEM_SET); empty wears none." = ""
   }
 
   trait RasmTheme -> RasmThemeRun [client] {
@@ -93,6 +93,7 @@ orbital RasmThemeOrbital {
             (set @entity.active @config.preset)
             (set @entity.isStyle false)
             (emit THEME_ANNOUNCE { restyle: true }))))
+        (emit THEME_MODE_WANTED { })
       RASM_THEME_SET -> ready
         (if (!= (object/get @config.presets ?name null) null)
           (do
@@ -127,6 +128,7 @@ orbital RasmThemeOrbital {
             (set @entity.systemLooks (object/merge @entity.baseLooks (default @m.looks {})))
             (emit THEME_ANNOUNCE { restyle: false })))
       RASM_MODE_SET -> ready when (= (object/get @entity.modes ?name null) null)
+        (set @entity.mode ?name)
       RASM_MODE_NEXT -> ready when (> (array/len (object/keys @entity.modes)) 0)
         (let ((to : string (default (array/nth (object/keys @entity.modes) (math/mod (+ (array/indexOf (object/keys @entity.modes) @entity.mode) 1) (array/len (object/keys @entity.modes)))) ""))
               (m : RasmSystemMode? (object/get @entity.modes (default (array/nth (object/keys @entity.modes) (math/mod (+ (array/indexOf (object/keys @entity.modes) @entity.mode) 1) (array/len (object/keys @entity.modes)))) "") null)))
@@ -171,6 +173,9 @@ orbital RasmThemeOrbital {
     }
 
     emits {
+      THEME_MODE_WANTED -> external { }
+        @description "The surface booted: the app's theme picker (std-theme-picker) answers THEME_MODE_SHOWN with the mode, light or dark, of the theme it shows."
+        @tier "internal"
       THEME_ANNOUNCE -> internal {
         restyle : boolean!
       }
@@ -200,6 +205,7 @@ orbital RasmThemeOrbital {
     }
 
     listens {
+      *.THEME_MODE_SHOWN -> RASM_MODE_SET
       RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
         @description "The surface entered a breakpoint: when a style is active its looks are announced again for it."
       RASM_BOOT { }
@@ -213,7 +219,7 @@ orbital RasmThemeOrbital {
         @description "Wear another design system (std-rasm-system-layers): its looks, breakpoint looks, palette and fonts replace the worn system's, announced as a restyle."
         @synonyms "switch design system"
       RASM_MODE_SET { name : string! }
-        @description "Wear the worn system's mode of this name (day, night, …): its palette and looks are laid over the system's and announced; a name the system does not declare changes nothing."
+        @description "Wear the worn system's mode of this name (day, night, light, dark, …): its palette and looks are laid over the system's and announced; a name the worn system does not declare is kept for the next system that does."
         @synonyms "dark mode, light mode, switch mode"
       RASM_MODE_NEXT { }
         @description "Wear the worn system's next mode, in the order `modes` declares them, wrapping; a system with no modes changes nothing."
