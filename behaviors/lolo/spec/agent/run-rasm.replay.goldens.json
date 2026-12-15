@@ -1,0 +1,92 @@
+{
+  "atom": "agent/atoms/std-agent-trace.lolo",
+  "trait": "AgentRunRasm",
+  "note": "The Rasm run list paints the scene AgentRunModel announces (reply as title, run summary as second line, outcome as mark), keeps the page in the page field, and asks for the neighbouring page with REFETCH_PAGE_PRESSED.",
+  "cases": [
+    {
+      "id": "a loaded page paints the rows and the pager",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "BROWSE_SCENE",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": {
+            "phase": "loaded",
+            "data": [
+              { "id": "a", "reply": "Done", "outcome": "answered", "modelCalls": 2, "totalTokens": 30, "stepCount": 3 },
+              { "id": "b", "reply": "", "error": "Timed out", "outcome": "failed", "modelCalls": 1, "totalTokens": 5, "stepCount": 0 }
+            ],
+            "totalCount": 60,
+            "page": 2,
+            "pageCount": 3,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "entity": { "page": 2 },
+            "emits": [
+              {
+                "event": "RASM_LIST_ROWS",
+                "payload": {
+                  "id": "runs",
+                  "rows": [
+                    { "id": "a", "title": "Done", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "2", "tokens": "30", "steps": "3" }, "mark": "answered", "trailing": "", "selected": false },
+                    { "id": "b", "title": "Timed out", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "1", "tokens": "5", "steps": "0" }, "mark": "failed", "trailing": "", "selected": false }
+                  ]
+                }
+              },
+              { "event": "RASM_TEXT_SET", "payload": { "id": "runsPages", "text": "2 / 3" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a next-page press refetches the following page",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "NEXT_TAPPED",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": {},
+          "expect": { "fired": true, "emits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 2 } }] }
+        }
+      ]
+    },
+    {
+      "id": "edge: previous on the first page does nothing",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "PREVIOUS_TAPPED",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": {},
+          "expect": { "fired": true, "emits": [] }
+        }
+      ]
+    },
+    {
+      "id": "a row press opens that run",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "RUN_PICKED",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": { "index": 0, "id": "a" },
+          "expect": { "fired": true, "emits": [{ "event": "RUN_OPENED", "payload": { "id": "a" } }] }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+app seed-instances-fixture [
+  version: "1.0.0",
+  description: "Replay fixture for std-seed-instances: composes the seeding trait and declares the entities whose rows the goldens write, because the kernel refuses a write to an entity the running program does not declare."
+]
+
+uses Seed from "std/behaviors/std-seed-instances"
+
+orbital SeedInstancesHostOrbital = Seed.orbitals.SeedInstancesOrbital {
+  traits {
+    SeedInstances {}
+  }
+}
+
+orbital FixtureData {
+  trait FixtureIdle -> Note {
+    initial: ready
+    state ready { FIXTURE_IDLE -> ready }
+  }
+
+  page boot as FixtureDataPage -> FixtureIdle
+
+  entity Note [persistent: notes] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read none "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+
+  entity Person [persistent: people] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read none "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+
+  entity Tag [persistent: tags] {
+    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @read none "A test fixture: its rows are read by the test alone."
+    id : string!
+  }
+}

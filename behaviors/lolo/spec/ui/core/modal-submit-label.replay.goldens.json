@@ -1,7 +1,7 @@
 {
  "atom": "../ui/core/atoms/std-modal.lolo",
  "trait": "ModalRecordModal",
- "note": "submitLabel renames the form submit button; unset leaves it empty so the form keeps its own default.",
+ "note": "submitLabel renames the form submit button; unset (empty) falls back to the save catalog label, so the form shows the catalog default.",
  "cases": [
   {
    "id": "submit-label-names-the-forms-button",
@@ -42,9 +42,9 @@
            "fields": ["list", "name"],
            "mode": "@payload.mode",
            "submitEvent": "FORM_SUBMIT",
-           "submitLabel": "Send to the owner",
+           "submitLabel": ["if", ["=", "Send to the owner", ""], ["i18n/t", "std-modal:save"], "Send to the owner"],
            "type": "form-section",
-           "relationsData": "@entity.relationsData"
+           "relationsData": ["default", "@payload.relations", {}]
           }
          ],
          "direction": "vertical",
@@ -97,9 +97,9 @@
            "fields": ["list", "name"],
            "mode": "@payload.mode",
            "submitEvent": "FORM_SUBMIT",
-           "submitLabel": "",
+           "submitLabel": ["if", ["=", "", ""], ["i18n/t", "std-modal:save"], ""],
            "type": "form-section",
-           "relationsData": "@entity.relationsData"
+           "relationsData": ["default", "@payload.relations", {}]
           }
          ],
          "direction": "vertical",

@@ -120,12 +120,12 @@ orbital BillableHourOrbital {
       WRITE_OFF_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
+        (emit WRITE_OFF_HOURS { id: ?id })
         (fetch BillableHour {
           emit: { failure: BillableHourLoadFailed, success: BillableHourLoaded }
           limit: @config.pageSize
           offset: 0
         })
-        (emit WRITE_OFF_HOURS { id: ?id })
         (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
     }
 
@@ -149,22 +149,22 @@ orbital BillableHourOrbital {
       INVOICE_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
+        (emit INVOICE_HOURS { id: ?id })
         (fetch BillableHour {
           emit: { failure: BillableHourLoadFailed, success: BillableHourLoaded }
           limit: @config.pageSize
           offset: 0
         })
-        (emit INVOICE_HOURS { id: ?id })
         (emit BILLABLE_HOUR_SCENE { scene: { phase: "invoicing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       WRITE_OFF_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
+        (emit WRITE_OFF_HOURS { id: ?id })
         (fetch BillableHour {
           emit: { failure: BillableHourLoadFailed, success: BillableHourLoaded }
           limit: @config.pageSize
           offset: 0
         })
-        (emit WRITE_OFF_HOURS { id: ?id })
         (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
     }
 
@@ -669,7 +669,7 @@ orbital BillableHourOrbital {
         (set @entity.scene ?scene)
         (set @entity.rows ?scene.rows)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.workerName, subtitle: (str/concat @r.workDate " · " @r.matterId " · " @r.hours), mark: @r.invoiceStatus, trailing: "", trailKey: @config.writeOffKey, selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.workerName, subtitle: (str/concat @r.workDate " · " (default @r.matterId "") " · " @r.hours), mark: @r.invoiceStatus, trailing: "", trailKey: @config.writeOffKey, selected: false })) })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= (* ?scene.page ?scene.pageSize) ?scene.totalCount) })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "detail")

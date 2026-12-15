@@ -45,6 +45,7 @@ type AgentLlmResponseActivity = {
 }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
 type AgentCrumb = { label : string!, href : string }
+type AgentRunRasmRow = { id : string!, title : string!, subtitle : string, subtitleKey : MessageKey?, subtitleParams : Map string string, mark : string, trailing : string, selected : boolean }
 type AgentUsage = {
   promptTokens : number!
   completionTokens : number!
@@ -144,6 +145,11 @@ orbital AgentTraceOrbital {
     }
   }
 
+  entity AgentRunRasmView [runtime] {
+    id : string!
+    page : number @description "The page the Rasm run list shows, as AgentRunModel last announced it." = 1
+  }
+
   trait AgentRunBrowse -> @rebindable AgentRun {
     initial: browsing
 
@@ -222,7 +228,7 @@ orbital AgentTraceOrbital {
         (fetch AgentRunStep {
           filter: (and (= (object/get @entity runId) ?id) (= (object/get @entity ownerId) @user.id))
           emit: { failure: AgentRunsLoadFailed, success: AgentRunStepsLoaded }
-          limit: (math/max 1 (default (object/get ?row stepCount) 0))
+          limit: (math/max 1 (if (validate/required ?row) (default (object/get ?row stepCount) 0) 0))
           orderBy: "position"
         })
         (render-ui main { type: skeleton, variant: list, rows: 6 })
@@ -277,9 +283,10 @@ orbital AgentTraceOrbital {
 
     listens {
       AgentTraceRecorder.RUN_RECORDED -> RUN_RECORDED
+      AgentRunRasm.RUN_OPENED -> RUN_OPENED
       RUN_OPENED {
         id : string!
-        row : AgentRun!
+        row : AgentRun
       }
         @description "Show the steps of one run."
         @synonyms "open run, show steps, details"
@@ -412,5 +419,137 @@ orbital AgentTraceOrbital {
     }
   }
 
-  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentRunModel, AgentTraceRecorder
+  trait AgentRunRasm -> AgentRunRasmView [client] {
+    @description "The Rasm view of the run list: drives, by id, a std-rasm-list of the runs AgentRunModel announces (the reply as the title, the run summary as the second line, the outcome as the mark; a failed run shows its error), a std-rasm-state block and the pager (previous and next pressables, a page counter). It holds the page the list shows in the run row's page field: a next or previous press asks AgentRunModel for the neighbouring page through REFETCH_PAGE_PRESSED. A row press emits RUN_OPENED { id }."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BROWSE_SCENE -> ready when (or (= ?phase "opening") (= ?phase "reopening"))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> ready when (= ?phase "loaded")
+        (set @entity.page ?page)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (str/concat "" @r.outcome), trailing: "", selected: false })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
+        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page ?pageCount) })
+        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " ?pageCount) })
+      BROWSE_SCENE -> ready when (= ?phase "failed")
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> ready when (= ?phase "reshown")
+      RUN_PICKED -> ready
+        (emit RUN_OPENED { id: ?id })
+      PREVIOUS_TAPPED -> ready when (> @entity.page 1)
+        (emit REFETCH_PAGE_PRESSED { page: (- @entity.page 1) })
+      PREVIOUS_TAPPED -> ready when (<= @entity.page 1)
+      NEXT_TAPPED -> ready
+        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.page 1) })
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [AgentRunRasmRow]!
+      }
+        @description "The runs of this page as the rows of a std-rasm-list."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+        titleKey : MessageKey
+      }
+        @description "The state block: loading while the list opens, empty with no runs, error when the load failed."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disables the previous and next pressables when there is no page that way."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "The page counter, as page / pages."
+        @tier "presentation"
+      RUN_OPENED -> external {
+        id : string!
+      }
+        @description "The person pressed a run; its steps are shown by whoever listens."
+        @tier "domain"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for the previous or next page; AgentRunModel fetches it."
+        @tier "presentation"
+    }
+
+    listens {
+      AgentRunModel.BROWSE_SCENE -> BROWSE_SCENE
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [AgentRun]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RUN_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A run's row was pressed in the std-rasm-list named by listId (wire its action event to this)."
+        @tier "presentation"
+      PREVIOUS_TAPPED { }
+        @description "The previous-page pressable was tapped."
+        @tier "presentation"
+      NEXT_TAPPED { }
+        @description "The next-page pressable was tapped."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "runs"
+        @label "List id"
+        @description "The id of the std-rasm-list that paints the runs."
+        @tier "presentation"
+      stateId : string = "runsState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      prevId : string = "runsPrev"
+        @label "Previous id"
+        @description "The id of the previous-page std-rasm-pressable."
+        @tier "presentation"
+      nextId : string = "runsNext"
+        @label "Next id"
+        @description "The id of the next-page std-rasm-pressable."
+        @tier "presentation"
+      pagerId : string = "runsPages"
+        @label "Page counter id"
+        @description "The id of the std-rasm-text that paints the page counter."
+        @tier "presentation"
+      summaryKey : MessageKey = "runSummary"
+        @label "Summary key"
+        @description "The catalog key of each run's second line; it fills calls, tokens and steps."
+        @tier "presentation"
+      emptyKey : MessageKey = "noRunsYet"
+        @label "Empty title key"
+        @description "The catalog key the state block shows when there are no runs."
+        @tier "presentation"
+      failedKey : MessageKey = "couldntLoadRuns"
+        @label "Load failed key"
+        @description "The catalog key the state block shows when the load failed."
+        @tier "presentation"
+    }
+  }
+
+  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentRunModel, AgentRunRasm, AgentTraceRecorder
 }

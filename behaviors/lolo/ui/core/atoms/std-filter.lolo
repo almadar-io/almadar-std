@@ -4,7 +4,7 @@ app std-filter [
   description: "std-filter as a Function: a filter bar split into a model and a web view. FilterTargetModel holds every facet's selection, fetches the data-driven options and the option counts, emits FILTER and FILTERS_APPLIED for every change (a press from the bar arrives as FilterTargetFilter.FILTER or CLEAR_FILTERS, a host may route into APPLY_FILTER and CLEAR_FILTERS), and announces the finished bar as FILTER_SCENE { scene } with the resolved facets, the all-label and the selections. FilterTargetFilter draws the scene as the filter-group bar and hands every press back as FILTER or CLEAR_FILTERS; FilterTargetRasm drives a std-rasm-facets chip group from the same scene and hands its presses back as FILTER_PRESSED and CLEAR_PRESSED. Every FILTER a host hears comes from the model."
 ]
 type FilterBarSpec = { field : string!, label : string, filterType : "text" | "select" | "toggle" | "checkbox" | "date" | "daterange" | "date-range" | "numberrange" | "number-range", options : [string], min : number, max : number, step : number, optionLabels : Map string string, optionCounts : Map string number, primary : boolean }
-type FilterFacetLabel = { field : string!, label : string, optionLabels : Map string string }
+type FilterFacetLabel = { field : string!, label : string, labelKey : MessageKey?, optionLabels : Map string string }
 type FilterOptionSource = { field : string!, valueField : string!, labelField : string! }
 type FilterOptionRow = { id : string! }
 type FilterSelection = { field : string!, value : string! }
@@ -342,7 +342,7 @@ orbital FilterTargetOrbital {
       FILTER_SCENE -> idle
         (set @entity.scene ?scene)
         (set @entity.chipKeys (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), field: @d.field, value: @o }))))))
-        (emit RASM_FACETS_SET { id: @config.facetsId, chips: (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), label: (str/concat (default (object/get (default @d.optionLabels {}) @o) @o) (if (= (object/get (default @d.optionCounts {}) @o) null) "" (str/concat " " (object/get (default @d.optionCounts {}) @o)))), selected: (array/some ?scene.selections (fn s (and (= @s.field @d.field) (= @s.value @o)))), group: (default @d.label @d.field), disabled: false }))))) })
+        (emit RASM_FACETS_SET { id: @config.facetsId, chips: (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (let ((fl (default (array/find @config.facetLabels (fn x (= @x.field @d.field))) { field: "", label: "", optionLabels: {} }))) (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), label: (str/concat (default (object/get (default @fl.optionLabels {}) @o) (default (object/get (default @d.optionLabels {}) @o) @o)) (if (= (object/get (default @d.optionCounts {}) @o) null) "" (str/concat " " (object/get (default @d.optionCounts {}) @o)))), selected: (array/some ?scene.selections (fn s (and (= @s.field @d.field) (= @s.value @o)))), group: (if (!= (default @fl.label "") "") @fl.label (default @d.label @d.field)), groupKey: (default @fl.labelKey null), disabled: false })))))) })
       FILTER_CHIP_TOGGLED -> idle
         (let ((k (default (array/find @entity.chipKeys (fn c (= @c.id ?id))) { id: "", field: "", value: "" })))
           (when (!= @k.id "") (emit FILTER_PRESSED { entity: @entity.scene.entity, field: @k.field, value: (if ?selected @k.value "") })))
@@ -392,6 +392,11 @@ orbital FilterTargetOrbital {
     }
 
     config {
+      facetLabels : [FilterFacetLabel] = []
+        @label "Facet and option labels"
+        @description "What each facet and its options say, by field: { field, label, optionLabels }. Applied when the chips are set, so labels written with i18n/t follow the viewer's language; a facet with no entry shows its data label or its field, an option with no label its data label or its value. Counts the model reads are added after the label."
+        @synonyms "filter labels, facet labels, option labels, filter text"
+        @tier "presentation"
       facetsId : string = "filterFacets"
         @label "Facets id"
         @description "The id of the std-rasm-facets group that paints the chips."

@@ -14,7 +14,9 @@ type BrowseItemRelatedRow = { id : string! }
 type BrowseKeptRow = { id : string! }
 type BrowseFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
-type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean? }
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]? }
+type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
+type BrowseRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string] }
 orbital BrowseItemOrbital {
   type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]! }
   type BrowseKeptItems = [BrowseItem]
@@ -66,6 +68,7 @@ orbital BrowseItemOrbital {
     browsePage : number @description "The page the list shows, as BrowseItemModel last announced it." = 1
     browsePageCount : number @description "The pages the list's filter fills, as the Rasm view last drew them." = 1
     browseKeptKey : string @description "The kept-copy key the Rasm view waits for while the list opens; empty when the list keeps no copy." = ""
+    browseRows : [BrowseKeptRow] @description "The rows the list last drew, which a row action hands back whole." = []
   }
 
   uses Typography from "std/behaviors/ui-typography"
@@ -150,7 +153,7 @@ orbital BrowseItemOrbital {
         (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data }))
         (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoadFailed -> error
-        (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: ?error })
+        (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: (default ?error "") })
     }
 
     state browsing {
@@ -507,11 +510,13 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> shown when (= ?phase "opening")
         (if ?kept
           (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-          (if (= @config.browseLook gallery)
-            (render-ui main { type: skeleton, variant: grid, rows: 6 })
-            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
-              (render-ui main { type: skeleton, variant: list, rows: 6 })
-              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
+          (if (= @config.browseLook master-detail)
+            (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
+            (if (= @config.browseLook gallery)
+              (render-ui main { type: skeleton, variant: grid, rows: 6 })
+              (if (or (= @config.browseLook feed) (= @config.browseLook triage) (= @config.browseLook list))
+                (render-ui main { type: skeleton, variant: list, rows: 6 })
+                (render-ui main { type: skeleton, variant: table, rows: 6 })))))
       BROWSE_SCENE -> shown when (= ?phase "reopening")
         (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
@@ -1335,7 +1340,7 @@ orbital BrowseItemOrbital {
   }
 
   trait BrowseItemRasm -> BrowseItemRasmView [client] {
-    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
+    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. With `itemActions` each row also carries those actions as buttons (labels by catalog key, shown to the `viewerRole` they name) and a press is handed back as ITEM_ACTION_PRESSED { id, action }. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_ROW_ACTION (the list's rowAction), BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
     initial: waiting
 
     state waiting {
@@ -1352,24 +1357,29 @@ orbital BrowseItemOrbital {
         (set @entity.browseKeptKey "")
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (set @entity.browseRows ?data)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
         (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " (math/max 1 ?pageCount)) })
       BROWSE_SCENE -> waiting when (= ?phase "failed")
         (set @entity.browseKeptKey "")
+        (set @entity.browseRows [])
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (set @entity.browseRows ?rows)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
         (emit ROW_PRESSED { id: ?id })
       BROWSE_ROW_TRAIL -> waiting
         (emit ROW_ACTION_PRESSED { id: ?id })
+      BROWSE_ROW_ACTION -> waiting
+        (emit ITEM_ACTION_PRESSED { id: ?id, action: ?action, row: (default (array/find @entity.browseRows (fn r (= @r.id ?id))) { id: ?id }) })
       BROWSE_SEARCH_CHANGED -> waiting
         (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
     }
@@ -1388,7 +1398,8 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> shown when (= ?phase "loaded")
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (set @entity.browseRows ?data)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1401,6 +1412,8 @@ orbital BrowseItemOrbital {
         (emit ROW_PRESSED { id: ?id })
       BROWSE_ROW_TRAIL -> shown
         (emit ROW_ACTION_PRESSED { id: ?id })
+      BROWSE_ROW_ACTION -> shown
+        (emit ITEM_ACTION_PRESSED { id: ?id, action: ?action, row: (default (array/find @entity.browseRows (fn r (= @r.id ?id))) { id: ?id }) })
       BROWSE_PREV -> shown when (> @entity.browsePage 1)
         (emit REFETCH_PAGE_PRESSED { page: (- @entity.browsePage 1) })
       BROWSE_PREV -> shown when (<= @entity.browsePage 1)
@@ -1448,6 +1461,13 @@ orbital BrowseItemOrbital {
       }
         @description "The person pressed a row's trailing action; the composing page acts on it by id."
         @tier "presentation"
+      ITEM_ACTION_PRESSED -> external {
+        id : string!
+        action : string!
+        row : BrowseKeptRow!
+      }
+        @description "The person pressed one of a row's itemActions; action is that action's name, id the row's and row the row as the list last drew it (the whole row at run time). The composing page routes it by action, as the web view routes the same action's event."
+        @tier "presentation"
       REFETCH_PAGE_PRESSED -> external {
         page : number!
       }
@@ -1493,6 +1513,13 @@ orbital BrowseItemOrbital {
         id : string!
       }
         @description "A row's trailing action was pressed; the composing Rasm page routes the std-rasm-list's trailAction here."
+        @tier "presentation"
+      BROWSE_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "One of a row's actions was pressed; the composing Rasm page routes the std-rasm-list's rowAction here."
         @tier "presentation"
       BROWSE_PREV {
       }
@@ -1550,6 +1577,14 @@ orbital BrowseItemOrbital {
         @label "Row trailing field"
         @description "The field each row shows as its trailing text, pressed as ROW_ACTION_PRESSED; unset shows none."
         @tier "presentation"
+      itemActions : [BrowseRasmAction] = []
+        @label "Row actions"
+        @description "The buttons each row shows, as { action, labelKey, intent, roles }: action is the name the composing page routes ITEM_ACTION_PRESSED by (the web view's itemActions event), labelKey a catalog key, intent the pressable look, roles who sees it (none = everyone). Unset shows none."
+        @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The signed-in viewer's role that each row action's `roles` is checked against; left empty, only actions with no `roles` show."
+        @tier "policy"
       emptyKey : MessageKey = "emptyTitle"
         @label "Empty title key"
         @description "The catalog key the state block shows when the list has no rows."
