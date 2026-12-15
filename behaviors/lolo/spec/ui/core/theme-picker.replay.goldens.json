@@ -1,0 +1,305 @@
+{
+ "atom": "../ui/core/atoms/std-theme-picker.lolo",
+ "trait": "ThemePicker",
+ "cases": [
+  {
+   "id": "with-keep-on-the-picker-asks-its-keeper-and-reads-nothing-itself",
+   "config": {
+    "keep": true
+   },
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICKS_WANTED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-keep-off-the-picker-asks-nothing",
+   "config": {
+    "keep": false
+   },
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "idle",
+     "expect": {
+      "state": "idle",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "with-keep-on-a-bound-pick-is-handed-to-the-keeper-and-announced",
+   "config": {
+    "keep": true
+   },
+   "steps": [
+    {
+     "event": "THEME_BOUND",
+     "from": "idle",
+     "payload": {
+      "theme": "kflow-dark"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "current": "kflow-dark"
+      },
+      "emits": [
+       {
+        "event": "PICK_KEEP",
+        "payload": {
+         "theme": "kflow-dark"
+        }
+       },
+       {
+        "event": "THEME_CHOSEN",
+        "payload": {
+         "theme": "kflow-dark"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-with-keep-off-a-bound-pick-is-only-announced",
+   "config": {
+    "keep": false
+   },
+   "steps": [
+    {
+     "event": "THEME_BOUND",
+     "from": "idle",
+     "payload": {
+      "theme": "kflow-dark"
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "THEME_CHOSEN",
+        "payload": {
+         "theme": "kflow-dark"
+        }
+       },
+       {
+        "event": "MODE_ANNOUNCE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-mode-of-a-family-dark-key-is-announced-as-dark",
+   "config": {
+    "families": [
+     {
+      "label": "KFlow",
+      "light": "kflow-light",
+      "dark": "kflow-dark",
+      "style": "brand"
+     },
+     {
+      "label": "Mono",
+      "light": "mono",
+      "dark": "mono",
+      "style": "clean"
+     }
+    ]
+   },
+   "entity": {
+    "current": "kflow-dark"
+   },
+   "steps": [
+    {
+     "event": "MODE_ANNOUNCE",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "dark"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-mode-of-a-family-light-key-is-announced-as-light",
+   "config": {
+    "families": [
+     {
+      "label": "KFlow",
+      "light": "kflow-light",
+      "dark": "kflow-dark",
+      "style": "brand"
+     },
+     {
+      "label": "Mono",
+      "light": "mono",
+      "dark": "mono",
+      "style": "clean"
+     }
+    ]
+   },
+   "entity": {
+    "current": "kflow-light"
+   },
+   "steps": [
+    {
+     "event": "MODE_ANNOUNCE",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-one-mode-family-is-announced-as-light",
+   "config": {
+    "families": [
+     {
+      "label": "KFlow",
+      "light": "kflow-light",
+      "dark": "kflow-dark",
+      "style": "brand"
+     },
+     {
+      "label": "Mono",
+      "light": "mono",
+      "dark": "mono",
+      "style": "clean"
+     }
+    ]
+   },
+   "entity": {
+    "current": "mono"
+   },
+   "steps": [
+    {
+     "event": "MODE_ANNOUNCE",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "light"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-theme-no-family-holds-announces-no-mode",
+   "config": {
+    "families": [
+     {
+      "label": "KFlow",
+      "light": "kflow-light",
+      "dark": "kflow-dark",
+      "style": "brand"
+     },
+     {
+      "label": "Mono",
+      "light": "mono",
+      "dark": "mono",
+      "style": "clean"
+     }
+    ]
+   },
+   "entity": {
+    "current": "undeclared"
+   },
+   "steps": [
+    {
+     "event": "MODE_ANNOUNCE",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "exactEmits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-rasm-page-asking-the-mode-is-answered",
+   "config": {
+    "families": [
+     {
+      "label": "KFlow",
+      "light": "kflow-light",
+      "dark": "kflow-dark",
+      "style": "brand"
+     },
+     {
+      "label": "Mono",
+      "light": "mono",
+      "dark": "mono",
+      "style": "clean"
+     }
+    ]
+   },
+   "entity": {
+    "current": "kflow-dark"
+   },
+   "steps": [
+    {
+     "event": "MODE_WANTED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "MODE_ANNOUNCE",
+        "payload": {}
+       },
+       {
+        "event": "THEME_MODE_SHOWN",
+        "payload": {
+         "name": "dark"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

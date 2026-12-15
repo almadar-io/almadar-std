@@ -1,0 +1,152 @@
+app std-store-seed [
+  version: "1.0.0",
+  inbound: ["cli-store-seed"],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  net: { "10.250.62.2:5432": [tcp] },
+  description: "std-store-seed — the `orb store seed <app.lolo|app.orb> [--count N] [--seed S]` command: plan the app's whole declared mock dataset in one run with std-mock-seed and upsert it into the Postgres database the app's own driver binds, table by table in store order, as this command's own store session. No viewer, no sign-in and no page visit is involved; run it after the database exists (orb fleet db seed|reset run it on a fleet target)."
+]
+uses Postgres from "std/behaviors/std-row-store-postgres"
+uses SeedRun from "std/behaviors/std-store-seed-run"
+uses Seed from "std/behaviors/std-mock-seed"
+
+orbital Seeder = SeedRun.orbitals.StoreSeedOrbital {
+  traits {
+    StoreSeed {
+      config {
+        pgHost: "10.250.62.2"
+        pgPort: 5432
+      }
+        listens {
+          SEED_CALLED -> inbound "cli-store-seed" answers SEED_ANSWERED {
+            headers : Map string string
+            rawBody : string!
+          }
+            @description "Run `orb store seed`."
+            @synonyms "orb store seed, seed app database, seed postgres with mock data, reseed app store"
+          SEED_ARGS_DONE {
+            stage : string!
+            flags : Map string [string]!
+            positionals : [string]!
+            errors : [string]!
+            words : [string]!
+          }
+            @description "std-args's ARGS_PARSED."
+          SEED_RESOLVED { result : SeedResolved! }
+            @description "The app program read and resolved by its path in the kernel."
+          SEED_READ_FAILED { error : string }
+            @description "The program could not be read or lowered."
+          SEED_PLANNED { rows : [SeedPlanned]!  skipped : [SeedSkipped]! }
+            @description "std-mock-seed's DATASET_PLANNED."
+          SEED_PLAN_FAILED { error : string }
+            @description "std-mock-seed's DATASET_FAILED."
+          PG_ENSURED { key : string! }
+            @description "The Postgres driver's ROWS_INDEXES_ENSURED."
+          PG_WRITTEN { key : string!  outcomes : [SeedOutcome]! }
+            @description "The Postgres driver's ROWS_WRITTEN."
+          PG_FAILED { key : string!  message : string! }
+            @description "The Postgres driver's STORE_FAILED or STORE_UNSUPPORTED."
+          ArgsCli.ARGS_PARSED -> SEED_ARGS_DONE
+          Data.MockSeed.DATASET_PLANNED -> SEED_PLANNED
+          Data.MockSeed.DATASET_FAILED -> SEED_PLAN_FAILED
+          Pg.RowStoreDriver.ROWS_INDEXES_ENSURED -> PG_ENSURED
+          Pg.RowStoreDriver.ROWS_WRITTEN -> PG_WRITTEN
+          Pg.RowStoreDriver.STORE_FAILED -> PG_FAILED
+          Pg.RowStoreDriver.STORE_UNSUPPORTED -> PG_FAILED with { key: ?key, message: ?reason }
+        }
+    }
+  }
+}
+
+orbital Data = Seed.orbitals.MockSeedOrbital {
+  traits {
+    MockSeed {
+      config {
+        seedOrbital: Data
+        seedTrait: DataMockSeed
+      }
+      listens {
+        Seeder.StoreSeed.SEED_PLAN -> DATASET_PLAN
+        DataMockStream.CORPUS_IS -> CORPUS_IS
+      }
+    }
+  }
+}
+
+orbital Pg = Postgres.orbitals.RowStorePostgresOrbital {
+  traits {
+    RowStoreDriver {
+      config {
+        host: "10.250.62.2"
+        port: 5432
+        url: "postgres://postgres@10.250.62.2:5432/postgres"
+        password: "POSTGRES_PASSWORD"
+        sslmode: "disable"
+        replyTimeoutMs: 60000
+      }
+        listens {
+          Seeder.StoreSeed.PG_ENSURE -> ROWS_ENSURE_INDEXES
+          Seeder.StoreSeed.PG_WRITE -> ROWS_WRITE
+          ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
+          ROW_READ -> input {
+            key : string!
+            entityType : string!
+            id : string!
+            collection : string?
+          }
+            @description "Read one row of an entity type by id."
+            @tier "internal"
+          ROW_LIST -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+          }
+            @description "List every row of an entity type."
+            @tier "internal"
+          ROWS_SQL -> input {
+            key : string!
+            sql : string!
+            params : [RowCell?]?
+          }
+            @description "Run one statement as given on the held session, binds $1, $2, ... sent as text: the answer is SQL_ROWS with the rows as maps of column name to value, the command's row count and the result columns with their type OIDs. The statement is not checked here: the caller owns the read-only guard."
+            @tier "internal"
+          ROWS_QUERY -> input {
+            key : string!
+            entityType : string!
+            query : RowQuery!
+            project : "rows" | "ids"
+            collection : string?
+            indexes : [IndexPath]?
+            url : string?
+          }
+            @description "A query ask, pushed down as one parameterised SELECT."
+            @tier "internal"
+          ROWS_WRITE -> input {
+            key : string!
+            batch : RowWriteBatch!
+            collections : (Map string string)?
+            indexes : (Map string [IndexPath])?
+            url : string?
+          }
+            @description "Apply a batch of create, upsert, update and delete ops, atomic in BEGIN and COMMIT or stop at the first op that is not applied."
+            @tier "internal"
+          ROWS_ENSURE_INDEXES -> input {
+            key : string!
+            entityType : string!
+            collection : string?
+            fields : [StoredColumn]?
+            indexes : [IndexPath]!
+            url : string?
+          }
+            @description "Declare the stored fields and index paths of an entity type, after the column types are read: with fields, CREATE TABLE IF NOT EXISTS, ADD COLUMN IF NOT EXISTS for each absent field and ALTER COLUMN TYPE where Postgres casts without loss (never a drop); then one CREATE INDEX IF NOT EXISTS per path. The kernel sends it once before the first ask for the entity."
+            @tier "internal"
+          REPLY_TIMER_ELAPSED {
+            key : string
+            waitedMs : number!
+          }
+            @description "A reply read's deadline passed."
+          REPLY_SHUT {
+          }
+        }
+    }
+  }
+}

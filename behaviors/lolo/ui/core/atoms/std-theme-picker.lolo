@@ -1,11 +1,12 @@
 app std-theme-picker [
   version: "1.0.0",
   kv: { themes: [read, write] },
-  description: "std-theme-picker — the viewer's theme switcher: a select listing the themes the app offers, the one in effect selected. Picking one runs theme/set where the pick happens, in the viewer's browser, so @currentTheme of every orbital, an orbital's own theme included, becomes that key and the whole app repaints at once; the empty entry (the default label) runs theme/clear and the declared themes apply again. A key the program does not declare (the app's theme, an orbital's theme or the app's themes list) is refused with undeclared-theme and the reason is shown under the select. The kernel holds the pick for the viewer's session. With keep on, it is also kept in the bound ThemePick entity, one row per viewer (id the viewer's @user.id), and bound again when the picker mounts; an importing orbital that wants it kept beyond the session turns keep on and retags the entity, for example [persistent: theme_picks]. Compose ThemePicker once per page, in the slot where the select belongs."
+  description: "std-theme-picker — the viewer's theme switcher: a select listing the themes the app offers, the one in effect selected. Picking one runs theme/set where the pick happens, in the viewer's browser, so @currentTheme of every orbital, an orbital's own theme included, becomes that key and the whole app repaints at once; the empty entry (the default label) runs theme/clear and the declared themes apply again. A key the program does not declare (the app's theme, an orbital's theme or the app's themes list) is refused with undeclared-theme and the reason is shown under the select. The kernel holds the pick for the viewer's session. The picker runs in the browser. With keep on, it is also kept in the bound ThemePick entity, one row per viewer (id the viewer's @user.id), and bound again when the picker mounts, through ThemeKeeper, the server trait composed beside it; an importing orbital that wants it kept beyond the session turns keep on, composes ThemeKeeper and retags the entity, for example [persistent: theme_picks]. Compose ThemePicker once per page, in the slot where the select belongs."
 ]
 type ThemeChoiceOption = { value : string!, label : string! }
 type ThemeFamilyOption = { label : string!, light : string!, dark : string!, style : string }
 type ThemeStyleOption = { key : string!, label : string! }
+type KeptThemePick = { id : string!, theme : string }
 orbital ThemePickerOrbital {
   entity ThemePick [runtime] {
     id : string! @description "The viewer the pick belongs to: their @user.id."
@@ -14,14 +15,20 @@ orbital ThemePickerOrbital {
     problem : string @description "Why the last pick was refused; empty when it was not." = ""
   }
 
-  trait ThemePicker -> @rebindable ThemePick {
+  entity ThemePickerView [runtime] {
+    id : string!
+    current : string @description "The theme key in effect for the viewer, as the select shows it." = ""
+    problem : string @description "Why the last pick was refused or could not be kept; empty when it was not." = ""
+  }
+
+  trait ThemePicker -> @rebindable ThemePickerView [client] {
     initial: idle
 
     state idle {
       INIT -> idle when @config.keep
         (set @entity.current @currentTheme)
         (render-ui @config.slot @config.pickerContent)
-        (fetch ThemePick { filter: { id: @user.id }, limit: 1, emit: { success: PICKS_READ, failure: PICKS_UNREAD } })
+        (emit PICKS_WANTED {})
       INIT -> idle when (not @config.keep)
         (set @entity.current @currentTheme)
         (render-ui @config.slot @config.pickerContent)
@@ -46,20 +53,30 @@ orbital ThemePickerOrbital {
         (set @entity.current ?theme)
         (set @entity.problem "")
         (render-ui @config.slot @config.pickerContent)
-        (when @config.keep (persist upsert ThemePick { id: @user.id, theme: ?theme } { emit: { success: PICK_KEPT, failure: PICK_UNKEPT } }))
+        (when @config.keep (emit PICK_KEEP { theme: ?theme }))
         (emit THEME_CHOSEN { theme: ?theme })
+        (emit MODE_ANNOUNCE { })
       THEME_CLEARED -> idle
         (set @entity.current ?theme)
         (set @entity.problem "")
         (render-ui @config.slot @config.pickerContent)
-        (when @config.keep (persist upsert ThemePick { id: @user.id, theme: "" } { emit: { success: PICK_KEPT, failure: PICK_UNKEPT } }))
+        (when @config.keep (emit PICK_KEEP { theme: "" }))
         (emit THEME_CHOSEN { theme: "" })
+        (emit MODE_ANNOUNCE { })
       THEME_REFUSED -> idle
         (set @entity.problem (str/concat ?kind ": " ?error))
         (render-ui @config.slot @config.pickerContent)
       THEME_SHOWN -> idle
         (set @entity.current (if (== ?theme "") @currentTheme ?theme))
         (render-ui @config.slot @config.pickerContent)
+        (emit MODE_ANNOUNCE { })
+      MODE_WANTED -> idle
+        (emit MODE_ANNOUNCE { })
+      MODE_ANNOUNCE -> idle
+        (let ((cur (if (== @entity.current "") @currentTheme @entity.current)))
+          (let ((family (array/find @config.families (fn f (or (== @f.light @cur) (== @f.dark @cur))))))
+            (when (!= @family null)
+              (emit THEME_MODE_SHOWN { name: (if (and (== @family.dark @cur) (!= @family.light @cur)) "dark" "light") }))))
       PICK_KEPT -> idle
       THEME_MENU_OPENED -> idle
       PICK_UNKEPT -> idle
@@ -71,6 +88,18 @@ orbital ThemePickerOrbital {
       THEME_CHOSEN -> external { theme : string! }
         @description "The viewer chose a theme key, or the empty key for the declared themes; ThemeLocal keeps it in the browser."
         @tier "secondary"
+      PICKS_WANTED -> external {}
+        @description "With keep on, the picker mounted: ThemeKeeper reads the viewer's kept pick."
+        @tier "internal"
+      PICK_KEEP -> external { theme : string! }
+        @description "With keep on, the viewer's pick was bound: ThemeKeeper keeps it in ThemePick."
+        @tier "internal"
+      THEME_MODE_SHOWN -> external { name : string! }
+        @description "The mode of the theme the picker shows, read from the families knob: dark for a family's dark key, light for its light key (or a one-mode family); nothing when no family holds the theme. A Rasm page (std-rasm-theme) wears the mode of that name."
+        @tier "secondary"
+      MODE_ANNOUNCE -> internal { }
+        @description "Announce THEME_MODE_SHOWN for the theme now shown."
+        @tier "internal"
     }
 
     listens {
@@ -80,7 +109,11 @@ orbital ThemePickerOrbital {
         @description "The viewer switched light and dark: the other key of the current theme's family is bound."
       THEME_MENU_OPENED
         @description "The viewer opened the theme panel from its icon (opener on); the panel opens where it is drawn."
-      PICKS_READ { data : [ThemePick]!, totalCount : number }
+      ThemeKeeper.KEPT_PICKS_READ -> PICKS_READ
+      ThemeKeeper.KEPT_PICKS_UNREAD -> PICKS_UNREAD
+      ThemeKeeper.PICK_KEPT -> PICK_KEPT
+      ThemeKeeper.PICK_UNKEPT -> PICK_UNKEPT
+      PICKS_READ { data : [KeptThemePick]!, totalCount : number }
         @description "The kept picks were read."
       PICKS_UNREAD { error : string, code : string }
         @description "The kept picks could not be read."
@@ -92,6 +125,9 @@ orbital ThemePickerOrbital {
         @description "theme/set or theme/clear refused, for example undeclared-theme."
       *.THEME_APPLIED -> THEME_SHOWN
       *.THEME_CHOSEN -> THEME_SHOWN
+      *.THEME_MODE_WANTED -> MODE_WANTED
+      MODE_WANTED { }
+        @description "A Rasm page booted and asks the mode of the theme shown; answered with THEME_MODE_SHOWN."
       THEME_SHOWN { theme : string! }
         @description "A theme was bound elsewhere (the browser's kept theme, a restored pick, another picker): the select shows it; empty means the declared themes."
       PICK_KEPT { id : string }
@@ -277,6 +313,54 @@ orbital ThemePickerOrbital {
   }
 
 
+  trait ThemeKeeper -> @rebindable ThemePick {
+    @description "Keeps a ThemePicker's picks on the server when its keep is on: reads the viewer's kept pick when the picker mounts and upserts each pick it binds. It steps only for its own picker, so a picker on a page the viewer is not on costs the server nothing. Compose it beside the ThemePicker it keeps for, bound to the same entity."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICKS_WANTED -> idle
+        (fetch ThemePick { filter: { id: @user.id }, limit: 1, emit: { success: READ_DONE, failure: READ_FAILED } })
+      READ_DONE -> idle
+        (emit KEPT_PICKS_READ { data: ?data, totalCount: ?totalCount })
+      READ_FAILED -> idle
+        (emit KEPT_PICKS_UNREAD { error: (default ?error "the kept theme could not be read"), code: (default ?code "") })
+      PICK_KEEP -> idle
+        (persist upsert ThemePick { id: @user.id, theme: ?theme } { emit: { success: KEEP_DONE, failure: KEEP_FAILED } })
+      KEEP_DONE -> idle
+        (emit PICK_KEPT { id: @user.id })
+      KEEP_FAILED -> idle
+        (emit PICK_UNKEPT { error: (default ?error "the pick could not be kept"), code: (default ?code "") })
+    }
+
+    emits {
+      KEPT_PICKS_READ -> external { data : [ThemePick]!, totalCount : number }
+        @description "The viewer's kept pick was read."
+        @tier "internal"
+      KEPT_PICKS_UNREAD -> external { error : string, code : string }
+        @description "The kept pick could not be read."
+        @tier "internal"
+      PICK_KEPT -> external { id : string }
+        @description "The pick was kept in ThemePick."
+        @tier "internal"
+      PICK_UNKEPT -> external { error : string, code : string }
+        @description "The pick could not be kept."
+        @tier "internal"
+    }
+
+    listens {
+      ThemePicker.PICKS_WANTED -> PICKS_WANTED
+      ThemePicker.PICK_KEEP -> PICK_KEEP
+      PICKS_WANTED {}
+        @description "The picker mounted with keep on."
+      PICK_KEEP { theme : string! }
+        @description "The picker bound a pick to keep."
+      READ_DONE { data : [ThemePick]!, totalCount : number }
+      READ_FAILED { error : string, code : string }
+      KEEP_DONE { id : string }
+      KEEP_FAILED { error : string, code : string }
+    }
+  }
   trait ThemeRestore -> @rebindable ThemePick {
     @description "Binds the viewer's kept pick from the server and draws nothing, when the browser holds no theme of its own: ThemeLocal reads the browser first and announces THEME_LOCAL_MISSING when it found none, could not read it or could not bind it. Compose it beside ThemeLocal on every page of an app whose ThemePicker keeps picks (keep on, the same entity retagged), so the kept theme applies wherever the viewer lands. A browser that already keeps a theme is not asked the server again; a pick made on another device reaches it once its own copy is gone (owner 2026-11-30)."
     initial: idle
@@ -386,5 +470,5 @@ orbital ThemePickerOrbital {
     }
   }
 
-  page "/theme-picker" as ThemePickerPage -> ThemePicker, ThemeRestore, ThemeLocal
+  page "/theme-picker" as ThemePickerPage -> ThemePicker, ThemeKeeper, ThemeRestore, ThemeLocal
 }

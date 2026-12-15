@@ -1,0 +1,26 @@
+{
+ "atom": "../ui/core/atoms/std-theme-picker.lolo",
+ "trait": "ThemeKeeper",
+ "cases": [
+  {
+   "id": "a-page-entry-reads-nothing-from-the-server",
+   "steps": [{ "event": "INIT", "from": "idle", "expect": { "state": "idle", "effects": [] } }]
+  },
+  {
+   "id": "the-picker-mounting-with-keep-reads-the-kept-pick",
+   "steps": [{ "event": "PICKS_WANTED", "from": "idle", "expect": { "state": "idle", "effects": [{ "type": "fetch", "arg0": "ThemePick" }] } }]
+  },
+  {
+   "id": "the-read-pick-goes-back-to-the-picker",
+   "steps": [{ "event": "READ_DONE", "from": "idle", "payload": { "data": [{ "id": "u1", "theme": "kflow-dark" }], "totalCount": 1 }, "expect": { "state": "idle", "emits": [{ "event": "KEPT_PICKS_READ", "payload": { "data": [{ "id": "u1", "theme": "kflow-dark" }], "totalCount": 1 } }] } }]
+  },
+  {
+   "id": "a-bound-pick-is-upserted",
+   "steps": [{ "event": "PICK_KEEP", "from": "idle", "payload": { "theme": "kflow-dark" }, "expect": { "state": "idle", "effects": [{ "type": "persist", "arg0": "upsert" }] } }]
+  },
+  {
+   "id": "control-a-failed-upsert-is-reported-to-the-picker",
+   "steps": [{ "event": "KEEP_FAILED", "from": "idle", "payload": { "error": "denied", "code": "AUTH_ERROR" }, "expect": { "state": "idle", "emits": [{ "event": "PICK_UNKEPT", "payload": { "error": "denied", "code": "AUTH_ERROR" } }] } }]
+  }
+ ]
+}
