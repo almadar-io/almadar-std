@@ -42,6 +42,7 @@ orbital OrbLintEntityMockMemberOrbital {
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (let ((seeders (array/filter @orbitals (fn o (> (array/len (array/filter (object/get @o "traits" []) (fn t (object/has (default (object/get @t "config" {}) {}) "seedTargets")))) 0)))))
           (let ((targets (array/flatten (array/map @seeders (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (let ((st (object/get (default (object/get (default (object/get @t "config" {}) {}) "seedTargets" {}) {}) "default" []))) (if (validate/array @st) @st []))))))))))
+          (let ((open (> (array/len (array/filter (array/flatten (array/map @seeders (fn o (object/get @o "traits" [])))) (fn t (and (object/has (default (object/get @t "config" {}) {}) "seedTargets") (not (validate/array (object/get (default (object/get (default (object/get @t "config" {}) {}) "seedTargets" {}) {}) "default" null))))))) 0)))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((auxs (object/get (default (array/nth @orbitals @oi) {}) "auxiliaryEntities" [])))
               (array/flatten (array/map
@@ -64,10 +65,10 @@ orbital OrbLintEntityMockMemberOrbital {
                                   (if (> (array/len @outside) 0)
                                     [{ code: @config.codes.eMockNotInEnum.code, path: (str/concat @base ".fields[" @fi "].mock"), message: (str/concat (quote "@") "mock candidate(s) " (str/join @outside ", ") " are not values of this field"), suggestion: "Use only the field's declared values as @mock candidates", severity: "error", validValues: @values }]
                                     []))
-                                (if (and (> (array/len @seeders) 0) (or (= (array/len @targets) 0) (array/includes @targets (object/get @ent "name" ""))) (= (object/get @ent "persistence" "") "persistent") (array/includes ["string", "instant"] (object/get @f "type" "")) (not (object/has @f "mock")) (not (object/has @f "default")) (= (array/len @values) 0) (not (object/get @f "intrinsic" false)) (not (array/includes ["id", "createdAt", "updatedAt"] (object/get @f "name" ""))) (not (validate/object (object/get @f "relation" null))) (not (validate/object (object/get @f "projectedFrom" null))) (not (and (= (object/get @f "type" "") "instant") (object/get @f "nullable" false) (not (object/get @f "required" false)))))
+                                (if (and (> (array/len @seeders) 0) (or @open (array/includes @targets (object/get @ent "name" ""))) (= (object/get @ent "persistence" "") "persistent") (array/includes ["string", "instant"] (object/get @f "type" "")) (not (object/has @f "mock")) (not (object/has @f "default")) (= (array/len @values) 0) (not (object/get @f "intrinsic" false)) (not (array/includes ["id", "createdAt", "updatedAt"] (object/get @f "name" ""))) (not (validate/object (object/get @f "relation" null))) (not (validate/object (object/get @f "projectedFrom" null))) (not (and (= (object/get @f "type" "") "instant") (object/get @f "nullable" false) (not (object/get @f "required" false)))))
                                   [{ code: @config.codes.wMockUndeclared.code, path: (str/concat @base ".fields[" @fi "]"), message: (str/concat "Field " (object/get @f "name" "") " declares no " (quote "@") "mock and no default, so the mock seeder invents a value for it"), suggestion: (str/concat "Declare " (quote "@") "mock with real sample values, or a default such as = \"\" so the field seeds empty"), severity: "warning", validValues: [], entity: (object/get @ent "name" ""), field: (object/get @f "name" "") }]
                                   [])))))))))
-                      [])))))))))))))
+                      []))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "entity-mock-member", scope: @entity.scope, findings: @entity.findings })

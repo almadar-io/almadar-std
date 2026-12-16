@@ -573,14 +573,14 @@
                       {
                         "name": "recordCount",
                         "type": "number",
-                        "default": 0.0,
+                        "default": 0,
                         "description": "The number of records processed during this run.",
                         "synonyms": "count, total, size"
                       },
                       {
                         "name": "ranAt",
                         "type": "number",
-                        "default": 0.0,
+                        "default": 0,
                         "description": "Timestamp indicating when the process was executed.",
                         "synonyms": "execution time, timestamp, run time"
                       },
@@ -594,14 +594,14 @@
                       {
                         "name": "dueAt",
                         "type": "number",
-                        "default": 0.0,
+                        "default": 0,
                         "description": "Deadline timestamp (also lets the standalone default target validate).",
                         "synonyms": "deadline, due, expiry"
                       },
                       {
                         "name": "remindedAt",
                         "type": "number",
-                        "default": 0.0,
+                        "default": 0,
                         "description": "When this record was last reminded — the dedup marker; 0 = not yet reminded.",
                         "synonyms": "notified at, last reminder"
                       },
@@ -819,7 +819,7 @@
                                   "array/len",
                                   "@payload.data"
                                 ],
-                                0.0
+                                0
                               ]
                             ],
                             "effects": [
@@ -872,7 +872,7 @@
                                 "array/len",
                                 "@payload.data"
                               ],
-                              0.0
+                              0
                             ]
                           },
                           {
@@ -937,7 +937,7 @@
                                         "@entity",
                                         "remindedAt"
                                       ],
-                                      0.0
+                                      0
                                     ],
                                     [
                                       "or",
@@ -977,7 +977,7 @@
                                           [
                                             "*",
                                             "@config.offsetHours",
-                                            3600000.0
+                                            3600000
                                           ]
                                         ]
                                       ],
@@ -1005,7 +1005,7 @@
                                           [
                                             "*",
                                             "@config.offsetHours",
-                                            3600000.0
+                                            3600000
                                           ]
                                         ]
                                       ]
@@ -1026,7 +1026,7 @@
                                 "array/len",
                                 "@payload.data"
                               ],
-                              0.0
+                              0
                             ],
                             "effects": [
                               [
@@ -1078,7 +1078,7 @@
                                 "array/len",
                                 "@payload.data"
                               ],
-                              0.0
+                              0
                             ]
                           },
                           {
@@ -1127,7 +1127,7 @@
                                       "@entity",
                                       "remindedAt"
                                     ],
-                                    0.0
+                                    0
                                   ],
                                   [
                                     "or",
@@ -1167,7 +1167,7 @@
                                         [
                                           "*",
                                           "@config.offsetHours",
-                                          3600000.0
+                                          3600000
                                         ]
                                       ]
                                     ],
@@ -1195,7 +1195,7 @@
                                         [
                                           "*",
                                           "@config.offsetHours",
-                                          3600000.0
+                                          3600000
                                         ]
                                       ]
                                     ]
@@ -1210,7 +1210,7 @@
                       "config": {
                         "offsetHours": {
                           "type": "number",
-                          "default": 24.0,
+                          "default": 24,
                           "label": "How many hours before the deadline to remind?",
                           "description": "A reminder fires once the deadline is within this many hours of now.",
                           "synonyms": "advance notice, lead time, heads up, early warning hours, how far ahead",
@@ -2340,6 +2340,175 @@
                 "payload": {
                   "rule": "entity-mock-member",
                   "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "undeclared-a-seeder-declaring-no-seed-targets-writes-nothing-here-so-nothing-warns",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": []
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-a-seeder-with-seed-targets-unset-seeds-every-record-and-warns",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {}
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [
+                    {
+                      "code": "ORB_W_MOCK_UNDECLARED",
+                      "path": "orbitals[0].entity.fields[1]",
+                      "message": "Field title declares no @mock and no default, so the mock seeder invents a value for it",
+                      "suggestion": "Declare @mock with real sample values, or a default such as = \"\" so the field seeds empty",
+                      "severity": "warning",
+                      "validValues": [],
+                      "entity": "Note",
+                      "field": "title"
+                    }
+                  ],
                   "scope": ""
                 }
               }
