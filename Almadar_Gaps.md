@@ -169,8 +169,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-702** [mechanical] — A `.lolo` run program driving std-load-ramp never ends after `LOAD_DONE`: it prints `stress: done` and stays up, so every ramp run on 2026-12-16 was killed by hand. The ramp stops its users before it finishes, so something it or std-load-user started stays live (a stream key, a think timer or a keyed HTTP client row). Owner: std-load-ramp and std-load-user. Reproduce: `orb run ~/.almadar/stress/stress-run-erlang-anon.lolo` and wait past the done line. Prevention rung: (3) verifiers, a goldens case that a finished ramp leaves no open key or timer. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-710`
+Next code: `G-STD-711`
 
+- **G-STD-710** [mechanical] — `orb profile` (std-orb-profile, driving Chrome through std-cdp) cannot throttle the CPU (CDP `Emulation.setCPUThrottlingRate`) or read a page's `?perf=1` summary (long tasks, frame gaps, `kernel.*` rows), so the slow-device attribution numbers (P-085's 6x baseline: trait-wars open 4 tasks over 50 ms, pan p95 16.8 ms) were taken with a scratch Playwright script outside any owned tool, and nobody can re-take them the same way. Owner: std-orb-profile (extend the atom: a `--throttle N` knob sent as one CDP call after connect, and a `--perf` read of the page's summary through the existing evaluate path). Reproduce: `orb profile launchpad --help` lists no throttle; P-085's measured line names a scratch script. Prevention rung: none (missing tool, not a structural defect). Found by data-oriented-runtime and P-086 P0 (2026-12-16).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 - **G-STD-709** [mechanical] — On erlang, `spec/ui/core/board-card-children-view.replay.goldens.json`'s two cases from main that set `cardChildOpenEvent` (`child-open-event-set-keeps-board-rendering` and its control with `""`) render only the initial skeleton on `BOARD_SCENE`, where the same case without the knob renders the board (2 pass, 2 fail). std-board validates 0/0 and nothing is logged. The knob came in with the 2026-12-16 main merge (Friday in-progress std-board, `CardChildGroup` rows opening a task). Reproduce: `orb-erlang goldens` on that file. Prevention rung: verifier (a render that silently stays at its skeleton should name why).
   Severity: medium.
   Root cause: one-off.
