@@ -18,8 +18,10 @@ orbital DeploymentRegistryOrbital {
   }
 
   entity Deployment [persistent: deployments] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string! @description "artifact#version."
     artifact : string! @description "The artifact deployed."
     version : number! @description "Its number among the artifact's deployments, from 1."
@@ -29,19 +31,19 @@ orbital DeploymentRegistryOrbital {
   }
 
   entity DeploymentCounter [persistent: deployment_counters] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The artifact."
     last : number! @description "The last version allocated."
   }
 
   entity ActiveDeployment [persistent: active_deployments] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The artifact."
     version : number! @description "The version it serves."
     recordedAt : instant @description "When it became active (ISO-8601 instant)."

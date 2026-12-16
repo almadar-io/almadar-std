@@ -36,9 +36,10 @@ orbital ProcessWatchOrbital {
   }
 
   entity ProcessVerdict [persistent: processVerdicts] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read server "A verdict is a fact about this machine, read by the watch on the server before any viewer exists."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["verdict"] }
     id : string! @description "The exact command line the verdict is about."
     verdict : ProcessVerdictKind! @description "What the person said about it."
@@ -46,10 +47,10 @@ orbital ProcessWatchOrbital {
   }
 
   entity ProcessFlagRecord [persistent: processFlags] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @description "The process (pid and start time) and the pattern it matched."
     pid : number! @description "The process id."
     name : string! @description "The process name."

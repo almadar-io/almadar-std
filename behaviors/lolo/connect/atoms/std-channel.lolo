@@ -18,10 +18,10 @@ orbital ChannelOrbital {
   }
 
   entity Channel [persistent: channels] {
-    @read none "A substrate atom: the composing program states who may read a channel."
-    @create none "A substrate atom: the composing program states who may create a channel."
-    @update none "A substrate atom: the composing program states who may change a channel."
-    @delete none "A substrate atom: the composing program states who may delete a channel."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string! @description "The identifier or title of the conversation." @synonyms "title, label, identifier"
     description : string @description "A textual explanation of the conversation." @synonyms "explanation, details, notes" = ""

@@ -46,10 +46,10 @@ orbital AgentDraftOrbital {
   }
 
   entity AgentDraft [persistent: agentDrafts] {
-    @create none "A substrate atom: the composing program decides who reaches the traits that write these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "target"], orderBy: "createdAt" }
     id : string!
     ownerId : string! @description "Whose draft this is (the real @user the assistant worked for). Every read of this atom filters on it; the binding organism scopes @read to it." @synonyms "user, owner, account"

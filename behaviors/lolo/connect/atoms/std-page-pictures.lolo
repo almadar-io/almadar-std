@@ -13,9 +13,10 @@ orbital PagePicturesOrbital {
   }
 
   entity PagePictureRecord [persistent: page_pictures] {
-    @read none "A substrate atom: the composing program decides who reads its pictures through its own entity."
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     png : string @description "The picture, base64 PNG." = ""
   }

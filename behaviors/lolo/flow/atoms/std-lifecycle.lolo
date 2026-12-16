@@ -15,10 +15,10 @@ orbital LifecycleOrbital {
     type LifecycleStepped = Event { id : string } "Internal: one record transitioned; drives the next loop pass."
 
   entity LifecycleRunLog [persistent: lifecycle_runs] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     targetEntity : string @description "The entity to which lifecycle rules apply." @synonyms "subject, reference, target" = ""
     recordCount : number @description "The number of records processed." @synonyms "count, size, quantity" = 0

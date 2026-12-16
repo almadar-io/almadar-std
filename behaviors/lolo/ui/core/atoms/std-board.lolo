@@ -67,9 +67,9 @@ orbital BoardOrbital {
   entity BoardView [persistent: board_items] {
     fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     includeFor : string @intrinsic @description "Scratch: the load whose rows are passing through the relation includes." = ""
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     title : string! @description "The descriptive name of the board." @synonyms "name, heading, label"

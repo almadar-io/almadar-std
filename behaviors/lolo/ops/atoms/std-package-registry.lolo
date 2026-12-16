@@ -26,8 +26,8 @@ orbital PackageRegistryOrbital {
   }
 
   entity PackageVersion [persistent: package_versions] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string! @key @description "name@version."
     name : string!
     version : string!
@@ -37,6 +37,7 @@ orbital PackageRegistryOrbital {
     language : string @description "The orb.language range of the version's package.json, recorded at publish; empty when the tarball declares none." = ""
     publishedAt : instant!
     @read none "served only through the registry routes"
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
   }
 
   trait Digest = Sha.traits.Sha256 {

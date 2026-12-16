@@ -1766,9 +1766,9 @@ orbital AgentSuggestionRecordsOrbital {
   }
 
   entity AgentSuggestion [persistent: agentSuggestions] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "status"], orderBy: "createdAt:desc" }
     @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
@@ -1792,9 +1792,10 @@ orbital AgentSuggestionRecordsOrbital {
   }
 
   entity AgentSuggestionRun [persistent: agentSuggestionRuns] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     ownerId : string! @description "Whose run this was (the real @user). The binding organism scopes @read/@create to it." @synonyms "user, owner, account"
     ranAt : instant! @description "When the agent was last asked to look." @synonyms "time, started"

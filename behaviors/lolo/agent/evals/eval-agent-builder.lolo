@@ -21,8 +21,10 @@ orbital EvalRunOrbital {
   }
 
   entity EvalCase [persistent: evalCases] {
-    @create none "A program that holds these rows signs no one in, so any visitor may create them."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     caseId : string = ""
     request : string = ""

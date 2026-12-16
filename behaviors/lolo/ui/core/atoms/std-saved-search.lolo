@@ -21,7 +21,7 @@ orbital SavedSearchOrbital {
     type SavedSearchCreated = Event SavedSearch "Fired after the current search is saved as a new row"
 
   entity SavedSearch [persistent: savedsearches] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     @update (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     @delete (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))

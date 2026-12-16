@@ -15,9 +15,10 @@ type GraphOpResult = { index : number!, ok : boolean!, reason : string! }
 type GraphEdgeRow = { id : string!, graphId : string, relId : string, source : string, target : string, edgeType : string, direction : string, strength : number, sourceGraphId : string, targetGraphId : string, metadata : Map string string, createdAt : instant }
 orbital GraphOrbital {
   entity GraphNode [persistent: graph_nodes] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["graphId"], orderBy: "createdAt" }
     @index { fields: ["nodeId"], orderBy: "createdAt" }
     @index { fields: ["graphId", "nodeType"], orderBy: "createdAt" }
@@ -67,9 +68,10 @@ orbital GraphOrbital {
   }
 
   entity GraphEdge [persistent: graph_edges] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["graphId"], orderBy: "createdAt" }
     id : string!
     graphId : string @description "The graph this edge belongs to." @synonyms "graph" = ""

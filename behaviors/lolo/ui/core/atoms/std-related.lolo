@@ -28,8 +28,10 @@ orbital RelatedItemOrbital {
     type ShowRelated = Event { key : string! } "Fired to scope the related fetch to rows whose relationField equals key"
 
   entity RelatedItem [persistent: relateditems] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     name : string @description "The identifier or designation for the related item." @synonyms "title, label, identifier"
     page : number @intrinsic @description "The page the list shows." = 1

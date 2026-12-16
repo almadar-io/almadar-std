@@ -92,7 +92,7 @@ orbital ShareLinkReviewOrbital {
     @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
     @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
     @create (!= @user.role "anonymous")
-    @update none "Only the link's server trait writes a request, after resolving the token and checking its scope."
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @delete (!= @user.role "anonymous")
     id : string!
     scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id" @mock "Client Id 1, Client Id 1, Client Id 2, Client Id 3"
@@ -119,7 +119,7 @@ orbital ShareLinkReviewOrbital {
 
   entity ReviewDecision [persistent: review_decisions] {
     @read server "A decision is read only by a server step that resolved the link's token and keeps to its scope."
-    @create none "Written only by the link's server trait, after it resolved the token and kept the request inside the token's scope; a decision is read only by such a step."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update none "A decision is history: it is never changed."
     @delete none "A decision is history: it is never removed."
     id : string!
@@ -1180,9 +1180,10 @@ orbital ShareLinkReviewOrbital {
   }
 
   entity ReviewPin [persistent: review_pins] {
-    @create none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @update none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
     @read server "Pins are read only by server steps that resolved a link's token or by the client desk's server trait; no visitor lists them."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
     route : string! @description "The route of the reviewed view the pin was left on." @synonyms "page, screen, path" = ""

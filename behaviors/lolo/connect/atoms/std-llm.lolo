@@ -93,8 +93,9 @@ orbital LlmOrbital {
 
   entity LlmCacheRow [persistent: llm_cache] {
     @read server "Read only by the LLM step on the server, which looks up its own cached answers."
-    @create none "The LLM step writes its own cache rows, server side, as the program; no viewer creates them."
-    @update none "The LLM step writes its own cache rows, server side, as the program; no viewer updates them."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string! @description "The request key: hash/sha 256 of the canonical request text."
     result : string @description "The validated reply text: the generated content, or the JSON the extract, classify or classify-many call answered; empty for an embed row." = ""
     embeddings : [[number]] @description "The vectors an embed request answered, one per input text in input order; empty for a chat row." = []

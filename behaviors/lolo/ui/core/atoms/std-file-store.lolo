@@ -12,8 +12,10 @@ orbital StoredFileOrbital {
     type StoredFileLoadFailed = Event { error : string, code : string } "Fired when the collection fails to load"
 
   entity StoredFile [persistent: storedfiles] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     ownerId : @user? @description "Who owns the file; the composer that creates the row stamps it from the signed-in viewer." @synonyms "owner, account, uploader" = null
     name : string! @description "The file's display name or title." @synonyms "title, label, filename"

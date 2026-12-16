@@ -2729,7 +2729,7 @@
       ]
     },
     {
-      "id": "an-update-none-entity-refuses-a-plain-field-write-of-the-step",
+      "id": "control-an-update-none-entity-admits-the-program-step-plain-field-write",
       "steps": [
         {
           "trait": "OrbLintProgramStepWrite",
@@ -2882,17 +2882,7 @@
                 "payload": {
                   "rule": "program-step-write",
                   "scope": "",
-                  "findings": [
-                    {
-                      "code": "ORB_T_PROGRAM_STEP_WRITE_DENIED",
-                      "path": "orbitals.Tasks.traits.Scan",
-                      "message": "Trait 'Scan' persists remindedAt of entity Task in a step of the program session, which has no viewer; remindedAt is not `@update server`, so the write meets Task's @update with the anonymous viewer, and that @update is `none`: it is denied on every run (EXEC-FIELD-1)",
-                      "suggestion": "Declare remindedAt `@update server \"<reason>\"` on Task, or write it from a viewer's step",
-                      "severity": "error",
-                      "entity": "Task",
-                      "field": "remindedAt"
-                    }
-                  ]
+                  "findings": []
                 }
               }
             ]
@@ -5506,6 +5496,768 @@
                       "severity": "error",
                       "entity": "Task",
                       "field": "remindedAt"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-viewer-step-creating-a-row-of-an-entity-whose-create-is-none-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create": "only the import writes tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "Task",
+                                {
+                                  "title": "@payload.title"
+                                },
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_T_VIEWER_STEP_NONE_WAIVED",
+                      "path": "orbitals.Tasks.traits.Water",
+                      "message": "Trait 'Water' persists create Task in a viewer's step, but Task declares `@create none`, which admits nobody but the program: the write is refused on every run (EXEC-FIELD-6)",
+                      "suggestion": "State who may create Task with a predicate (or `anyone`), or make the write from a boot-only trait or one stating the `stepOwner` program",
+                      "severity": "error",
+                      "entity": "Task",
+                      "field": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-viewer-step-creating-a-row-of-an-entity-whose-create-is-anyone-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create_anyone": true
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "Task",
+                                {
+                                  "title": "@payload.title"
+                                },
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-program-owner-trait-creating-a-row-of-a-none-entity-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create": "only the import writes tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "Task",
+                                {
+                                  "title": "@payload.title"
+                                },
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "config": {
+                        "stepOwner": {
+                          "default": "program"
+                        }
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-viewer-step-fetching-an-entity-whose-read-is-none-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "read": "only the program reads tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "fetch",
+                                "Task",
+                                {
+                                  "emit": {
+                                    "success": "Done",
+                                    "failure": "Failed"
+                                  },
+                                  "limit": 1
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_T_VIEWER_STEP_NONE_WAIVED",
+                      "path": "orbitals.Tasks.traits.Water",
+                      "message": "Trait 'Water' fetches Task in a viewer's step, but Task declares `@read none`, which admits nobody but the program: the read is refused on every run (EXEC-FIELD-6)",
+                      "suggestion": "State who reads Task with an `@read` predicate (or `@read anyone`), or read it from a boot-only trait or one stating the `stepOwner` program",
+                      "severity": "error",
+                      "entity": "Task",
+                      "field": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-viewer-step-fetching-an-entity-with-a-read-predicate-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "read_policy": [
+                      "=",
+                      "@entity.id",
+                      "@user.id"
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "fetch",
+                                "Task",
+                                {
+                                  "emit": {
+                                    "success": "Done",
+                                    "failure": "Failed"
+                                  },
+                                  "limit": 1
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-viewer-persist-batch-create-op-of-a-none-entity-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create": "only the import writes tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "persist",
+                                "batch",
+                                [
+                                  [
+                                    "create",
+                                    "Task",
+                                    {
+                                      "title": "@payload.title"
+                                    }
+                                  ]
+                                ],
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_T_VIEWER_STEP_NONE_WAIVED",
+                      "path": "orbitals.Tasks.traits.Water",
+                      "message": "Trait 'Water' persists create Task in a viewer's step, but Task declares `@create none`, which admits nobody but the program: the write is refused on every run (EXEC-FIELD-6)",
+                      "suggestion": "State who may create Task with a predicate (or `anyone`), or make the write from a boot-only trait or one stating the `stepOwner` program",
+                      "severity": "error",
+                      "entity": "Task",
+                      "field": ""
                     }
                   ]
                 }

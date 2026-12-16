@@ -7,10 +7,10 @@ orbital RecordStoreOrbital {
     type RecordSaveFailed = Event { error : string, code : string } "Internal: a create, update or delete failed to persist."
 
   entity StoredRecord [persistent: stored_records] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string @description "A user-facing name for the record." @synonyms "title, label" = ""
     description : string @description "Free text about the record." @synonyms "details, notes" = ""

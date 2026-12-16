@@ -59,8 +59,10 @@ orbital AgentTraceOrbital {
   type AgentRunStepsLoaded = Event { data : [AgentRunStep]! } "Fired when an opened run's steps finish loading"
 
   entity AgentRun [persistent: agentRuns] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     ownerId : @user! @description "Whose request this run answered (the real @user). Reads are scoped to it." @synonyms "user, owner, account"
     outcome : "answered" | "failed" @description "Whether the assistant answered." @synonyms "result, status" = answered
@@ -76,8 +78,10 @@ orbital AgentTraceOrbital {
   }
 
   entity AgentRunStep [persistent: agentRunSteps] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, as for AgentRun."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["runId", "ownerId"], orderBy: "position" }
     id : string!
     ownerId : @user! @description "Whose run this step belongs to (the real @user)." @synonyms "user, owner"

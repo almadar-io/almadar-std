@@ -28,9 +28,9 @@ orbital FixtureData {
   entity Person [persistent: people, identity] {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
-    @create none "A test fixture: the seed goldens write the roster before any viewer owns a row."
+    @create anyone
 
-    @read public "A test fixture: its rows are read by the test alone."
+    @read none "A test fixture: the seed goldens read its rows as the program, never as a viewer."
     id : string!
     role : string = ""
   }
@@ -39,7 +39,7 @@ orbital FixtureData {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
 
-    @read public "A test fixture: its rows are read by the test alone."
+    @read none "A test fixture: the seed goldens read its rows as the program, never as a viewer."
     @create (= @user.role "agent")
     id : string!
   }
@@ -48,32 +48,32 @@ orbital FixtureData {
     @update (!= @user.id "anonymous")
     @delete (!= @user.id "anonymous")
 
-    @read public "A test fixture: its rows are read by the test alone."
+    @read none "A test fixture: the seed goldens read its rows as the program, never as a viewer."
     @create (= @user.role "agent")
     id : string!
   }
 
   entity Tag [persistent: tags] {
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
-    @read public "A test fixture: its rows are read by the test alone."
+    @create anyone
+    @read none "A test fixture: the seed goldens read its rows as the program, never as a viewer."
     id : string!
   }
 
   entity Counter [runtime] {
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
-    @read public "A test fixture: its rows are read by the test alone."
+    @create anyone
+    @read true
     id : string!
   }
 
   entity Note [persistent: notes] {
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
-    @read public "A test fixture: its rows are read by the test alone."
+    @create anyone
+    @read none "A test fixture: the seed goldens read its rows as the program, never as a viewer."
     id : string!
   }
 
   entity Doc [persistent: docs] {
     @read (= @user.id (object/get @entity authorId))
-    @create none "A test fixture: the seed goldens create its rows with no signed-in viewer."
+    @create anyone
     id : string!
     authorId : Person
   }

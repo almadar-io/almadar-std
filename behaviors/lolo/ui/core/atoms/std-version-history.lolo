@@ -34,8 +34,10 @@ orbital RevisionOrbital {
   }
 
   entity Revision [persistent: revisions] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     documentId : string! @description "Unique identifier for the associated document." @synonyms "reference, identifier, source" @mock "Document Id 1, Document Id 1, Document Id 2, Document Id 3, Document Id 2, Document Id 1"
     documentType : string! @description "Specifies the kind of document this revision belongs to." @synonyms "type, kind, category" @mock "proposal, proposal, contract, brief, contract, proposal"

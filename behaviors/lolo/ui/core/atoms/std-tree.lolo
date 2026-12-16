@@ -16,8 +16,10 @@ orbital TreeNodeOrbital {
     type TreeNodeLoadFailed = Event { error : string, code : string } "Fired when the tree node collection fails to load"
 
   entity TreeNode [persistent: treenodes] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     name : string! @description "The descriptive label for this node." @synonyms "label, title, text"
     parentId : string @description "Reference to the parent node in the hierarchy; empty marks a root." @synonyms "parent, superior, ancestor" = ""

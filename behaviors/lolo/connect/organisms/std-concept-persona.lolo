@@ -32,9 +32,10 @@ orbital ConceptPersonaOrbital {
   }
 
   entity ConceptPersonaCache [persistent: concept-personas] {
-    @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @update none "A program that holds these rows signs no one in, so any visitor may update them."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     name : string
     description : string

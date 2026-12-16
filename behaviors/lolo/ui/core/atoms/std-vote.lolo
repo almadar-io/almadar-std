@@ -12,10 +12,10 @@ orbital VoteOrbital {
     type VoteCastFailed = Event { error : string, code : string } "Fired when persisting a vote fails"
 
   entity Vote [persistent: votes] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     targetId : string! @description "Identifier for the item being voted on." @synonyms "reference, item, subject"
     voterId : string! @description "Unique identifier of the user casting the vote." @synonyms "user, author, participant"

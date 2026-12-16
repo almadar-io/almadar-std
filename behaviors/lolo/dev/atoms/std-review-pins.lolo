@@ -23,9 +23,10 @@ type ReviewPinState = { pin : string!, status : string!, label : string!, detail
 
 orbital ReviewPinsOrbital {
   entity ReviewPin [persistent: review_pins] {
-    @create none "A substrate atom: the composing program decides who may leave a pin, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who may change a pin, so this atom states no updater of its own."
-    @read none "A substrate atom: the composing program scopes who reads the pins of a subject."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
     route : string! @description "The route of the reviewed view the pin was left on." @synonyms "page, screen, path" = ""

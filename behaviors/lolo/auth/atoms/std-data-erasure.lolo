@@ -28,10 +28,10 @@ orbital DataErasureOrbital {
     type ExecuteErasure = Event { requestId : string, targetEntity : string, subjectId : string } "Per-request: the target atom performs the actual delete / PII scrub."
 
   entity ErasureRequest [persistent: erasure_requests] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     subjectId : string @description "Unique identifier for the data subject." @synonyms "data subject ID, identifier, user ID" = ""
     targetEntity : string @description "The entity or system affected by the erasure request." @synonyms "affected entity, target system, destination" = ""

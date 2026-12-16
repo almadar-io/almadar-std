@@ -20,9 +20,10 @@ orbital SocialGraphOrbital {
   expects entity Learner [identity]
 
   entity NodePresence [persistent: node_presence] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     nodeKey : string @description "The node the member was on, as kind:id." @synonyms "topic key, node" = ""
     memberId : string @description "The member who was there." @synonyms "learner, user" = ""
@@ -37,9 +38,9 @@ orbital SocialGraphOrbital {
   }
 
   entity PeerToken [persistent: peer_tokens] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
-    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     peerId : string @description "The member the token stands for." @synonyms "peer, target" = ""
@@ -49,9 +50,10 @@ orbital SocialGraphOrbital {
   }
 
   entity SocialConnection [persistent: social_connections] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     callerId : string @description "The member who opened the connection." @synonyms "opener, caller" = ""
     peerId : string @description "The member on the other side." @synonyms "peer, other member" = ""
@@ -101,9 +103,10 @@ orbital SocialGraphOrbital {
   }
 
   entity SocialMessage [persistent: social_messages] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["connectionId"], orderBy: "sentAt:desc" }
     id : string!
     connectionId : SocialConnection? @description "The connection the message belongs to." @synonyms "conversation" = null
@@ -117,9 +120,10 @@ orbital SocialGraphOrbital {
   }
 
   entity Contact [persistent: social_contacts] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= @user.program true) (= @entity.ownerId @user.id) (and (!= @entity.contactId "") (= @entity.contactId @user.id)))
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     ownerId : Learner @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
     contactId : Learner @update server "written by the invite accept step, which runs as the program session" @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
@@ -145,9 +149,10 @@ orbital SocialGraphOrbital {
   }
 
   entity Follow [persistent: social_follows] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     followerId : string @description "The member who follows." @synonyms "follower" = ""
     followedId : string @description "The member being followed." @synonyms "followed, followee" = ""
@@ -155,9 +160,10 @@ orbital SocialGraphOrbital {
   }
 
   entity PublicProfile [persistent: social_public_profiles] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     memberId : string @description "The member the profile belongs to." @synonyms "owner, member" = ""
     displayName : string @description "The name shown on the profile." @synonyms "shown name" = ""

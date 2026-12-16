@@ -25,9 +25,10 @@ orbital NotifyOnEventOrbital {
 
   entity NotificationRecord [persistent: notifications] {
 
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (= (object/get @entity recipient) @user.id))
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     @index { fields: ["recipient", "read"] }
     id : string!
     recipient : @user? @description "The person the notification is for; an address that is no one's account when it was sent to one." @synonyms "user, target, receiver, destination" = null
@@ -86,9 +87,9 @@ orbital NotifyOnEventOrbital {
 
   entity NotificationPreference [persistent: notificationPreferences] {
     @read (or (= @user.roster false) (= (object/get @entity personId) @user.id) (array/includes (default @user.permissions []) "notifications:manage"))
-    @create (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     personId : string! @description "Owner of this preference row." @synonyms "user, owner, account" @mock "Person Id 1, Person Id 2, Person Id 3, Person Id 4, Person Id 5, Person Id 6"
     eventKey : string @description "Event key this preference applies to (matches the listener's eventKey); blank = all events." @synonyms "event, trigger, subscription" = ""
@@ -104,9 +105,9 @@ orbital NotifyOnEventOrbital {
 
   entity NotificationMute [persistent: notificationMutes] {
     @read server "The notify gates read other people's delivery choices to decide whether to notify them; NotificationPreference is owner-or-manage, so the gates read this row, written by the preference save in the same batch."
-    @create (or (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.roster false) (!= @user.role "anonymous"))
-    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     personId : string! @description "The person whose delivery choice this row mirrors." @synonyms "user, recipient, owner, account"
     eventKey : string @description "Event key the choice applies to; blank = all events." @synonyms "event, trigger, topic, subscription" = ""
@@ -120,9 +121,10 @@ orbital NotifyOnEventOrbital {
 
   entity PushSubscription [persistent: pushSubscriptions] {
 
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read server "Read only by the notifier on the server to send pushes; a subscription holds a device token, so no viewer lists them."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     userId : string @description "Owner of this browser push subscription." @synonyms "user, owner, account" = ""
     kind : "webpush" | "fcm" | "apns" @description "The push service this subscription belongs to: webpush (a browser), fcm (Android) or apns (iOS)." @synonyms "push service, platform" = webpush

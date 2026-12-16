@@ -13,8 +13,10 @@ type FilmTracedDispatch = { seq : number!, outcomes : [FilmTracedOutcome]!, step
 
 orbital FilmRecorderOrbital {
   entity FilmDispatch [persistent: film_dispatches] {
-    @create none "A substrate atom: the composing program decides who may record, so this atom states no creator of its own."
-    @read none "A substrate atom: the composing program scopes who reads the recorded films."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     film : string @description "The film this dispatch was recorded for." = ""
     seq : number @description "The dispatch's sequence number on the kernel that traced it." = 0

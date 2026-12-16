@@ -9,8 +9,10 @@ orbital ESignRequestOrbital {
     type ESignRequestLoadFailed = Event { error : string, code : string }
 
   entity ESignRequest [persistent: esignrequests] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     documentId : string! @description "Unique identifier for the associated document." @synonyms "document reference, file ID"
     documentName : string @description "The name of the document being requested for signature." @synonyms "filename, document title, file name" = ""
