@@ -1,0 +1,207 @@
+{
+  "atom": "store/atoms/std-row-store-postgres.lolo",
+  "trait": "RowStoreDriver",
+  "cases": [
+    {
+      "id": "G-CROSS-1201: the driver as shipped bounds its open sessions, so an ask waits on the gate for one of 8 slots",
+      "steps": [
+        {
+          "event": "PG_OPEN",
+          "payload": {},
+          "from": "connecting",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "read"
+          },
+          "expect": {
+            "state": "connecting",
+            "emits": [
+              {
+                "event": "PG_SLOT_ASK",
+                "payload": {
+                  "key": "k",
+                  "limit": 8
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1201: the driver as shipped keeps at most 8 idle sessions: a ninth is terminated, not parked",
+      "steps": [
+        {
+          "event": "PG_POOL_COUNTED",
+          "payload": {
+            "value": {
+              "entries": [
+                {
+                  "key": "postgres://u@h:5432/d#0",
+                  "value": {
+                    "sock": 10,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#1",
+                  "value": {
+                    "sock": 11,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#2",
+                  "value": {
+                    "sock": 12,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#3",
+                  "value": {
+                    "sock": 13,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#4",
+                  "value": {
+                    "sock": 14,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#5",
+                  "value": {
+                    "sock": 15,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#6",
+                  "value": {
+                    "sock": 16,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#7",
+                  "value": {
+                    "sock": 17,
+                    "uses": 1
+                  }
+                }
+              ]
+            }
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "parked": 5,
+            "parkKey": "postgres://u@h:5432/d#x",
+            "uses": 1
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "os/send"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1201 control: under 8 idle sessions an ended session is parked",
+      "steps": [
+        {
+          "event": "PG_POOL_COUNTED",
+          "payload": {
+            "value": {
+              "entries": [
+                {
+                  "key": "postgres://u@h:5432/d#0",
+                  "value": {
+                    "sock": 10,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#1",
+                  "value": {
+                    "sock": 11,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#2",
+                  "value": {
+                    "sock": 12,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#3",
+                  "value": {
+                    "sock": 13,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#4",
+                  "value": {
+                    "sock": 14,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#5",
+                  "value": {
+                    "sock": 15,
+                    "uses": 1
+                  }
+                },
+                {
+                  "key": "postgres://u@h:5432/d#6",
+                  "value": {
+                    "sock": 16,
+                    "uses": 1
+                  }
+                }
+              ]
+            }
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "parked": 5,
+            "parkKey": "postgres://u@h:5432/d#x",
+            "uses": 1
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "kv/put"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

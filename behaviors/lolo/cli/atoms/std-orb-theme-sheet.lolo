@@ -1,6 +1,6 @@
 app std-orb-theme-sheet [
   version: "1.0.0",
-  description: "std-orb-theme-sheet — the one owner of how a program's themes sheet reaches `generate`. THEME_SHEET_GENERATE { generate } asks program/eval for generate { path, themeInputs: true } (the themes the program declares and the default preset it carries), has the composed std-theme-boot program paint the sheet (THEME_SHEET_BOOT, answered by its THEME_SHEET), and runs generate again with the options and the painted sheet as `themeSheet` (a generate without one is refused). It answers THEME_SHEET_GENERATED { value } with generate's answer, or THEME_SHEET_REFUSED { error }. std-orb-compile, std-orb-serve-handoff and std-program-export compose it, each with `orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital` listening to THEME_SHEET_BOOT and wiring Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED."
+  description: "std-orb-theme-sheet — the one owner of how a program's themes sheet reaches `generate` and `program/print`. THEME_SHEET_GENERATE { generate } asks program/eval for generate { path, themeInputs: true } (the themes the program declares and the default preset it carries), has the composed std-theme-boot program paint the sheet (THEME_SHEET_BOOT, answered by its THEME_SHEET), and runs generate again with the options and the painted sheet as `themeSheet` (a generate without one is refused). It answers THEME_SHEET_GENERATED { value } with generate's answer, or THEME_SHEET_REFUSED { error }. std-orb-compile, std-orb-serve-handoff and std-program-export compose it, each with `orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital` listening to THEME_SHEET_BOOT and wiring Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED."
 ]
 type TokDensitySpacing = { space0 : string?, space1 : string?, space2 : string?, space3 : string?, space4 : string?, space5 : string?, space6 : string?, space7 : string?, space8 : string?, space9 : string?, space10 : string?, space11 : string?, space12 : string? }
 type TokDensity = { spacing : TokDensitySpacing?, buttonHeightSm : string?, buttonHeightMd : string?, buttonHeightLg : string?, inputHeightSm : string?, inputHeightMd : string?, inputHeightLg : string?, rowHeightCompact : string?, rowHeightNormal : string?, rowHeightSpacious : string?, cardPaddingSm : string?, cardPaddingMd : string?, cardPaddingLg : string?, dialogPadding : string?, sectionGap : string? }
@@ -50,6 +50,8 @@ type ThemeVariants = { dark : ThemeTokens }
 type ThemeDefinition = { name : string!, tokens : ThemeTokens!, variants : ThemeVariants }
 type ThemeInputsAnswer = { declared : [ThemeDefinition]!, defaults : [ThemeDefinition]! }
 type GenerateOptions = { path : string!, output : string!, shell : string!, mode : string, frontend : string, backend : string, backendUrl : string, renderer : string, patterns : string, devLogs : boolean, webClient : boolean, shellOrigin : string, host : string, emitOrb : string, source : string }
+type PrintOptions = { target : string!, path : string!, section : string?, output : string?, format : string?, only : string?, map : boolean?, inspectSource : string?, documentVersion : number?, unit : string?, out : string?, signKey : string?, keyId : string? }
+type PrintAnswer = { text : string!, stderr : string! }
 type GenerateAnswer = { lines : [string]!, files : number!, warnings : [string]!, nextSteps : [string]! }
 
 orbital ThemeSheetOrbital {
@@ -57,6 +59,7 @@ orbital ThemeSheetOrbital {
     id : string!
     generate : GenerateOptions = { path: "", output: "", shell: "" }
     definitions : [ThemeDefinition] = []
+    print : PrintOptions? @description "The program/print options of a THEME_SHEET_PRINT in flight (null while generating): the sheet is carried into the print instead of generate." = null
   }
 
   trait ThemeSheet -> ThemeSheetRun {
@@ -66,7 +69,11 @@ orbital ThemeSheetOrbital {
       INIT -> idle
       THEME_SHEET_GENERATE -> inputs
         (set @entity.generate ?generate)
+        (set @entity.print null)
         (program/eval null { generate: { path: ?generate.path, themeInputs: true } } { key: "themes" emit: { success: THEME_SHEET_INPUTS, failure: THEME_SHEET_FAILED } })
+      THEME_SHEET_PRINT -> inputs
+        (set @entity.print ?print)
+        (program/eval null { generate: { path: ?print.path, themeInputs: true } } { key: "themes" emit: { success: THEME_SHEET_INPUTS, failure: THEME_SHEET_FAILED } })
     }
 
     state inputs {
@@ -80,8 +87,20 @@ orbital ThemeSheetOrbital {
 
     state booting {
       INIT -> booting
-      THEME_SHEET_PAINTED -> building
+      THEME_SHEET_PAINTED -> printing when (!= @entity.print null)
+        (program/print null (object/merge @entity.print { themeSheet: { css: ?css, files: ?files, blocks: ?blocks, themes: ?themes, definitions: @entity.definitions } }) { key: "print" emit: { success: THEME_SHEET_PRINT_DONE, failure: THEME_SHEET_FAILED } })
+      THEME_SHEET_PAINTED -> building when (= @entity.print null)
         (program/eval null { generate: (object/merge @entity.generate { themeSheet: { css: ?css, files: ?files, blocks: ?blocks, themes: ?themes, definitions: @entity.definitions } }) } { key: "compile" emit: { success: THEME_SHEET_BUILT, failure: THEME_SHEET_FAILED } })
+    }
+
+    state printing {
+      INIT -> printing
+      THEME_SHEET_PRINT_DONE -> idle
+        (set @entity.print null)
+        (emit THEME_SHEET_PRINTED { value: ?value })
+      THEME_SHEET_FAILED -> idle
+        (set @entity.print null)
+        (emit THEME_SHEET_REFUSED { error: (default ?error "") })
     }
 
     state building {
@@ -98,6 +117,16 @@ orbital ThemeSheetOrbital {
       }
         @description "generate's answer for the program, written with the themes sheet std-theme-boot painted."
         @tier "primary"
+      THEME_SHEET_PRINTED -> external {
+        value : PrintAnswer!
+      }
+        @description "THEME_SHEET_PRINT's answer: what program/print printed, written with the themes sheet std-theme-boot painted."
+        @tier "primary"
+      THEME_SHEET_PRINT_DONE {
+        value : PrintAnswer!
+      }
+        @description "program/print: the stdout and stderr text."
+        @tier "internal"
       THEME_SHEET_REFUSED -> external {
         error : string!
       }
@@ -130,6 +159,9 @@ orbital ThemeSheetOrbital {
       THEME_SHEET_GENERATE { generate : GenerateOptions! }
         @description "Generate the program at generate.path with its themes sheet."
         @synonyms "generate with themes sheet"
+      THEME_SHEET_PRINT { print : PrintOptions! }
+        @description "program/print the program at print.path with its themes sheet (G-STD-690: orb emit ts writes the client runtime files, which carry it)."
+        @synonyms "print with themes sheet, emit with themes sheet"
       THEME_SHEET_PAINTED { css : string!  files : [string]!  blocks : [ThemeBlock]!  themes : [string]! }
         @description "std-theme-boot's THEME_SHEET: the whole themes sheet, the font files its themes name and each painted theme's block."
     }

@@ -446,6 +446,130 @@
       ]
     },
     {
+      "id": "G-CROSS-1201: a 200 answer carrying a failed server effect is sampled as failed",
+      "entity": {
+        "clientId": "c0",
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          },
+          {
+            "label": "q",
+            "method": "GET",
+            "path": "/y",
+            "body": ""
+          }
+        ],
+        "prefix": "/apps/a",
+        "thinkMs": 500,
+        "stream": true,
+        "headers": [
+          {
+            "name": "authorization",
+            "value": "Bearer t0"
+          }
+        ],
+        "label": "p"
+      },
+      "steps": [
+        {
+          "trait": "LoadVu",
+          "from": "waiting",
+          "event": "VU_REPLIED",
+          "payload": {
+            "key": "vu0",
+            "status": 200,
+            "body": "{\"success\":true,\"effectResults\":[{\"effect\":\"fetch\",\"success\":false,\"error\":\"too many clients already\"}]}"
+          },
+          "expect": {
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LOAD_SAMPLE",
+                "payload": {
+                  "label": "p",
+                  "status": 200,
+                  "failed": true
+                }
+              },
+              {
+                "event": "VU_THINK",
+                "payload": {
+                  "key": "vu0",
+                  "delayMs": 500
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1201 control: a 200 answer whose effects all succeeded is sampled as not failed",
+      "entity": {
+        "clientId": "c0",
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          },
+          {
+            "label": "q",
+            "method": "GET",
+            "path": "/y",
+            "body": ""
+          }
+        ],
+        "prefix": "/apps/a",
+        "thinkMs": 500,
+        "stream": true,
+        "headers": [
+          {
+            "name": "authorization",
+            "value": "Bearer t0"
+          }
+        ],
+        "label": "p"
+      },
+      "steps": [
+        {
+          "trait": "LoadVu",
+          "from": "waiting",
+          "event": "VU_REPLIED",
+          "payload": {
+            "key": "vu0",
+            "status": 200,
+            "body": "{\"success\":true,\"effectResults\":[{\"effect\":\"fetch\",\"success\":true}]}"
+          },
+          "expect": {
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LOAD_SAMPLE",
+                "payload": {
+                  "label": "p",
+                  "status": 200,
+                  "failed": false
+                }
+              },
+              {
+                "event": "VU_THINK",
+                "payload": {
+                  "key": "vu0",
+                  "delayMs": 500
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control: with no think time the next request is sent at once",
       "entity": {
         "clientId": "c0",

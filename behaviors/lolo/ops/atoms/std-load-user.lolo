@@ -8,6 +8,8 @@ uses Delay from "std/behaviors/std-delay"
 type HttpHeader = { name : string!, value : string! }
 type LoadRequest = { label : string!, method : string!, path : string!, body : string! }
 type LoadTicket = { ticket : string }
+type LoadEffectResult = { success : boolean? }
+type LoadAnswer = { effectResults : [LoadEffectResult]? }
 
 orbital LoadUserOrbital {
   entity LoadUser [runtime] {
@@ -166,11 +168,11 @@ orbital LoadUserOrbital {
       VU_STREAM_LOST -> ticketing
         (set @entity.streamLost @entity.stream)
       VU_REPLIED -> sending when (!= (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "") "")
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status, failed: false })
         (emit LOAD_HTTP_SEND { key: (str/concat @payload.key "/s"), method: "GET", target: (str/concat @entity.prefix "/api/events?ticket=" (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "")), headers: @entity.headers, body: (bytes/from-string ""), stream: "sse" })
         (emit VU_NEXT { vu: @payload.key })
       VU_REPLIED -> idle when (= (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "") "")
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: (if (and (>= @payload.status 200) (< @payload.status 400)) 500 @payload.status) })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: (if (and (>= @payload.status 200) (< @payload.status 400)) 500 @payload.status), failed: false })
         (emit LOAD_HTTP_CANCEL { key: (str/concat @payload.key "/s") })
         (set @entity.clientId "")
         (set @entity.journey [])
@@ -184,7 +186,7 @@ orbital LoadUserOrbital {
         (set @entity.streamLost false)
         (set @entity.headers [])
       VU_FAILED -> idle
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0 })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0, failed: false })
         (emit LOAD_HTTP_CANCEL { key: (str/concat @payload.key "/s") })
         (set @entity.clientId "")
         (set @entity.journey [])
@@ -240,22 +242,22 @@ orbital LoadUserOrbital {
       VU_STREAM_LOST -> waiting
         (set @entity.streamLost @entity.stream)
       VU_REPLIED -> thinking when (> @entity.thinkMs 0)
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status, failed: (array/some (default (object/get (default (json/parse @payload.body LoadAnswer) { effectResults: [] }) "effectResults") []) (fn r (= (object/get @r "success") false))) })
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_THINK { key: @payload.key, delayMs: @entity.thinkMs })
       VU_REPLIED -> sending when (<= @entity.thinkMs 0)
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status, failed: (array/some (default (object/get (default (json/parse @payload.body LoadAnswer) { effectResults: [] }) "effectResults") []) (fn r (= (object/get @r "success") false))) })
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_NEXT { vu: @payload.key })
       VU_FAILED -> thinking when (> @entity.thinkMs 0)
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0 })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0, failed: false })
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_THINK { key: @payload.key, delayMs: @entity.thinkMs })
       VU_FAILED -> sending when (<= @entity.thinkMs 0)
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0 })
+        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0, failed: false })
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_NEXT { vu: @payload.key })
@@ -293,8 +295,9 @@ orbital LoadUserOrbital {
         label : string!
         ms : number!
         status : number!
+        failed : boolean!
       }
-        @description "Internal: one answered request, for the ramp."
+        @description "Internal: one answered request, for the ramp; failed is true when a 2xx answer carried a server effect that failed (a store fetch refused inside the answer, G-CROSS-1201)."
         @tier "internal"
       VU_NEXT {
         vu : string!

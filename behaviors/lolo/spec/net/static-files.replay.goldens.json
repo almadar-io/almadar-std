@@ -662,6 +662,148 @@
           }
         }
       ]
+    },
+    {
+      "id": "G-CROSS-1138: under AUTH_PROVIDER oidc an unset GOOGLE_CLIENT_ID is refused by name, never a silent 404",
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "authIssuer": "https://issuer",
+        "authApp": "app",
+        "authReading": "GOOGLE_CLIENT_ID"
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_GOOGLE",
+          "payload": {
+            "value": {
+              "value": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AUTH_ENV_UNSET",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "STATIC_MISSING"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1138: the refusal answers 503 for its own request",
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "authReading": "OIDC_AUDIENCE"
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_UNSET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 503
+                }
+              },
+              {
+                "event": "REQUEST_ANSWERED",
+                "payload": {
+                  "requestId": 7,
+                  "status": 503
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1138: reading the issuer under oidc names it, so an unset issuer is refused by name",
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_PROVIDER",
+          "payload": {
+            "value": {
+              "value": "oidc"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "STATIC_MISSING"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1138 control: an app that declares no oidc provider answers an empty 404",
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_PROVIDER",
+          "payload": {
+            "value": {
+              "value": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STATIC_MISSING",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

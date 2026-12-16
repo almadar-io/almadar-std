@@ -1,0 +1,161 @@
+{
+  "atom": "cli/atoms/std-orb-theme-sheet.lolo",
+  "trait": "ThemeSheet",
+  "cases": [
+    {
+      "id": "G-STD-690: a print asks for the program's themes first",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "THEME_SHEET_PRINT",
+          "payload": {
+            "print": {
+              "target": "ts",
+              "path": "/w/a.lolo"
+            }
+          },
+          "expect": {
+            "state": "inputs",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "program/eval"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-690: the painted sheet is carried into program/print, not generate",
+      "steps": [
+        {
+          "from": "booting",
+          "event": "THEME_SHEET_PAINTED",
+          "payload": {
+            "css": "a{}",
+            "files": [],
+            "blocks": [],
+            "themes": [
+              "t"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "print": {
+              "target": "ts",
+              "path": "/w/a.lolo"
+            },
+            "definitions": []
+          },
+          "expect": {
+            "state": "printing",
+            "effects": [
+              {
+                "type": "program/print"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-690 control: with no print in flight the painted sheet goes to generate",
+      "steps": [
+        {
+          "from": "booting",
+          "event": "THEME_SHEET_PAINTED",
+          "payload": {
+            "css": "a{}",
+            "files": [],
+            "blocks": [],
+            "themes": [
+              "t"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "print": null,
+            "definitions": []
+          },
+          "expect": {
+            "state": "building",
+            "effects": [
+              {
+                "type": "program/eval"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-690: the print's text is answered and the print cleared",
+      "steps": [
+        {
+          "from": "printing",
+          "event": "THEME_SHEET_PRINT_DONE",
+          "payload": {
+            "value": {
+              "text": "x",
+              "stderr": ""
+            }
+          },
+          "entity": {
+            "id": "r",
+            "print": {
+              "target": "ts",
+              "path": "/w/a.lolo"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "THEME_SHEET_PRINTED",
+                "payload": {
+                  "value": {
+                    "text": "x",
+                    "stderr": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-STD-690: a refused print is answered as refused",
+      "steps": [
+        {
+          "from": "printing",
+          "event": "THEME_SHEET_FAILED",
+          "payload": {
+            "error": "bad"
+          },
+          "entity": {
+            "id": "r",
+            "print": {
+              "target": "ts",
+              "path": "/w/a.lolo"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "THEME_SHEET_REFUSED",
+                "payload": {
+                  "error": "bad"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

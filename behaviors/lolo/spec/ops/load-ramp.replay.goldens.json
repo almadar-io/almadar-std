@@ -435,6 +435,7 @@
                     "http4xx": 1,
                     "http5xx": 1,
                     "transport": 0,
+                    "failed": 0,
                     "rps": 10,
                     "p50": 50,
                     "p90": 90,
@@ -511,6 +512,7 @@
                     "http4xx": 0,
                     "http5xx": 0,
                     "transport": 0,
+                    "failed": 0,
                     "rps": 0,
                     "p50": 0,
                     "p90": 0,
@@ -573,7 +575,8 @@
           "payload": {
             "label": "p",
             "ms": 12,
-            "status": 503
+            "status": 503,
+            "failed": false
           },
           "expect": {
             "state": "running",
@@ -600,6 +603,189 @@
                     "http4xx": 0,
                     "http5xx": 1,
                     "transport": 0,
+                    "failed": 0,
+                    "rps": 1,
+                    "p50": 12,
+                    "p90": 12,
+                    "p95": 12,
+                    "p99": 12,
+                    "max": 12
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1201: a 200 answer that carried a failed store fetch counts as failed, never ok",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          2
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [
+          {
+            "headers": [
+              {
+                "name": "authorization",
+                "value": "Bearer t0"
+              }
+            ]
+          },
+          {
+            "headers": [
+              {
+                "name": "authorization",
+                "value": "Bearer t1"
+              }
+            ]
+          }
+        ],
+        "vusUp": 2
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "SAMPLE",
+          "payload": {
+            "label": "p",
+            "ms": 12,
+            "status": 200,
+            "failed": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": []
+          }
+        },
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "emits": [
+              {
+                "event": "LOAD_STEP_DONE",
+                "payload": {
+                  "key": "r",
+                  "result": {
+                    "step": 0,
+                    "vus": 2,
+                    "requests": 1,
+                    "ok": 0,
+                    "http4xx": 0,
+                    "http5xx": 0,
+                    "transport": 0,
+                    "failed": 1,
+                    "rps": 1,
+                    "p50": 12,
+                    "p90": 12,
+                    "p95": 12,
+                    "p99": 12,
+                    "max": 12
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-1201 control: a 200 answer with no failed effect counts as ok",
+      "entity": {
+        "runKey": "r",
+        "steps": [
+          2
+        ],
+        "stepIndex": 0,
+        "stepMs": 1000,
+        "thinkMs": 0,
+        "journey": [
+          {
+            "label": "p",
+            "method": "POST",
+            "path": "/x/{client}",
+            "body": "{\"c\":\"{client}\"}"
+          }
+        ],
+        "prefix": "/apps/a",
+        "stream": true,
+        "identities": [
+          {
+            "headers": [
+              {
+                "name": "authorization",
+                "value": "Bearer t0"
+              }
+            ]
+          },
+          {
+            "headers": [
+              {
+                "name": "authorization",
+                "value": "Bearer t1"
+              }
+            ]
+          }
+        ],
+        "vusUp": 2
+      },
+      "steps": [
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "SAMPLE",
+          "payload": {
+            "label": "p",
+            "ms": 12,
+            "status": 200,
+            "failed": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": []
+          }
+        },
+        {
+          "trait": "LoadRamp",
+          "from": "running",
+          "event": "STEP_END",
+          "payload": {},
+          "expect": {
+            "state": "pausing",
+            "emits": [
+              {
+                "event": "LOAD_STEP_DONE",
+                "payload": {
+                  "key": "r",
+                  "result": {
+                    "step": 0,
+                    "vus": 2,
+                    "requests": 1,
+                    "ok": 1,
+                    "http4xx": 0,
+                    "http5xx": 0,
+                    "transport": 0,
+                    "failed": 0,
                     "rps": 1,
                     "p50": 12,
                     "p90": 12,
@@ -662,7 +848,8 @@
           "payload": {
             "label": "p",
             "ms": 12,
-            "status": 200
+            "status": 200,
+            "failed": false
           },
           "expect": {
             "state": "pausing",
@@ -838,6 +1025,7 @@
             "http4xx": 0,
             "http5xx": 0,
             "transport": 0,
+            "failed": 0,
             "rps": 3,
             "p50": 5,
             "p90": 5,
@@ -979,6 +1167,7 @@
             "http4xx": 0,
             "http5xx": 0,
             "transport": 0,
+            "failed": 0,
             "rps": 3,
             "p50": 5,
             "p90": 5,
@@ -1012,6 +1201,7 @@
                       "http4xx": 0,
                       "http5xx": 0,
                       "transport": 0,
+                      "failed": 0,
                       "rps": 3,
                       "p50": 5,
                       "p90": 5,
@@ -1700,6 +1890,7 @@
                 "http4xx": 0,
                 "http5xx": 0,
                 "transport": 0,
+                "failed": 0,
                 "rps": 10,
                 "p50": 30,
                 "p90": 90,
@@ -1715,6 +1906,7 @@
                 "http4xx": 10,
                 "http5xx": 0,
                 "transport": 0,
+                "failed": 0,
                 "rps": 20,
                 "p50": 60,
                 "p90": 300,
@@ -1730,6 +1922,7 @@
                 "http4xx": 2,
                 "http5xx": 0,
                 "transport": 0,
+                "failed": 0,
                 "rps": 12,
                 "p50": 20,
                 "p90": 70,
@@ -1745,6 +1938,7 @@
                 "http4xx": 0,
                 "http5xx": 0,
                 "transport": 0,
+                "failed": 0,
                 "rps": 19,
                 "p50": 50,
                 "p90": 200,
@@ -1760,6 +1954,7 @@
                 "http4xx": 0,
                 "http5xx": 0,
                 "transport": 0,
+                "failed": 0,
                 "rps": 11,
                 "p50": 40,
                 "p90": 110,
@@ -1863,6 +2058,7 @@
                 "http4xx": 0,
                 "http5xx": 0,
                 "transport": 20,
+                "failed": 0,
                 "rps": 0.5,
                 "p50": 2,
                 "p90": 3,
@@ -1878,6 +2074,7 @@
                 "http4xx": 0,
                 "http5xx": 0,
                 "transport": 20,
+                "failed": 0,
                 "rps": 0.5,
                 "p50": 2,
                 "p90": 3,

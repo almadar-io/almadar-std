@@ -5,14 +5,18 @@ app std-orb-emit [
 ]
 uses Spec from "almadar-std/orb-emit"
 uses Args from "std/behaviors/std-args"
+uses ThemesBoot from "std/behaviors/std-theme-boot"
+uses Sheet from "std/behaviors/std-orb-theme-sheet"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type EmitAnswer = { text : string!, stderr : string! }
+type EmitPrint = { target : string!, path : string!, section : string?, output : string?, format : string?, only : string?, map : boolean?, inspectSource : string?, documentVersion : number?, unit : string?, out : string?, signKey : string?, keyId : string? }
 
 orbital OrbEmitOrbital {
   entity EmitRun [runtime] {
     id : string!
     cwd : string = ""
+    print : EmitPrint @description "The program/print options the words name, held while a ts emit paints the program's themes sheet." = { target: "", path: "" }
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -99,9 +103,18 @@ orbital OrbEmitOrbital {
 
     state idle {
       INIT -> idle
-      EMIT_START -> emitting
+      EMIT_START -> preparing
         (set @entity.cwd @payload.cwd)
-        (program/print null (object/merge { target: (array/first @payload.positionals), path: (if (os/path-is-absolute (default (array/first (array/slice @payload.positionals 1)) "")) (default (array/first (array/slice @payload.positionals 1)) "") (os/path-join @entity.cwd (default (array/first (array/slice @payload.positionals 1)) ""))) } (if (object/has @payload.flags "section") { section: (default (array/first (object/get @payload.flags "section")) "") } {}) (if (object/has @payload.flags "output") { output: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "output")) "")) (default (array/first (object/get @payload.flags "output")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "output")) ""))) } {}) (if (object/has @payload.flags "format") { format: (default (array/first (object/get @payload.flags "format")) "") } {}) (if (object/has @payload.flags "only") { only: (default (array/first (object/get @payload.flags "only")) "") } {}) (if (object/has @payload.flags "map") { map: true } {}) (if (object/has @payload.flags "inspect-source") { inspectSource: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "inspect-source")) "")) (default (array/first (object/get @payload.flags "inspect-source")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "inspect-source")) ""))) } {}) (if (object/has @payload.flags "document-version") { documentVersion: (str/to-int (default (array/first (object/get @payload.flags "document-version")) "")) } {}) (if (object/has @payload.flags "unit") { unit: (default (array/first (object/get @payload.flags "unit")) "") } {}) (if (object/has @payload.flags "out") { out: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "out")) "")) (default (array/first (object/get @payload.flags "out")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "out")) ""))) } {}) (if (object/has @payload.flags "sign-key") { signKey: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "sign-key")) "")) (default (array/first (object/get @payload.flags "sign-key")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "sign-key")) ""))) } {}) (if (object/has @payload.flags "key-id") { keyId: (default (array/first (object/get @payload.flags "key-id")) "") } {})) { key: "emit" emit: { success: EMIT_RENDERED, failure: EMIT_REFUSED } })
+        (set @entity.print (object/merge { target: (default (array/first @payload.positionals) ""), path: (if (os/path-is-absolute (default (array/first (array/slice @payload.positionals 1)) "")) (default (array/first (array/slice @payload.positionals 1)) "") (os/path-join @entity.cwd (default (array/first (array/slice @payload.positionals 1)) ""))) } (if (object/has @payload.flags "section") { section: (default (array/first (object/get @payload.flags "section")) "") } {}) (if (object/has @payload.flags "output") { output: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "output")) "")) (default (array/first (object/get @payload.flags "output")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "output")) ""))) } {}) (if (object/has @payload.flags "format") { format: (default (array/first (object/get @payload.flags "format")) "") } {}) (if (object/has @payload.flags "only") { only: (default (array/first (object/get @payload.flags "only")) "") } {}) (if (object/has @payload.flags "map") { map: true } {}) (if (object/has @payload.flags "inspect-source") { inspectSource: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "inspect-source")) "")) (default (array/first (object/get @payload.flags "inspect-source")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "inspect-source")) ""))) } {}) (if (object/has @payload.flags "document-version") { documentVersion: (str/to-int (default (array/first (object/get @payload.flags "document-version")) "")) } {}) (if (object/has @payload.flags "unit") { unit: (default (array/first (object/get @payload.flags "unit")) "") } {}) (if (object/has @payload.flags "out") { out: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "out")) "")) (default (array/first (object/get @payload.flags "out")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "out")) ""))) } {}) (if (object/has @payload.flags "sign-key") { signKey: (if (os/path-is-absolute (default (array/first (object/get @payload.flags "sign-key")) "")) (default (array/first (object/get @payload.flags "sign-key")) "") (os/path-join @entity.cwd (default (array/first (object/get @payload.flags "sign-key")) ""))) } {}) (if (object/has @payload.flags "key-id") { keyId: (default (array/first (object/get @payload.flags "key-id")) "") } {})))
+        (emit EMIT_PRINT { })
+    }
+
+    state preparing {
+      INIT -> preparing
+      EMIT_PRINT -> emitting when (!= @entity.print.target "ts")
+        (program/print null @entity.print { key: "emit" emit: { success: EMIT_RENDERED, failure: EMIT_REFUSED } })
+      EMIT_PRINT -> emitting when (= @entity.print.target "ts")
+        (emit THEME_SHEET_PRINT { print: @entity.print })
     }
 
     state emitting {
@@ -109,6 +122,10 @@ orbital OrbEmitOrbital {
       EMIT_RENDERED -> idle
         (emit EMIT_ANSWERED { status: 200, body: (if (str/endsWith (object/get @payload.value "text") "\n") (str/slice (object/get @payload.value "text") 0 (- (str/len (object/get @payload.value "text")) 1)) (object/get @payload.value "text")), stderr: (if (str/endsWith (object/get @payload.value "stderr") "\n") (str/slice (object/get @payload.value "stderr") 0 (- (str/len (object/get @payload.value "stderr")) 1)) (object/get @payload.value "stderr")) })
       EMIT_REFUSED -> idle
+        (emit EMIT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
+      EMIT_SHEET_PRINTED -> idle
+        (emit EMIT_ANSWERED { status: 200, body: (if (str/endsWith (object/get @payload.value "text") "\n") (str/slice (object/get @payload.value "text") 0 (- (str/len (object/get @payload.value "text")) 1)) (object/get @payload.value "text")), stderr: (if (str/endsWith (object/get @payload.value "stderr") "\n") (str/slice (object/get @payload.value "stderr") 0 (- (str/len (object/get @payload.value "stderr")) 1)) (object/get @payload.value "stderr")) })
+      EMIT_SHEET_REFUSED -> idle
         (emit EMIT_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
     }
 
@@ -130,6 +147,14 @@ orbital OrbEmitOrbital {
       }
         @description "program/print: the stdout and stderr text of the emit."
         @tier "internal"
+      EMIT_PRINT { }
+        @description "Internal: print the held options, painting the themes sheet first for ts."
+        @tier "internal"
+      THEME_SHEET_PRINT -> external {
+        print : EmitPrint!
+      }
+        @description "Internal: ask the composed std-orb-theme-sheet to print the program with its themes sheet (a ts emit writes the client runtime files, which carry it: G-STD-690)."
+        @tier "internal"
     }
 
     listens {
@@ -140,8 +165,27 @@ orbital OrbEmitOrbital {
       }
         @description "Render the program the words name."
       OrbEmit.EMIT_START -> EMIT_START
+      EMIT_SHEET_PRINTED { value : EmitAnswer! }
+        @description "std-orb-theme-sheet's THEME_SHEET_PRINTED: what the ts emit printed."
+      ThemeSheetCli.THEME_SHEET_PRINTED -> EMIT_SHEET_PRINTED
+      EMIT_SHEET_REFUSED { error : string }
+        @description "std-orb-theme-sheet's THEME_SHEET_REFUSED: the themes could not be read."
+      ThemeSheetCli.THEME_SHEET_REFUSED -> EMIT_SHEET_REFUSED
     }
   }
 
-  page boot as OrbEmitPage -> OrbEmit, ArgsCli, EmitEngine
+  trait ThemeSheetCli = Sheet.traits.ThemeSheet {
+    listens {
+      EmitEngine.THEME_SHEET_PRINT -> THEME_SHEET_PRINT
+      Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED
+    }
+  }
+
+  page boot as OrbEmitPage -> OrbEmit, ArgsCli, EmitEngine, ThemeSheetCli
+}
+
+orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital {
+  listens {
+    OrbEmitOrbital.ThemeSheetCli.THEME_SHEET_BOOT -> ThemeBoot.THEME_SHEET_BOOT
+  }
 }

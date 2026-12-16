@@ -16,6 +16,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
     etag : string @description "The weak ETag of the file being read." = ""
     authIssuer : string @description "An /__/auth.json request: the OIDC_ISSUER_URL read." = ""
     authApp : string @description "An /__/auth.json request: the OIDC_AUDIENCE read." = ""
+    authReading : string @description "An /__/auth.json request under AUTH_PROVIDER oidc: the environment name being read, named in the refusal when it is unset." = ""
   }
 
   trait StaticFiles -> StaticServe {
@@ -48,7 +49,7 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         @tier "infra"
       authDeclaration : boolean = false
         @label "Sign-in declaration"
-        @description "On, a request for authPath is answered from the environment: 200 { issuer, app, googleClientId } from OIDC_ISSUER_URL, OIDC_AUDIENCE and GOOGLE_CLIENT_ID when AUTH_PROVIDER is oidc and all three are set, else an empty 404 (the page signs nobody in). Off, authPath is served as any file. The page's shell reads it to find its issuer."
+        @description "On, a request for authPath is answered from the environment: 200 { issuer, app, googleClientId } from OIDC_ISSUER_URL, OIDC_AUDIENCE and GOOGLE_CLIENT_ID when AUTH_PROVIDER is oidc and all three are set; an empty 404 when AUTH_PROVIDER is not oidc (the page signs nobody in); a 503 naming the unset name when AUTH_PROVIDER is oidc and one of the three is unset (G-CROSS-1138). Off, authPath is served as any file. The page's shell reads it to find its issuer."
         @tier "policy"
       authPath : string = "/__/auth.json"
         @label "Sign-in declaration path"
@@ -131,28 +132,36 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
       AUTH_ENV_PROVIDER -> serving when (= (default @payload.value.value "") "oidc")
-        (os/getenv "OIDC_ISSUER_URL" { emit: { success: AUTH_ENV_ISSUER, failure: STATIC_MISSING } })
+        (set @entity.authReading "OIDC_ISSUER_URL")
+        (os/getenv "OIDC_ISSUER_URL" { emit: { success: AUTH_ENV_ISSUER, failure: AUTH_ENV_UNSET } })
       AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value.value "") "oidc")
         (emit STATIC_MISSING { })
       AUTH_ENV_ISSUER -> serving when (!= (default @payload.value.value "") "")
         (set @entity.authIssuer (default @payload.value.value ""))
-        (os/getenv "OIDC_AUDIENCE" { emit: { success: AUTH_ENV_APP, failure: STATIC_MISSING } })
+        (set @entity.authReading "OIDC_AUDIENCE")
+        (os/getenv "OIDC_AUDIENCE" { emit: { success: AUTH_ENV_APP, failure: AUTH_ENV_UNSET } })
       AUTH_ENV_ISSUER -> serving when (= (default @payload.value.value "") "")
-        (emit STATIC_MISSING { })
+        (emit AUTH_ENV_UNSET { })
       AUTH_ENV_APP -> serving when (!= (default @payload.value.value "") "")
         (set @entity.authApp (default @payload.value.value ""))
-        (os/getenv "GOOGLE_CLIENT_ID" { emit: { success: AUTH_ENV_GOOGLE, failure: STATIC_MISSING } })
+        (set @entity.authReading "GOOGLE_CLIENT_ID")
+        (os/getenv "GOOGLE_CLIENT_ID" { emit: { success: AUTH_ENV_GOOGLE, failure: AUTH_ENV_UNSET } })
       AUTH_ENV_APP -> serving when (= (default @payload.value.value "") "")
-        (emit STATIC_MISSING { })
+        (emit AUTH_ENV_UNSET { })
       AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value.value "") "")
         (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value.value "") })) })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 200, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
       AUTH_ENV_GOOGLE -> serving when (= (default @payload.value.value "") "")
-        (emit STATIC_MISSING { })
+        (emit AUTH_ENV_UNSET { })
+      AUTH_ENV_UNSET -> serving
+        (emit RESPOND { requestId: @entity.requestId, status: 503, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { error: (str/concat "sign-in is declared (AUTH_PROVIDER is oidc) but " @entity.authReading " is not set for this app: add it to the app's env and set it on the host"), code: "AUTH_ENV_UNSET", name: @entity.authReading })) })
+        (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 503, headers: @entity.headers, body: "" })
+        (emit STATIC_DONE { })
       STATIC_DONE -> serving
         (set @entity.authIssuer "")
         (set @entity.authApp "")
+        (set @entity.authReading "")
         (set @entity.requestId 0)
         (set @entity.headers [])
         (set @entity.ifNoneMatch "")
@@ -235,6 +244,9 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         @tier "internal"
         @tier "internal"
       STATIC_MISSING -> internal { }
+        @tier "internal"
+      AUTH_ENV_UNSET -> internal { }
+        @description "Internal: AUTH_PROVIDER is oidc and the name in authReading is unset or empty; answered 503 naming it (G-CROSS-1138), never a silent 404."
         @tier "internal"
     }
 

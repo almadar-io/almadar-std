@@ -277,13 +277,13 @@ orbital RowStorePostgresOrbital {
         @label "Pooled session idle limit (ms)"
         @description "With a pool, sent as the session's idle_session_timeout in the startup message: the server closes a session left idle this long, so a pool never holds sessions for good (a replaced release's pool included); the next ask then finds it closed and connects fresh. 0 sends none."
         @tier "infra"
-      poolMax : number = 0
+      poolMax : number = 8
         @label "Idle sessions kept per URL"
-        @description "With a pool, the most idle sessions the pool keeps under one connection URL: a session whose ask ends when that many are already parked is terminated and closed instead of put back (the count is read just before the put, so asks that finish at the same instant can overshoot by the number of asks in flight). 0 keeps no bound. It bounds idle sessions, never the sessions open for asks in flight."
+        @description "With a pool, the most idle sessions the pool keeps under one connection URL: a session whose ask ends when that many are already parked is terminated and closed instead of put back (the count is read just before the put, so asks that finish at the same instant can overshoot by the number of asks in flight). 0 keeps no bound. It bounds idle sessions, never the sessions open for asks in flight. Bounded by default (8, G-CROSS-1201): an ask frees its maxOpen slot when its answer is emitted, before its session is put back, so a granted ask can find the pool empty and open another; with no idle bound those sessions piled up (97 idle on the erlang box at 160 users, 2026-12-16) and Postgres refused the rest."
         @tier "infra"
-      maxOpen : number = 0
+      maxOpen : number = 8
         @label "Most sessions open at once"
-        @description "The most sessions open at the same time for asks in flight under this driver, across every ask of the program (poolMax bounds only the idle ones). An ask that finds this many busy waits in a queue on the OpenGate trait's shared entity, oldest first, and starts when an answered ask frees its slot; the slot is freed when the ask's answer (rows, STORE_FAILED, SQL_ROWS and the rest) is emitted. Needs the OpenGate trait composed beside the driver, with its listens naming the driver; 0 keeps no bound."
+        @description "The most sessions open at the same time for asks in flight under this driver, across every ask of the program (poolMax bounds only the idle ones). Bounded by default (8, owner 2026-12-14, G-CROSS-1201): a box's Postgres admits about 100 sessions shared by every app on it, and an unbounded driver under load is refused past that while its pages still answer; 0 removes the bound, for a composition with no OpenGate beside the driver. An ask that finds this many busy waits in a queue on the OpenGate trait's shared entity, oldest first, and starts when an answered ask frees its slot; the slot is freed when the ask's answer (rows, STORE_FAILED, SQL_ROWS and the rest) is emitted. Needs the OpenGate trait composed beside the driver, with its listens naming the driver; 0 keeps no bound."
         @tier "infra"
       poolUses : number = 256
         @label "Asks per pooled session"

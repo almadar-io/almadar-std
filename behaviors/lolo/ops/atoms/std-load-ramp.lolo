@@ -7,7 +7,7 @@ uses User from "std/behaviors/std-load-user"
 type HttpHeader = { name : string!, value : string! }
 type LoadRequest = { label : string!, method : string!, path : string!, body : string! }
 type LoadIdentity = { headers : [HttpHeader]! }
-type LoadStepResult = { step : number!, vus : number!, requests : number!, ok : number!, http4xx : number!, http5xx : number!, transport : number!, rps : number!, p50 : number!, p90 : number!, p95 : number!, p99 : number!, max : number! }
+type LoadStepResult = { step : number!, vus : number!, requests : number!, ok : number!, http4xx : number!, http5xx : number!, transport : number!, failed : number!, rps : number!, p50 : number!, p90 : number!, p95 : number!, p99 : number!, max : number! }
 type LoadStepSummary = { step : number!, vus : number!, runs : number!, p50Min : number!, p50Median : number!, p50Max : number!, p95Min : number!, p95Median : number!, p95Max : number!, rpsMin : number!, rpsMedian : number!, rpsMax : number!, requests : number!, ok : number!, errors : number! }
 
 orbital LoadRampOrbital {
@@ -32,6 +32,7 @@ orbital LoadRampOrbital {
     http4xx : number = 0
     http5xx : number = 0
     transport : number = 0
+    failed : number @description "2xx answers this step that carried a failed server effect (a store fetch refused inside the answer); not counted as ok" = 0
     results : [LoadStepResult] @description "Every ended step's result, in order." = []
     stopP95Ms : number @description "A step whose p95 passes this ends the run at the next LOAD_CONTINUE; 0 never." = 0
     stopErrorRate : number @description "A step whose errors (requests less ok) pass this share of its requests ends the run at the next LOAD_CONTINUE; 1 never." = 1
@@ -124,7 +125,7 @@ orbital LoadRampOrbital {
         (set @entity.bounded false)
         (emit VU_SPAWN { at: @entity.vusUp })
       LOAD_SUMMARIZE -> idle
-        (emit LOAD_SUMMARY { key: @payload.key, summary: (array/map (array/sort (array/unique (array/map @payload.results (fn r @r.step)))) (fn s (let ((xs (array/filter @payload.results (fn r (= @r.step @s)))) (n (array/len @xs)) (mid (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) (p50s (array/sort (array/map @xs (fn r @r.p50)))) (p95s (array/sort (array/map @xs (fn r @r.p95)))) (rpss (array/sort (array/map @xs (fn r @r.rps))))) { step: @s, vus: (default (object/get (default (array/first @xs) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) "vus") 0), runs: @n, p50Min: (default (array/first @p50s) 0), p50Median: (default (array/nth @p50s @mid) 0), p50Max: (default (array/last @p50s) 0), p95Min: (default (array/first @p95s) 0), p95Median: (default (array/nth @p95s @mid) 0), p95Max: (default (array/last @p95s) 0), rpsMin: (default (array/first @rpss) 0), rpsMedian: (default (array/nth @rpss @mid) 0), rpsMax: (default (array/last @rpss) 0), requests: (array/sum (array/map @xs (fn r @r.requests))), ok: (array/sum (array/map @xs (fn r @r.ok))), errors: (array/sum (array/map @xs (fn r (- @r.requests @r.ok)))) }))) })
+        (emit LOAD_SUMMARY { key: @payload.key, summary: (array/map (array/sort (array/unique (array/map @payload.results (fn r @r.step)))) (fn s (let ((xs (array/filter @payload.results (fn r (= @r.step @s)))) (n (array/len @xs)) (mid (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) (p50s (array/sort (array/map @xs (fn r @r.p50)))) (p95s (array/sort (array/map @xs (fn r @r.p95)))) (rpss (array/sort (array/map @xs (fn r @r.rps))))) { step: @s, vus: (default (object/get (default (array/first @xs) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, failed: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) "vus") 0), runs: @n, p50Min: (default (array/first @p50s) 0), p50Median: (default (array/nth @p50s @mid) 0), p50Max: (default (array/last @p50s) 0), p95Min: (default (array/first @p95s) 0), p95Median: (default (array/nth @p95s @mid) 0), p95Max: (default (array/last @p95s) 0), rpsMin: (default (array/first @rpss) 0), rpsMedian: (default (array/nth @rpss @mid) 0), rpsMax: (default (array/last @rpss) 0), requests: (array/sum (array/map @xs (fn r @r.requests))), ok: (array/sum (array/map @xs (fn r @r.ok))), errors: (array/sum (array/map @xs (fn r (- @r.requests @r.ok)))) }))) })
     }
 
     state spawning {
@@ -141,6 +142,7 @@ orbital LoadRampOrbital {
         (set @entity.http4xx 0)
         (set @entity.http5xx 0)
         (set @entity.transport 0)
+        (set @entity.failed 0)
       SAMPLE -> spawning
       LOAD_STOP -> halting
         (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
@@ -151,16 +153,17 @@ orbital LoadRampOrbital {
       INIT -> running
       SAMPLE -> running
         (set @entity.samples (array/append @entity.samples @payload.ms))
-        (set @entity.ok (+ @entity.ok (if (and (>= @payload.status 200) (< @payload.status 400)) 1 0)))
+        (set @entity.ok (+ @entity.ok (if (and (>= @payload.status 200) (< @payload.status 400) (not @payload.failed)) 1 0)))
+        (set @entity.failed (+ @entity.failed (if (and (>= @payload.status 200) (< @payload.status 400) @payload.failed) 1 0)))
         (set @entity.http4xx (+ @entity.http4xx (if (and (>= @payload.status 400) (< @payload.status 500)) 1 0)))
         (set @entity.http5xx (+ @entity.http5xx (if (>= @payload.status 500) 1 0)))
         (set @entity.transport (+ @entity.transport (if (= @payload.status 0) 1 0)))
       STEP_END -> pausing
         (let ((sorted (array/sort @entity.samples)) (n (array/len @entity.samples)))
           (do
-            (set @entity.results (array/append @entity.results { step: @entity.stepIndex, vus: @entity.vusUp, requests: @n, ok: @entity.ok, http4xx: @entity.http4xx, http5xx: @entity.http5xx, transport: @entity.transport, rps: (default (/ (math/round (* (default (/ @n (/ @entity.stepMs 1000)) 0) 100)) 100) 0), p50: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) 0), p90: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.9 @n)) 1))) 0), p95: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.95 @n)) 1))) 0), p99: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.99 @n)) 1))) 0), max: (default (array/last @sorted) 0) }))
-            (emit LOAD_STEP_DONE { key: @entity.runKey, result: (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) })))
-        (set @entity.bounded (let ((r (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }))) (or (and (> @entity.stopP95Ms 0) (> @r.p95 @entity.stopP95Ms)) (> (- @r.requests @r.ok) (* @r.requests @entity.stopErrorRate)))))
+            (set @entity.results (array/append @entity.results { step: @entity.stepIndex, vus: @entity.vusUp, requests: @n, ok: @entity.ok, http4xx: @entity.http4xx, http5xx: @entity.http5xx, transport: @entity.transport, failed: @entity.failed, rps: (default (/ (math/round (* (default (/ @n (/ @entity.stepMs 1000)) 0) 100)) 100) 0), p50: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.5 @n)) 1))) 0), p90: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.9 @n)) 1))) 0), p95: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.95 @n)) 1))) 0), p99: (default (array/nth @sorted (math/max 0 (- (math/ceil (* 0.99 @n)) 1))) 0), max: (default (array/last @sorted) 0) }))
+            (emit LOAD_STEP_DONE { key: @entity.runKey, result: (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, failed: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }) })))
+        (set @entity.bounded (let ((r (default (array/last @entity.results) { step: 0, vus: 0, requests: 0, ok: 0, http4xx: 0, http5xx: 0, transport: 0, failed: 0, rps: 0, p50: 0, p90: 0, p95: 0, p99: 0, max: 0 }))) (or (and (> @entity.stopP95Ms 0) (> @r.p95 @entity.stopP95Ms)) (> (- @r.requests @r.ok) (* @r.requests @entity.stopErrorRate)))))
         (set @entity.samples [])
       LOAD_STOP -> halting
         (set @entity.haltUntil (math/max 0 (- @entity.vusUp @entity.spawnBatch)))
@@ -210,6 +213,7 @@ orbital LoadRampOrbital {
         (set @entity.http4xx 0)
         (set @entity.http5xx 0)
         (set @entity.transport 0)
+        (set @entity.failed 0)
         (set @entity.stopP95Ms 0)
         (set @entity.stopErrorRate 1)
         (set @entity.bounded false)
@@ -313,6 +317,7 @@ orbital LoadRampOrbital {
         label : string!
         ms : number!
         status : number!
+        failed : boolean!
       }
         @description "Internal: one answered request of a user."
       LoadVu.LOAD_SAMPLE -> SAMPLE
