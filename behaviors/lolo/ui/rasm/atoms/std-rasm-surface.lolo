@@ -32,7 +32,8 @@ type RasmFont = { family : string!, file : string!, generic : "serif" | "sans-se
 type RasmThemeLayer = { palette : Map string string!, fonts : Map string RasmFont! }
 type RasmHitRegion = { id : string!, x : number!, y : number!, w : number!, h : number!, z : number, textKey : MessageKey?, textParams : RasmTextParams?, text : string? }
 type RasmPaintEntry = { id : string!, z : number!, nodes : [node]!, texts : [RasmText]!, hitRegions : [RasmHitRegion]! }
-type RasmOrigin = { x : number!, y : number!, origin : string! }
+type RasmClip = { x : number!, y : number!, width : number!, height : number! }
+type RasmOrigin = { x : number!, y : number!, origin : string!, clip : RasmClip? }
 type RasmPoint = { x : number!, y : number! }
 type RasmScrubFrame = { at : number!, opacity : number, offsetX : number, offsetY : number, scale : number, rotate : number, dashOffset : number }
 type RasmScrubEntry = { id : string!, paints : [string]!, from : number!, to : number!, keyframes : [RasmScrubFrame]! }
@@ -70,7 +71,7 @@ orbital RasmSurfaceOrbital {
     paintOrigins : Map string string @description "The origin each paint named itself (RASM_PAINT origin, empty for the page), by paint id; a paint that names none is drawn in the origin its control was placed in." = {}
     placedIn : Map string string @description "The origin each placed control's rect is in, by control id, from RASM_PLACE: a paint without its own origin is drawn in its control's." = {}
     pendingOrigins : Map string RasmOrigin @description "Origins announced in a parent origin the surface has not heard yet: each joins `origins` once its parent has, so the canvas only ever gets whole chains." = {}
-    origins : Map string RasmOrigin @description "Every origin RASM_ORIGIN announced, by id: its position in the origin it sits in. The canvas resolves the chains." = {}
+    origins : Map string RasmOrigin @description "Every origin RASM_ORIGIN announced, by id: its position in the origin it sits in, and the rect (in that same space) that clips what is drawn in it. The canvas resolves the chains." = {}
     focused : string @description "The control id the last RASM_FOCUS named, empty for none: the surface draws the two-tone focus ring around the paint node of that id." = ""
   }
 
@@ -156,14 +157,14 @@ orbital RasmSurfaceOrbital {
       RASM_PLACE -> ready
         (set @entity.placedIn (array/reduce ?placed @entity.placedIn (fn acc p (object/set @acc @p.id (default @p.origin "")))))
       RASM_ORIGIN -> dirty when (or (= (default ?origin "") "") (object/has @entity.origins (default ?origin "")))
-        (let ((settled (array/reduce (array/range 0 (array/len (object/keys @entity.pendingOrigins))) { o: (object/set @entity.origins ?id { x: ?x, y: ?y, origin: (default ?origin "") }), p: (object/omit @entity.pendingOrigins [?id]) } (fn acc i (let ((due (object/filter @acc.p (fn k v (object/has @acc.o @v.origin))))) { o: (object/merge @acc.o @due), p: (object/omit @acc.p (object/keys @due)) })))))
+        (let ((settled (array/reduce (array/range 0 (array/len (object/keys @entity.pendingOrigins))) { o: (object/set @entity.origins ?id { x: ?x, y: ?y, origin: (default ?origin ""), clip: ?clip }), p: (object/omit @entity.pendingOrigins [?id]) } (fn acc i (let ((due (object/filter @acc.p (fn k v (object/has @acc.o @v.origin))))) { o: (object/merge @acc.o @due), p: (object/omit @acc.p (object/keys @due)) })))))
           (do
             (set @entity.origins @settled.o)
             (set @entity.pendingOrigins @settled.p)))
       RASM_ORIGIN -> dirty when (not (or (= (default ?origin "") "") (object/has @entity.origins (default ?origin ""))))
         (let ((moved (array/reduce (array/range 0 (array/len (object/keys @entity.origins))) [?id] (fn acc i (array/unique (array/concat @acc (object/keys (object/filter @entity.origins (fn k v (array/includes @acc @v.origin))))))))))
           (do
-            (set @entity.pendingOrigins (object/set (object/merge @entity.pendingOrigins (object/filter @entity.origins (fn k v (array/includes @moved @k)))) ?id { x: ?x, y: ?y, origin: (default ?origin "") }))
+            (set @entity.pendingOrigins (object/set (object/merge @entity.pendingOrigins (object/filter @entity.origins (fn k v (array/includes @moved @k)))) ?id { x: ?x, y: ?y, origin: (default ?origin ""), clip: ?clip }))
             (set @entity.origins (object/omit @entity.origins @moved))))
       RASM_FOCUS -> dirty
         (set @entity.focused ?id)
@@ -390,14 +391,14 @@ orbital RasmSurfaceOrbital {
       RASM_PLACE -> dirty
         (set @entity.placedIn (array/reduce ?placed @entity.placedIn (fn acc p (object/set @acc @p.id (default @p.origin "")))))
       RASM_ORIGIN -> dirty when (or (= (default ?origin "") "") (object/has @entity.origins (default ?origin "")))
-        (let ((settled (array/reduce (array/range 0 (array/len (object/keys @entity.pendingOrigins))) { o: (object/set @entity.origins ?id { x: ?x, y: ?y, origin: (default ?origin "") }), p: (object/omit @entity.pendingOrigins [?id]) } (fn acc i (let ((due (object/filter @acc.p (fn k v (object/has @acc.o @v.origin))))) { o: (object/merge @acc.o @due), p: (object/omit @acc.p (object/keys @due)) })))))
+        (let ((settled (array/reduce (array/range 0 (array/len (object/keys @entity.pendingOrigins))) { o: (object/set @entity.origins ?id { x: ?x, y: ?y, origin: (default ?origin ""), clip: ?clip }), p: (object/omit @entity.pendingOrigins [?id]) } (fn acc i (let ((due (object/filter @acc.p (fn k v (object/has @acc.o @v.origin))))) { o: (object/merge @acc.o @due), p: (object/omit @acc.p (object/keys @due)) })))))
           (do
             (set @entity.origins @settled.o)
             (set @entity.pendingOrigins @settled.p)))
       RASM_ORIGIN -> dirty when (not (or (= (default ?origin "") "") (object/has @entity.origins (default ?origin ""))))
         (let ((moved (array/reduce (array/range 0 (array/len (object/keys @entity.origins))) [?id] (fn acc i (array/unique (array/concat @acc (object/keys (object/filter @entity.origins (fn k v (array/includes @acc @v.origin))))))))))
           (do
-            (set @entity.pendingOrigins (object/set (object/merge @entity.pendingOrigins (object/filter @entity.origins (fn k v (array/includes @moved @k)))) ?id { x: ?x, y: ?y, origin: (default ?origin "") }))
+            (set @entity.pendingOrigins (object/set (object/merge @entity.pendingOrigins (object/filter @entity.origins (fn k v (array/includes @moved @k)))) ?id { x: ?x, y: ?y, origin: (default ?origin ""), clip: ?clip }))
             (set @entity.origins (object/omit @entity.origins @moved))))
       RASM_FOCUS -> dirty
         (set @entity.focused ?id)
@@ -686,8 +687,8 @@ orbital RasmSurfaceOrbital {
         @description "Take the focused control id; the surface draws the focus ring (focus/ring/outer then focus/ring/inner, 4px and 2px outside the control rect, the corner radius grown by the offset) around the paint node whose id it is, above every other drawable."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Note the origin each placed control's rect is in, so its paint is drawn there."
-      RASM_ORIGIN { id : string!  x : number!  y : number!  origin : string }
-        @description "An origin moved: its children's paints are drawn at its new position, none of them placed or painted again."
+      RASM_ORIGIN { id : string!  x : number!  y : number!  origin : string  clip : RasmClip }
+        @description "An origin moved: its children's paints are drawn at its new position, none of them placed or painted again. `clip`, a rect in the space the origin sits in, cuts what is drawn in it (a board's view, a viewport)."
       RASM_PAINT { id : string!  z : number!  nodes : [node]!  texts : [RasmText]  n : number  origin : string  hitRegions : [RasmHitRegion] }
         @description "Keep one control's nodes and its catalog-keyed texts at its z and repaint; each text is painted in the active locale."
       RASM_SCRUB { id : string!  paints : [string]!  from : number!  to : number!  keyframes : [RasmScrubFrame]! }

@@ -1,0 +1,58 @@
+{
+  "atom": "cli/atoms/std-orb-goldens.lolo",
+  "trait": "GoldensScope",
+  "cases": [
+    {
+      "id": "an atom's own machine and a composed trait whose effects it overrides are in coverage scope",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GOLDENS_COV_SCOPE",
+          "payload": {
+            "atom": "a.lolo",
+            "program": { "orbitals": [ { "name": "O", "traits": [
+              { "name": "Own", "stateMachine": { "states": [], "transitions": [] } },
+              { "name": "Overridden", "ref": "Std.traits.Model", "effects": { "SAVE": [] } }
+            ] } ] }
+          },
+          "expect": { "fired": true, "state": "ready", "emits": [ { "event": "GOLDENS_COV_SCOPED", "payload": { "atom": "a.lolo", "traits": ["O/Own", "O/Overridden"] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "control a composed trait that only renames events, rewires listens or sets config stays out of scope",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GOLDENS_COV_SCOPE",
+          "payload": {
+            "atom": "a.lolo",
+            "program": { "orbitals": [ { "name": "O", "traits": [
+              { "name": "Renamed", "ref": "Std.traits.Model", "events": { "OPEN": "CREATE" } },
+              { "name": "Rewired", "ref": "Std.traits.Model", "listens": [] },
+              { "name": "Configured", "ref": "Std.traits.Model", "config": { "mode": "create" } }
+            ] } ] }
+          },
+          "expect": { "fired": true, "state": "ready", "emits": [ { "event": "GOLDENS_COV_SCOPED", "payload": { "atom": "a.lolo", "traits": [] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "control a composed orbital's reference counts only the traits whose effects it overrides",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GOLDENS_COV_SCOPE",
+          "payload": {
+            "atom": "a.lolo",
+            "program": { "orbitals": [ { "name": "P", "traits": [], "reference": { "traits": {
+              "Renamed": { "events": { "OPEN": "EDIT" } },
+              "Changed": { "effects": { "SUBMIT": [] } }
+            } } } ] }
+          },
+          "expect": { "fired": true, "state": "ready", "emits": [ { "event": "GOLDENS_COV_SCOPED", "payload": { "atom": "a.lolo", "traits": ["P/Changed"] } } ] }
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 app stage-rasm [
   version: "0.1.0",
-  description: "stage-rasm — the one page every game plays on: a std-rasm-page in the Ghost HUD design system (a game re-skins it through the looks, palette and pageLooks knobs) holding a stage stack with a HUD row (score and lives texts), a std-rasm-board kept square (fit contain) and a pad row (left, up, the main button, down, right). A game extends this orbital, adds its mechanics traits and a std-rasm-board-art kit per terrain, and wires them in its listens block: its RASM_BOARD, RASM_BOARD_GROUND and RASM_BOARD_ART to Board, RASM_TEXT_VALUE to Score and Lives, RASM_PRESS_KEY to Go, and the stage's STAGE_GO (also Space and Enter) / STAGE_LEFT / STAGE_RIGHT / STAGE_UP / STAGE_DOWN / STAGE_BOARD_PRESSED and Surface.RASM_KEY to its own intents. The stage holds no rules and no art.",
+  description: "stage-rasm — the one page every game plays on: a std-rasm-page in the Ghost HUD design system (a game re-skins it through the looks, palette and pageLooks knobs) that fills the screen: an arena layer holding the stage (a std-rasm-board kept square, fit contain, between insets the floating HUD covers: stageTop and stageBottom) and, over it, the float stack: a top panel (a HUD row of score, lives and stat texts with the terrain icon button, then the banner) and at the bottom a pad row of icon buttons (left, up, the main button, down, right). A game that wants its board under the HUD (a full-bleed map) gives Stage only the board child. A game extends this orbital, adds its mechanics traits and a std-rasm-board-art kit per terrain, and wires them in its listens block: its RASM_BOARD, RASM_BOARD_GROUND and RASM_BOARD_ART to Board, RASM_TEXT_VALUE to Score and Lives, a Banner or extra HUD text placed by Top, a row of its own placed by Float (override Float children), RASM_PRESS_KEY to Go, and the stage's STAGE_GO (also Space and Enter) / STAGE_LEFT / STAGE_RIGHT / STAGE_UP / STAGE_DOWN / STAGE_BOARD_PRESSED and Surface.RASM_KEY to its own intents. The stage holds no rules and no art.",
   locales: [en, ar, sl]
 ]
 ;; @capabilities "game page, game stage, hud, d-pad, board, rasm game shell"
@@ -14,7 +14,8 @@ uses InputAtom from "std/behaviors/std-rasm-game-input"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
   config {
-    sections: [{ id: "stage", size: "fixed", main: 760 }]
+    sections: [{ id: "arena", size: "fill" }]
+    controls: ["terrain", "left", "up", "go", "down", "right"]
   }
 
   traits {
@@ -36,15 +37,15 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
 
-  trait Stage = StackAtom.traits.RasmStack {
+  trait Arena = StackAtom.traits.RasmStack {
     config {
-      id: "stage"
-      axis: "vertical"
-      gap: 12
-      padding: 24
-      look: "stack/panel/idle"
+      id: "arena"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
       z: 1
-      children: [{ id: "hud", size: "fixed", main: 36 }, { id: "banner", size: "fixed", main: 28 }, { id: "board", size: "fill" }, { id: "pad", size: "fixed", main: 52 }]
+      children: [{ id: "stage", size: "fill" }, { id: "float", size: "fill" }]
     }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
@@ -56,6 +57,66 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     }
   }
 
+  trait Stage = StackAtom.traits.RasmStack {
+    config {
+      id: "stage"
+      axis: "vertical"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 1
+      children: [{ id: "stageTop", size: "fixed", main: 92 }, { id: "board", size: "fill" }, { id: "stageBottom", size: "fixed", main: 80 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Arena.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Float = StackAtom.traits.RasmStack {
+    config {
+      id: "float"
+      axis: "vertical"
+      gap: 8
+      padding: 12
+      look: ""
+      z: 10
+      children: [{ id: "top", size: "fixed", main: 72 }, { id: "floatGap", size: "fill" }, { id: "pad", size: "fixed", main: 52 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Arena.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Top = StackAtom.traits.RasmStack {
+    config {
+      id: "top"
+      axis: "vertical"
+      gap: 4
+      padding: 8
+      look: "stack/panel/idle"
+      z: 10
+      children: [{ id: "hud", size: "fixed", main: 32 }, { id: "banner", size: "fixed", main: 20 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Float.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
   trait Hud = StackAtom.traits.RasmStack {
     config {
       id: "hud"
@@ -63,15 +124,15 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       gap: 12
       padding: 0
       look: ""
-      z: 1
-      children: [{ id: "score", size: "fill" }, { id: "lives", size: "fill" }, { id: "stat", size: "fill" }, { id: "terrain", size: "fixed", main: 120 }]
+      z: 11
+      children: [{ id: "score", size: "fill" }, { id: "lives", size: "fill" }, { id: "stat", size: "fill" }, { id: "terrain", size: "fixed", main: 32 }]
     }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
       Trend.RASM_TREND -> RASM_TREND
       Theme.RASM_THEME -> RASM_THEME
       Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Stage.RASM_PLACE -> RASM_PLACE
+      Top.RASM_PLACE -> RASM_PLACE
       Surface.RASM_MEASURED -> RASM_MEASURED
     }
   }
@@ -83,15 +144,15 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       gap: 12
       padding: 0
       look: ""
-      z: 1
-      children: [{ id: "left", size: "fill" }, { id: "up", size: "fill" }, { id: "go", size: "fill" }, { id: "down", size: "fill" }, { id: "right", size: "fill" }]
+      z: 11
+      children: [{ id: "left", size: "fixed", main: 52 }, { id: "up", size: "fixed", main: 52 }, { id: "go", size: "fixed", main: 52 }, { id: "down", size: "fixed", main: 52 }, { id: "right", size: "fixed", main: 52 }, { id: "padGap", size: "fill" }]
     }
     listens {
       Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
       Trend.RASM_TREND -> RASM_TREND
       Theme.RASM_THEME -> RASM_THEME
       Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Stage.RASM_PLACE -> RASM_PLACE
+      Float.RASM_PLACE -> RASM_PLACE
       Surface.RASM_MEASURED -> RASM_MEASURED
     }
   }
@@ -105,7 +166,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       minSize: 12
       param: "n"
       value: 0
-      z: 4
+      z: 12
     }
     listens {
       Theme.RASM_THEME -> RASM_THEME
@@ -124,7 +185,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       minSize: 12
       param: "n"
       value: 0
-      z: 4
+      z: 12
     }
     listens {
       Theme.RASM_THEME -> RASM_THEME
@@ -143,7 +204,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       minSize: 12
       param: "n"
       value: 0
-      z: 4
+      z: 12
     }
     listens {
       Theme.RASM_THEME -> RASM_THEME
@@ -162,13 +223,13 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       minSize: 12
       param: "n"
       value: 0
-      z: 4
+      z: 12
     }
     listens {
       Theme.RASM_THEME -> RASM_THEME
       Trend.RASM_TREND -> RASM_TREND
       Surface.RASM_DIRECTION -> RASM_DIRECTION
-      Stage.RASM_PLACE -> RASM_PLACE
+      Top.RASM_PLACE -> RASM_PLACE
     }
   }
 
@@ -198,7 +259,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "secondary"
       action: STAGE_TERRAIN_NEXT
       order: 6
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8zM13 6.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0ZM17 10.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0ZM6 12.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0ZM8 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0Z"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -218,7 +282,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "secondary"
       action: STAGE_LEFT
       order: 1
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M15 5 L8 12 L15 19"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -238,7 +305,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "secondary"
       action: STAGE_UP
       order: 2
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M5 15 L12 8 L19 15"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -258,7 +328,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "primary"
       action: STAGE_GO
       order: 3
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -278,7 +351,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "secondary"
       action: STAGE_DOWN
       order: 4
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M5 9 L12 16 L19 9"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -298,7 +374,10 @@ orbital RasmPage = Shell.orbitals.RasmPage {
       intent: "secondary"
       action: STAGE_RIGHT
       order: 5
-      z: 6
+      z: 12
+      iconOnly: true
+      icon: "M9 5 L16 12 L9 19"
+      minTarget: 44
     }
     listens {
       Surface.RASM_BOOT -> RASM_BOOT
@@ -312,6 +391,15 @@ orbital RasmPage = Shell.orbitals.RasmPage {
   }
 
   listens {
+    Arena.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Arena.RASM_PLACE -> Surface.RASM_PLACE
+    Arena.RASM_EXTENT -> Surface.RASM_EXTENT
+    Float.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Float.RASM_PLACE -> Surface.RASM_PLACE
+    Float.RASM_EXTENT -> Surface.RASM_EXTENT
+    Top.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Top.RASM_PLACE -> Surface.RASM_PLACE
+    Top.RASM_EXTENT -> Surface.RASM_EXTENT
     Stage.RASM_ORIGIN -> Surface.RASM_ORIGIN
     Stage.RASM_PLACE -> Surface.RASM_PLACE
     Stage.RASM_EXTENT -> Surface.RASM_EXTENT
@@ -321,6 +409,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     Pad.RASM_ORIGIN -> Surface.RASM_ORIGIN
     Pad.RASM_PLACE -> Surface.RASM_PLACE
     Pad.RASM_EXTENT -> Surface.RASM_EXTENT
+    Arena.RASM_PAINT -> Surface.RASM_PAINT
+    Float.RASM_PAINT -> Surface.RASM_PAINT
+    Top.RASM_PAINT -> Surface.RASM_PAINT
     Stage.RASM_PAINT -> Surface.RASM_PAINT
     Hud.RASM_PAINT -> Surface.RASM_PAINT
     Pad.RASM_PAINT -> Surface.RASM_PAINT
@@ -329,6 +420,7 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     Stat.RASM_PAINT -> Surface.RASM_PAINT
     Banner.RASM_PAINT -> Surface.RASM_PAINT
     Board.RASM_PAINT -> Surface.RASM_PAINT
+    Board.RASM_ORIGIN -> Surface.RASM_ORIGIN
     Left.RASM_PAINT -> Surface.RASM_PAINT
     Up.RASM_PAINT -> Surface.RASM_PAINT
     Go.RASM_PAINT -> Surface.RASM_PAINT
@@ -337,5 +429,5 @@ orbital RasmPage = Shell.orbitals.RasmPage {
     Terrain.RASM_PAINT -> Surface.RASM_PAINT
   }
 
-  pages { "/page": "/play" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle, Stage, Hud, Pad, Score, Lives, Stat, Banner, Board, Left, Up, Go, Down, Right, Terrain, Input }
+  pages { "/page": "/play" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle, Arena, Stage, Float, Top, Hud, Pad, Score, Lives, Stat, Banner, Board, Left, Up, Go, Down, Right, Terrain, Input }
 }

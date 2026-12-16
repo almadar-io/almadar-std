@@ -780,6 +780,690 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-camera-board-draws-its-actors-in-a-view-origin-clipped-to-its-rect",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_ORIGIN",
+        "payload": {
+         "id": "bd:view",
+         "x": 0,
+         "y": 0,
+         "origin": "card",
+         "clip": {
+          "x": 100,
+          "y": 50,
+          "width": 500,
+          "height": 250
+         }
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd",
+         "origin": "card",
+         "z": 2
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:ground",
+         "origin": "bd:view",
+         "z": 3
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:view",
+         "origin": "bd:view",
+         "z": 4
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:lens",
+         "origin": "card",
+         "z": 8
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_VIEW",
+     "payload": {
+      "id": "bd",
+      "x": 2,
+      "y": 1
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_ORIGIN",
+        "payload": {
+         "id": "bd:view",
+         "x": 100,
+         "y": -50,
+         "origin": "card",
+         "clip": {
+          "x": 100,
+          "y": 50,
+          "width": 500,
+          "height": 250
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-board-without-camera-paints-once-and-announces-no-view",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": false
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd",
+         "origin": "card",
+         "z": 2
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_ORIGIN"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_VIEW",
+     "payload": {
+      "id": "bd",
+      "x": 2,
+      "y": 1
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_ORIGIN",
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-press-on-a-camera-board-is-read-in-the-actors-space",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_VIEW",
+     "payload": {
+      "id": "bd",
+      "x": 2,
+      "y": 1
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "bd:hit",
+      "x": 300,
+      "y": 200
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "BOARD_PRESSED",
+        "payload": {
+         "id": "bd",
+         "x": 2,
+         "y": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "another-boards-view-is-ignored",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_VIEW",
+     "payload": {
+      "id": "other",
+      "x": 2,
+      "y": 1
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_ORIGIN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-camera-board-repaints-only-its-actors-when-they-move",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "bd",
+      "actors": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "primary",
+        "shape": "rect",
+        "label": "",
+        "art": "",
+        "state": "idle"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "BOARD_PAINT",
+        "payload": {
+         "n": 2,
+         "part": "actors"
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:view",
+         "origin": "bd:view",
+         "z": 4
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:lens",
+         "origin": "card",
+         "z": 8
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-camera-boards-new-ground-repaints-the-ground-too",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_GROUND",
+     "payload": {
+      "id": "bd",
+      "actors": [
+       {
+        "id": "h",
+        "x": 2,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "primary",
+        "shape": "rect",
+        "label": "",
+        "art": "",
+        "state": "idle"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:ground",
+         "origin": "bd:view",
+         "z": 3
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "bd:view",
+         "origin": "bd:view",
+         "z": 4
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-placed-board-announces-the-units-its-rect-shows",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true,
+    "fit": "contain",
+    "framed": "BOARD_FRAMED"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 400,
+         "h": 800
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "BOARD_FRAMED",
+        "payload": {
+         "id": "bd",
+         "unit": 40,
+         "w": 10,
+         "h": 20
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-turned-fit-on-a-portrait-rect-fits-the-boards-height-across",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true,
+    "fit": "contain",
+    "framed": "BOARD_FRAMED"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 400,
+         "h": 800
+        },
+        "origin": "card"
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_FIT",
+     "payload": {
+      "id": "bd",
+      "fit": "turn"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_ORIGIN",
+        "payload": {
+         "id": "bd:view",
+         "x": 0,
+         "y": 0
+        }
+       },
+       {
+        "event": "BOARD_FRAMED",
+        "payload": {
+         "id": "bd",
+         "unit": 80,
+         "w": 5,
+         "h": 10
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-turned-fit-on-a-landscape-rect-is-contain",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true,
+    "fit": "turn",
+    "framed": "BOARD_FRAMED"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 800,
+         "h": 200
+        },
+        "origin": "card"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "BOARD_FRAMED",
+        "payload": {
+         "id": "bd",
+         "unit": 40,
+         "w": 20,
+         "h": 5
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-another-boards-fit-is-ignored",
+   "config": {
+    "id": "bd",
+    "z": 2,
+    "width": 10,
+    "height": 5,
+    "pressed": "BOARD_PRESSED",
+    "camera": true,
+    "framed": "BOARD_FRAMED"
+   },
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "bd",
+        "rect": {
+         "x": 100,
+         "y": 50,
+         "w": 500,
+         "h": 250
+        },
+        "origin": "card"
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_FIT",
+     "payload": {
+      "id": "other",
+      "fit": "turn"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT",
+       "BOARD_FRAMED",
+       "RASM_ORIGIN"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

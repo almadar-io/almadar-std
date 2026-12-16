@@ -168,7 +168,7 @@ orbital GanttScheduleOrbital {
     }
   }
 
-  trait TaskGanttSchedule -> @rebindable GanttItem {
+  trait TaskGanttSchedule -> @rebindable GanttItem [client] {
     @description "The web view of std-gantt-schedule: draws the scene TaskGanttScheduleModel announces as the gantt chart (or the failure with Retry) and hands zoom and Retry presses back to it."
     initial: ready
 
@@ -213,7 +213,7 @@ orbital GanttScheduleOrbital {
             align: start
             children: (array/concat [{
               children: [{
-                barClickEvent: @config.onBarClick
+                barClickEvent: (if @config.clickableBars "BAR_CLICK" "")
                 dayWidth: (if ?scene.zoomable (if (= ?scene.zoom "week") 48 (if (= ?scene.zoom "quarter") 8 20)) @config.dayWidth)
                 durationField: @config.durationField
                 endField: @config.endField
@@ -284,6 +284,8 @@ orbital GanttScheduleOrbital {
         (emit ZOOM_PRESSED { zoom: ?zoom })
       RETRY_CLICK -> ready
         (emit RETRY_PRESSED {})
+      BAR_CLICK -> ready when @config.clickableBars
+        (emit @config.onBarClick { id: ?id })
     }
 
     listens {
@@ -297,6 +299,11 @@ orbital GanttScheduleOrbital {
         zoom : "week" | "month" | "quarter"
       }
         @description "A zoom button was pressed."
+        @tier "presentation"
+      BAR_CLICK {
+        id : string!
+      }
+        @description "A bar or its row label was pressed; the view hands its id on as the configured onBarClick event."
         @tier "presentation"
       RETRY_CLICK {
       }
@@ -384,9 +391,13 @@ orbital GanttScheduleOrbital {
         @description "Dependency arrows between task ids ({ from, to }); the host derives them from its own relation field and passes them here."
         @synonyms "dependencies, dependency arrows, precedences"
         @tier "presentation"
-      onBarClick : event = ""
+      clickableBars : boolean = false
+        @label "Clickable bars"
+        @description "Whether a bar and its row label can be pressed; a press emits onBarClick with the row's id."
+        @tier "presentation"
+      onBarClick : event = BAR_PRESSED
         @label "On bar click"
-        @description "Event emitted when a bar is clicked: UI:{onBarClick} with { id } carrying the clicked row's id. Empty means bars are not clickable."
+        @description "Event the view emits with { id } when a bar or its row label is pressed (clickableBars on)."
         @synonyms "bar click, task click, select task, open task"
         @tier "presentation"
       showLegend : boolean = false

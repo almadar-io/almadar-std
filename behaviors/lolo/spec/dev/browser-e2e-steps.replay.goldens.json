@@ -1,0 +1,332 @@
+{
+  "atom": "dev/atoms/std-browser-e2e.lolo",
+  "trait": "BrowserE2e",
+  "cases": [
+    {
+      "id": "a noControl step marks the page's controls",
+      "entity": {
+        "cur": {
+          "do": "noControl",
+          "text": "New channel"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "no-control",
+              "label": "New channel"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a visible control with that text fails the step",
+      "entity": {
+        "cur": {
+          "do": "noControl",
+          "text": "New channel"
+        },
+        "stage": "no-control",
+        "label": "New channel"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/chat\",\"items\":[{\"i\":3,\"text\":\"New channel\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a visible control reads \"New channel\""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control no control with that text passes the step",
+      "entity": {
+        "cur": {
+          "do": "noControl",
+          "text": "New channel"
+        },
+        "stage": "no-control",
+        "label": "New channel"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/chat\",\"items\":[{\"i\":3,\"text\":\"Browse channels\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_FAIL"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a noControl step with no text fails",
+      "entity": {
+        "cur": {
+          "do": "noControl"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a noControl step names no text"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a see step matches text the page writes with a non-breaking space",
+      "entity": {
+        "cur": {
+          "do": "see",
+          "text": "0,00 €"
+        },
+        "stage": "see",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "text": "Aria Hotels\n0,00 €\nDraft",
+            "url": "http://x/money/invoices",
+            "title": "Invoices",
+            "lang": "en"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a notSee step fails on text written with a non-breaking space",
+      "entity": {
+        "cur": {
+          "do": "notSee",
+          "text": "2665,00 €"
+        },
+        "stage": "see",
+        "tries": 9
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "text": "Bled Tours\n2665,00 €",
+            "url": "http://x/money/invoices",
+            "title": "Invoices",
+            "lang": "en"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "E2E_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a prefix click finds the control whose text starts with it",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Draft ·",
+          "prefix": true
+        },
+        "stage": "click-find",
+        "label": "Draft ·",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/money/invoices\",\"items\":[{\"i\":4,\"text\":\"Draft · 4\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-before",
+              "target": "[data-e2e-i=\"4\"]"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control without prefix the start of a text is not a match",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Draft ·"
+        },
+        "stage": "click-find",
+        "label": "Draft ·",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/money/invoices\",\"items\":[{\"i\":4,\"text\":\"Draft · 4\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-find-wait"
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep click that left another tab selected reloads the page",
+      "entity": {
+        "stage": "sweep-state",
+        "sweepUrl": "http://x/a",
+        "sigBefore": "s1",
+        "sweepAt": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":false,\"sig\":\"s2\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-back",
+              "sweepAt": 1
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "e2e",
+                  "url": "http://x/a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a sweep click that left the page as it was goes on without a reload",
+      "entity": {
+        "stage": "sweep-state",
+        "sweepUrl": "http://x/a",
+        "sigBefore": "s1",
+        "sweepAt": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":false,\"sig\":\"s1\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "sweepAt": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_SWEEP_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

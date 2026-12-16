@@ -138,7 +138,7 @@ orbital RasmPage {
 
   trait Focus = FocusAtom.traits.RasmFocus {
     config {
-      order: (array/concat (let ((ids : [string] (if @config.switcher ["themePrev", "themeNext"] []))) @ids) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (and @config.modeToggle (> (array/len (object/keys @config.modes)) 0)) ["modeToggle"] []))) @md)))
+      order: (array/concat @config.controls (array/concat (let ((ids : [string] (if @config.switcher ["themePrev", "themeNext"] []))) @ids) (array/concat (let ((snd : [string] (if (> (array/len (object/keys @config.sounds)) 0) ["soundToggle"] []))) @snd) (let ((md : [string] (if (and @config.modeToggle (> (array/len (object/keys @config.modes)) 0)) ["modeToggle"] []))) @md))))
     }
     listens {
       Surface.RASM_KEY -> RASM_KEY
@@ -462,6 +462,10 @@ orbital RasmPage {
       @label "Sound base"
       @description "The URL prefix of the system's sound files."
       @tier "presentation"
+    controls : [string] = []
+      @label "Page controls"
+      @description "Control ids the composing page adds, in focus order, before the theme, sound and mode controls, so the keyboard and assistive technology reach them."
+      @tier "primary"
     sections : [RasmChild] = []
       @label "Sections"
       @description "The page from the top, as the root stack's children: each id names a stack, grid or other placed trait the composing program adds, with its height."

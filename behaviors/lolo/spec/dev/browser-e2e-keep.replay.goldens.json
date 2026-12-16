@@ -1,0 +1,21 @@
+{
+  "atom": "dev/atoms/std-browser-e2e.lolo",
+  "trait": "BrowserE2e",
+  "cases": [
+    {
+      "id": "a keep step asks the page for the named element's value",
+      "entity": { "cur": { "do": "keep", "selector": "[role=status]", "part": "path" }, "stage": "" },
+      "steps": [{ "from": "running", "event": "E2E_RUN", "payload": {}, "expect": { "fired": true, "state": "running", "entity": { "stage": "keep" }, "emits": [{ "event": "PAGE_MEASURE", "payload": { "key": "e2e" } }] } }]
+    },
+    {
+      "id": "the page's value is kept for later steps and the keep step finishes",
+      "entity": { "cur": { "do": "keep", "selector": "[role=status]", "part": "path" }, "stage": "keep", "kept": "" },
+      "steps": [{ "from": "running", "event": "PAGE_MEASURED", "payload": { "key": "e2e", "json": "=/review-link/abc123" }, "expect": { "fired": true, "state": "running", "entity": { "kept": "/review-link/abc123" }, "emits": [{ "event": "E2E_DONE", "payload": {} }] } }]
+    },
+    {
+      "id": "control a keep step with no matching element fails with the page's reason and keeps nothing",
+      "entity": { "cur": { "do": "keep", "selector": "[role=status]", "part": "path" }, "stage": "keep", "kept": "" },
+      "steps": [{ "from": "running", "event": "PAGE_MEASURED", "payload": { "key": "e2e", "json": "no element matches [role=status]" }, "expect": { "fired": true, "state": "running", "entity": { "kept": "" }, "emits": [{ "event": "E2E_FAIL", "payload": { "message": "keep: no element matches [role=status]" } }] } }]
+    }
+  ]
+}
