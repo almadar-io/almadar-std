@@ -1,216 +1,340 @@
 {
- "atom": "../ui/core/atoms/std-modal.lolo",
- "trait": "ModalRecordModel",
- "note": "With awaitSave the form stays open until the save is confirmed, and a refusal comes back into the same form.",
- "cases": [
-  {
-   "id": "an-awaited-save-keeps-the-form-open",
-   "config": {
-    "awaitSave": true,
-    "mode": "create"
-   },
-   "steps": [
+  "atom": "../ui/core/atoms/std-modal.lolo",
+  "trait": "ModalRecordModel",
+  "note": "With awaitSave the form stays open until the save is confirmed, and a refusal comes back into the same form.",
+  "cases": [
     {
-     "from": "open",
-     "entity": {
-      "id": ""
-     },
-     "event": "SUBMIT",
-     "payload": {
-      "data": {
-       "id": "r1",
-       "name": "Draft"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "open",
-      "entity": {
-       "saveError": "",
-       "saveInFlight": true
+      "id": "an-awaited-save-keeps-the-form-open",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
       },
-      "emits": [{ "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }],
-      "neverEmits": ["MODAL_SCENE"]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-awaitsave-the-form-closes-on-save",
-   "config": {
-    "awaitSave": false,
-    "mode": "create"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "entity": {
-      "id": ""
-     },
-     "event": "SUBMIT",
-     "payload": {
-      "data": {
-       "id": "r1",
-       "name": "Draft"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "closed",
-      "emits": [
-       { "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "create" } },
-       { "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": ""
+          },
+          "event": "SUBMIT",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "name": "Draft"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "saveError": "",
+              "saveInFlight": true
+            },
+            "emits": [
+              {
+                "event": "SAVE",
+                "payload": {
+                  "data": {
+                    "id": "r1",
+                    "name": "Draft"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "MODAL_SCENE"
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-confirmed-save-closes-the-form",
-   "config": {
-    "awaitSave": true,
-    "mode": "create"
-   },
-   "steps": [
+    },
     {
-     "from": "open",
-     "entity": {
-      "id": "",
-      "saveInFlight": true
-     },
-     "event": "SAVED",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "closed"
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-refused-save-reopens-the-form-with-the-reason",
-   "config": {
-    "awaitSave": true,
-    "mode": "create"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "entity": {
-      "id": "",
-      "pendingRow": {
-       "id": "r1",
-       "name": "Draft"
+      "id": "control-without-awaitsave-the-form-closes-on-save",
+      "config": {
+        "awaitSave": false,
+        "mode": "create"
       },
-      "saveInFlight": true
-     },
-     "event": "SAVE_REJECTED",
-     "payload": {
-      "error": "An estimate must be above 0 hours."
-     },
-     "expect": {
-      "fired": true,
-      "state": "open",
-      "entity": {
-       "saveError": "An estimate must be above 0 hours.",
-       "saveInFlight": false
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "edge-a-refusal-with-no-save-in-flight-changes-nothing",
-   "config": {
-    "awaitSave": true,
-    "mode": "create"
-   },
-   "steps": [
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": ""
+          },
+          "event": "SUBMIT",
+          "payload": {
+            "data": {
+              "id": "r1",
+              "name": "Draft"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": false,
+                  "error": "",
+                  "mode": "create"
+                }
+              },
+              {
+                "event": "SAVE",
+                "payload": {
+                  "data": {
+                    "id": "r1",
+                    "name": "Draft"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "open",
-     "entity": {
-      "id": "",
-      "saveInFlight": false
-     },
-     "event": "SAVE_REJECTED",
-     "payload": {
-      "error": "late"
-     },
-     "expect": {
-      "fired": false
-     }
-    }
-   ]
-  },
-  {
-   "id": "edge-a-late-confirmation-with-no-save-in-flight-changes-nothing",
-   "config": {
-    "awaitSave": true,
-    "mode": "create"
-   },
-   "steps": [
+      "id": "a-confirmed-save-closes-the-form",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": true
+          },
+          "event": "SAVED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "closed"
+          }
+        }
+      ]
+    },
     {
-     "from": "open",
-     "entity": {
-      "id": "",
-      "saveInFlight": false
-     },
-     "event": "SAVED",
-     "payload": {},
-     "expect": {
-      "fired": false
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-confirmed-save-shows-a-success-message",
-   "config": {
-    "awaitSave": true,
-    "mode": "edit"
-   },
-   "steps": [
+      "id": "a-refused-save-reopens-the-form-with-the-reason",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "An estimate must be above 0 hours."
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "saveError": "An estimate must be above 0 hours.",
+              "saveInFlight": false
+            }
+          }
+        }
+      ]
+    },
     {
-     "from": "open",
-     "entity": {
-      "id": "r1",
-      "saveInFlight": true
-     },
-     "event": "SAVED",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "closed",
-      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-refused-save-shows-no-success-message",
-   "config": {
-    "awaitSave": true,
-    "mode": "edit"
-   },
-   "steps": [
+      "id": "edge-a-refusal-with-no-save-in-flight-changes-nothing",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": false
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "late"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
     {
-     "from": "open",
-     "entity": {
-      "id": "r1",
-      "saveInFlight": true
-     },
-     "event": "SAVE_REJECTED",
-     "payload": {
-      "error": "no"
-     },
-     "expect": {
-      "fired": true,
-      "state": "open",
-      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": true, "error": "no", "mode": "edit" } }],
-      "neverEmits": ["SAVE", "CLOSE"]
-     }
+      "id": "edge-a-late-confirmation-with-no-save-in-flight-changes-nothing",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "saveInFlight": false
+          },
+          "event": "SAVED",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-confirmed-save-shows-a-success-message",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "r1",
+            "saveInFlight": true
+          },
+          "event": "SAVED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": false,
+                  "error": "",
+                  "mode": "edit"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-save-shows-no-success-message",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "r1",
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "no"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "error": "no",
+                  "mode": "edit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SAVE",
+              "CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "access-denied-refusal-tells-the-form-it-was-an-access-rule",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "@Update denied: the declared access policy for `Project` rejected this row",
+            "code": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "denied": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "access-denied-control-another-refusal-shows-its-own-reason",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "@Update denied: the declared access policy for `Project` rejected this row",
+            "code": "not-found"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "denied": false
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

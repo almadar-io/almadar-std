@@ -31,7 +31,7 @@ orbital RasmBoardArtOrbital {
         (emit BOARD_ART_SEND { n: @entity.sent, cast: ?cast })
       RASM_BOARD_CAST -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
       BOARD_ART_SEND -> ready
-        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map @k.parts (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: (str/concat (str/join @libs "\n") "\n" @src), params: [0, 1, 0, 0], live: true }]])))))))
+        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter @k.parts (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: (str/concat (str/join @libs "\n") "\n" @src), params: [0, 1, 0, 0], live: true }]])))))))
           (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground, lens: @config.lens }))
     }
 
@@ -92,6 +92,14 @@ orbital RasmBoardArtOrbital {
       }
         @label "Library"
         @description "The shared WGSL parts every kit composes: shapes, noise, the frame and pose helpers, eyes, the body, and one shading function per render style. It is stated once, here, as this knob's default; a kit names these parts in its kinds and never restates them. A kit's own `parts` entry of the same name wins."
+        @tier "presentation"
+      stylePart : string = ""
+        @label "Style part"
+        @description "The library's render-style part this kit shades with, one of `styleParts`: a kind's other style parts are left out of its shader, so a cast written for every kit carries only this kit's shading. Empty composes every part a kind names."
+        @tier "presentation"
+      styleParts : [string] = ["c-clay", "c-neon", "c-paint", "c-toon", "c-paper", "c-wash", "c-dither", "c-facet"]
+        @label "Style parts"
+        @description "The library's render-style parts, one shading function each; a kit shades with one of them, its `stylePart`."
         @tier "presentation"
       cast : [RasmArtKind] = []
         @label "Cast"

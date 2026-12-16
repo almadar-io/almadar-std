@@ -13,6 +13,16 @@ type AccountingInvoice = {
   tax : number!
   gross : number!
   status : string!
+  customerName : string
+  customerAddress : string
+  customerTaxNumber : string
+  paymentTermDays : number
+  description : string
+}
+
+type AccountingColumn = {
+  key : "id" | "number" | "customer" | "issuedAt" | "dueAt" | "currency" | "net" | "tax" | "gross" | "status" | "customerName" | "customerAddress" | "customerTaxNumber" | "paymentTermDays" | "description"
+  header : string!
 }
 type AccountingEntry = {
   date : string!
@@ -33,23 +43,43 @@ orbital AccountingOrbital {
     state idle {
       INIT -> idle
 
+      ACCOUNTING_EXPORT_INVOICES -> idle when (= @payload.format "xls")
+        (emit ACCOUNTING_EXPORT_INVOICES_RESULT {
+          content: (str/concat
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<?mso-application progid=\"Excel.Sheet\"?>\r\n<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\""
+            @config.sheetName
+            "\"><Table><Row>"
+            (str/join (array/map @config.invoiceColumns (fn c (str/concat "<Cell><Data ss:Type=\"String\">" (let ((v @c.header)) (str/replaceAll (str/replaceAll (str/replaceAll (str/replaceAll @v "&" "&amp;") "<" "&lt;") ">" "&gt;") "\"" "&quot;")) "</Data></Cell>"))) "")
+            "</Row>"
+            (str/join
+              (array/map @payload.invoices (fn r (str/concat "<Row>"
+                (str/join (array/map @config.invoiceColumns (fn c (let ((v (if (= @c.key "id") (str/concat "" @r.id) (if (= @c.key "number") (str/concat "" @r.number) (if (= @c.key "customer") (str/concat "" @r.customer) (if (= @c.key "issuedAt") (str/concat "" @r.issuedAt) (if (= @c.key "dueAt") (str/concat "" @r.dueAt) (if (= @c.key "currency") (str/concat "" @r.currency) (if (= @c.key "net") (str/concat "" @r.net) (if (= @c.key "tax") (str/concat "" @r.tax) (if (= @c.key "gross") (str/concat "" @r.gross) (if (= @c.key "status") (str/concat "" @r.status) (if (= @c.key "customerName") (default @r.customerName "") (if (= @c.key "customerAddress") (default @r.customerAddress "") (if (= @c.key "customerTaxNumber") (default @r.customerTaxNumber "") (if (= @c.key "paymentTermDays") (if (validate/required @r.paymentTermDays) (str/concat "" @r.paymentTermDays) "") (default @r.description "")))))))))))))))))
+                  (if (and (array/includes ["net" "tax" "gross" "paymentTermDays"] @c.key) (!= @v ""))
+                    (str/concat "<Cell><Data ss:Type=\"Number\">" @v "</Data></Cell>")
+                    (str/concat "<Cell><Data ss:Type=\"String\">" (str/replaceAll (str/replaceAll (str/replaceAll (str/replaceAll @v "&" "&amp;") "<" "&lt;") ">" "&gt;") "\"" "&quot;") "</Data></Cell>"))))) "")
+                "</Row>")))
+              "")
+            "</Table></Worksheet></Workbook>\r\n")
+          filename: (str/concat @config.invoicesFilePrefix (time/format (time/now) "YYYY-MM-DD") ".xls"),
+          count: (array/len @payload.invoices)
+        })
+
       ACCOUNTING_EXPORT_INVOICES -> idle
         (emit ACCOUNTING_EXPORT_INVOICES_RESULT {
           content: (str/concat
-            "id,number,customer,issuedAt,dueAt,currency,net,tax,gross,status\r\n"
+            (str/join (array/map @config.invoiceColumns (fn c (let ((v @c.header)) (if (or (str/includes @v "\"") (str/includes @v @config.delimiter) (str/includes @v "\r") (str/includes @v "\n")) (str/concat "\"" (str/replaceAll @v "\"" "\"\"") "\"") @v)))) @config.delimiter)
+            "\r\n"
             (str/join
               (array/map @payload.invoices (fn r (str/concat
                 (str/join
-                  (array/map
-                    [(str/concat "" @r.id) (str/concat "" @r.number) (str/concat "" @r.customer) (str/concat "" @r.issuedAt) (str/concat "" @r.dueAt)
-                     (str/concat "" @r.currency) (str/concat "" @r.net) (str/concat "" @r.tax) (str/concat "" @r.gross) (str/concat "" @r.status)]
-                    (fn c (if (or (str/includes @c "\"") (str/includes @c ",") (str/includes @c "\r") (str/includes @c "\n"))
-                      (str/concat "\"" (str/replaceAll @c "\"" "\"\"") "\"")
-                      @c)))
-                  ",")
+                  (array/map @config.invoiceColumns (fn c (let ((v (if (= @c.key "id") (str/concat "" @r.id) (if (= @c.key "number") (str/concat "" @r.number) (if (= @c.key "customer") (str/concat "" @r.customer) (if (= @c.key "issuedAt") (str/concat "" @r.issuedAt) (if (= @c.key "dueAt") (str/concat "" @r.dueAt) (if (= @c.key "currency") (str/concat "" @r.currency) (if (= @c.key "net") (str/concat "" @r.net) (if (= @c.key "tax") (str/concat "" @r.tax) (if (= @c.key "gross") (str/concat "" @r.gross) (if (= @c.key "status") (str/concat "" @r.status) (if (= @c.key "customerName") (default @r.customerName "") (if (= @c.key "customerAddress") (default @r.customerAddress "") (if (= @c.key "customerTaxNumber") (default @r.customerTaxNumber "") (if (= @c.key "paymentTermDays") (if (validate/required @r.paymentTermDays) (str/concat "" @r.paymentTermDays) "") (default @r.description "")))))))))))))))))
+                    (if (or (str/includes @v "\"") (str/includes @v @config.delimiter) (str/includes @v "\r") (str/includes @v "\n"))
+                      (str/concat "\"" (str/replaceAll @v "\"" "\"\"") "\"")
+                      @v))))
+                  @config.delimiter)
                 "\r\n")))
               ""))
-          filename: (str/concat "invoices-export-" (time/format (time/now) "YYYY-MM-DD") ".csv"),
+          filename: (str/concat @config.invoicesFilePrefix (time/format (time/now) "YYYY-MM-DD") ".csv"),
           count: (array/len @payload.invoices)
         })
 
@@ -79,7 +109,7 @@ orbital AccountingOrbital {
         filename : string!
         count : number!
       }
-        @description "The invoice rows as CSV (header id,number,customer,issuedAt,dueAt,currency,net,tax,gross,status; CRLF line ends), the dated filename and the row count."
+        @description "The invoice rows as the configured columns, either CSV (header first, CRLF line ends, the configured delimiter) or, when the format is xls, an Excel XML spreadsheet; the dated filename and the row count."
         @synonyms "invoice csv, invoice export, invoices file"
         @tier "primary"
       ACCOUNTING_EXPORT_JOURNAL_RESULT -> external {
@@ -92,12 +122,32 @@ orbital AccountingOrbital {
         @tier "primary"
     }
 
+    config {
+      invoiceColumns : [AccountingColumn] = [{ key: id, header: "id" }, { key: number, header: "number" }, { key: customer, header: "customer" }, { key: issuedAt, header: "issuedAt" }, { key: dueAt, header: "dueAt" }, { key: currency, header: "currency" }, { key: net, header: "net" }, { key: tax, header: "tax" }, { key: gross, header: "gross" }, { key: status, header: "status" }]
+        @label "Invoice columns"
+        @description "Which invoice fields the export writes, in order, and the header each column carries; set it to match the accounting program's import."
+        @synonyms "column map, export columns, import layout"
+        @tier "policy"
+      delimiter : string = ","
+        @label "CSV delimiter"
+        @description "The character between CSV cells; many European Excel installs expect a semicolon."
+        @tier "presentation"
+      sheetName : string = "Invoices"
+        @label "Spreadsheet sheet name"
+        @description "The sheet name of the Excel export."
+        @tier "presentation"
+      invoicesFilePrefix : string = "invoices-export-"
+        @label "Invoice file name start"
+        @description "The start of the export's file name; the date and extension follow."
+        @tier "presentation"
+    }
+
     listens {
       ACCOUNTING_EXPORT_INVOICES -> input {
         invoices : [AccountingInvoice]!
         format : string
       }
-        @description "Shape invoice rows into an import-ready CSV export."
+        @description "Shape invoice rows into an import-ready export: CSV by default, an Excel XML spreadsheet when format is xls."
         @synonyms "export invoices, invoice csv, accounting export"
       ACCOUNTING_EXPORT_JOURNAL -> input {
         entries : [AccountingEntry]!

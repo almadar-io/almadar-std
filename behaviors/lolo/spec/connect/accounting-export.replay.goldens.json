@@ -1,0 +1,171 @@
+{
+  "atom": "connect/atoms/std-accounting-export.lolo",
+  "trait": "AccountingExporter",
+  "note": "Invoice export: the default columns keep the original CSV; a column map with a delimiter, and an Excel XML spreadsheet.",
+  "cases": [
+    {
+      "id": "default columns write the original CSV",
+      "steps": [
+        {
+          "trait": "AccountingExporter",
+          "event": "ACCOUNTING_EXPORT_INVOICES",
+          "from": "idle",
+          "now": 1797415200000,
+          "payload": {
+            "invoices": [
+              {
+                "id": "i1",
+                "number": "2026-0001",
+                "customer": "c1",
+                "issuedAt": "2026-12-01",
+                "dueAt": "2026-12-31",
+                "currency": "EUR",
+                "net": 100,
+                "tax": 22,
+                "gross": 122,
+                "status": "sent",
+                "customerName": "Bled Tours; d.o.o.",
+                "customerTaxNumber": "SI12345678"
+              }
+            ],
+            "format": "csv"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ACCOUNTING_EXPORT_INVOICES_RESULT",
+                "payload": {
+                  "content": "id,number,customer,issuedAt,dueAt,currency,net,tax,gross,status\r\ni1,2026-0001,c1,2026-12-01,2026-12-31,EUR,100,22,122,sent\r\n",
+                  "filename": "invoices-export-2026-12-16.csv",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a column map with a semicolon delimiter quotes a cell holding the delimiter",
+      "config": {
+        "invoiceColumns": [
+          {
+            "key": "number",
+            "header": "Številka"
+          },
+          {
+            "key": "customerName",
+            "header": "Kupec"
+          },
+          {
+            "key": "customerTaxNumber",
+            "header": "Davčna"
+          },
+          {
+            "key": "gross",
+            "header": "Bruto"
+          }
+        ],
+        "delimiter": ";"
+      },
+      "steps": [
+        {
+          "trait": "AccountingExporter",
+          "event": "ACCOUNTING_EXPORT_INVOICES",
+          "from": "idle",
+          "now": 1797415200000,
+          "payload": {
+            "invoices": [
+              {
+                "id": "i1",
+                "number": "2026-0001",
+                "customer": "c1",
+                "issuedAt": "2026-12-01",
+                "dueAt": "2026-12-31",
+                "currency": "EUR",
+                "net": 100,
+                "tax": 22,
+                "gross": 122,
+                "status": "sent",
+                "customerName": "Bled Tours; d.o.o.",
+                "customerTaxNumber": "SI12345678"
+              }
+            ],
+            "format": "csv"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ACCOUNTING_EXPORT_INVOICES_RESULT",
+                "payload": {
+                  "content": "Številka;Kupec;Davčna;Bruto\r\n2026-0001;\"Bled Tours; d.o.o.\";SI12345678;122\r\n",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "xls writes an Excel XML spreadsheet with numbers typed as numbers",
+      "config": {
+        "invoiceColumns": [
+          {
+            "key": "number",
+            "header": "Številka"
+          },
+          {
+            "key": "gross",
+            "header": "Bruto"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AccountingExporter",
+          "event": "ACCOUNTING_EXPORT_INVOICES",
+          "from": "idle",
+          "now": 1797415200000,
+          "payload": {
+            "invoices": [
+              {
+                "id": "i1",
+                "number": "A&B",
+                "customer": "c1",
+                "issuedAt": "2026-12-01",
+                "dueAt": "2026-12-31",
+                "currency": "EUR",
+                "net": 100,
+                "tax": 22,
+                "gross": 122,
+                "status": "sent",
+                "customerName": "Bled Tours; d.o.o.",
+                "customerTaxNumber": "SI12345678"
+              }
+            ],
+            "format": "xls"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ACCOUNTING_EXPORT_INVOICES_RESULT",
+                "payload": {
+                  "content": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<?mso-application progid=\"Excel.Sheet\"?>\r\n<Workbook xmlns=\"urn:schemas-microsoft-com:office:spreadsheet\" xmlns:ss=\"urn:schemas-microsoft-com:office:spreadsheet\"><Worksheet ss:Name=\"Invoices\"><Table><Row><Cell><Data ss:Type=\"String\">Številka</Data></Cell><Cell><Data ss:Type=\"String\">Bruto</Data></Cell></Row><Row><Cell><Data ss:Type=\"String\">A&amp;B</Data></Cell><Cell><Data ss:Type=\"Number\">122</Data></Cell></Row></Table></Worksheet></Workbook>\r\n",
+                  "filename": "invoices-export-2026-12-16.xls",
+                  "count": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

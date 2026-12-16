@@ -1,0 +1,293 @@
+{
+  "atom": "dev/atoms/std-review-pins.lolo",
+  "trait": "ReviewStaffPins",
+  "note": "The signed-in counterpart of ReviewLinkPins: same ReviewPin rows authored as a user, read back in the LINK_PINS shape, resolved and reopened by status.",
+  "cases": [
+    {
+      "id": "a-staff-pin-is-written-as-a-user-on-targetId-and-file",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "targetId": "t1",
+            "fileId": "f1",
+            "body": "Logo bigger",
+            "x": 20,
+            "y": 30,
+            "timeSec": 12
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "create",
+                "arg1": "ReviewPin"
+              }
+            ],
+            "neverEmits": [
+              "STAFF_PIN_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-staff-pin-without-a-comment-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PIN_ADD",
+          "from": "ready",
+          "payload": {
+            "targetId": "t1",
+            "body": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_PIN_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-staff-read-asks-for-the-target-file-subject",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PINS_ASK",
+          "from": "ready",
+          "payload": {
+            "targetId": "t1",
+            "fileId": "f1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewPin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-read-without-a-target-does-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PINS_ASK",
+          "from": "ready",
+          "payload": {
+            "targetId": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pins-read-back-in-the-link-pins-shape-for-the-asked-subject",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PINS_READ",
+          "from": "ready",
+          "entity": {
+            "askedSubjects": [
+              "t1:f1"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "subject": "t1:f1",
+                "route": "",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "u1",
+                "authorName": "Ana",
+                "status": "resolved",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "user",
+                "tokenId": "",
+                "timeSec": 0,
+                "resolvedBy": ""
+              },
+              {
+                "id": "p2",
+                "subject": "t1:f1",
+                "route": "",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "u1",
+                "authorName": "Ana",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "user",
+                "tokenId": "",
+                "timeSec": 0,
+                "resolvedBy": ""
+              },
+              {
+                "id": "p3",
+                "subject": "t1:f2",
+                "route": "",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "u1",
+                "authorName": "Ana",
+                "status": "open",
+                "parentId": "",
+                "createdAt": "1",
+                "authorKind": "user",
+                "tokenId": "",
+                "timeSec": 0,
+                "resolvedBy": ""
+              },
+              {
+                "id": "p4",
+                "subject": "t1:f1",
+                "route": "",
+                "x": 10,
+                "y": 20,
+                "kind": "feedback",
+                "body": "Logo bigger",
+                "authorId": "u1",
+                "authorName": "Ana",
+                "status": "open",
+                "parentId": "p1",
+                "createdAt": "1",
+                "authorKind": "user",
+                "tokenId": "",
+                "timeSec": 0,
+                "resolvedBy": ""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINK_PINS",
+                "payload": {
+                  "subjects": [
+                    {
+                      "subject": "t1:f1",
+                      "pins": [
+                        {
+                          "id": "p1",
+                          "x": 10,
+                          "y": 20,
+                          "time": 0,
+                          "label": "Ana: Logo bigger",
+                          "resolved": true
+                        },
+                        {
+                          "id": "p2",
+                          "x": 10,
+                          "y": 20,
+                          "time": 0,
+                          "label": "Ana: Logo bigger",
+                          "resolved": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-staff-member-resolves-a-pin",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PIN_RESOLVE",
+          "from": "ready",
+          "payload": {
+            "id": "p2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ReviewPin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-staff-member-reopens-a-pin",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PIN_REOPEN",
+          "from": "ready",
+          "payload": {
+            "id": "p1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ReviewPin"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-resolve-without-an-id-does-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_PIN_RESOLVE",
+          "from": "ready",
+          "payload": {
+            "id": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "ready"
+          }
+        }
+      ]
+    }
+  ]
+}

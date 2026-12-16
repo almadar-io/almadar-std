@@ -54,7 +54,9 @@ orbital RasmFacetsOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit FACETS_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      RASM_PAGE_ORIGINS -> ready
+      RASM_PAGE_ORIGINS -> ready when (= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
+        (set @entity.pageOrigins ?offsets)
+      RASM_PAGE_ORIGINS -> ready when (!= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
         (set @entity.pageOrigins ?offsets)
         (set @entity.paints (+ @entity.paints 1))
         (emit FACETS_PAINT { n: @entity.paints })

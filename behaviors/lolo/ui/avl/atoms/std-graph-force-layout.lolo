@@ -55,7 +55,7 @@ orbital GraphForceLayoutOrbital {
                             (let ((cols (default (array/max (array/map @ranks (fn r (array/len (array/filter @ms (fn n (= (default @n.rank 0) @r))))))) 1)))
                               { group: @g, cell: @cell, cols: @cols,
                                 rw: (+ (* 2 @pad) (* @cols @cell)),
-                                rh: (+ (* 2 @pad) (* (array/len @ranks) @cell)) }))
+                                rh: (+ (* 2 @pad) (* (+ 1 (array/len @ranks)) @cell)) }))
                           (let ((cell (+ @gap (default (array/max (array/map @ms (fn n (math/hypot @n.w @n.h)))) 0)))
                                 (cols (math/ceil (default (math/sqrt (array/len @ms)) 0))))
                             { group: @g, cell: @cell, cols: @cols,
@@ -72,7 +72,7 @@ orbital GraphForceLayoutOrbital {
                                 (let ((same (array/map (array/filter @ms (fn n (= (default @n.rank 0) (default @m.rank 0)))) (fn n @n.id))))
                                   { id: @m.id, group: @g,
                                     dx: (+ (* -0.5 @sp.rw) @pad (* 0.5 @sp.cell (- @sp.cols (array/len @same))) (* @sp.cell (array/indexOf @same @m.id)) (* 0.5 @sp.cell)),
-                                    dy: (+ (* -0.5 @sp.rh) @pad (* @sp.cell (array/indexOf @ranks (default @m.rank 0))) (* 0.5 @sp.cell)) })))))))))
+                                    dy: (+ (* -0.5 @sp.rh) @pad (* @sp.cell (+ 1 (array/indexOf @ranks (default @m.rank 0)))) (* 0.5 @sp.cell)) })))))))))
                       (scopeOf (array/map @src (fn n (if (and (!= @n.group "") (array/includes @ids @n.group) (array/includes ?expanded @n.group)) @n.group ""))))
                       (pinOf (array/map @src (fn n (array/find ?pinned (fn p (= @p.id @n.id)))))))
                   (let ((n (array/len @src))
@@ -193,7 +193,7 @@ orbital GraphForceLayoutOrbital {
                       (set @entity.pending (array/filter @entity.pending (fn p (!= @p.key ?key))))
                       (emit LAYOUT_FORCE_READY
                         { key: ?key, regions: @regions,
-                          positions: (array/concat @placed (array/map @ctx.rows (fn rw (let ((c (default (array/find @placed (fn q (= @q.id @rw.group))) { id: "", x: 0, y: 0 }))) { id: @rw.id, x: (+ @c.x @rw.dx), y: (+ @c.y @rw.dy) })))),
+                          positions: (array/concat (array/map @placed (fn q (let ((sp (array/find @ctx.spans (fn x (= @x.group @q.id))))) (if (and (!= @sp null) (array/some @ctx.rows (fn rw (= @rw.group @q.id)))) { id: @q.id, x: @q.x, y: (+ @q.y (* -0.5 @sp.rh) @config.memberPad (* 0.5 @sp.cell)) } @q)))) (array/map @ctx.rows (fn rw (let ((c (default (array/find @placed (fn q (= @q.id @rw.group))) { id: "", x: 0, y: 0 }))) { id: @rw.id, x: (+ @c.x @rw.dx), y: (+ @c.y @rw.dy) })))),
                           width: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "x") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "w") 2) 0)))) (array/map @regions (fn r (+ @r.x @r.w))))) 0),
                           height: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "y") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "h") 2) 0)))) (array/map @regions (fn r (+ @r.y @r.h))))) 0) }))))))))))
     }
@@ -224,7 +224,7 @@ orbital GraphForceLayoutOrbital {
 
     listens {
       LAYOUT_FORCE_REQUEST { key : CallKey!  nodes : [ForceNode]!  edges : [ForceEdge]!  expanded : [string]!  pinned : [ForcePin]!  seed : number!  previous : [ForcePrev] }
-        @description "Lay out the graph with forces. A node's group names another node of the request; the groups in expanded open into regions. An open group whose members all carry a rank lays them in rows by rank, lowest first, each row centred, instead of settling them with forces."
+        @description "Lay out the graph with forces. A node's group names another node of the request; the groups in expanded open into regions. An open group whose members all carry a rank lays them in rows by rank, lowest first, each row centred under the group's own node at the top of its region, instead of settling them with forces."
         @synonyms "force layout, graph positions"
       FORCE_SIM_DONE { key : CallKey!  bodies : [FlPlaced]! }
         @description "The settled bodies of a request this atom handed to the physics."
