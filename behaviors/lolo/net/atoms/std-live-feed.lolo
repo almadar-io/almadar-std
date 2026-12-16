@@ -19,7 +19,7 @@ orbital LiveFeedOrbital {
 
       STREAM_AUTHORIZED -> serving when (= @config.feedKind "bus")
         (set @entity.requestId @payload.requestId)
-        (program/live (object/merge (object/merge { clientId: @payload.clientId } (if (= (default @payload.guest "") "") {} { guest: @payload.guest })) (if (= (default @payload.since "") "") {} { since: @payload.since })) { key: (str/concat "live-" @payload.requestId), emit: { onMessage: LIVE_ITEM, failure: LIVE_FAILED } })
+        (program/live (object/merge (object/merge (if (= (default @payload.clientId "") "") {} { clientId: @payload.clientId }) (if (= (default @payload.guest "") "") {} { guest: @payload.guest })) (if (= (default @payload.since "") "") {} { since: @payload.since })) { key: (str/concat "live-" @payload.requestId), emit: { onMessage: LIVE_ITEM, failure: LIVE_FAILED } })
       STREAM_AUTHORIZED -> serving when (= @config.feedKind "trace")
         (set @entity.requestId @payload.requestId)
         (program/live (object/merge (object/merge { kind: "trace", traits: @config.observedTraits } (if (= @config.instance "") {} { instance: @config.instance })) (if (= @config.seedEntityId "") {} { seedEntityId: @config.seedEntityId })) { key: (str/concat "live-" @payload.requestId), emit: { onMessage: LIVE_ITEM, failure: LIVE_FAILED } })

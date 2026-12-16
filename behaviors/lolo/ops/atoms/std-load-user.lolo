@@ -169,7 +169,7 @@ orbital LoadUserOrbital {
         (set @entity.streamLost @entity.stream)
       VU_REPLIED -> sending when (!= (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "") "")
         (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: @payload.status, failed: false })
-        (emit LOAD_HTTP_SEND { key: (str/concat @payload.key "/s"), method: "GET", target: (str/concat @entity.prefix "/api/events?ticket=" (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "")), headers: @entity.headers, body: (bytes/from-string ""), stream: "sse" })
+        (emit LOAD_HTTP_SEND { key: (str/concat @payload.key "/s"), method: "GET", target: (str/concat @entity.prefix "/api/events?ticket=" (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "") "&clientId=" @entity.clientId), headers: @entity.headers, body: (bytes/from-string ""), stream: "sse" })
         (emit VU_NEXT { vu: @payload.key })
       VU_REPLIED -> idle when (= (default (object/get (default (json/parse @payload.body LoadTicket) { ticket: "" }) "ticket") "") "")
         (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: (if (and (>= @payload.status 200) (< @payload.status 400)) 500 @payload.status), failed: false })
