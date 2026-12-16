@@ -594,6 +594,79 @@
    ]
   },
   {
+   "id": "g-orbital-core-290-an-act-answers-the-model-only-the-external-emits-of-its-dispatch",
+   "credentials": {
+    "AGENT_IDENTITY_KEY": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAAAAAAAmhRANCAATqaNe2/t8LcYeJONUdcfhyngrLjCxt\n+LPXnopLkJSe4ConRMlyyfznhwFKlkqOoMhNcU/qpN6CP+haIkpN0Ej6\n-----END PRIVATE KEY-----\n"
+   },
+   "steps": [
+    {
+     "trait": "Agent",
+     "event": "AGENT_ACT",
+     "payload": {
+      "callId": "c1",
+      "address": "AgentIdentityFixture.Who.WHO",
+      "arguments": {},
+      "contracted": false
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "let"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Agent",
+     "event": "AGENT_ACT_ANSWERED",
+     "payload": {
+      "value": {
+       "ok": true,
+       "emitted": [
+        {
+         "event": "ROWS_READ",
+         "payload": {
+          "rows": [
+           {
+            "id": "other-person",
+            "email": "secret@example.com"
+           }
+          ]
+         }
+        },
+        {
+         "event": "WHOAMI",
+         "payload": {
+          "id": "support-agent",
+          "role": "support"
+         },
+         "external": true
+        }
+       ]
+      },
+      "key": "agent-act:c1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "AGENT_ACTED",
+        "payload": {
+         "callId": "c1",
+         "ok": true,
+         "content": "{\"ok\":true,\"emitted\":[{\"event\":\"WHOAMI\",\"payload\":{\"id\":\"support-agent\",\"role\":\"support\"},\"external\":true}]}"
+        }
+       }
+      ],
+      "neverEmits": [
+       "AGENT_ACT_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "an-act-with-no-signing-key-held-fails-and-nothing-is-dispatched",
    "steps": [
     {

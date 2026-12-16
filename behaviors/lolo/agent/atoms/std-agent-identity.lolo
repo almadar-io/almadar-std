@@ -24,7 +24,9 @@ type AgentIdentityNote = {
 }
 type AgentIdentityEmitted = { event : string!, payload : AgentIdentityNote }
 type AgentIdentityWire = { success : boolean, emittedEvents : [AgentIdentityEmitted], error : string }
-type AgentIdentityOutcome = { ok : boolean!, error : string }
+type AgentIdentityJson = string | number | boolean | [AgentIdentityJson?] | Map string AgentIdentityJson?
+type AgentIdentityReply = { event : string!, payload : Map string AgentIdentityJson? }
+type AgentIdentityOutcome = { ok : boolean!, error : string, emitted : [Map string AgentIdentityJson?], reply : AgentIdentityReply }
 type AgentIdentityRows = { entity : string!, count : number! }
 type AgentIdentityIssue = { code : string, message : string }
 type AgentIdentityDispatchIssue = { code : string, status : number }
@@ -99,7 +101,7 @@ orbital AgentIdentityOrbital {
             (emit AGENT_ACT_FAILED { callId: @payload.callId, error: "The assistant's signing key is not held." })
             (program/dispatch @payload.address @payload.arguments (object/merge { orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } (if (= (default @payload.replyMatch "") "") {} { reply: { match: @payload.replyMatch, timeoutMs: @payload.replyWithinMs } })) { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
       AGENT_ACT_ANSWERED -> idle
-        (emit AGENT_ACTED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), ok: @payload.value.ok, error: (default @payload.value.error ""), content: (json/stringify @payload.value) })
+        (emit AGENT_ACTED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), ok: @payload.value.ok, error: (default @payload.value.error ""), content: (if (object/has @payload.value "reply") (json/stringify { ok: @payload.value.ok, reply: @payload.value.reply }) (json/stringify { ok: @payload.value.ok, emitted: (array/filter (default @payload.value.emitted []) (fn e (= (object/get @e "external" false) true))) })) })
       AGENT_ACT_REFUSED -> idle
         (emit AGENT_ACT_FAILED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), error: (default @payload.error "dispatch failed") })
 
