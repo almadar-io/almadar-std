@@ -1,0 +1,377 @@
+app std-squad-battle [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "Turn-based squad battle: levels bigger than the screen, a squad the player selects, moves and strikes with in turns, then raiders inside their sight march and strike back. Units, walls and damage are std-grid-tactics, party levels std-xp, the ground std-board-chunks. Win by reaching the beacon or wiping the raiders (goal beacon), or by felling the boss (goal boss). Potions heal the party; losing every member loses."
+]
+;; @capabilities "turn-based squad tactics rules, unit selection, melee strikes, enemy march ai, levels, difficulty"
+
+uses Grid from "std/behaviors/std-grid-tactics"
+uses Ranks from "std/behaviors/std-xp"
+uses Chunks from "std/behaviors/std-board-chunks"
+
+type SquadPos = { x : number!, y : number! }
+type SquadRect = { x : number!, y : number!, w : number!, h : number! }
+type SquadActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, rotate : number, hp : number }
+type SquadUnit = { id : string!, position : { x : number!, y : number! }!, x : number, y : number, z : number, team : string, health : number!, maxHealth : number, unitType : string, yaw : number }
+type SquadTile = { id : string, x : number!, y : number!, passable : boolean }
+type SquadFoe = { id : string!, x : number!, y : number!, hp : number!, kind : string! }
+type SquadMember = { id : string!, name : string!, art : string! }
+type SquadLevel = { id : string!, width : number!, height : number!, walls : [SquadRect]!, squad : [SquadPos]!, foes : [SquadFoe]!, beacon : SquadPos, potions : [SquadPos] }
+type SquadDifficulty = { id : string!, hp : number!, foeBonus : number!, share : number!, aggro : number! }
+
+orbital SquadBattleOrbital {
+  entity SquadRun [runtime, shared] {
+    id : string!
+    units : [SquadUnit] = []
+    tiles : [SquadTile] = []
+    gridBlocks : [SquadRect] = []
+    gridW : number = 0
+    gridH : number = 0
+    gridSight : number = -1
+    gridLoaded : boolean = false
+    xp : number = 0
+    xpToNext : number = 100
+    level : number = 1
+    xpBaseline : number = 0
+    score : number = 0
+    selected : string = ""
+    moved : [string] = []
+    acted : [string] = []
+    passed : [string] = []
+    turn : number = 0
+    beat : number = 0
+    result : "none" | "won" | "lost" = none
+    live : boolean = false
+    stage : number = 0
+    foesAtStart : number = 0
+    potions : [SquadPos] = []
+    beaconX : number = -1
+    beaconY : number = -1
+  }
+
+  trait SquadUnits = Grid.traits.GridTactics -> SquadRun {
+    config {
+      orthogonalMarch: true
+      strikeAfterMove: true
+      heavyType: "boss"
+    }
+    listens {
+      SquadTurns.MOVE -> MOVE
+      SquadTurns.ATTACK -> ATTACK
+      SquadTurns.AI_TURN -> AI_TURN
+      SquadTurns.LEVEL_LOAD -> LEVEL_LOAD
+      SquadTurns.HEAL -> HEAL
+      SquadRanks.HEAL -> HEAL
+    }
+  }
+
+  trait SquadRanks = Ranks.traits.XpProgression -> SquadRun {
+    config {
+      running: false
+    }
+    listens {
+      SquadTurns.XP_LOAD -> XP_LOAD
+      SquadUnits.UNITS_CHANGED -> UNITS_CHANGED
+    }
+  }
+
+  trait SquadGround = Chunks.traits.BoardChunks -> SquadRun {
+    config {
+      wallArt: "rock"
+    }
+    listens {
+      SquadTurns.GROUND_LOAD -> GROUND_LOAD
+    }
+  }
+
+  trait SquadTurns -> @rebindable SquadRun [client] {
+    initial: playing
+
+    state playing {
+      INIT -> playing
+      RASM_BOOT -> playing
+        (set @entity.live false)
+        (emit GAME_NAMES { title: @config.titleKey, levels: @config.levelNames })
+        (emit STAGE_LEVEL { level: 0, difficulty: @config.difficulty })
+      GAME_START -> playing
+        (emit STAGE_LEVEL { level: ?level, difficulty: ?difficulty })
+      GAME_LIVE -> playing
+        (set @entity.live ?live)
+      STAGE_LEVEL -> playing
+        (let ((lv (array/nth @config.levels ?level))
+              (diff (array/find @config.difficulties (fn d (= @d.id ?difficulty)))))
+          (if (or (= @lv null) (= @diff null)) null
+            (let ((squad : [SquadUnit] (array/map (array/range 0 (math/min (array/len @lv.squad) (array/len @config.roster))) (fn i (let ((at (default (array/nth @lv.squad @i) { x: 1, y: 1 })) (member (default (array/nth @config.roster @i) { id: "", name: "", art: "" }))) { id: @member.id, position: { x: @at.x, y: @at.y }, x: @at.x, y: @at.y, z: 0, team: "player", health: @diff.hp, maxHealth: @diff.hp, unitType: "soldier", yaw: 0 }))))
+                  (foes : [SquadUnit] (array/map (array/take @lv.foes (math/ceil (* (array/len @lv.foes) @diff.share))) (fn f { id: @f.id, position: { x: @f.x, y: @f.y }, x: @f.x, y: @f.y, z: 0, team: "enemy", health: (+ @f.hp @diff.foeBonus), maxHealth: (+ @f.hp @diff.foeBonus), unitType: @f.kind, yaw: 0 })))
+                  (beacons : [SquadPos] (if (= @lv.beacon null) [] [@lv.beacon])))
+              (do
+                (set @entity.stage ?level)
+                (set @entity.selected (default (array/nth (array/map @squad (fn u @u.id)) 0) ""))
+                (set @entity.moved [])
+                (set @entity.acted [])
+                (set @entity.passed [])
+                (set @entity.turn 0)
+                (set @entity.beat 0)
+                (set @entity.score 0)
+                (set @entity.result "none")
+                (set @entity.foesAtStart (array/len @foes))
+                (set @entity.potions (default @lv.potions []))
+                (set @entity.beaconX (default (array/nth (array/map @beacons (fn b @b.x)) 0) -1))
+                (set @entity.beaconY (default (array/nth (array/map @beacons (fn b @b.y)) 0) -1))
+                (emit XP_LOAD { enemies: (array/len @foes) })
+                (emit GROUND_LOAD { width: @lv.width, height: @lv.height, walls: @lv.walls, extras: [] })
+                (emit LEVEL_LOAD { units: (array/concat @squad @foes), blocks: @lv.walls, width: @lv.width, height: @lv.height, aggro: @diff.aggro })))))
+      STAGE_LEFT -> playing
+        (emit STEP { dx: -1, dy: 0 })
+      STAGE_RIGHT -> playing
+        (emit STEP { dx: 1, dy: 0 })
+      STAGE_UP -> playing
+        (emit STEP { dx: 0, dy: -1 })
+      STAGE_DOWN -> playing
+        (emit STEP { dx: 0, dy: 1 })
+      STEP -> playing when (and @entity.live (= @entity.result "none"))
+        (let ((me (array/find @entity.units (fn u (and (= @u.id @entity.selected) (> @u.health 0))))))
+          (if (= @me null) null
+            (emit TAP_MOVE { cx: (+ @me.position.x ?dx), cy: (+ @me.position.y ?dy) })))
+      STEP -> playing when (not (and @entity.live (= @entity.result "none")))
+      STAGE_BOARD_PRESSED -> playing when (and @entity.live (= @entity.result "none"))
+        (let ((cx (math/floor ?x)) (cy (- (- @entity.gridH 1) (math/floor ?y))))
+          (let ((hit (array/find @entity.units (fn u (and (> @u.health 0) (= @u.position.x @cx) (= @u.position.y @cy))))))
+            (if (= @hit null)
+              (emit TAP_MOVE { cx: @cx, cy: @cy })
+              (if (= @hit.team "player")
+                (do
+                  (set @entity.selected @hit.id)
+                  (emit PAINT { }))
+                (emit STRIKE { fid: @hit.id })))))
+      STAGE_BOARD_PRESSED -> playing when (not (and @entity.live (= @entity.result "none")))
+      TAP_MOVE -> playing when (and @entity.live (= @entity.result "none"))
+        (let ((me (array/find @entity.units (fn u (and (= @u.id @entity.selected) (> @u.health 0))))))
+          (if (= @me null) null
+            (let ((dist (+ (math/abs (- ?cx @me.position.x)) (math/abs (- ?cy @me.position.y)))))
+              (if (and (> @dist 0) (<= (+ (array/len (array/filter @entity.moved (fn m (= @m @entity.selected)))) @dist) @config.moveRange) (>= ?cx 0) (>= ?cy 0) (< ?cx @entity.gridW) (< ?cy @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= ?cx @b.x) (< ?cx (+ @b.x @b.w)) (>= ?cy @b.y) (< ?cy (+ @b.y @b.h)))))) (not (array/some @entity.units (fn o (and (> @o.health 0) (= @o.position.x ?cx) (= @o.position.y ?cy))))))
+                (do
+                  (set @entity.moved (array/concat @entity.moved (array/map (array/range 0 @dist) (fn i @entity.selected))))
+                  (emit MOVE { unitId: @entity.selected, x: ?cx, y: ?cy }))
+                null))))
+      TAP_MOVE -> playing when (not (and @entity.live (= @entity.result "none")))
+      STRIKE -> playing when (and @entity.live (= @entity.result "none"))
+        (let ((me (array/find @entity.units (fn u (and (= @u.id @entity.selected) (> @u.health 0)))))
+              (foe (array/find @entity.units (fn u (and (= @u.id ?fid) (> @u.health 0))))))
+          (if (or (= @me null) (= @foe null)) null
+            (if (and (<= (+ (math/abs (- @foe.position.x @me.position.x)) (math/abs (- @foe.position.y @me.position.y))) @config.strikeRange) (not (array/some @entity.acted (fn a (= @a @entity.selected)))))
+              (do
+                (set @entity.acted (array/concat @entity.acted [@entity.selected]))
+                (emit ATTACK { targetId: ?fid }))
+              null)))
+      STRIKE -> playing when (not (and @entity.live (= @entity.result "none")))
+      STAGE_GO -> playing when (and @entity.live (= @entity.result "none"))
+        (let ((me (array/find @entity.units (fn u (and (= @u.id @entity.selected) (> @u.health 0))))))
+          (let ((foe (if (or (= @me null) (array/some @entity.acted (fn a (= @a @entity.selected)))) null (array/find @entity.units (fn o (and (= @o.team "enemy") (> @o.health 0) (<= (+ (math/abs (- @o.position.x @me.position.x)) (math/abs (- @o.position.y @me.position.y))) @config.strikeRange)))))))
+            (if (!= @foe null)
+              (emit STRIKE { fid: @foe.id })
+              (emit PASS { }))))
+      STAGE_GO -> playing when (not (and @entity.live (= @entity.result "none")))
+      PASS -> playing
+        (set @entity.passed (array/concat @entity.passed [@entity.selected]))
+        (emit NEXT { })
+      NEXT -> playing
+        (let ((left (array/find @entity.units (fn u (and (= @u.team "player") (> @u.health 0) (not (array/some @entity.passed (fn p (= @p @u.id)))))))))
+          (if (and (= @left null) (> @config.pulse 0))
+            (do
+              (set @entity.passed [])
+              (set @entity.selected (default (array/nth (array/map (array/filter @entity.units (fn u (and (= @u.team "player") (> @u.health 0)))) (fn u @u.id)) 0) ""))
+              (emit PAINT { }))
+          (if (= @left null)
+            (do
+              (set @entity.turn (+ @entity.turn 1))
+              (set @entity.moved [])
+              (set @entity.acted [])
+              (set @entity.passed [])
+              (emit AI_TURN { turn: @entity.turn, hold: @entity.selected }))
+            (do
+              (set @entity.selected @left.id)
+              (emit PAINT { })))))
+      PULSE -> playing when (and @entity.live (= @entity.result "none"))
+        (set @entity.beat (+ @entity.beat 1))
+        (if (< @entity.beat @config.pulse) null
+          (do
+            (set @entity.beat 0)
+            (set @entity.turn (+ @entity.turn 1))
+            (set @entity.moved [])
+            (set @entity.acted [])
+            (set @entity.passed [])
+            (emit AI_TURN { turn: @entity.turn, hold: @entity.selected })
+            (emit PAINT { })))
+      PULSE -> playing when (not (and @entity.live (= @entity.result "none")))
+      UNITS_CHANGED -> playing
+        (set @entity.score (* @config.killPoints (- @entity.foesAtStart (array/len (array/filter @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0))))))))
+        (let ((me (array/find @entity.units (fn u (and (= @u.id @entity.selected) (> @u.health 0)))))
+              (spare (array/find @entity.units (fn u (and (= @u.team "player") (> @u.health 0))))))
+          (if (and (= @me null) (!= @spare null)) (set @entity.selected @spare.id) null))
+        (emit PICKUP { })
+        (emit OUTCOME { })
+        (emit PAINT { })
+      PICKUP -> playing
+        (let ((takers (array/filter @entity.potions (fn p (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0) (= @u.position.x @p.x) (= @u.position.y @p.y))))))))
+          (if (= (array/len @takers) 0) null
+            (do
+              (set @entity.potions (array/filter @entity.potions (fn p (not (array/some @takers (fn t (and (= @t.x @p.x) (= @t.y @p.y))))))))
+              (emit HEAL { team: "player", amount: @config.potionHeal }))))
+      OUTCOME -> playing when (and (= @entity.result "none") (> (array/len @entity.units) 0) (not (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0))))))
+        (set @entity.result "lost")
+        (emit GAME_RESULT { result: "lost", score: @entity.score })
+      OUTCOME -> playing when (and (= @entity.result "none") (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0)))) (if (= @config.goal "boss") (not (array/some @entity.units (fn u (and (= @u.unitType "boss") (> @u.health 0))))) (or (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0) (= @u.position.x @entity.beaconX) (= @u.position.y @entity.beaconY)))) (not (array/some @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0))))))))
+        (set @entity.result "won")
+        (emit GAME_RESULT { result: "won", score: @entity.score })
+      OUTCOME -> playing when (not (and (= @entity.result "none") (> (array/len @entity.units) 0) (or (not (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0))))) (if (= @config.goal "boss") (not (array/some @entity.units (fn u (and (= @u.unitType "boss") (> @u.health 0))))) (or (array/some @entity.units (fn u (and (= @u.team "player") (> @u.health 0) (= @u.position.x @entity.beaconX) (= @u.position.y @entity.beaconY)))) (not (array/some @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0))))))))))
+      PAINT -> playing
+        (let ((living : [SquadUnit] (array/filter @entity.units (fn u (> @u.health 0)))))
+          (let ((me (array/find @living (fn u (and (= @u.id @entity.selected) (= @u.team "player")))))
+                (spare (array/find @living (fn u (= @u.team "player")))))
+            (let ((focus (if (= @me null) @spare @me))
+                  (beacons : [SquadActor] (if (< @entity.beaconX 0) [] [{ id: "beacon", x: (+ @entity.beaconX 0.5), y: (- @entity.gridH (+ @entity.beaconY 0.5)), w: 1.2, h: 1.2, tone: "accent", shape: "rect", label: "", art: "goal", state: "idle" }]))
+                  (potions : [SquadActor] (array/map @entity.potions (fn p { id: (str/concat "p" @p.x "-" @p.y), x: (+ @p.x 0.5), y: (- @entity.gridH (+ @p.y 0.5)), w: 0.8, h: 0.8, tone: "accent", shape: "pill", label: "", art: "pickup", state: "idle" })))
+                  (actors : [SquadActor] (array/map @living (fn u (let ((member (default (array/find @config.roster (fn m (= @m.id @u.id))) { id: "", name: "", art: "" })) (boss (= (default @u.unitType "") "boss"))) { id: (default @u.id ""), x: (+ (default @u.position.x 0) 0.5), y: (- @entity.gridH (+ (default @u.position.y 0) 0.5)), w: (if @boss 1.3 0.9), h: (if @boss 1.3 0.9), tone: (if (= @u.id @entity.selected) "accent" (if (= @u.team "player") "primary" "secondary")), shape: "pill", label: (if (= @u.team "player") @member.name (if @boss @config.bossName @config.foeName)), art: (if (= @u.team "player") @member.art (if @boss "boss" "enemy")), state: (if (array/some @entity.acted (fn a (= @a @u.id))) "attack" (if (= @u.id @entity.selected) "walk" "idle")), face: (if (= @u.team "player") 1 -1), rotate: 0, hp: (default (/ @u.health (math/max 1 (default @u.maxHealth 1))) 0) })))))
+              (do
+                (emit RASM_BOARD { id: "board", actors: (array/concat @beacons (array/concat @potions @actors)) })
+                (emit RASM_TEXT_SET { id: "stat", key: @config.statKey, params: (object/fromEntries [["level", (str/concat "" (+ @entity.stage 1))], ["turn", (str/concat "" @entity.turn)], ["foes", (str/concat "" (array/len (array/filter @entity.units (fn u (and (= @u.team "enemy") (> @u.health 0))))))], ["rank", (str/concat "" @entity.level)]]) })
+                (emit RASM_TEXT_SET { id: "banner", key: @config.hintKey })
+                (emit RASM_TEXT_VALUE { id: "score", value: @entity.score })
+                (emit RASM_TEXT_VALUE { id: "lives", value: (array/len (array/filter @living (fn u (= @u.team "player")))) })
+                (if (= @focus null) null
+                  (emit CAMERA_FOCUS { x: (+ @focus.position.x 0.5), y: (- @entity.gridH (+ @focus.position.y 0.5)), width: @entity.gridW, height: @entity.gridH }))))))
+    }
+
+    ticks {
+      pulseTick every 1s when (and @entity.live (= @entity.result "none") (> @config.pulse 0))
+        (emit PULSE { })
+    }
+
+    emits {
+      PULSE -> internal { }
+        @tier "internal"
+      STAGE_LEVEL -> internal { level : number!  difficulty : string! }
+        @tier "internal"
+      PAINT -> internal { }
+        @tier "internal"
+      STEP -> internal { dx : number!  dy : number! }
+        @tier "internal"
+      TAP_MOVE -> internal { cx : number!  cy : number! }
+        @tier "internal"
+      STRIKE -> internal { fid : string! }
+        @tier "internal"
+      PASS -> internal { }
+        @tier "internal"
+      NEXT -> internal { }
+        @tier "internal"
+      PICKUP -> internal { }
+        @tier "internal"
+      OUTCOME -> internal { }
+        @tier "internal"
+      MOVE -> external { unitId : string!  x : number!  y : number! }
+        @tier "domain"
+      ATTACK -> external { targetId : string! }
+        @tier "domain"
+      AI_TURN -> external { turn : number!  hold : string! }
+        @tier "domain"
+      LEVEL_LOAD -> external { units : [SquadUnit]!  blocks : [SquadRect]!  width : number!  height : number!  aggro : number! }
+        @tier "domain"
+      XP_LOAD -> external { enemies : number! }
+        @tier "domain"
+      HEAL -> external { team : string!  amount : number! }
+        @tier "domain"
+      GROUND_LOAD -> external { width : number!  height : number!  walls : [SquadRect]!  extras : [SquadActor]! }
+        @tier "domain"
+      GAME_NAMES -> external { title : MessageKey!  levels : [MessageKey]! }
+        @description "The game's own name and its levels' names."
+        @tier "presentation"
+      GAME_RESULT -> external { result : "won" | "lost"!  score : number! }
+        @description "The level ended."
+        @tier "domain"
+      CAMERA_FOCUS -> external { x : number!  y : number!  width : number!  height : number! }
+        @tier "primary"
+      RASM_BOARD -> external { id : string!  actors : [SquadActor]! }
+        @tier "primary"
+      RASM_TEXT_SET -> external { id : string!  key : MessageKey!  params : Map string string }
+        @tier "primary"
+      RASM_TEXT_VALUE -> external { id : string!  value : number! }
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "Stage the first level."
+      GAME_START { level : number!  difficulty : string! }
+        @description "Stage this level at this difficulty."
+      GAME_LIVE { live : boolean! }
+        @description "Take input only while live."
+      STAGE_LEFT { }
+      STAGE_RIGHT { }
+      STAGE_UP { }
+      STAGE_DOWN { }
+      STAGE_GO { }
+      STAGE_BOARD_PRESSED { id : string  x : number!  y : number! }
+        @description "A press on the board."
+      UNITS_CHANGED { playersAlive : number, enemiesAlive : number }
+      SquadUnits.UNITS_CHANGED -> UNITS_CHANGED
+    }
+
+    config {
+      titleKey : MessageKey = "squad_title"
+        @label "Game title"
+        @tier "domain"
+      levelNames : [MessageKey] = ["squad_level_1"]
+        @label "Level names"
+        @tier "domain"
+      levels : [SquadLevel] = [{ id: "squad-1", width: 12, height: 9, walls: [{ x: 5, y: 3, w: 1, h: 3 }], squad: [{ x: 1, y: 4 }], foes: [{ id: "e1", x: 9, y: 4, hp: 2, kind: "raider" }], beacon: { x: 10, y: 7 } }]
+        @label "Levels"
+        @tier "domain"
+      difficulties : [SquadDifficulty] = [{ id: "normal", hp: 7, foeBonus: 0, share: 1, aggro: 13 }]
+        @label "Difficulties"
+        @tier "domain"
+      difficulty : string = "normal"
+        @label "Preview difficulty"
+        @tier "domain"
+      roster : [SquadMember] = [{ id: "m1", name: "Rook", art: "hero" }]
+        @label "Squad"
+        @description "The party members, in the order of each level's squad cells"
+        @tier "domain"
+      bossName : string = "Warlord"
+        @label "Boss name"
+        @tier "presentation"
+      foeName : string = "Raider"
+        @label "Foe name"
+        @tier "presentation"
+      goal : "beacon" | "boss" = "beacon"
+        @label "Goal"
+        @description "beacon: stand on the level's beacon or wipe out the foes; boss: fell the boss"
+        @tier "domain"
+      killPoints : number = 20
+        @label "Points per kill"
+        @tier "domain"
+      moveRange : number = 4
+        @label "Move range"
+        @tier "domain"
+      strikeRange : number = 1
+        @label "Strike range"
+        @description "Manhattan reach of a squad member's strike"
+        @tier "domain"
+      pulse : number = 0
+        @label "Pulse seconds"
+        @description "0 is turn-based. Above 0 the battle runs live: every this many seconds the foes act and every member may move and strike again."
+        @tier "domain"
+      potionHeal : number = 4
+        @label "Potion heal"
+        @tier "domain"
+      statKey : MessageKey = "squad_stat"
+        @label "Stat key"
+        @tier "presentation"
+      hintKey : MessageKey = "squad_hint"
+        @label "Hint key"
+        @tier "presentation"
+    }
+  }
+
+  page boot as SquadBattleOrbitalStart -> SquadTurns, SquadUnits, SquadRanks, SquadGround
+}

@@ -1,0 +1,59 @@
+app std-board-chunks [
+  version: "1.1.0",
+  description: "Headless ground painter for a grid level: turns a board size and wall rects (grid cells, y down) into floor chunk and wall actors (world units, y up) and emits them as the board's ground layer."
+]
+type ChunkRect = { x : number!, y : number!, w : number!, h : number! }
+type ChunkActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string }
+
+orbital BoardChunksOrbital {
+  entity ChunkState [runtime, shared] {
+    id : string!
+  }
+
+  trait BoardChunks -> @rebindable ChunkState [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+      GROUND_LOAD -> active
+        (let ((floorTiles : [ChunkActor] (if @config.floored (array/flatten (array/map (array/range 0 (math/ceil (default (/ ?height @config.chunk) 0))) (fn cy (array/map (array/range 0 (math/ceil (default (/ ?width @config.chunk) 0))) (fn cx (let ((w (math/min @config.chunk (- ?width (* @cx @config.chunk)))) (h (math/min @config.chunk (- ?height (* @cy @config.chunk))))) { id: (str/concat "f" @cx "-" @cy), x: (+ (* @cx @config.chunk) (default (/ @w 2) 0)), y: (- ?height (+ (* @cy @config.chunk) (default (/ @h 2) 0))), w: @w, h: @h, tone: "ground", shape: "rect", label: "", art: @config.floorArt, state: "idle" })))))) []))
+              (walls : [ChunkActor] (array/map ?walls (fn b { id: (str/concat "w" @b.x "-" @b.y "-" @b.w "-" @b.h), x: (+ @b.x (default (/ @b.w 2) 0)), y: (- ?height (+ @b.y (default (/ @b.h 2) 0))), w: @b.w, h: @b.h, tone: @config.wallTone, shape: "rect", label: "", art: @config.wallArt, state: "idle" }))))
+          (emit RASM_BOARD_GROUND { id: @config.boardId, actors: (array/concat @floorTiles (array/concat @walls ?extras)) }))
+    }
+
+    emits {
+      RASM_BOARD_GROUND -> external { id : string!  actors : [ChunkActor]! }
+        @description "The level's ground layer."
+        @tier "primary"
+    }
+
+    listens {
+      GROUND_LOAD { width : number!  height : number!  walls : [ChunkRect]!  extras : [ChunkActor]! }
+        @description "Paint a level's floor and walls; extras are drawn above them."
+    }
+
+    config {
+      boardId : string = "board"
+        @label "Board id"
+        @tier "presentation"
+      chunk : number = 8
+        @label "Floor chunk size"
+        @tier "presentation"
+      floored : boolean = true
+        @label "Floor tiles"
+        @description "Off paints only the walls and extras, for a field with no floor."
+        @tier "presentation"
+      floorArt : string = "floor"
+        @label "Floor art"
+        @tier "presentation"
+      wallArt : string = "wall"
+        @label "Wall art"
+        @tier "presentation"
+      wallTone : string = "wall"
+        @label "Wall tone"
+        @tier "presentation"
+    }
+  }
+
+  page boot as BoardChunksOrbitalStart -> BoardChunks
+}

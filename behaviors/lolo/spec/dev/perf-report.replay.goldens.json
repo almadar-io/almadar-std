@@ -1,0 +1,301 @@
+{
+  "atom": "dev/atoms/std-perf-report.lolo",
+  "trait": "PerfReport",
+  "cases": [
+    {
+      "id": "the-first-host-window-opens-the-page-trace-and-asks-the-table",
+      "entity": {
+        "id": "perf"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "canvas.setScene",
+                "count": 3,
+                "totalMs": 30,
+                "p50Ms": 9,
+                "p95Ms": 12,
+                "maxMs": 12
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_TRACE_OPEN",
+                "payload": {
+                  "key": "perf"
+                }
+              },
+              {
+                "event": "PERF_COST_ASK",
+                "payload": {
+                  "key": "perf"
+                }
+              }
+            ],
+            "entity": {
+              "windows": 1,
+              "windowMs": 5000
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PerfReportPageTrace"
+      ]
+    },
+    {
+      "id": "control-a-later-window-does-not-open-the-trace-again",
+      "entity": {
+        "id": "perf",
+        "open": true,
+        "windows": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "canvas.setScene",
+                "count": 3,
+                "totalMs": 30,
+                "p50Ms": 9,
+                "p95Ms": 12,
+                "maxMs": 12
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_COST_ASK",
+                "payload": {
+                  "key": "perf"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERF_TRACE_OPEN"
+            ],
+            "entity": {
+              "windows": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-traced-dispatch-folds-only-the-steps-that-ran",
+      "entity": {
+        "id": "perf",
+        "open": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_TRACED",
+          "payload": {
+            "key": "perf",
+            "dispatch": {
+              "seq": 1,
+              "outcomes": [
+                {
+                  "trait": "Game",
+                  "from": "playing",
+                  "to": "playing",
+                  "event": "TAP",
+                  "executed": true,
+                  "cost": {
+                    "startNs": 0,
+                    "ns": 5000,
+                    "allocs": 2,
+                    "allocBytes": 64
+                  }
+                },
+                {
+                  "trait": "Board",
+                  "from": "ready",
+                  "to": "ready",
+                  "event": "TAP",
+                  "executed": false
+                }
+              ]
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_FOLD",
+                "payload": {
+                  "site": "page",
+                  "outcomes": [
+                    {
+                      "trait": "Game",
+                      "event": "TAP",
+                      "cost": {
+                        "startNs": 0,
+                        "ns": 5000,
+                        "allocs": 2,
+                        "allocBytes": 64
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-folded-table-is-reported-with-the-host-window-then-emptied",
+      "entity": {
+        "id": "perf",
+        "open": true,
+        "windows": 2,
+        "windowMs": 5000,
+        "host": [
+          {
+            "name": "canvas.setScene",
+            "count": 3,
+            "totalMs": 30,
+            "p50Ms": 9,
+            "p95Ms": 12,
+            "maxMs": 12
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_COST",
+          "payload": {
+            "key": "perf",
+            "steps": [
+              {
+                "site": "page",
+                "trait": "Game",
+                "event": "TAP",
+                "op": "",
+                "count": 1,
+                "totalNs": 5000,
+                "maxNs": 5000,
+                "p50Ns": 5000,
+                "p95Ns": 5000,
+                "allocs": 2,
+                "allocBytes": 64
+              }
+            ],
+            "effects": [],
+            "unmeasured": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_REPORTED",
+                "payload": {
+                  "window": 2,
+                  "windowMs": 5000,
+                  "host": [
+                    {
+                      "name": "canvas.setScene",
+                      "count": 3,
+                      "totalMs": 30,
+                      "p50Ms": 9,
+                      "p95Ms": 12,
+                      "maxMs": 12
+                    }
+                  ],
+                  "steps": [
+                    {
+                      "site": "page",
+                      "trait": "Game",
+                      "event": "TAP",
+                      "op": "",
+                      "count": 1,
+                      "totalNs": 5000,
+                      "maxNs": 5000,
+                      "p50Ns": 5000,
+                      "p95Ns": 5000,
+                      "allocs": 2,
+                      "allocBytes": 64
+                    }
+                  ],
+                  "unmeasured": 0
+                }
+              },
+              {
+                "event": "PERF_COST_RESET",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-trace-still-reports-the-host-window",
+      "entity": {
+        "id": "perf",
+        "open": true,
+        "windows": 1,
+        "windowMs": 5000,
+        "host": [
+          {
+            "name": "canvas.setScene",
+            "count": 3,
+            "totalMs": 30,
+            "p50Ms": 9,
+            "p95Ms": 12,
+            "maxMs": 12
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_TRACE_FAILED",
+          "payload": {
+            "key": "perf",
+            "error": "refused"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_REPORTED",
+                "payload": {
+                  "window": 1,
+                  "windowMs": 5000,
+                  "host": [
+                    {
+                      "name": "canvas.setScene",
+                      "count": 3,
+                      "totalMs": 30,
+                      "p50Ms": 9,
+                      "p95Ms": 12,
+                      "maxMs": 12
+                    }
+                  ],
+                  "steps": [],
+                  "unmeasured": 0
+                }
+              }
+            ],
+            "entity": {
+              "open": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

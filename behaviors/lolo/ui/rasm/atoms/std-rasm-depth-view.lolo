@@ -1,0 +1,109 @@
+app std-rasm-depth-view [
+  version: "0.1.0",
+  description: "std-rasm-depth-view — shows a flat grid game with depth without touching its rules. It sits between the rules and the board: takes RASM_BOARD, RASM_BOARD_GROUND, CAMERA_FOCUS and the board's press in flat board units (y up) and passes them on projected. `mode` depth foreshortens the floor by `squash`, stands every other actor on it, raises `blockArt` walls by `rise` and paints back row first; `mode` solid lays the same actors on a std-rasm-board-3d ground floor and follows the focus with RASM_BOARD_CAMERA."
+]
+;; @capabilities "2.5D view, 3D view of a flat grid game, depth projection, painter order, inverse press"
+
+type DepthActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number, hp : number, cut : "square" | "diamond" | "hex", groundX : number, groundY : number, groundSize : number }
+type DepthCamera = { mode : "board" | "top" | "chase"!, follow : string!, x : number!, y : number!, distance : number!, height : number!, lead : number! }
+
+orbital RasmDepthViewOrbital {
+  entity RasmDepthViewRun [runtime] {
+    id : string!
+  }
+
+  trait RasmDepthView -> RasmDepthViewRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOARD -> ready when (= @config.mode "depth")
+        (let ((out : [DepthActor] (array/map ?actors (fn a (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))) (base (- @a.y (default (/ @a.h 2) 0))))
+                (object/merge @a { art: @art, y: (+ (* @base @config.squash) (default (/ @a.h 2) 0)) }))))))
+          (emit RASM_BOARD { id: ?id, actors: (array/sort @out y desc) }))
+      RASM_BOARD -> ready when (= @config.mode "solid")
+        (emit RASM_BOARD { id: ?id, actors: (array/map ?actors (fn a (object/merge @a { art: (default (object/get @config.art (default @a.art "") null) (default @a.art "")), groundX: @a.x, groundY: (- 0 @a.y), groundSize: (math/min @a.w @a.h) }))) })
+      RASM_BOARD_GROUND -> ready when (= @config.mode "depth")
+        (let ((out : [DepthActor] (array/map ?actors (fn a (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))) (base (* (- @a.y (default (/ @a.h 2) 0)) @config.squash)))
+                (let ((tall (if (array/includes @config.floorArt @art) (* @a.h @config.squash) (if (array/includes @config.blockArt @art) (+ (* @a.h @config.squash) @config.rise) @a.h))))
+                  (object/merge @a { art: @art, h: @tall, y: (+ @base (default (/ @tall 2) 0)) })))))))
+          (emit RASM_BOARD_GROUND { id: ?id, actors: (array/concat (array/sort (array/filter @out (fn a (array/includes @config.floorArt (default @a.art "")))) y desc) (array/sort (array/filter @out (fn a (not (array/includes @config.floorArt (default @a.art ""))))) y desc)) }))
+      RASM_BOARD_GROUND -> ready when (= @config.mode "solid")
+        (emit RASM_BOARD_GROUND { id: ?id, actors: (array/flatten (array/map ?actors (fn a
+          (let ((art (default (object/get @config.art (default @a.art "") null) (default @a.art ""))))
+            (let ((size (if (array/includes @config.floorArt @art) @config.floorCell (if (array/includes @config.blockArt @art) 1 (math/max @a.w @a.h)))))
+              (array/flatten (array/map (array/range 0 (math/ceil (default (/ @a.w @size) 1))) (fn i
+                (array/map (array/range 0 (math/ceil (default (/ @a.h @size) 1))) (fn j
+                  (let ((cw (math/min @size (- @a.w (* @i @size)))) (ch (math/min @size (- @a.h (* @j @size)))))
+                    (let ((cx (+ (- @a.x (default (/ @a.w 2) 0)) (+ (* @i @size) (default (/ @cw 2) 0)))) (cy (+ (- @a.y (default (/ @a.h 2) 0)) (+ (* @j @size) (default (/ @ch 2) 0)))))
+                      (object/merge @a { id: (str/concat @a.id "-" @i "-" @j), art: @art, x: @cx, y: @cy, w: @cw, h: @ch, groundX: @cx, groundY: (- 0 @cy), groundSize: (math/min @cw @ch) })))))))))))))})
+      CAMERA_FOCUS -> ready when (= @config.mode "depth")
+        (emit CAMERA_FOCUS { x: ?x, y: (* ?y @config.squash), width: ?width, height: (* ?height @config.squash) })
+      CAMERA_FOCUS -> ready when (= @config.mode "solid")
+        (emit RASM_BOARD_CAMERA { id: @config.id, camera: { mode: "top", follow: "", x: ?x, y: (- 0 ?y), distance: @config.distance, height: 0, lead: 0 } })
+      STAGE_BOARD_PRESSED -> ready
+        (emit STAGE_BOARD_PRESSED { id: ?id, x: ?x, y: (default (/ ?y @config.squash) ?y) })
+      BOARD3D_PRESSED -> ready
+        (emit STAGE_BOARD_PRESSED { id: ?id, x: ?groundX, y: (- 0 ?groundY) })
+    }
+
+    emits {
+      RASM_BOARD -> external { id : string!  actors : [DepthActor]! }
+        @tier "primary"
+      RASM_BOARD_GROUND -> external { id : string!  actors : [DepthActor]! }
+        @tier "primary"
+      CAMERA_FOCUS -> external { x : number!  y : number!  width : number!  height : number! }
+        @tier "primary"
+      RASM_BOARD_CAMERA -> external { id : string!  camera : DepthCamera! }
+        @tier "primary"
+      STAGE_BOARD_PRESSED -> external { id : string  x : number!  y : number! }
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOARD { id : string!  actors : [DepthActor]! }
+        @description "The rules' live actors in flat board units."
+      RASM_BOARD_GROUND { id : string!  actors : [DepthActor]! }
+        @description "The rules' ground actors in flat board units."
+      CAMERA_FOCUS { x : number!  y : number!  width : number!  height : number! }
+        @description "The point the rules want in view."
+      STAGE_BOARD_PRESSED { id : string  x : number!  y : number! }
+        @description "A press on the 2D board, in projected units."
+      BOARD3D_PRESSED { id : string!  actor : string!  groundX : number!  groundY : number! }
+        @description "A press on a 3D ground cell or actor."
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @tier "presentation"
+      mode : "depth" | "solid" = "depth"
+        @label "Mode"
+        @tier "presentation"
+      squash : number = 0.7
+        @label "Floor foreshortening"
+        @tier "presentation"
+      rise : number = 0.7
+        @label "Wall height"
+        @tier "presentation"
+      floorArt : [string] = ["floor", "road", "water", "edge"]
+        @label "Flat kinds"
+        @tier "presentation"
+      blockArt : [string] = ["wall"]
+        @label "Block kinds"
+        @tier "presentation"
+      art : Map string string = {}
+        @label "Art renames"
+        @description "Draws a kind the rules name as another kind the board's art has."
+        @tier "presentation"
+      floorCell : number = 2
+        @label "3D floor tile size"
+        @tier "presentation"
+      distance : number = 16
+        @label "3D camera distance"
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmDepthViewStart -> RasmDepthView
+}

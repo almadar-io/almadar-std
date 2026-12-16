@@ -3,6 +3,7 @@ app std-profitability [
   description: "std-profitability — profit and loss over the caller's own records: revenue rows (an amount, optionally only those whose status field holds the paid value), labour rows (hours at an internal cost rate, optionally billable hours at a bill rate) and, optionally, other-cost rows (an amount). COMPUTE_PROFITABILITY { key, scope, periodStart, periodEnd } reads the three entities the knobs name, keeps the rows whose scope field equals `scope` (blank = every row) and whose date falls in the period (blank bound = open), groups them by each entity's group field (blank = one total group) and answers PROFITABILITY_COMPUTED { key, rows, total }, every row and the total carrying revenue, laborCost, otherCost, profit, marginPercent, workedHours, billableHours, standardValue, realizationRate and utilization. marginPercent is profit over revenue, rounded; a group with cost and no revenue is -100, with neither 0. realizationRate is revenue over the billable hours' value at rate, utilization billable over worked hours (0 when the divisor is 0). A read over maxRows answers PROFITABILITY_FAILED naming the entity and the cap instead of computing over part of the rows; a read failure answers PROFITABILITY_FAILED with the store's message. A request while one is in flight answers PROFITABILITY_FAILED { code: busy }; route the request `per` its key to run several at once."
 ]
 type ProfitCostGroup = { group : string!, amount : number! }
+type ProfitCostWant = { key : string!, scope : string!, periodStart : string!, periodEnd : string! }
 type ProfitRow = { group : string!, revenue : number!, laborCost : number!, otherCost : number!, profit : number!, marginPercent : number!, workedHours : number!, billableHours : number!, standardValue : number!, realizationRate : number!, utilization : number! }
 
 orbital ProfitabilityOrbital {
@@ -58,6 +59,7 @@ orbital ProfitabilityOrbital {
     periodEnd : string @description "Last date the cost read counts; blank = open." = ""
     periodEndBound : string @description "The last instant of periodEnd." = ""
     held : [ProfitCostGroup] @description "Cost rows already read from the first source while the extra source is read." = []
+    waiting : [ProfitCostWant] @description "Cost reads asked for while another was in flight, served in the order they came." = []
   }
 
   trait ProfitabilityCompute -> ProfitabilityRun {
@@ -372,6 +374,12 @@ orbital ProfitabilityOrbital {
 
     state idle {
       INIT -> idle
+      COSTS_NEXT -> idle when (> (array/len @entity.waiting) 0)
+        (let ((w (array/first @entity.waiting)))
+          (do
+            (set @entity.waiting (array/drop @entity.waiting 1))
+            (emit COSTS_WANTED { key: @w.key, scope: @w.scope, periodStart: @w.periodStart, periodEnd: @w.periodEnd })))
+      COSTS_NEXT -> idle
       COSTS_WANTED -> reading
         (set @entity.key ?key)
         (set @entity.scope ?scope)
@@ -387,8 +395,11 @@ orbital ProfitabilityOrbital {
 
     state reading {
       INIT -> idle
+      COSTS_WANTED -> reading
+        (set @entity.waiting (array/append @entity.waiting { key: ?key, scope: ?scope, periodStart: ?periodStart, periodEnd: ?periodEnd }))
       ProfitCostRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The other-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+        (emit COSTS_NEXT {})
       ProfitCostRead -> readingExtra when @config.includeExtraCosts
         (set @entity.held (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })))
         (fetch @config.extraCostEntity {
@@ -398,21 +409,39 @@ orbital ProfitabilityOrbital {
         })
       ProfitCostRead -> idle
         (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })) })
+        (emit COSTS_NEXT {})
       ProfitCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+        (emit COSTS_NEXT {})
     }
 
     state readingExtra {
       INIT -> idle
+      COSTS_WANTED -> readingExtra
+        (set @entity.waiting (array/append @entity.waiting { key: ?key, scope: ?scope, periodStart: ?periodStart, periodEnd: ?periodEnd }))
       ProfitExtraCostRead -> idle when (> ?totalCount (array/len ?data))
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The extra-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
+        (emit COSTS_NEXT {})
       ProfitExtraCostRead -> idle
         (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/concat @entity.held (array/map ?data (fn r { group: (if (= @config.extraCostGroupField "") "" (str/concat "" (default (object/get @r @config.extraCostGroupField) ""))), amount: (default (object/get @r @config.extraCostAmountField) 0) }))) })
+        (emit COSTS_NEXT {})
       ProfitExtraCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
+        (emit COSTS_NEXT {})
     }
 
     emits {
+      COSTS_NEXT
+        @description "Internal: start the next waiting cost read, if any."
+        @tier "internal"
+      COSTS_WANTED {
+        key : string!
+        scope : string!
+        periodStart : string!
+        periodEnd : string!
+      }
+        @description "Internal: a waiting cost read is started."
+        @tier "internal"
       PROFITABILITY_COSTS_READ -> external {
         key : string!
         groups : [ProfitCostGroup]!

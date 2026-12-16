@@ -89,7 +89,8 @@ orbital DungeonCombatOrbital {
               (if (<= @newHealth 0)
                 (do
                   (set @entity.combatScore (+ @entity.combatScore @config.pointsPerKill))
-                  (emit BURST { particles: (array/map (array/filter @entity.enemies (fn e (== @e.id @payload.targetId))) (fn t { id: (str/concat "fx-kill-" (object/get @t id)), type: "explosion", x: (object/get (object/get @t position) x), z: (object/get (object/get @t position) y), ttl: 5 })) }))
+                  (emit BURST { particles: (array/map (array/filter @entity.enemies (fn e (== @e.id @payload.targetId))) (fn t { id: (str/concat "fx-kill-" (object/get @t id)), type: "explosion", x: (object/get (object/get @t position) x), z: (object/get (object/get @t position) y), ttl: 5 })) })
+                  (emit UNITS_CHANGED { playersAlive: (if (> @entity.hp 0) 1 0), enemiesAlive: (array/len (array/filter @entity.enemies (fn e (> @e.health 0)))) }))
                 null)))))
 
       MONSTER_TICK -> active when @config.running
@@ -124,6 +125,9 @@ orbital DungeonCombatOrbital {
         particles : [Fx]
       }
         @description "An enemy died from a bump-attack; a fx-particles listener spawns an explosion"
+        @tier "domain"
+      UNITS_CHANGED -> external { playersAlive : number!  enemiesAlive : number! }
+        @description "Survivor counts after a kill."
         @tier "domain"
       ARENA_STATE -> external { enemies : [Unit]!  hp : number!  score : number! }
         @description "The roster, hero hit points and kill score after a load, heal or monster tick."

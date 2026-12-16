@@ -1,0 +1,60 @@
+app std-game-beat [
+  version: "1.0.0",
+  description: "Headless game clock: while the game is live, emits BEAT_STEP every `stride` beats of 40ms. A level sets the stride; a finished level stops the clock."
+]
+orbital GameBeatOrbital {
+  entity GameClock [runtime, shared] {
+    id : string!
+    beat : number = 0
+    stride : number = 1
+    live : boolean = false
+    over : boolean = true
+  }
+
+  trait GameBeat -> @rebindable GameClock [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+      BEAT_SET -> active
+        (set @entity.stride ?stride)
+        (set @entity.beat 0)
+        (set @entity.over false)
+      GAME_LIVE -> active
+        (set @entity.live ?live)
+      GAME_RESULT -> active
+        (set @entity.over true)
+    }
+
+    ticks {
+      ;; @substrate-exempt "the game clock"
+      step every 40ms
+        when (and @config.running @entity.live (not @entity.over))
+        (set @entity.beat (+ @entity.beat 1))
+        (if (= (math/mod @entity.beat @entity.stride) 0) (emit BEAT_STEP { }) null)
+    }
+
+    emits {
+      BEAT_STEP -> external { }
+        @description "One game step is due."
+        @tier "domain"
+    }
+
+    listens {
+      BEAT_SET { stride : number! }
+        @description "A level begins: beats between steps."
+      GAME_LIVE { live : boolean! }
+        @description "Tick only while live."
+      GAME_RESULT { }
+        @description "The level ended."
+    }
+
+    config {
+      running : boolean = true
+        @label "Running"
+        @tier "domain"
+    }
+  }
+
+  page boot as GameBeatOrbitalStart -> GameBeat
+}

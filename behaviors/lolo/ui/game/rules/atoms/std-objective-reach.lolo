@@ -52,6 +52,11 @@ orbital ObjectiveReachOrbital {
         (set @entity.score @config.startScore)
         (set @entity.objectivesLeft (array/len (array/filter @config.features (fn f (== (object/get @f type) @config.targetType)))))
 
+      LEVEL_LOAD -> active
+        (set @entity.features ?features)
+        (set @entity.score @config.startScore)
+        (set @entity.objectivesLeft (array/len (array/filter ?features (fn f (== (object/get @f type) @config.targetType)))))
+
       HERO_STEPPED -> active when @config.running
         (let ((matched (array/filter @entity.features (fn f (and (== (object/get @f type) @config.targetType) (and (!= (object/get @f done) true) (<= (grid/manhattan-distance { x: (object/get @f x), y: (object/get @f y) } { x: @payload.x, y: @payload.z }) @config.reachRadius)))))))
         (let ((hitCount (array/len @matched)))
@@ -85,6 +90,8 @@ orbital ObjectiveReachOrbital {
 
     listens {
       HERO_STEPPED { unitId : string, x : number, z : number, movesLeft : number }
+      LEVEL_LOAD { features : [Feature]! }
+        @description "Replace the board features with a level's and reset the score."
       RESTART { id : string }
     }
 

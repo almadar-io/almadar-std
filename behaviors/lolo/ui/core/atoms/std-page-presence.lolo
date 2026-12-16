@@ -1,0 +1,187 @@
+app std-page-presence [
+  version: "1.0.0",
+  description: "std-page-presence — who else is on a page right now. While a viewer has the page open, PagePresenceBeat sends a beat every beatSeconds; PagePresenceModel stamps the viewer's own row (one per page key and person) with the beat's time and reads the rows of the same page key stamped in the last windowSeconds, leaving the viewer out, and PagePresence draws them as a line of names. A page key a composer moves with PRESENCE_SCOPE (a record's id) narrows presence to one record. A viewer who leaves stops beating and drops off the line once the window passes."
+]
+;; @capabilities "live presence, who else is on this page, see teammates viewing the same record, collaborators online"
+
+orbital PagePresenceOrbital {
+  expects entity Person [identity] {
+    id : string!
+    name : string!
+  }
+
+  entity PresenceBeat [persistent: page_presence] {
+    @read (and (validate/required @user.id) (!= @user.role "anonymous"))
+    @create (and (= (object/get @entity personId) @user.id) (= (object/get @entity id) (str/concat (object/get @entity pageKey) "|" @user.id)))
+    @update (= (object/get @entity personId) @user.id)
+    @delete none "Beats are never deleted; an old beat simply falls out of the window."
+    id : string!
+    pageKey : string! @description "The page, or the record on it, the person has open." @synonyms "page, record, where" @mock "plan-week, plan-week, project:Project Id 1"
+    personId : Person @description "The person whose beat this is." @synonyms "person, viewer, who" @mock "Person Id 2, Person Id 3, Person Id 4"
+    personName : string @description "The person's name as the line shows it." @synonyms "name, viewer name" @mock "Luka Kranjc, Ana Novak, Jure Mlakar" = ""
+    seenAt : instant @description "When the person's page last beat." @synonyms "last seen, beat time" @mock "-1m, -2m, -3m"
+  }
+
+  entity PresenceScene [runtime] {
+    id : string!
+    pageKey : string @description "The page key this viewer beats for." = ""
+    names : [string] @description "The other people seen on the page within the window." = []
+  }
+
+  trait PagePresenceBeat -> PresenceScene [client] {
+    @description "Sends a beat when the page opens and every beatSeconds while it stays open."
+    initial: beating
+
+    state beating {
+      INIT -> beating
+        (emit PRESENCE_BEAT {})
+    }
+
+    emits {
+      PRESENCE_BEAT -> internal { }
+        @description "The page is still open."
+    }
+
+    ticks {
+      beat every 20s
+        (emit PRESENCE_BEAT {})
+    }
+  }
+
+  trait PagePresenceModel -> PresenceScene {
+    @description "Stamps the viewer's own beat and reads who else beat on the same page key within the window."
+    config {
+      pageKey : string = ""
+        @label "Page key"
+        @description "What counts as the same page; two viewers with the same key see each other. PRESENCE_SCOPE replaces it with a record's key."
+        @tier "domain"
+      windowSeconds : number = 60
+        @label "Seconds a beat counts"
+        @description "A person whose last beat is older than this has left the page."
+        @tier "policy"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.pageKey @config.pageKey)
+      PRESENCE_SCOPE -> idle
+        (set @entity.pageKey ?key)
+        (emit PRESENCE_BEAT {})
+      PRESENCE_BEAT -> idle when (and (validate/required (if (validate/required @entity.pageKey) @entity.pageKey @config.pageKey)) (validate/required @user.id))
+        (let ((key (if (validate/required @entity.pageKey) @entity.pageKey @config.pageKey)))
+          (do
+            (set @entity.pageKey @key)
+            (persist upsert PresenceBeat { id: (str/concat @key "|" @user.id), pageKey: @key, personId: @user.id, personName: (default @user.name ""), seenAt: @now } { emit: { success: PRESENCE_STAMPED, failure: PRESENCE_FAILED } })))
+      PRESENCE_BEAT -> idle
+      PRESENCE_FAILED -> idle
+        (emit PRESENCE_UNAVAILABLE { error: (default ?error "") })
+      PRESENCE_STAMPED -> idle
+        (fetch PresenceBeat { filter: { pageKey: @entity.pageKey }, limit: 200, emit: { success: PRESENCE_READ, failure: PRESENCE_READ_FAILED } })
+      PRESENCE_READ_FAILED -> idle
+        (emit PRESENCE_UNAVAILABLE { error: (default ?error "") })
+      PRESENCE_READ -> idle
+        (set @entity.names (array/map (array/filter ?data (fn b (and (!= @b.personId @user.id) (<= (time/diff @now (default @b.seenAt @now) "second") @config.windowSeconds)))) (fn b @b.personName)))
+        (emit PRESENCE_SCENE { names: @entity.names })
+    }
+
+    emits {
+      PRESENCE_SCENE -> external { names : [string]! }
+        @description "The other people on the page now, by name."
+        @synonyms "presence changed, who is here"
+        @tier "domain"
+      PRESENCE_BEAT -> internal { }
+        @description "Stamp the viewer's beat now."
+      PRESENCE_UNAVAILABLE -> external { error : string! }
+        @description "Presence could not be stamped or read; the line says so."
+        @tier "domain"
+    }
+
+    listens {
+      PagePresenceBeat.PRESENCE_BEAT -> PRESENCE_BEAT
+      PRESENCE_SCOPE { key : string! }
+        @description "Narrow presence to one record: the key replaces the page key and the viewer beats there."
+        @synonyms "presence record, presence key"
+        @tier "domain"
+      PRESENCE_STAMPED { }
+        @tier "internal"
+      PRESENCE_FAILED { error : string, code : string }
+        @tier "internal"
+      PRESENCE_READ { data : [PresenceBeat]! }
+        @tier "internal"
+      PRESENCE_READ_FAILED { error : string, code : string }
+        @tier "internal"
+    }
+  }
+
+  trait PagePresence -> PresenceScene [client] {
+    @description "Draws the other people on the page as one line of names, or nothing when the viewer is alone."
+    config {
+      unavailableText : string = "Who else is here could not be checked."
+        @label "Text when presence fails"
+        @description "Shown in place of the names when the viewer's beat could not be stamped or read."
+        @tier "presentation"
+      hereText : string = "also on this page"
+        @label "Words after the names"
+        @description "What follows the names, for example: Ana Novak also on this page."
+        @tier "presentation"
+    }
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (render-ui main
+          <Stack direction={horizontal} gap={sm} align={center}>
+            {(if (> (array/len @entity.names) 0)
+              <Stack direction={horizontal} gap={xs} align={center}>
+                <Icon name={users} size={sm} />
+                <Typography variant={caption} content={(str/concat (str/join @entity.names ", ") " " @config.hereText)} />
+              </Stack>
+              <Stack direction={horizontal} gap={xs} />)}
+          </Stack>)
+      PRESENCE_SCENE -> shown
+        (set @entity.names ?names)
+        (render-ui main
+          <Stack direction={horizontal} gap={sm} align={center}>
+            {(if (> (array/len ?names) 0)
+              <Stack direction={horizontal} gap={xs} align={center}>
+                <Icon name={users} size={sm} />
+                <Typography variant={caption} content={(str/concat (str/join ?names ", ") " " @config.hereText)} />
+              </Stack>
+              <Stack direction={horizontal} gap={xs} />)}
+          </Stack>)
+      PRESENCE_UNAVAILABLE -> shown
+        (set @entity.names [])
+        (render-ui main <Typography variant={caption} content={@config.unavailableText} />)
+    }
+
+    listens {
+      PagePresenceModel.PRESENCE_SCENE -> PRESENCE_SCENE
+      PagePresenceModel.PRESENCE_UNAVAILABLE -> PRESENCE_UNAVAILABLE
+      PRESENCE_SCENE { names : [string]! }
+        @description "The other people on the page now."
+        @tier "presentation"
+      PRESENCE_UNAVAILABLE { error : string! }
+        @description "Presence could not be read."
+        @tier "presentation"
+    }
+  }
+
+  trait PagePresencePreview -> PresenceScene [client] {
+    @description "A page that shows the presence line alone, for trying the atom."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (render-ui main
+          <Card look={flat-bordered} padding={md}>
+            <Stack direction={vertical} gap={sm}>
+              <Typography variant={h4} content={"Who else is here"} />
+              <trait.PagePresence />
+            </Stack>
+          </Card>)
+    }
+  }
+
+  page "/presence" as PresencePage -> PagePresencePreview, PagePresenceBeat, PagePresenceModel, PagePresence
+}

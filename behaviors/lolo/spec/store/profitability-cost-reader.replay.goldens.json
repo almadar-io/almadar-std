@@ -159,6 +159,178 @@
           }
         }
       ]
+    },
+    {
+      "id": "a cost read asked for while another is in flight waits its turn",
+      "steps": [
+        {
+          "trait": "ProfitCostReader",
+          "from": "reading",
+          "entity": {
+            "id": "r",
+            "key": "a",
+            "waiting": []
+          },
+          "event": "COSTS_WANTED",
+          "payload": {
+            "key": "b",
+            "scope": "",
+            "periodStart": "2026-11-01",
+            "periodEnd": "2026-11-30"
+          },
+          "expect": {
+            "state": "reading",
+            "entity": {
+              "key": "a",
+              "waiting": [
+                {
+                  "key": "b",
+                  "scope": "",
+                  "periodStart": "2026-11-01",
+                  "periodEnd": "2026-11-30"
+                }
+              ]
+            },
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing a read starts the next waiting one",
+      "steps": [
+        {
+          "trait": "ProfitCostReader",
+          "from": "reading",
+          "entity": {
+            "id": "r",
+            "key": "a",
+            "waiting": [
+              {
+                "key": "b",
+                "scope": "",
+                "periodStart": "2026-11-01",
+                "periodEnd": "2026-11-30"
+              }
+            ]
+          },
+          "event": "ProfitCostRead",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PROFITABILITY_COSTS_READ"
+              },
+              {
+                "type": "emit",
+                "arg0": "COSTS_NEXT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the waiting reads are served in order until the queue is empty",
+      "steps": [
+        {
+          "trait": "ProfitCostReader",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "waiting": [
+              {
+                "key": "b",
+                "scope": "",
+                "periodStart": "2026-11-01",
+                "periodEnd": "2026-11-30"
+              },
+              {
+                "key": "c",
+                "scope": "",
+                "periodStart": "2026-11-01",
+                "periodEnd": "2026-11-30"
+              }
+            ]
+          },
+          "event": "COSTS_NEXT",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "entity": {
+              "key": "c",
+              "waiting": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an empty queue starts nothing",
+      "steps": [
+        {
+          "trait": "ProfitCostReader",
+          "from": "idle",
+          "entity": {
+            "id": "r",
+            "waiting": []
+          },
+          "event": "COSTS_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed read also starts the next waiting one",
+      "steps": [
+        {
+          "trait": "ProfitCostReader",
+          "from": "reading",
+          "entity": {
+            "id": "r",
+            "key": "a",
+            "waiting": [
+              {
+                "key": "b",
+                "scope": "",
+                "periodStart": "2026-11-01",
+                "periodEnd": "2026-11-30"
+              }
+            ]
+          },
+          "event": "ProfitCostReadFailed",
+          "payload": {
+            "error": "down",
+            "code": "io"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PROFITABILITY_COSTS_FAILED"
+              },
+              {
+                "type": "emit",
+                "arg0": "COSTS_NEXT"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
