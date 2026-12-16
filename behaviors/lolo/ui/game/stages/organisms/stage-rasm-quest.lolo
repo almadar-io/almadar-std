@@ -1,0 +1,186 @@
+app stage-rasm-quest [
+  version: "0.1.0",
+  description: "stage-rasm-quest — stage-rasm for a game with a world bigger than the screen and a menu: the board runs with its camera on and a std-rasm-follow-camera moves it, a std-game-menu drives a dialog (title, levels, difficulty, how to play, pause, win, lose), and a pause button sits in the HUD. A game extends this orbital, adds its rules and art, and wires: Menu.GAME_START and Menu.GAME_LIVE to its rules, its CAMERA_FOCUS to Camera, its GAME_RESULT to Menu, its RASM_BOARD and RASM_BOARD_GROUND to Board.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "game page, scrolling board, game menu, pause, title screen, big world"
+
+uses Stage from "std/behaviors/stage-rasm"
+uses MenuAtom from "std/behaviors/std-game-menu"
+uses CameraAtom from "std/behaviors/std-rasm-follow-camera"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses ListAtom from "std/behaviors/std-rasm-list"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+
+orbital RasmPage = Stage.orbitals.RasmPage {
+  traits {
+    Surface {
+      config {
+        hotkeys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "Space", "Enter", "Escape", "KeyP"]
+      }
+    }
+    Hud {
+      config {
+        children: [{ id: "score", size: "fill" }, { id: "lives", size: "fill" }, { id: "stat", size: "fill" }, { id: "pause", size: "fixed", main: 32 }, { id: "terrain", size: "fixed", main: 32 }]
+      }
+    }
+    Board {
+      config {
+        camera: true
+        framed: CAMERA_FRAMED
+        paintLens: false
+      }
+    }
+    Pad {
+      config {
+        children: [{ id: "left", size: "fixed", main: 52 }, { id: "up", size: "fixed", main: 52 }, { id: "down", size: "fixed", main: 52 }, { id: "right", size: "fixed", main: 52 }, { id: "padGap", size: "fill" }]
+      }
+    }
+  }
+
+  trait Menu = MenuAtom.traits.GameMenu {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_HOTKEY -> RASM_HOTKEY
+      DlgRows.MENU_ROW -> MENU_ROW
+      Pause.MENU_PAUSE -> MENU_PAUSE
+    }
+  }
+
+  trait Camera = CameraAtom.traits.RasmFollowCamera {
+    listens {
+      Board.CAMERA_FRAMED -> CAMERA_FRAMED
+    }
+  }
+
+  trait Pause = PressAtom.traits.RasmPressable {
+    config {
+      id: "pause"
+      label: "stage_pause"
+      intent: "secondary"
+      action: MENU_PAUSE
+      order: 7
+      z: 12
+      iconOnly: true
+      icon: "M8 5 L8 19 M16 5 L16 19"
+      minTarget: 44
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Hud.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Dialog = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "dlg"
+      labelledBy: "dlgTitle"
+      placement: "center"
+      width: 360
+      height: 480
+      padding: 24
+      content: "dlgBox"
+      contents: ["dlgBox", "dlgTitle", "dlgBody", "dlgRows"]
+      dismissOnScrim: false
+      dismissOnEscape: false
+      z: 40
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Menu.RASM_OVERLAY_OPEN -> RASM_OVERLAY_OPEN
+      Menu.RASM_OVERLAY_CLOSE -> RASM_OVERLAY_CLOSE
+    }
+  }
+
+  trait DlgBox = StackAtom.traits.RasmStack {
+    config {
+      id: "dlgBox"
+      axis: "vertical"
+      look: ""
+      gap: 12
+      padding: 0
+      z: 41
+      children: [{ id: "dlgTitle", size: "measure" }, { id: "dlgBody", size: "measure" }, { id: "dlgRows", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Dialog.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      DlgRows.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait DlgTitle = TextAtom.traits.RasmText {
+    config { id: "dlgTitle", text: "menu_title", intent: "title", headingLevel: 2, z: 42 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DlgBox.RASM_PLACE -> RASM_PLACE
+      Menu.RASM_TEXT_SET -> RASM_TEXT_SET
+    }
+  }
+
+  trait DlgBody = TextAtom.traits.RasmText {
+    config { id: "dlgBody", text: "menu_tagline", intent: "body", z: 42 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DlgBox.RASM_PLACE -> RASM_PLACE
+      Menu.RASM_TEXT_SET -> RASM_TEXT_SET
+    }
+  }
+
+  trait DlgRows = ListAtom.traits.RasmList {
+    config { id: "dlgRows", z: 42, rowH: 48, gap: 8, padding: 0, action: MENU_ROW, order: 50 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DlgBox.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Menu.RASM_LIST_ROWS -> RASM_LIST_ROWS
+    }
+  }
+
+  listens {
+    Dialog.RASM_FOCUS_TRAP -> Focus.RASM_FOCUS_TRAP
+    Dialog.RASM_FOCUS_RELEASE -> Focus.RASM_FOCUS_RELEASE
+    Camera.RASM_BOARD_VIEW -> Board.RASM_BOARD_VIEW
+    Board.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Pause.RASM_PAINT -> Surface.RASM_PAINT
+    Dialog.RASM_PLACE -> Surface.RASM_PLACE
+    Dialog.RASM_PAINT -> Surface.RASM_PAINT
+    Dialog.RASM_VISIBLE -> Surface.RASM_VISIBLE
+    DlgBox.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    DlgBox.RASM_PLACE -> Surface.RASM_PLACE
+    DlgBox.RASM_PAINT -> Surface.RASM_PAINT
+    DlgBox.RASM_EXTENT -> Surface.RASM_EXTENT
+    DlgTitle.RASM_PAINT -> Surface.RASM_PAINT
+    DlgBody.RASM_PAINT -> Surface.RASM_PAINT
+    DlgRows.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/play": "/play" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle, Arena, Stage, Float, Top, Hud, Pad, Score, Lives, Stat, Banner, Board, Camera, Pause, Menu, Dialog, DlgBox, DlgTitle, DlgBody, DlgRows, Left, Up, Go, Down, Right, Terrain, Input }
+}

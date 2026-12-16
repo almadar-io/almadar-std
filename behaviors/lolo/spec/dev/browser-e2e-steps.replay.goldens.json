@@ -327,6 +327,73 @@
           }
         }
       ]
+    },
+    {
+      "id": "a check named only in extraChecks is measured",
+      "config": {
+        "extraChecks": [
+          {
+            "name": "refused",
+            "expression": "(()=>JSON.stringify({ok:true,problems:[]}))"
+          }
+        ]
+      },
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "refused"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e",
+                  "expression": "(()=>JSON.stringify({ok:true,problems:[]}))()"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a check named nowhere measures nothing",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "refused"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "no page check is named refused"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -92,6 +92,11 @@ orbital BrowserE2eOrbital {
       seeEveryMs : number = 250
         @label "Time between those reads"
         @tier "domain"
+      extraChecks : [E2eCheck] = []
+        @label "The app's own checks"
+        @description "Checks an app adds to the built-in ones, by name, each a JavaScript function expression that returns JSON { ok, problems } (for example a check that the app's refusal page shows)."
+        @synonyms "app checks, custom checks, added checks"
+        @tier "domain"
       checks : [E2eCheck] = [
         { name: "errors", expression: "(()=>{const S=window.__e2e||{errors:[]};const p=S.errors.splice(0);return JSON.stringify({ok:p.length===0,problems:p})})" },
         { name: "activeNav", expression: "(()=>{const a=document.querySelectorAll('[aria-current=page]');return JSON.stringify({ok:a.length>0,problems:a.length>0?[]:['no menu item is marked current on '+location.pathname]})})" },
@@ -336,11 +341,11 @@ orbital BrowserE2eOrbital {
       E2E_SHOT_FAILED -> running
         (emit E2E_FAIL { message: (str/concat "the screenshot could not be written: " (default ?error "")) })
 
-      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (= (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (= (array/find (array/concat @config.checks @config.extraChecks) (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
         (emit E2E_FAIL { message: (str/concat "no page check is named " (default (object/get @entity.cur "name") "")) })
-      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (!= (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "check") (!= (array/find (array/concat @config.checks @config.extraChecks) (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) null))
         (set @entity.stage "check")
-        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat (object/get (default (array/find @config.checks (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) { name: "", expression: "" }) "expression") "()") })
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat (object/get (default (array/find (array/concat @config.checks @config.extraChecks) (fn c (= (object/get @c "name") (default (object/get @entity.cur "name") "")))) { name: "", expression: "" }) "expression") "()") })
       PAGE_MEASURED -> running when (and (= @entity.stage "check") (let ((r (json/parse ?json E2eCheckResult))) (and (!= @r null) (object/get @r "ok"))))
         (emit E2E_DONE {})
       PAGE_MEASURED -> running when (and (= @entity.stage "check") (let ((r (json/parse ?json E2eCheckResult))) (or (= @r null) (not (object/get @r "ok")))))

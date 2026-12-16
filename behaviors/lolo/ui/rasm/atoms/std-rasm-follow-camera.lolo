@@ -1,0 +1,71 @@
+app std-rasm-follow-camera [
+  version: "0.1.0",
+  description: "std-rasm-follow-camera — keeps a focus point in the middle of a std-rasm-board with `camera` on, clamped so the view never leaves the world. CAMERA_FOCUS { x, y, width, height } names the point and the world size in board units (y up); CAMERA_FRAMED (the board's `framed` event) tells how many units the placed board shows. It answers RASM_BOARD_VIEW; a world smaller than the view is centred."
+]
+;; @capabilities "follow camera, scrolling board, big world, clamp view, keep hero in view"
+
+orbital RasmFollowCameraOrbital {
+  entity RasmFollowCameraRun [runtime] {
+    id : string!
+    x : number = 0
+    y : number = 0
+    worldW : number = 0
+    worldH : number = 0
+    viewW : number = 0
+    viewH : number = 0
+  }
+
+  trait RasmFollowCamera -> RasmFollowCameraRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CAMERA_FOCUS -> ready
+        (set @entity.x ?x)
+        (set @entity.y ?y)
+        (set @entity.worldW ?width)
+        (set @entity.worldH ?height)
+        (emit CAMERA_APPLY { })
+      CAMERA_FRAMED -> ready when (= ?id @config.id)
+        (set @entity.viewW ?w)
+        (set @entity.viewH ?h)
+        (emit CAMERA_APPLY { })
+      CAMERA_FRAMED -> ready when (!= ?id @config.id)
+      CAMERA_APPLY -> ready when (> @entity.worldW 0)
+        (let ((vw (if (> @entity.viewW 0) @entity.viewW @config.width)) (vh (if (> @entity.viewH 0) @entity.viewH @config.height)))
+          (let ((cx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) @entity.x)))) (cy (if (<= @entity.worldH @vh) (/ @entity.worldH 2) (math/max (/ @vh 2) (math/min (- @entity.worldH (/ @vh 2)) @entity.y)))))
+            (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) @cx), y: (- (/ @config.height 2) @cy) })))
+      CAMERA_APPLY -> ready when (<= @entity.worldW 0)
+    }
+
+    emits {
+      CAMERA_APPLY -> internal { }
+        @tier "internal"
+      RASM_BOARD_VIEW -> external { id : string!  x : number!  y : number! }
+        @tier "primary"
+    }
+
+    listens {
+      CAMERA_FOCUS { x : number!  y : number!  width : number!  height : number! }
+        @description "Follow this point of a world of this size."
+      CAMERA_FRAMED { id : string!  unit : number!  w : number!  h : number! }
+        @description "The board's visible size in units."
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @tier "presentation"
+      width : number = 16
+        @label "Board width"
+        @description "The std-rasm-board's own `width` knob."
+        @tier "presentation"
+      height : number = 12
+        @label "Board height"
+        @description "The std-rasm-board's own `height` knob."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmFollowCameraStart -> RasmFollowCamera
+}

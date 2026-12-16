@@ -1,0 +1,233 @@
+app std-game-menu [
+  version: "0.1.0",
+  description: "std-game-menu — the headless menu authority of a game: title, level choice, difficulty choice, how to play, pause, win and lose. Every screen is declared in `screens` (title and body catalog keys, rows with a command), the level and difficulty rows come from `levels` and `difficulties`. It drives a dialog (RASM_OVERLAY_OPEN / CLOSE, RASM_TEXT_SET for the title and body, RASM_LIST_ROWS for the rows), takes a row press (MENU_ROW), a pause button (MENU_PAUSE), the keyboard (RASM_HOTKEY: up and down move the highlight, go presses it, the pause keys pause and resume) and the game's outcome (GAME_RESULT). A game names itself and its levels with GAME_NAMES. It tells the game GAME_START { level, difficulty } and GAME_LIVE { live }: a game takes input only while live.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "game menu, title screen, level select, difficulty, pause menu, win screen, lose screen, restart"
+
+type GameMenuParams = Map string string
+type GameMenuRow = { id : string!, titleKey : MessageKey!, titleParams : GameMenuParams, command : string!, target : string }
+type GameMenuScreen = { id : string!, titleKey : MessageKey!, bodyKey : MessageKey!, list : "none" | "levels" | "difficulties"!, rows : [GameMenuRow]! }
+type GameMenuHead = { titleKey : MessageKey!, bodyKey : MessageKey! }
+type GameMenuChoice = { id : string!, titleKey : MessageKey! }
+type GameMenuListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : GameMenuParams?, mark : string }
+
+orbital GameMenuOrbital {
+  entity GameMenuRun [runtime] {
+    id : string!
+    screen : string = "title"
+    back : string = "title"
+    level : number = 0
+    difficulty : number = 1
+    cursor : number = 0
+    score : number = 0
+    rows : [GameMenuRow] = []
+    gameTitle : MessageKey = "menu_title"
+    levelNames : [MessageKey] = []
+  }
+
+  trait GameMenu -> GameMenuRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready
+        (set @entity.screen "title")
+        (set @entity.back "title")
+        (set @entity.level 0)
+        (set @entity.difficulty @config.difficulty)
+        (set @entity.cursor 0)
+        (emit GAME_START { level: 0, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @config.difficulty) "") })
+        (emit GAME_LIVE { live: false })
+        (emit MENU_SHOW { })
+      GAME_NAMES -> ready
+        (set @entity.gameTitle ?title)
+        (set @entity.levelNames ?levels)
+        (emit MENU_SHOW { })
+      MENU_SHOW -> ready when (!= @entity.screen "playing")
+        (let ((shown (array/find @config.screens (fn s (= @s.id @entity.screen))))
+              (blank : GameMenuRow { id: "", titleKey: @config.blankKey, command: "", target: "" })
+              (levels : [GameMenuRow] (array/map (array/range 0 @config.levels) (fn i { id: (str/concat "level:" @i), titleKey: (default (array/nth @entity.levelNames @i) @config.levelKey), titleParams: (object/fromEntries [["n", (str/concat "" (+ @i 1))]]), command: "level", target: (str/concat "" @i) })))
+              (diffs : [GameMenuRow] (array/map @config.difficulties (fn d (default (as (object/merge @d { id: (str/concat "difficulty:" @d.id), command: "difficulty", target: @d.id }) GameMenuRow) @blank)))))
+          (if (= @shown null) null
+            (let ((head : GameMenuHead (default (as @shown GameMenuHead) { titleKey: @config.blankKey, bodyKey: @config.blankKey }))
+                  (extra : [GameMenuRow] (if (= @shown.list "levels") @levels (if (= @shown.list "difficulties") @diffs (array/filter @levels (fn l false)))))
+                  (own : [GameMenuRow] (array/map (array/filter @shown.rows (fn r (or (!= @r.command "next") (< @entity.level (- @config.levels 1))))) (fn r (default (as @r GameMenuRow) @blank)))))
+              (do
+                (set @entity.rows (array/concat @extra @own))
+                (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") @entity.gameTitle @head.titleKey) })
+                (emit RASM_TEXT_SET { id: @config.bodyId, key: @head.bodyKey, params: (object/fromEntries [["score", (str/concat "" @entity.score)]]) })
+                (emit MENU_DRAW { })
+                (emit RASM_OVERLAY_OPEN { id: @config.dialogId })))))
+      MENU_SHOW -> ready when (= @entity.screen "playing")
+        (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
+      MENU_DRAW -> ready
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" "") }))) })
+      MENU_ROW -> ready when (!= @entity.screen "playing")
+        (let ((r (array/find @entity.rows (fn x (= @x.id ?id)))))
+          (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
+      MENU_ROW -> ready when (= @entity.screen "playing")
+      MENU_PAUSE -> ready when (= @entity.screen "playing")
+        (set @entity.screen "pause")
+        (set @entity.back "pause")
+        (set @entity.cursor 0)
+        (emit GAME_LIVE { live: false })
+        (emit MENU_SHOW { })
+      MENU_PAUSE -> ready when (!= @entity.screen "playing")
+      RASM_HOTKEY -> ready when (and (array/includes @config.pauseKeys ?code) (= @entity.screen "playing"))
+        (emit MENU_PAUSE { })
+      RASM_HOTKEY -> ready when (and (array/includes @config.pauseKeys ?code) (= @entity.screen "pause"))
+        (emit MENU_COMMAND { command: "resume", target: "" })
+      RASM_HOTKEY -> ready when (and (!= @entity.screen "playing") (array/includes @config.upKeys ?code) (> (array/len @entity.rows) 0))
+        (set @entity.cursor (math/max 0 (- @entity.cursor 1)))
+        (emit MENU_DRAW { })
+      RASM_HOTKEY -> ready when (and (!= @entity.screen "playing") (array/includes @config.downKeys ?code) (> (array/len @entity.rows) 0))
+        (set @entity.cursor (math/min (- (array/len @entity.rows) 1) (+ @entity.cursor 1)))
+        (emit MENU_DRAW { })
+      RASM_HOTKEY -> ready when (and (!= @entity.screen "playing") (array/includes @config.goKeys ?code) (> (array/len @entity.rows) 0))
+        (let ((r (array/nth @entity.rows @entity.cursor)))
+          (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
+      RASM_HOTKEY -> ready when (not (or (and (array/includes @config.pauseKeys ?code) (or (= @entity.screen "playing") (= @entity.screen "pause"))) (and (!= @entity.screen "playing") (> (array/len @entity.rows) 0) (or (array/includes @config.upKeys ?code) (array/includes @config.downKeys ?code) (array/includes @config.goKeys ?code)))))
+      GAME_RESULT -> ready when (= @entity.screen "playing")
+        (set @entity.screen ?result)
+        (set @entity.back ?result)
+        (set @entity.score ?score)
+        (set @entity.cursor 0)
+        (emit GAME_LIVE { live: false })
+        (emit MENU_SHOW { })
+      GAME_RESULT -> ready when (!= @entity.screen "playing")
+      MENU_COMMAND -> ready when (= ?command "open")
+        (set @entity.back @entity.screen)
+        (set @entity.screen ?target)
+        (set @entity.cursor 0)
+        (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "back")
+        (set @entity.screen @entity.back)
+        (set @entity.cursor 0)
+        (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "level")
+        (set @entity.level (math/max 0 (array/indexOf (array/map (array/range 0 @config.levels) (fn i (str/concat "" @i))) ?target)))
+        (set @entity.screen @config.difficultyScreen)
+        (set @entity.cursor @entity.difficulty)
+        (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "difficulty")
+        (set @entity.difficulty (math/max 0 (array/indexOf (array/map @config.difficulties (fn d @d.id)) ?target)))
+        (emit MENU_PLAY { })
+      MENU_COMMAND -> ready when (= ?command "next")
+        (set @entity.level (math/min (- @config.levels 1) (+ @entity.level 1)))
+        (emit MENU_PLAY { })
+      MENU_COMMAND -> ready when (= ?command "restart")
+        (emit MENU_PLAY { })
+      MENU_COMMAND -> ready when (= ?command "resume")
+        (set @entity.screen "playing")
+        (emit GAME_LIVE { live: true })
+        (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (= ?command "quit")
+        (set @entity.screen "title")
+        (set @entity.back "title")
+        (set @entity.cursor 0)
+        (emit MENU_SHOW { })
+      MENU_COMMAND -> ready when (not (array/includes ["open", "back", "level", "difficulty", "next", "restart", "resume", "quit"] ?command))
+      MENU_PLAY -> ready
+        (set @entity.screen "playing")
+        (emit GAME_START { level: @entity.level, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) "") })
+        (emit GAME_LIVE { live: true })
+        (emit MENU_SHOW { })
+    }
+
+    emits {
+      MENU_SHOW -> internal { }
+        @tier "internal"
+      MENU_DRAW -> internal { }
+        @tier "internal"
+      MENU_PAUSE -> internal { }
+        @tier "internal"
+      MENU_PLAY -> internal { }
+        @tier "internal"
+      MENU_COMMAND -> internal { command : string!  target : string! }
+        @tier "internal"
+      GAME_START -> external { level : number!  difficulty : string! }
+        @description "Start or restart the level with this index at this difficulty."
+        @tier "domain"
+      GAME_LIVE -> external { live : boolean! }
+        @description "True while the game takes input; false while a menu is open."
+        @tier "domain"
+      RASM_TEXT_SET -> external { id : string!  key : MessageKey!  params : Map string string }
+        @tier "primary"
+      RASM_LIST_ROWS -> external { id : string!  rows : [GameMenuListRow]! }
+        @tier "primary"
+      RASM_OVERLAY_OPEN -> external { id : string! }
+        @tier "primary"
+      RASM_OVERLAY_CLOSE -> external { id : string! }
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "Show the title screen."
+      MENU_ROW { index : number!  id : string!  text : string }
+        @description "A row of the dialog's list was pressed."
+      GAME_NAMES { title : MessageKey!  levels : [MessageKey]! }
+        @description "The game's own name and its levels' names, in play order."
+      MENU_PAUSE { }
+        @description "The pause button was pressed."
+      RASM_HOTKEY { code : string! }
+        @description "A hot key from the surface."
+      GAME_RESULT { result : "won" | "lost"!  score : number! }
+        @description "The level ended."
+    }
+
+    config {
+      dialogId : string = "dlg"
+        @label "Dialog id"
+        @tier "presentation"
+      titleId : string = "dlgTitle"
+        @label "Title text id"
+        @tier "presentation"
+      bodyId : string = "dlgBody"
+        @label "Body text id"
+        @tier "presentation"
+      listId : string = "dlgRows"
+        @label "List id"
+        @tier "presentation"
+      blankKey : MessageKey = "menu_blank"
+        @label "Blank key"
+        @tier "presentation"
+      levels : number = 1
+        @label "Levels"
+        @description "How many levels, in play order; GAME_START names one by its index."
+        @tier "domain"
+      levelKey : MessageKey = "menu_level_n"
+        @label "Level row key"
+        @description "A level row's title, with {{n}} the level number."
+        @tier "presentation"
+      difficulties : [GameMenuChoice] = [{ id: "easy", titleKey: "menu_easy" }, { id: "normal", titleKey: "menu_normal" }, { id: "hard", titleKey: "menu_hard" }]
+        @label "Difficulties"
+        @tier "domain"
+      difficulty : number = 1
+        @label "Default difficulty"
+        @tier "domain"
+      difficultyScreen : string = "difficulty"
+        @label "Difficulty screen"
+        @tier "domain"
+      screens : [GameMenuScreen] = [{ id: "title", titleKey: "menu_title", bodyKey: "menu_tagline", list: "none", rows: [{ id: "new", titleKey: "menu_new", command: "open", target: "levels" }, { id: "howto", titleKey: "menu_howto", command: "open", target: "howto" }] }, { id: "levels", titleKey: "menu_levels", bodyKey: "menu_blank", list: "levels", rows: [{ id: "back", titleKey: "menu_back", command: "quit" }] }, { id: "difficulty", titleKey: "menu_difficulty", bodyKey: "menu_blank", list: "difficulties", rows: [{ id: "back", titleKey: "menu_back", command: "quit" }] }, { id: "howto", titleKey: "menu_howto", bodyKey: "menu_howto_body", list: "none", rows: [{ id: "back", titleKey: "menu_back", command: "back" }] }, { id: "pause", titleKey: "menu_paused", bodyKey: "menu_blank", list: "none", rows: [{ id: "resume", titleKey: "menu_resume", command: "resume" }, { id: "restart", titleKey: "menu_restart", command: "restart" }, { id: "howto", titleKey: "menu_howto", command: "open", target: "howto" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }, { id: "won", titleKey: "menu_won", bodyKey: "menu_score", list: "none", rows: [{ id: "next", titleKey: "menu_next", command: "next" }, { id: "replay", titleKey: "menu_replay", command: "restart" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }, { id: "lost", titleKey: "menu_lost", bodyKey: "menu_score", list: "none", rows: [{ id: "retry", titleKey: "menu_retry", command: "restart" }, { id: "quit", titleKey: "menu_quit", command: "quit" }] }]
+        @label "Screens"
+        @description "Each screen's title and body keys, which choice list it carries and its own rows. A row's command is open (to the screen `target`), back, restart, resume, next or quit."
+        @tier "domain"
+      upKeys : [string] = ["ArrowUp", "KeyW"]
+        @label "Up keys"
+        @tier "presentation"
+      downKeys : [string] = ["ArrowDown", "KeyS"]
+        @label "Down keys"
+        @tier "presentation"
+      goKeys : [string] = ["Space", "Enter"]
+        @label "Go keys"
+        @tier "presentation"
+      pauseKeys : [string] = ["Escape", "KeyP"]
+        @label "Pause keys"
+        @tier "presentation"
+    }
+  }
+
+  page boot as GameMenuStart -> GameMenu
+}

@@ -2,6 +2,9 @@ app std-dungeon-combat [
   version: "1.0.0",
   description: "Headless dungeon combat authority: owns the enemy roster, hero HP, and kill score. Bump-attacks damage enemies; monster ticks chase the hero and deal contact damage."
 ]
+type DungeonFoe = { id : string!, position : { x : number!, y : number! }!, health : number!, maxHealth : number!, unitType : string!, name : string! }
+type DungeonBlock = { x : number!, y : number!, w : number!, h : number! }
+
 orbital DungeonCombatOrbital {
   type Unit = {
     id : string!
@@ -40,6 +43,12 @@ orbital DungeonCombatOrbital {
     maxHp : number = 5
     combatScore : number = 0
     combatResult : string = "none"
+    loaded : boolean = false
+    blocks : [DungeonBlock] = []
+    worldW : number = 0
+    worldH : number = 0
+    contactDamage : number = 1
+    aggro : number = 0
   }
 
   trait DungeonCombat -> @rebindable DungeonCombatData [client] {
@@ -52,6 +61,24 @@ orbital DungeonCombatOrbital {
         (set @entity.maxHp @config.startHp)
         (set @entity.combatScore 0)
         (set @entity.combatResult "none")
+
+      ARENA_LOAD -> active
+        (set @entity.loaded true)
+        (set @entity.enemies (array/map ?enemies (fn u { id: @u.id, position: @u.position, x: @u.position.x, y: @u.position.y, z: 0, team: "enemy", health: @u.health, maxHealth: @u.maxHealth, unitType: @u.unitType, name: @u.name, animation: "idle", frame: 0 })))
+        (set @entity.blocks ?blocks)
+        (set @entity.worldW ?width)
+        (set @entity.worldH ?height)
+        (set @entity.hp ?hp)
+        (set @entity.maxHp ?hp)
+        (set @entity.contactDamage ?damage)
+        (set @entity.aggro ?aggro)
+        (set @entity.combatScore 0)
+        (set @entity.combatResult "none")
+        (emit ARENA_STATE { enemies: @entity.enemies, hp: @entity.hp, score: @entity.combatScore })
+
+      ARENA_HEAL -> active
+        (set @entity.hp (math/min @entity.maxHp (+ @entity.hp ?amount)))
+        (emit ARENA_STATE { enemies: @entity.enemies, hp: @entity.hp, score: @entity.combatScore })
 
       ATTACK -> active when (and @config.running (> (array/len (array/filter @entity.enemies (fn e (and (== @e.id @payload.targetId) (> @e.health 0))))) 0))
         (let ((target (array/find @entity.enemies (fn e (== @e.id @payload.targetId)))))
@@ -67,18 +94,19 @@ orbital DungeonCombatOrbital {
 
       MONSTER_TICK -> active when @config.running
         (set @entity.enemies (array/map @entity.enemies (fn u
-          (if (> @u.health 0)
+          (if (and (> @u.health 0) (or (not @entity.loaded) (<= (grid/manhattan-distance (object/get @u position) { x: @payload.heroX, y: @payload.heroY }) @entity.aggro)))
             (let ((ux (object/get (object/get @u position) x)) (uy (object/get (object/get @u position) y)))
               (let ((dx (math/sign (- @payload.heroX @ux))) (dy (math/sign (- @payload.heroY @uy))) (absDx (math/abs (- @payload.heroX @ux))) (absDy (math/abs (- @payload.heroY @uy))))
                 (let ((moveX (and (!= @dx 0) (>= @absDx @absDy))))
                   (let ((nx (if @moveX (+ @ux @dx) @ux)) (ny (if @moveX @uy (+ @uy @dy))))
                     (let ((tile (array/find @config.tiles (fn t (and (== (object/get @t x) @nx) (== (object/get @t y) @ny))))) (occupied (array/find @entity.enemies (fn o (and (!= @o.id @u.id) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @nx) (== (object/get (object/get @o position) y) @ny))))))))
-                      (if (and (grid/in-bounds { x: @nx, y: @ny } @config.gridWidth @config.gridHeight) (and (== (if (== @tile null) false (object/get @tile passable)) true) (== @occupied null)))
+                      (if (and (grid/in-bounds { x: @nx, y: @ny } (if @entity.loaded @entity.worldW @config.gridWidth) (if @entity.loaded @entity.worldH @config.gridHeight)) (and (if @entity.loaded (and (not (array/some @entity.blocks (fn b (and (>= @nx @b.x) (< @nx (+ @b.x @b.w)) (>= @ny @b.y) (< @ny (+ @b.y @b.h)))))) (not (and (== @nx @payload.heroX) (== @ny @payload.heroY)))) (== (if (== @tile null) false (object/get @tile passable)) true)) (== @occupied null)))
                         (object/merge @u { position: { x: @nx, y: @ny }, animation: "walk" })
                         @u))))))
             @u))))
-        (set @entity.hp (if (> (array/len (array/filter @entity.enemies (fn u (and (> @u.health 0) (<= (grid/manhattan-distance (object/get @u position) { x: @payload.heroX, y: @payload.heroY }) 1))))) 0) (math/max 0 (- @entity.hp 1)) @entity.hp))
+        (set @entity.hp (if (> (array/len (array/filter @entity.enemies (fn u (and (> @u.health 0) (<= (grid/manhattan-distance (object/get @u position) { x: @payload.heroX, y: @payload.heroY }) 1))))) 0) (math/max 0 (- @entity.hp (if @entity.loaded @entity.contactDamage 1))) @entity.hp))
         (if (<= @entity.hp 0) (do (set @entity.combatResult "lost") (emit DEFEATED { id: "board" })) null)
+        (emit ARENA_STATE { enemies: @entity.enemies, hp: @entity.hp, score: @entity.combatScore })
 
       RESTART -> active
         (set @entity.enemies @config.enemies)
@@ -97,6 +125,9 @@ orbital DungeonCombatOrbital {
       }
         @description "An enemy died from a bump-attack; a fx-particles listener spawns an explosion"
         @tier "domain"
+      ARENA_STATE -> external { enemies : [Unit]!  hp : number!  score : number! }
+        @description "The roster, hero hit points and kill score after a load, heal or monster tick."
+        @tier "domain"
       DEFEATED -> external {
         id : string
       }
@@ -108,6 +139,8 @@ orbital DungeonCombatOrbital {
       ATTACK { targetId : string }
       MONSTER_TICK { heroX : number!, heroY : number! }
       RESTART { id : string }
+      ARENA_LOAD { enemies : [DungeonFoe]!  blocks : [DungeonBlock]!  width : number!  height : number!  hp : number!  damage : number!  aggro : number! }
+      ARENA_HEAL { amount : number! }
     }
 
     config {
