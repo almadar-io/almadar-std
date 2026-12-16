@@ -51,6 +51,12 @@
                       "repeatable": false
                     },
                     {
+                      "name": "seed",
+                      "aliases": [],
+                      "takesValue": false,
+                      "repeatable": false
+                    },
+                    {
                       "name": "session-expiry",
                       "aliases": [],
                       "takesValue": true,
@@ -104,7 +110,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
+                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
                 }
               }
             ]
@@ -137,7 +143,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
+                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
                 }
               }
             ]
@@ -878,7 +884,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
+                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
                 }
               }
             ]
@@ -1146,7 +1152,7 @@
       ]
     },
     {
-      "id": "mock on: the served server program also composes std-mock-page-seed, which seeds each routed page on its $MOUNT",
+      "id": "mock on: the served server program composes no seeder and writes no rows",
       "entity": {
         "mock": true,
         "app": {
@@ -1177,7 +1183,7 @@
               {
                 "event": "SERVE_SEED_DECIDED",
                 "payload": {
-                  "seed": "uses Seed from \"std/behaviors/std-mock-page-seed\"\norbital MockData = Seed.orbitals.MockData {}\n"
+                  "seed": ""
                 }
               }
             ]
@@ -1226,7 +1232,7 @@
       ]
     },
     {
-      "id": "an app that already composes std-mock-seed is not seeded a second time",
+      "id": "an app that already composes std-mock-seed composes no seeder",
       "entity": {
         "mock": true,
         "app": {
@@ -1275,7 +1281,7 @@
       ]
     },
     {
-      "id": "mock on: an app with a persona signer gets the same seed; the seeder finds the PERSONA_ACT_AS trait itself",
+      "id": "mock on: an app with a persona signer still composes no seeder",
       "entity": {
         "mock": true,
         "app": {
@@ -1325,7 +1331,7 @@
               {
                 "event": "SERVE_SEED_DECIDED",
                 "payload": {
-                  "seed": "uses Seed from \"std/behaviors/std-mock-page-seed\"\norbital MockData = Seed.orbitals.MockData {}\n"
+                  "seed": ""
                 }
               }
             ]
@@ -1776,7 +1782,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
+                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
                 }
               }
             ]
@@ -1815,7 +1821,7 @@
                 "payload": {
                   "status": 400,
                   "body": "",
-                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
+                  "stderr": "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]"
                 }
               }
             ]
@@ -2455,6 +2461,96 @@
             "effects": [
               {
                 "type": "os/write-file"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-1216 marked false: the seed is exactly the personas text, no std-mock-page-seed",
+      "entity": {
+        "mock": true
+      },
+      "steps": [
+        {
+          "trait": "ServeEngine",
+          "from": "writing",
+          "event": "SERVE_SEED_MARKED",
+          "payload": {
+            "marked": false,
+            "personas": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital CoPersonas = Personas.orbitals.DevPersonas {}\n"
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "SERVE_SEED_DECIDED",
+                "payload": {
+                  "seed": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital CoPersonas = Personas.orbitals.DevPersonas {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-1216 marked true: the seed is exactly the personas text, no std-mock-page-seed",
+      "entity": {
+        "mock": true
+      },
+      "steps": [
+        {
+          "trait": "ServeEngine",
+          "from": "writing",
+          "event": "SERVE_SEED_MARKED",
+          "payload": {
+            "marked": true,
+            "personas": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital CoPersonas = Personas.orbitals.DevPersonas {}\n"
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "SERVE_SEED_DECIDED",
+                "payload": {
+                  "seed": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital CoPersonas = Personas.orbitals.DevPersonas {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "g-cross-1216 --seed is refused: rows come from orb store seed",
+      "steps": [
+        {
+          "trait": "OrbServe",
+          "from": "parsing",
+          "event": "SERVE_ARGS_DONE",
+          "payload": {
+            "stage": "serve",
+            "flags": {
+              "seed": []
+            },
+            "positionals": [
+              "a.lolo"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SERVE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "--seed is not available yet: run `orb store seed <app>` before serving",
+                  "stderr": ""
+                }
               }
             ]
           }
