@@ -3,7 +3,7 @@ app std-orb-store-sample [
   inbound: ["cli-store-sample"],
   kernel: { "guest": [spawn, declared] },
   fs: { cwd: "**/*.orb": [read], cwd: "**/*.lolo": [read], "/srv/orb/apps/**": [read], "/**/*.orb": [read] },
-  description: "std-orb-store-sample — the `orb store-sample --size <n> --app <name> -- <app.orb> <Entity[.field]>...` command (G-CROSS-850). It reads the app's program (program/read) and the app.env of its current release (the same NAME=value lines std-program-host opens an app with, so a driver-bound store opens), opens it as a guest (program/open) and, for each Entity.field named, asks the app's store for up to n raw rows with store/sample, a program-session step that reads no policy and checks no row shape. It prints { cells: [{ entity, field, value }] } as JSON, so a release can check the stored values against its new declaration before it replaces the old one (std-deploy-host)."
+  description: "std-orb-store-sample — the `orb store-sample --size <n> --app <name> -- <app.orb> <Entity[.field]>...` command (G-CROSS-850). It reads the app's program (program/read) and the app.env of its current release (the same NAME=value lines std-program-host opens an app with, so a driver-bound store opens), opens it as a guest (program/open) and, for each Entity.field named, asks the app's store for up to n raw rows with store/sample, a program-session step that reads no policy; each row the opened program no longer fits is a misfit. The program is opened with no page mounted (mount false), so no boot step of the release runs while it is checked. It prints { cells: [{ entity, field, value }], misfits: [{ entity, id, field, reason }], migrated: [{ entity, field }] } as JSON, migrated naming each field a composed std-store-migration converts at the release's boot (its field, and renameTo for a rename), so a release can check the stored values against its new declaration before it replaces the old one (std-deploy-host)."
 ]
 uses Spec from "almadar-std/orb-store-sample"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -12,6 +12,13 @@ type SampleValue = string | number | boolean
 type SampleCell = { entity : string!, field : string!, value : SampleValue }
 type SampleMisfit = { entity : string!, id : string!, field : string!, reason : string! }
 type SampleCells = { cells : [SampleCell]!, misfits : [SampleMisfit]! }
+type SampleField = { entity : string!, field : string! }
+type MigSource = { behavior : string, originalName : string }
+type MigKnob = { default : string? }
+type MigConfig = { field : MigKnob?, kind : MigKnob?, renameTo : MigKnob? }
+type MigTrait = { linkedEntity : string?, sourceBehavior : MigSource?, config : MigConfig? }
+type MigOrbital = { traits : [MigTrait] }
+type MigProgram = { orbitals : [MigOrbital]? }
 
 orbital OrbStoreSampleOrbital {
   entity OrbStoreSampleRun [runtime] {
@@ -26,6 +33,7 @@ orbital OrbStoreSampleOrbital {
     guest : string = ""
     cells : [SampleCell] = []
     misfits : [SampleMisfit] = []
+    migrated : [SampleField] = []
   }
 
   trait OrbStoreSample -> OrbStoreSampleRun {
@@ -67,7 +75,8 @@ orbital OrbStoreSampleOrbital {
     state reading {
       INIT -> reading
       SAMPLE_PROGRAM -> opening
-        (program/open @payload.value.program { declared: true, env: @entity.env } { emit: { success: SAMPLE_OPENED, failure: SAMPLE_FAILED } })
+        (set @entity.migrated (array/flatten (array/map (array/filter (array/flatten (array/map (default (object/get (default @payload.value.program { orbitals: [] }) "orbitals") []) (fn o (default (object/get @o "traits") [])))) (fn t (and (= (object/get (default (object/get @t "sourceBehavior") { behavior: "", originalName: "" }) "behavior") "std/behaviors/std-store-migration") (= (object/get (default (object/get @t "sourceBehavior") { behavior: "", originalName: "" }) "originalName") "StoreMigration")))) (fn t (array/filter [{ entity: (default (object/get @t "linkedEntity") ""), field: (default (object/get (default (object/get (default (object/get @t "config") {}) "field") {}) "default") "") } { entity: (default (object/get @t "linkedEntity") ""), field: (default (object/get (default (object/get (default (object/get @t "config") {}) "renameTo") {}) "default") "") }] (fn m (and (!= @m.entity "") (!= @m.field ""))))))))
+        (program/open @payload.value.program { declared: true, env: @entity.env, mount: false } { emit: { success: SAMPLE_OPENED, failure: SAMPLE_FAILED } })
       SAMPLE_FAILED -> ready
         (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
     }
@@ -89,7 +98,7 @@ orbital OrbStoreSampleOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (store/sample { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
       SAMPLE_READ -> ready when (>= (+ @entity.cursor 1) (array/len @entity.targets))
-        (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])) }) })
+        (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])), migrated: @entity.migrated }) })
       SAMPLE_FAILED -> ready
         (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
     }
@@ -116,7 +125,7 @@ orbital OrbStoreSampleOrbital {
       }
         @description "Run `orb store-sample` with its arguments and working directory."
         @synonyms "orb store-sample, sample stored rows, read stored values raw"
-      SAMPLE_PROGRAM { value : { program : string } }
+      SAMPLE_PROGRAM { value : { program : MigProgram! } }
         @description "The app's program, read and resolved."
       SAMPLE_ENV_READ { value : { data : bytes! }! }
         @description "The app.env beside the app's program, read."

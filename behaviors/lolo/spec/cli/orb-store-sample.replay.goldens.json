@@ -212,7 +212,9 @@
           "event": "SAMPLE_PROGRAM",
           "payload": {
             "value": {
-              "program": "{}"
+              "program": {
+                "orbitals": []
+              }
             }
           },
           "entity": {
@@ -226,6 +228,9 @@
             "fired": true,
             "state": "opening",
             "effects": [
+              {
+                "type": "set"
+              },
               {
                 "type": "program/open"
               }
@@ -483,7 +488,7 @@
                 "event": "SAMPLE_ANSWERED",
                 "payload": {
                   "status": 200,
-                  "body": "{\"cells\":[{\"entity\":\"Task\",\"field\":\"due\",\"value\":\"2026-12-01\"},{\"entity\":\"Task\",\"field\":\"state\",\"value\":\"open\"}],\"misfits\":[{\"entity\":\"Task\",\"id\":\"t2\",\"field\":\"state\",\"reason\":\"store row Task \\\"t2\\\" does not fit its declaration: Task.state is a number\"}]}"
+                  "body": "{\"cells\":[{\"entity\":\"Task\",\"field\":\"due\",\"value\":\"2026-12-01\"},{\"entity\":\"Task\",\"field\":\"state\",\"value\":\"open\"}],\"misfits\":[{\"entity\":\"Task\",\"id\":\"t2\",\"field\":\"state\",\"reason\":\"store row Task \\\"t2\\\" does not fit its declaration: Task.state is a number\"}],\"migrated\":[]}"
                 }
               }
             ]
@@ -521,6 +526,245 @@
         }
       ],
       "now": 1760531445678
+    },
+    {
+      "id": "G-CROSS-850: the release is opened with no page mounted and its declared migrations are answered beside the misfits",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "reading",
+          "event": "SAMPLE_PROGRAM",
+          "payload": {
+            "value": {
+              "program": {
+                "orbitals": [
+                  {
+                    "traits": [
+                      {
+                        "linkedEntity": "LeaveRequestRecord",
+                        "sourceBehavior": {
+                          "alias": "Migration",
+                          "behavior": "std/behaviors/std-store-migration",
+                          "originalName": "StoreMigration"
+                        },
+                        "config": {
+                          "field": {
+                            "default": "startDate"
+                          },
+                          "kind": {
+                            "default": "date"
+                          },
+                          "renameTo": {
+                            "default": ""
+                          }
+                        }
+                      },
+                      {
+                        "linkedEntity": "Task",
+                        "sourceBehavior": {
+                          "alias": "B",
+                          "behavior": "std/behaviors/std-browse",
+                          "originalName": "Browse"
+                        },
+                        "config": {
+                          "field": {
+                            "default": "title"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "traits": [
+                      {
+                        "linkedEntity": "Contract",
+                        "sourceBehavior": {
+                          "alias": "Migration",
+                          "behavior": "std/behaviors/std-store-migration",
+                          "originalName": "StoreMigration"
+                        },
+                        "config": {
+                          "field": {
+                            "default": "endsOn"
+                          },
+                          "kind": {
+                            "default": "rename"
+                          },
+                          "renameTo": {
+                            "default": "expirationDate"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "s",
+            "path": "releases/12/app.orb",
+            "size": 50,
+            "targets": [
+              {
+                "entity": "LeaveRequestRecord",
+                "field": "startDate"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "program/open"
+              }
+            ],
+            "entity": {
+              "migrated": [
+                {
+                  "entity": "LeaveRequestRecord",
+                  "field": "startDate"
+                },
+                {
+                  "entity": "Contract",
+                  "field": "endsOn"
+                },
+                {
+                  "entity": "Contract",
+                  "field": "expirationDate"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-850 control: a program composing no migration answers an empty migrated list",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "reading",
+          "event": "SAMPLE_PROGRAM",
+          "payload": {
+            "value": {
+              "program": {
+                "orbitals": [
+                  {
+                    "traits": [
+                      {
+                        "linkedEntity": "Task",
+                        "sourceBehavior": {
+                          "alias": "B",
+                          "behavior": "std/behaviors/std-browse",
+                          "originalName": "Browse"
+                        },
+                        "config": {
+                          "field": {
+                            "default": "title"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "s",
+            "path": "releases/12/app.orb",
+            "size": 50,
+            "targets": [
+              {
+                "entity": "Task",
+                "field": "title"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "migrated": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-850: the last read answers the declared migrations beside the cells and misfits",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "sampling",
+          "event": "SAMPLE_READ",
+          "payload": {
+            "value": {
+              "cells": [
+                {
+                  "entity": "LeaveRequestRecord",
+                  "field": "startDate",
+                  "value": "2026-11-23T07:00:00.000Z"
+                }
+              ],
+              "misfits": [
+                {
+                  "entity": "LeaveRequestRecord",
+                  "id": "l1",
+                  "field": "startDate",
+                  "reason": "x"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "s",
+            "size": 50,
+            "guest": "g1",
+            "targets": [
+              {
+                "entity": "LeaveRequestRecord",
+                "field": "startDate"
+              }
+            ],
+            "cursor": 0,
+            "cells": [],
+            "misfits": [],
+            "migrated": [
+              {
+                "entity": "LeaveRequestRecord",
+                "field": "startDate"
+              },
+              {
+                "entity": "Contract",
+                "field": "endsOn"
+              },
+              {
+                "entity": "Contract",
+                "field": "expirationDate"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{\"cells\":[{\"entity\":\"LeaveRequestRecord\",\"field\":\"startDate\",\"value\":\"2026-11-23T07:00:00.000Z\"}],\"misfits\":[{\"entity\":\"LeaveRequestRecord\",\"id\":\"l1\",\"field\":\"startDate\",\"reason\":\"x\"}],\"migrated\":[{\"entity\":\"LeaveRequestRecord\",\"field\":\"startDate\"},{\"entity\":\"Contract\",\"field\":\"endsOn\"},{\"entity\":\"Contract\",\"field\":\"expirationDate\"}]}"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

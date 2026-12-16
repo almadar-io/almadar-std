@@ -1695,7 +1695,7 @@
       ]
     },
     {
-      "id": "a rollback links the earlier release folder",
+      "id": "a rollback links the earlier release folder once its stored rows fit it",
       "config": {
         "host": "deploy@box"
       },
@@ -1714,6 +1714,32 @@
           "trait": "DeployHost",
           "from": "idle",
           "event": "ROLLBACK_APP",
+          "payload": {
+            "app": "shop",
+            "version": 2
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_APP_CHECK",
+                "payload": {
+                  "app": "shop",
+                  "host": "deploy@box",
+                  "root": "/srv/orb",
+                  "version": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "AR_CHECKED",
           "payload": {
             "app": "shop",
             "version": 2
@@ -8038,6 +8064,38 @@
             "stderr": ""
           },
           "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": ""
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
             "state": "linking",
             "emits": [
               {
@@ -8215,7 +8273,7 @@
                 "event": "AR_REMOTE",
                 "payload": {
                   "stage": "shop|sample",
-                  "cmd": "cd '/srv/orb/apps/shop' && orb store-sample --size 9007199254740991 --app 'shop' -- current/app.orb 'Leave'"
+                  "cmd": "cd '/srv/orb/apps/shop' && orb store-sample --size 9007199254740991 --app 'shop' -- releases/3/app.orb 'Leave'"
                 }
               }
             ],
@@ -8248,6 +8306,38 @@
             "stdout": "{\"cells\": [{\"entity\": \"Leave\", \"field\": \"days\", \"value\": 3}, {\"entity\": \"Leave\", \"field\": \"days\", \"value\": null}], \"misfits\": []}",
             "stdoutBytes": "",
             "stderr": ""
+          },
+          "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": ""
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
           },
           "expect": {
             "state": "linking",
@@ -8316,7 +8406,7 @@
                 "payload": {
                   "app": "shop",
                   "step": "fit",
-                  "error": "the stored rows do not fit the new declaration: Leave.startDate: 2 row(s) (first: store row Leave \"l1\" does not fit its declaration: Leave.startDate is \"2026-11-23T07:00:00.000Z\"); declare a migration"
+                  "error": "the stored rows do not fit the new declaration: Leave.startDate: 2 row(s) (first: store row Leave \"l1\" does not fit its declaration: Leave.startDate is \"2026-11-23T07:00:00.000Z\"); declare a migration (std-store-migration) for each"
                 }
               }
             ],
@@ -8368,6 +8458,38 @@
             "stdout": "{\"cells\": [{\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": \"2026-11-23\"}, {\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": null}], \"misfits\": []}",
             "stdoutBytes": "",
             "stderr": ""
+          },
+          "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": ""
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
           },
           "expect": {
             "state": "linking",
@@ -8436,7 +8558,7 @@
                 "payload": {
                   "app": "shop",
                   "step": "fit",
-                  "error": "the stored rows do not fit the new declaration: Client.churnReason: 1 row(s) (first: store row Client \"c1\" does not fit its declaration: Client.churnReason is \"\"); declare a migration"
+                  "error": "the stored rows do not fit the new declaration: Client.churnReason: 1 row(s) (first: store row Client \"c1\" does not fit its declaration: Client.churnReason is \"\"); declare a migration (std-store-migration) for each"
                 }
               }
             ],
@@ -8637,7 +8759,7 @@
       ]
     },
     {
-      "id": "a retyped field is refused with the misfit list and nothing goes live",
+      "id": "G-CROSS-850: a retyped field is not refused from the declaration alone: its rows are sampled against the new release, and a row that does not fit is refused",
       "config": {
         "host": "deploy@box",
         "healthUrl": "https://api.example/api/health"
@@ -8666,6 +8788,47 @@
             "stderr": ""
           },
           "expect": {
+            "state": "sampling",
+            "emits": [
+              {
+                "event": "AR_SAMPLE_PLAN",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampleSize": 9007199254740991,
+            "sampleTargets": [
+              "Leave"
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\":[{\"entity\":\"Leave\",\"field\":\"startDate\",\"value\":\"2026-11-23T07:00:00.000Z\"}],\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"startDate\",\"reason\":\"Leave.startDate is a datetime\"}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
             "state": "idle",
             "emits": [
               {
@@ -8673,12 +8836,12 @@
                 "payload": {
                   "app": "shop",
                   "step": "fit",
-                  "error": "the new program does not fit the stored rows: Leave.startDate retyped"
+                  "error": "the stored rows do not fit the new declaration: Leave.startDate: 1 row(s) (first: Leave.startDate is a datetime); declare a migration (std-store-migration) for each"
                 }
               }
             ],
             "neverEmits": [
-              "AR_REMOTE"
+              "AR_FIT_OK"
             ]
           }
         }
@@ -8695,7 +8858,7 @@
       ]
     },
     {
-      "id": "a removed required field is refused with the misfit list",
+      "id": "G-CROSS-850: a removed required field is sampled against the new release and goes on when every row reads under it",
       "config": {
         "host": "deploy@box",
         "healthUrl": "https://api.example/api/health"
@@ -8724,19 +8887,58 @@
             "stderr": ""
           },
           "expect": {
-            "state": "idle",
+            "state": "sampling",
             "emits": [
               {
-                "event": "AR_FAILED",
+                "event": "AR_SAMPLE_PLAN",
                 "payload": {
-                  "app": "shop",
-                  "step": "fit",
-                  "error": "the new program does not fit the stored rows: Leave.startDate removed"
+                  "app": "shop"
                 }
               }
             ],
             "neverEmits": [
-              "AR_REMOTE"
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "sampleSize": 9007199254740991,
+            "sampleTargets": [
+              "Leave"
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\":[],\"misfits\":[]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
             ]
           }
         }
@@ -9053,6 +9255,350 @@
         "ClientRsync",
         "ClientSsh",
         "ClientSh"
+      ]
+    },
+    {
+      "id": "G-CROSS-850: a rollback whose stored rows no longer fit the release it returns to is refused and nothing is linked",
+      "config": {
+        "host": "deploy@box"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "ROLLBACK_APP",
+          "payload": {
+            "app": "shop",
+            "version": 2
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_APP_CHECK",
+                "payload": {
+                  "app": "shop",
+                  "host": "deploy@box",
+                  "root": "/srv/orb",
+                  "version": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE"
+            ]
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "event": "AR_FAILED",
+          "payload": {
+            "app": "shop",
+            "step": "fit",
+            "error": "the stored rows do not fit the new declaration: Leave.startDate: 1 row(s) (first: x)"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "rollback to release 2 refused: the stored rows do not fit the new declaration: Leave.startDate: 1 row(s) (first: x)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_REMOTE",
+              "APP_ROLLED_BACK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-850: a misfit row whose field the release's declared migration converts at boot goes on to the link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 9007199254740991,
+            "sampleTargets": [
+              "Leave"
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\":[{\"entity\":\"Leave\",\"field\":\"startDate\",\"value\":\"2026-11-23T07:00:00.000Z\"}],\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"startDate\",\"reason\":\"Leave.startDate is a datetime\"}],\"migrated\":[{\"entity\":\"Leave\",\"field\":\"startDate\"}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "fitted",
+            "emits": [
+              {
+                "event": "AR_FIT_OK",
+                "payload": {
+                  "app": "shop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": ""
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "G-CROSS-850 control: a migration of another field does not cover the misfit, which is refused",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 9007199254740991,
+            "sampleTargets": [
+              "Leave"
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\":[{\"entity\":\"Leave\",\"field\":\"startDate\",\"value\":\"2026-11-23T07:00:00.000Z\"}],\"misfits\":[{\"entity\":\"Leave\",\"id\":\"l1\",\"field\":\"startDate\",\"reason\":\"Leave.startDate is a datetime\"}],\"migrated\":[{\"entity\":\"Leave\",\"field\":\"endDate\"}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the stored rows do not fit the new declaration: Leave.startDate: 1 row(s) (first: Leave.startDate is a datetime); declare a migration (std-store-migration) for each"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FIT_OK",
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "G-CROSS-850: a rollback check reads the stored program and answers AR_CHECKED, never a link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "entity": {
+            "id": "shop"
+          },
+          "event": "AR_CHECK",
+          "payload": {
+            "app": "shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "version": 2
+          },
+          "expect": {
+            "state": "fitStored",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|stored",
+                  "cmd": "cat '/srv/orb/apps/shop/current/app.orb' 2>/dev/null; true"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "fitted",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "version": 2,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "checkOnly": true
+          },
+          "event": "AR_FIT_OK",
+          "payload": {
+            "app": "shop"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_CHECKED",
+                "payload": {
+                  "app": "shop",
+                  "version": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE",
+              "AR_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-CROSS-850 control: a deploy start clears a check left by a refused rollback",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "entity": {
+            "id": "shop",
+            "checkOnly": true
+          },
+          "event": "AR_START",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "owner": ""
+          },
+          "expect": {
+            "state": "history",
+            "entity": {
+              "checkOnly": false
+            }
+          }
+        }
       ]
     }
   ]
