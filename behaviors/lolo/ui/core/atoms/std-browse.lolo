@@ -16,7 +16,18 @@ type BrowseFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
 type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]? }
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
-type BrowseRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string] }
+type BrowseRowCell = string | number | boolean | [BrowseRowCell] | Map string BrowseRowCell
+type CompareLeaf = { kind : "compare", field : string!, op : "==" | "!=" | "<" | "<=" | ">" | ">=", value : BrowseRowCell }
+type MemberLeaf = { kind : "member", field : string!, values : [BrowseRowCell]! }
+type HasElementLeaf = { kind : "hasElement", field : string!, value : BrowseRowCell }
+type ContainsLeaf = { kind : "contains", field : string!, text : string!, caseSensitive : boolean! }
+type IsNullLeaf = { kind : "isNull", field : string!, isNull : boolean! }
+type AllNode = { kind : "all", of : [RowPredicate]! }
+type AnyNode = { kind : "any", of : [RowPredicate]! }
+type NotNode = { kind : "not", of : RowPredicate! }
+type ConstLeaf = { kind : "const", value : boolean! }
+type RowPredicate = CompareLeaf | MemberLeaf | HasElementLeaf | ContainsLeaf | IsNullLeaf | AllNode | AnyNode | NotNode | ConstLeaf
+type BrowseRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string], rowWhen : RowPredicate? }
 orbital BrowseItemOrbital {
   type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]! }
   type BrowseKeptItems = [BrowseItem]
@@ -1358,7 +1369,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1371,7 +1382,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
@@ -1399,7 +1410,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1579,7 +1590,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       itemActions : [BrowseRasmAction] = []
         @label "Row actions"
-        @description "The buttons each row shows, as { action, labelKey, intent, roles }: action is the name the composing page routes ITEM_ACTION_PRESSED by (the web view's itemActions event), labelKey a catalog key, intent the pressable look, roles who sees it (none = everyone). Unset shows none."
+        @description "The buttons each row shows, as { action, labelKey, intent, roles, rowWhen }: action is the name the composing page routes ITEM_ACTION_PRESSED by (the web view's itemActions event), labelKey a catalog key, intent the pressable look, roles who sees it (none = everyone), rowWhen the row condition it shows on (a RowPredicate the kernel decides per row with row/matches, e.g. { kind: \"member\", field: \"status\", values: [\"draft\", \"submitted\"] }; unset shows it on every row). Unset shows none."
         @tier "presentation"
       viewerRole : string = ""
         @label "Viewer's role"
