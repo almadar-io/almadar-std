@@ -157,7 +157,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: no.
 
-- **G-STD-681** [mechanical] — (Main's G-STD-640, renumbered in the 2026-12-15 merge because erlang already used 640.) `orb validate project-friday/atoms/friday-kind-drawer.lolo` answers 3 `ORB_X_OPERATOR_ARG_UNDETERMINED` errors (seen 2026-12-15, files unchanged that day): `KdTaskChecklistDeleteModel` (a `std-confirmation` delete model rebound to a Friday entity) compares `@entity.pendingId` with `==` in transitions 4 and 5, and the rebound entity does not declare `pendingId`, so its type is undetermined. The std model reads an intrinsic field its rebind target may lack, the same shape as the `std-record-detail` scene fields fixed the same day. Owner: almadar-std `ui/core/atoms/std-confirmation.lolo`. Reproduce: `orb validate` that Friday file. Prevention rung: (1) type system (an atom's model reading a field outside its declared entity contract on a rebind). Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: yes (type system).
+- **G-STD-681** [mechanical] — (Main's G-STD-640, renumbered in the 2026-12-15 merge because erlang already used 640.) `orb validate project-friday/atoms/friday-kind-drawer.lolo` answers 3 `ORB_X_OPERATOR_ARG_UNDETERMINED` errors (seen 2026-12-15, files unchanged that day): `KdTaskChecklistDeleteModel` (a `std-confirmation` delete model rebound to a Friday entity) compares `@entity.pendingId` with `==` in transitions 4 and 5, and the rebound entity does not declare `pendingId`, so its type is undetermined. The std model reads an intrinsic field its rebind target may lack, the same shape as the `std-record-detail` scene fields fixed the same day. Friday's instance was closed 2026-12-16 by declaring `pendingId : string = ""` on `friday-kind-drawer`'s expected `TaskChecklistItem` (validate 0/0); the defect left is that the std model's need is not part of the rebind contract, so the next rebind fails the same way. Owner: almadar-std `ui/core/atoms/std-confirmation.lolo`. Reproduce: `orb validate` that Friday file. Prevention rung: (1) type system (an atom's model reading a field outside its declared entity contract on a rebind). Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: yes (type system).
 
 - **G-STD-682** [mechanical] — (Main's G-STD-641, renumbered in the 2026-12-15 merge because erlang already used 641.) `std-agent-session`'s tool confirmation card shows the learner the call's raw JSON arguments: confirming KFlow's path merge lists the full `{"draft":{"graphIds":[...],"levels":[...]}}` payload, internal ids and `fromKeys` included, under "The assistant wants to do this". Seen 2026-12-15 in the local-box merge e2e. Owner: `std-agent-session` (render the declared input's arguments as a readable summary instead of the JSON text). Reproduce: select two paths on KFlow /home, Merge, reply "Yes, apply it." Prevention rung: verifier (raw JSON visible in a journey screenshot). Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
@@ -169,7 +169,49 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-702** [mechanical] — A `.lolo` run program driving std-load-ramp never ends after `LOAD_DONE`: it prints `stress: done` and stays up, so every ramp run on 2026-12-16 was killed by hand. The ramp stops its users before it finishes, so something it or std-load-user started stays live (a stream key, a think timer or a keyed HTTP client row). Owner: std-load-ramp and std-load-user. Reproduce: `orb run ~/.almadar/stress/stress-run-erlang-anon.lolo` and wait past the done line. Prevention rung: (3) verifiers, a goldens case that a finished ramp leaves no open key or timer. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-703`
+Next code: `G-STD-710`
+
+- **G-STD-709** [mechanical] — On erlang, `spec/ui/core/board-card-children-view.replay.goldens.json`'s two cases from main that set `cardChildOpenEvent` (`child-open-event-set-keeps-board-rendering` and its control with `""`) render only the initial skeleton on `BOARD_SCENE`, where the same case without the knob renders the board (2 pass, 2 fail). std-board validates 0/0 and nothing is logged. The knob came in with the 2026-12-16 main merge (Friday in-progress std-board, `CardChildGroup` rows opening a task). Reproduce: `orb-erlang goldens` on that file. Prevention rung: verifier (a render that silently stays at its skeleton should name why).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
+
+- **G-STD-708** (main's G-STD-653, renumbered in the 2026-12-16 merge because erlang already used 653) [mechanical] — The RasmPoint copies in 24 std Rasm atoms still type page origins as `{ x, y }`, but origins now carry `scale` (orbital-canvas, 2026-12-16), as do the report and press payloads; an atom placing a rect inside a scaled origin would need `scale` declared (none does today). Owner: almadar-std (Rasm atoms' RasmPoint). Prevention rung: (1) type system (one shared origin type).
+  Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (type system).
+
+- **G-STD-707** (main's G-STD-652, renumbered in the 2026-12-16 merge because erlang already used 652) [mechanical] — ORB_CIRCUIT_FAILURE_ARM_RENDERS_NOTHING fires only on the composed program: a failure arm that only logs (std-perf-report PerfLog PERF_SAVE_FAILED) validates 0/0 in its std atom but fails once trait-wars composes it, so the verdict depends on the composition, not on the atom that owns the arm. Owner: almadar-std (the lint atom that owns the rule). Prevention rung: (2) orb validate.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
+
+- **G-STD-706** (main's G-STD-651, renumbered in the 2026-12-16 merge because erlang already used 651) [mechanical] — Config-named emits are not type-checked at atom level: std-rasm-board validated 0/0 while emitting `(/ x @entity.viewZoom)` (number?) into `@config.pressed { x : number! }`; only the composing organism (trait-wars) caught ORB_EMIT_PAYLOAD_FIELD_TYPE_MISMATCH. Owner: almadar-std validate (rule request belongs in the A3 validate rule queue). Prevention rung: (2) orb validate.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
+
+- **G-STD-705** (main's G-STD-650, renumbered in the 2026-12-16 merge because erlang already used 650) [architectural] — std-rasm-surface re-evaluates its whole render-ui drawables expression on every repaint and the kernel's record_renders/share_unchanged then diffs it (about 1.5 s over a 3-pan run at 6x CPU slowdown, trait-wars). The surface should keep each paint's built nodes and rebuild only the changed paint. Owner: almadar-std (std-rasm-surface). Prevention rung: (3) verifiers (perf report per-step cost).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-704** (main's G-STD-649, renumbered in the 2026-12-16 merge because erlang already used 649) [architectural] — std-rasm-list rows cannot be reached by assistive-tech activate unless the composer lists each row id (`<list>:row:N`) in std-rasm-focus order or an overlay `trap`: focus matches exact ids and list rows are data-fed. kekec lists only "lvList", so its rows cannot be activated through the a11y mirror; trait-wars declares 6 fixed row ids, so Tab can stop on an empty slot when a menu has fewer rows. Owner: almadar-std (std-rasm-list + std-rasm-focus). Prevention rung: (3) verifiers.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-703** (main's G-STD-654, renumbered in the 2026-12-16 merge because erlang already used 654) [mechanical] — When several persistent entities declare one collection, `orb store seed` (std-mock-seed planner via std-store-seed-run) seeds that table from whichever declaration comes first in orbital order, so a sibling view's `@mock` lists replace the owning entity's dataset. Observed 2026-12-16 on Project Friday: std-project-manager's `ProjectTask [persistent: tasks]` (the project page's spawn-target view, orbital 3) won over Friday's `Task` (orbital 4), so `tasks` held 23 `ProjectTask Id N` rows with std's six sample titles and none of Friday's (no "Christmas posts", so the overdue-by-client journey failed); `task_files` likewise held only `ProjectFile` rows. Fixed for these two by declaring `instances []` on ProjectTask and ProjectFile (a view that seeds nothing); 11 other shared Friday collections (audit_entries, notifications, api_keys, signaturesessions, import_rows, calendarEvents, pushSubscriptions, threadposts, notificationPreferences, calendarSyncState, running-timers) still seed from orbital order. Owner: almadar-std (std-mock-seed planner) + a lint rule. Prevention rung: (2) orb validate — a collection with more than one declaration that would seed (no `instances []`) is a finding; request goes in the A3 validate rule queue.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
 
 - **G-STD-698** (main's G-STD-643, renumbered in the 2026-12-16 merge because erlang already used G-STD-643) [mechanical] — std-mock-seed resolves a relative mock date (`-1d`, `+0W`, `-1W3`, `+0S`) in 24 hand-copied places across its WALK_START, sample and DATASET_PLAN arms (two per type branch, the now-relative and the base-relative path), so a change to the date grammar lands in some copies and not others: on 2026-12-15 the weekday offset and Monday/Sunday snap reached 16 copies and missed the 8 now-relative ones `orb store seed` uses, and project-friday's seed wrote every last-week entry on one day until the rest were patched. Owner: packages/almadar-std dev/atoms/std-mock-seed.lolo. Fix: one place computes a relative instant from (spec, now, base), e.g. a sibling trait or a single let the arms share, and every arm reads it. Rung: (2) orb validate could flag an expression repeated verbatim N times in one atom, a std lint request for the validate rule queue (A3). Reproduce: grep -c 604800000 dev/atoms/std-mock-seed.lolo answers 24.
   Severity: medium.
@@ -189,7 +231,7 @@ Next code: `G-STD-703`
   Validate-preventable: yes (`orb validate` rule).
   Root cause: one-off.
 
-- **G-STD-695** (main's G-STD-646, renumbered in the 2026-12-16 merge because erlang already used G-STD-646) [mechanical] — `orb goldens` replay disagrees with the live app for two Project Friday arms (2026-12-15): `friday-person-profile`'s `PersonWork` (a config-only `BrowseItemBrowse`) does not fire `BROWSE_SCENE` phase `loaded` when `data` holds any row, even `[{ id: "t1" }]`, though `data: []` fires and the real Work tab on the local box draws the rows; and `friday-inbox-agent`'s `MorningDraftsBody` `MORNING_PICK` case (PF-MG-03.03) reports not fired, with or without the optional `id`, while clicking a draft row on `/morning-drafts` opens the drawer with the reply, context line and three buttons. The run logs no error for either trait. A third instance (2026-12-16): `friday-person`'s `PersonDirectory` `INVITE` fires with `data: { name, role }` but not when `data` also carries `email` (any value, `email` is a declared `email` field of `Person`), while the invite form sends `name email role clientId`. Ruled out for PersonWork: undeclared row keys (`name`, `slug`) and the `date` field. Repro: `orb goldens spec/project-friday/friday-person-profile--person-work.coverage.replay.goldens.json` and `spec/project-friday/misc-inbox-morning-drafts.replay.goldens.json`. Rung: the goldens harness itself (a replay that silently refuses an arm the kernel runs live should report why).
+- **G-STD-695** (main's G-STD-646, renumbered in the 2026-12-16 merge because erlang already used G-STD-646) [mechanical] — `orb goldens` replay does not capture a drawer render the live app paints: `friday-morning-drafts`'s `MorningDraftsBody` `MORNING_PICK` case (PF-MG-03.03, `spec/project-friday/misc-inbox-morning-drafts.replay.goldens.json`) fires arm 0 from `composing` (`transitionFired: true`, no failure) but `rendered` holds only a `main` slot (the drafts list), not the arm's `render-ui drawer`, with or without a viewer identity or an explicit `trait`; clicking a draft row on `/morning-drafts` on the local box (2026-12-16) opens the drawer with the reply, context line and three buttons. Other drawer-slot goldens (e.g. `misc-inbox-drawer`, `InboxRowDrawer`) capture their drawer. Two earlier instances were not harness defects and are closed: `PersonWork` rows lacked the optional `projectId` key (payload validation wants every declared key, null allowed; case fixed), and `PersonDirectory` `INVITE` with an email reads the viewer's Person before the create, so that case needs the read answered. The harness now prints the replay's failure reason on a `fired` mismatch (it was shown only beside a `state` expectation), which is what hid both causes. Repro: `orb goldens spec/project-friday/misc-inbox-morning-drafts.replay.goldens.json`. Rung: the goldens harness itself.
   Severity: medium.
   Evidence: observed.
   Validate-preventable: no.

@@ -95,6 +95,7 @@ orbital ModalRecordOrbital {
     id : string!
     open : boolean @description "Whether the form scene is open." = false
     error : string @description "The reason the last save was refused; empty when none." = ""
+    errorDenied : boolean @description "The last save was refused by an access rule; the card shows deniedLabel instead of the reason's text." = false
     mode : "create" | "edit" @description "Whether the scene is a create or an edit form." = create
     title : string @description "The heading the scene was announced under." = ""
     values : [ModalFieldValue] @description "One name and value per configured field, read from the scene's row; empty while closed." = []
@@ -210,7 +211,7 @@ orbital ModalRecordOrbital {
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))
-        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }))
+        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData }))
     }
 
     emits {
@@ -225,6 +226,7 @@ orbital ModalRecordOrbital {
         row : ModalRecord?
         rowText : Map string string
         error : string!
+        denied : boolean
         mode : "create" | "edit"!
         relations : Map string [ModalRelationOption]
       }
@@ -299,8 +301,9 @@ orbital ModalRecordOrbital {
         @tier "domain"
       SAVE_REJECTED {
         error : string
+        code : string
       }
-        @description "The save the form is waiting on was refused (awaitSave); the form reopens with the reason and what was typed."
+        @description "The save the form is waiting on was refused (awaitSave); the form reopens with the reason and what was typed. A refusal coded denied (an access rule said no) shows a plain sentence instead of the rule's text."
         @synonyms "save failed, validation failed, refused, invalid"
         @tier "domain"
       CLOSE
@@ -388,7 +391,7 @@ orbital ModalRecordOrbital {
             relationScopes: @config.relationScopes
             relationsData: (default ?relations {})
             relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
+            fieldOverrides: (if @config.descriptionHints @config.fieldOverrides (array/concat (array/map @config.fieldOverrides (fn o (object/merge { hint: "" } @o))) (let ((names : [string] @config.fields)) (array/map (array/filter @names (fn n (not (array/some @config.fieldOverrides (fn o (= @o.name @n)))))) (fn n { name: @n, hint: "" })))))
             sections: @config.sections
             fields: @config.fields
             mode: ?mode
@@ -414,12 +417,12 @@ orbital ModalRecordOrbital {
           }, { type: divider }, {
             cancelEvent: CLOSE
             entity: (default ?row {})
-            error: { message: ?error }
+            error: { message: (if (= ?denied true) (i18n/t "notAllowed") ?error) }
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
             relationsData: (default ?relations {})
             relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
+            fieldOverrides: (if @config.descriptionHints @config.fieldOverrides (array/concat (array/map @config.fieldOverrides (fn o (object/merge { hint: "" } @o))) (let ((names : [string] @config.fields)) (array/map (array/filter @names (fn n (not (array/some @config.fieldOverrides (fn o (= @o.name @n)))))) (fn n { name: @n, hint: "" })))))
             sections: @config.sections
             fields: @config.fields
             mode: ?mode
@@ -446,6 +449,7 @@ orbital ModalRecordOrbital {
         open : boolean!
         row : ModalRecord?
         error : string!
+        denied : boolean
         mode : "create" | "edit"!
         relations : Map string [ModalRelationOption]
       }
@@ -495,6 +499,11 @@ orbital ModalRecordOrbital {
         @description "Per-field label/placeholder/hint overrides, and readonly to show a value that cannot be changed, keyed by field name. Types, options and required-ness stay entity-schema-driven (declare once on the entity); override only display copy the entity's @description doesn't fit."
         @synonyms "field labels, custom labels, help text overrides, placeholder text"
         @tier "presentation"
+      descriptionHints : boolean = false
+        @label "Should each field show its schema description as help text?"
+        @description "true shows a field's @description under its input when no fieldOverrides hint is given. false (default) shows only hints the call site writes, so authoring metadata never reaches a localized form as copy."
+        @synonyms "field help from schema, description hints, auto help text"
+        @tier "presentation"
       sections : [ModalSection] = []
         @label "Which fieldsets group the fields?"
         @description "Titled fieldsets over `fields`, each { id, title, fields: [names] }. Group into 3-5 fields per fieldset once the form passes about seven fields (Almadar_UX.md Miller). Empty = one ungrouped list."
@@ -541,6 +550,7 @@ orbital ModalRecordOrbital {
       MODAL_SCENE -> ready when ?open
         (set @entity.open true)
         (set @entity.error ?error)
+        (set @entity.errorDenied (= ?denied true))
         (set @entity.mode ?mode)
         (set @entity.title @config.title)
         (set @entity.values (array/map @config.fields (fn n (let ((nm @n)) { name: @nm, value: (default (object/get (default ?rowText {}) @nm) "") }))))
@@ -562,6 +572,7 @@ orbital ModalRecordOrbital {
       MODAL_SCENE -> ready when (not ?open)
         (set @entity.open false)
         (set @entity.error "")
+        (set @entity.errorDenied false)
         (set @entity.mode ?mode)
         (set @entity.values [])
         (set @entity.rowText {})
@@ -687,7 +698,7 @@ orbital ModalRecordOrbital {
             (errY (- (if (> @na 0) @ay @by) (+ @gap @lh)))
             (vals @entity.values)
             (fieldTx : [RasmText] (if @form [] (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) { id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @v.value), x: @ex, y: (+ @titleY (* (+ @lh @gap) (+ @i 1))), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" })))))
-            (errTx : [RasmText] (if (= @entity.error "") [] [{ id: (str/concat @pid ":error"), key: null, text: @entity.error, x: @ex, y: @errY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @errL.textColor, font: @errL.font, spring: @errL.spring, role: "alert" }]))
+            (errTx : [RasmText] (if (= @entity.error "") [] [{ id: (str/concat @pid ":error"), key: (if @entity.errorDenied @config.deniedLabel null), text: (if @entity.errorDenied null @entity.error), x: @ex, y: @errY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @errL.textColor, font: @errL.font, spring: @errL.spring, role: "alert" }]))
             (tx : [RasmText] (array/flatten [
               [{ id: (str/concat @pid ":title"), key: @config.titleKey, text: (if (= @config.titleKey null) @config.title null), params: @config.titleParams, x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 }],
               @fieldTx,
@@ -795,6 +806,7 @@ orbital ModalRecordOrbital {
         open : boolean!
         rowText : Map string string
         error : string!
+        denied : boolean
         mode : "create" | "edit"!
       }
         @description "The scene to paint, its row read as text by field name so the view binds no domain entity; a closed scene paints nothing."
@@ -851,6 +863,10 @@ orbital ModalRecordOrbital {
       cancelLabel : MessageKey = "cancel"
         @label "Cancel label"
         @description "The catalog key of the cancel button label."
+        @tier "presentation"
+      deniedLabel : MessageKey = "notAllowed"
+        @label "Refused by an access rule"
+        @description "The catalog key of the sentence shown when a save is refused by an access rule."
         @tier "presentation"
       saveLabel : MessageKey = "save"
         @label "Save label"

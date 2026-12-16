@@ -10,6 +10,7 @@ type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
 type CardChildRow = { id : string, title : string, detail : string }
 type BoardCrossRefRow = { id : string!, leftId : string, rightId : string }
+type CardLink = { label : string!, id : string!, kind : string! }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
 type BoardLinkRow = { id : string!, ownerId : string, targetId : string, title : string }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
@@ -1252,6 +1253,12 @@ orbital BoardOrbital {
         @description "A card within the board has been selected or activated."
         @synonyms "select, activate, view, show"
         @tier "domain"
+      CARD_LINK_OPENED -> external {
+        id : string!
+        kind : string!
+      }
+        @description "A name on a card (cardLinks) was pressed; id is the record's id and kind says which record."
+        @tier "domain"
       CLOSE_CARD -> external
         @description "Indicates a card has been dismissed or removed."
         @synonyms "dismiss, remove, hide, close"
@@ -1451,6 +1458,15 @@ orbital BoardOrbital {
         @description "Hint text inside the board's embedded search box (e.g. 'Search cards…'). Only shown when bodySearch is true."
         @synonyms "search hint, placeholder, search box text, search label"
         @tier "presentation"
+      cardChildOpenEvent : string = ""
+        @label "Event a child row emits when clicked"
+        @description "Name an event and each row inside cardChildGroups becomes a button that emits it with { id: <row id> }, so a subtask or dependency opens its own record. Empty (the default) leaves the rows as plain text."
+        @tier "domain"
+      cardLinks : [CardLink] = []
+        @label "Named links on each card"
+        @description "Each entry is a name shown on the card (a client, project or person) read from the card's own row, e.g. `{ label: @item.projectName, id: @item.projectId.id, kind: 'project' }`. It draws as a ghost button that emits CARD_LINK_OPENED with { id, kind } so the name opens its record. An entry with an empty label or id draws nothing. Empty (the default) draws no links."
+        @synonyms "name links on card, open client from card, open project from card, open person from card"
+        @tier "domain"
       cardChildGroups : [CardChildGroup] = []
         @label "Expandable child lists on each card"
         @description "Each entry is a labelled list of child rows (subtasks, dependencies, line items) read from the card's own row, e.g. `{ label: Subtasks, rows: @item.subtasks }`. A card shows one expandable section per entry that has rows, headed by its label and count, so a card stands for the whole record instead of each child being its own card. Empty (the default) draws no section."
@@ -1624,15 +1640,34 @@ orbital BoardOrbital {
                       content: @config.cardDescriptionBinding
                       type: typography
                       variant: caption
-                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
+                    }] (if (array/some @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) [{
+                      children: (array/map (array/filter @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) (fn k {
+                        action: CARD_LINK_OPENED
+                        actionPayload: { id: @k.id, kind: @k.kind }
+                        label: @k.label
+                        size: sm
+                        type: button
+                        variant: ghost
+                      }))
+                      direction: horizontal
+                      gap: xs
+                      type: stack
+                    }] []) (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
                       items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
                         content: {
                           children: (array/map @g.rows (fn r {
-                            children: [{
+                            children: [(if (!= @config.cardChildOpenEvent "") {
+                              action: @config.cardChildOpenEvent
+                              actionPayload: { id: @r.id }
+                              label: (default @r.title "")
+                              size: sm
+                              type: button
+                              variant: ghost
+                            } {
                               content: (default @r.title "")
                               type: typography
                               variant: caption
-                            }, {
+                            }), {
                               color: muted
                               content: (default @r.detail "")
                               type: typography
@@ -1873,15 +1908,34 @@ orbital BoardOrbital {
                       content: @config.cardDescriptionBinding
                       type: typography
                       variant: caption
-                    }] (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
+                    }] (if (array/some @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) [{
+                      children: (array/map (array/filter @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) (fn k {
+                        action: CARD_LINK_OPENED
+                        actionPayload: { id: @k.id, kind: @k.kind }
+                        label: @k.label
+                        size: sm
+                        type: button
+                        variant: ghost
+                      }))
+                      direction: horizontal
+                      gap: xs
+                      type: stack
+                    }] []) (if (array/some @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) [{
                       items: (array/map (array/filter @config.cardChildGroups (fn g (> (array/len (object/get @g rows [])) 0))) (fn g {
                         content: {
                           children: (array/map @g.rows (fn r {
-                            children: [{
+                            children: [(if (!= @config.cardChildOpenEvent "") {
+                              action: @config.cardChildOpenEvent
+                              actionPayload: { id: @r.id }
+                              label: (default @r.title "")
+                              size: sm
+                              type: button
+                              variant: ghost
+                            } {
                               content: (default @r.title "")
                               type: typography
                               variant: caption
-                            }, {
+                            }), {
                               color: muted
                               content: (default @r.detail "")
                               type: typography

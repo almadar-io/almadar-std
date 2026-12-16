@@ -796,6 +796,119 @@ orbital ReviewPinsOrbital {
     }
   }
 
+  ;; Pins of a signed-in staff member: the same ReviewPin rows ReviewLinkPins writes, authored as a user, read back in the LINK_PINS shape the guest view draws. The subject is targetId, or targetId:fileId for one file (version) of it.
+  trait ReviewStaffPins -> ReviewPin [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STAFF_PINS_ASK -> ready when (validate/required ?targetId)
+        (set @entity.askedSubjects [(if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId)])
+        (fetch ReviewPin { filter: (array/includes @entity.askedSubjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: STAFF_PINS_READ, failure: STAFF_PINS_UNREAD } })
+      STAFF_PIN_ADD -> ready when (and (validate/required ?targetId) (validate/required ?body))
+        (set @entity.askedSubjects [(if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId)])
+        (persist create ReviewPin { subject: (if (!= (default ?fileId "") "") (str/concat ?targetId ":" ?fileId) ?targetId), route: "", x: (default ?x 0), y: (default ?y 0), timeSec: (default ?timeSec 0), kind: feedback, body: (str/trim ?body), authorKind: user, authorId: @user.id, tokenId: "", authorName: (default @user.name ""), status: open, parentId: "", createdAt: (str/concat "" @now) } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
+      STAFF_PIN_ADD -> ready
+        (emit STAFF_PIN_REFUSED { targetId: (default ?targetId ""), message: @config.refusedText })
+      STAFF_PIN_RESOLVE -> ready when (validate/required ?id)
+        (persist update ReviewPin { id: ?id, status: resolved, resolvedBy: (default @user.name "") } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
+      STAFF_PIN_REOPEN -> ready when (validate/required ?id)
+        (persist update ReviewPin { id: ?id, status: open, resolvedBy: "" } { emit: { success: STAFF_PIN_WRITTEN, failure: STAFF_PIN_NOT_WRITTEN } })
+      STAFF_PIN_WRITTEN -> ready
+        (fetch ReviewPin { filter: (array/includes @entity.askedSubjects (object/get @entity subject)), limit: @config.pinLimit, emit: { success: STAFF_PINS_READ, failure: STAFF_PINS_UNREAD } })
+      STAFF_PINS_READ -> ready
+        (emit LINK_PINS { subjects: (array/map @entity.askedSubjects (fn s { subject: @s, pins: (array/map (array/filter ?data (fn r (and (= @r.parentId "") (= @r.subject @s)))) (fn r { id: @r.id, x: @r.x, y: @r.y, time: @r.timeSec, label: (str/concat @r.authorName ": " @r.body), resolved: (= @r.status "resolved") })) })) })
+      STAFF_PINS_UNREAD -> ready
+        (emit STAFF_PIN_REFUSED { targetId: "", message: @config.unreadText })
+      STAFF_PIN_NOT_WRITTEN -> ready
+        (emit STAFF_PIN_REFUSED { targetId: "", message: @config.unwrittenText })
+    }
+
+    emits {
+      LINK_PINS -> external {
+        subjects : [ReviewPinsBySubject]!
+      }
+        @description "The pins of each asked subject as a media view draws them (x, y, time, label, resolved)."
+        @tier "domain"
+      STAFF_PIN_REFUSED -> external {
+        targetId : string
+        message : string!
+      }
+        @description "A staff pin was not written, or pins were not read."
+        @tier "secondary"
+      STAFF_PINS_READ {
+        data : [ReviewPin]!
+      }
+        @tier "internal"
+      STAFF_PINS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      STAFF_PIN_WRITTEN
+        @tier "internal"
+      STAFF_PIN_NOT_WRITTEN {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      STAFF_PINS_ASK {
+        targetId : string!
+        fileId : string?
+      }
+        @description "Read the pins of a target, or of one file (version) of it."
+        @tier "domain"
+      STAFF_PIN_ADD {
+        targetId : string!
+        fileId : string?
+        body : string!
+        x : number?
+        y : number?
+        timeSec : number?
+      }
+        @description "A signed-in staff member leaves a pin on an image (x, y) or a video (x, y, timeSec)."
+        @tier "domain"
+      STAFF_PIN_RESOLVE {
+        id : string!
+      }
+        @description "Mark a pin resolved by the signed-in user."
+        @tier "domain"
+      STAFF_PIN_REOPEN {
+        id : string!
+      }
+        @description "Mark a resolved pin open again."
+        @tier "domain"
+      STAFF_PINS_READ {
+        data : [ReviewPin]!
+      }
+        @tier "internal"
+      STAFF_PINS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+      STAFF_PIN_WRITTEN { }
+        @tier "internal"
+      STAFF_PIN_NOT_WRITTEN {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      pinLimit : number = 500
+        @label "Pins read"
+        @description "The most pins one read returns."
+        @tier "policy"
+      refusedText : string = "A pin needs a comment."
+        @tier "presentation"
+      unreadText : string = "The comments could not be read."
+        @tier "presentation"
+      unwrittenText : string = "The comment could not be saved."
+        @tier "presentation"
+    }
+  }
+
   entity ReviewOpenerView [runtime] {
     id : string!
     wanted : string @description "The behavior the review link names, until the catalog lists it." = ""
@@ -1030,6 +1143,6 @@ orbital ReviewPinsOrbital {
   }
 
   page "/review/:name/:version" as ReviewPage -> ReviewOpener, ReviewPinsBoard, ReviewProgramFile, ReviewPinsRefresh
-  page boot as ReviewPinStatesBoot -> ReviewPinStateStore, ReviewLinkPins
+  page boot as ReviewPinStatesBoot -> ReviewPinStateStore, ReviewLinkPins, ReviewStaffPins
   page "/review" as ReviewIndexPage -> ReviewIndex
 }

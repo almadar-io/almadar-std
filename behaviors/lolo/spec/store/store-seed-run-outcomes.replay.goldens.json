@@ -1,0 +1,172 @@
+{
+  "atom": "store/atoms/std-store-seed-run.lolo",
+  "trait": "StoreSeed",
+  "note": "A write batch the driver answers with a failed outcome is a seed failure, not rows written.",
+  "cases": [
+    {
+      "id": "a batch answered with a failed outcome is reported and the next table starts",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "PG_WRITTEN",
+          "entity": {
+            "table": {
+              "name": "PermissionGrant",
+              "collection": "permission_grants",
+              "fields": [],
+              "indexes": []
+            },
+            "rows": [
+              {
+                "id": "g1"
+              }
+            ],
+            "offset": 0,
+            "cursor": 3,
+            "fails": 0,
+            "writes": 0,
+            "lines": []
+          },
+          "payload": {
+            "key": "write",
+            "outcomes": [
+              {
+                "kind": "failed",
+                "message": "upsert needs a string id"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "between",
+            "emits": [
+              {
+                "event": "SEED_TABLE_NEXT",
+                "payload": {
+                  "cursor": 4
+                }
+              }
+            ],
+            "entity": {
+              "fails": 1,
+              "writes": 0,
+              "lines": [
+                "PermissionGrant: write not applied: failed upsert needs a string id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a batch the store refused is reported, not counted",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "PG_WRITTEN",
+          "entity": {
+            "table": {
+              "name": "PermissionGrant",
+              "collection": "permission_grants",
+              "fields": [],
+              "indexes": []
+            },
+            "rows": [
+              {
+                "id": "g1"
+              }
+            ],
+            "offset": 0,
+            "cursor": 3,
+            "fails": 0,
+            "writes": 0,
+            "lines": []
+          },
+          "payload": {
+            "key": "write",
+            "outcomes": [
+              {
+                "kind": "created"
+              },
+              {
+                "kind": "refused",
+                "message": "duplicate key"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "between",
+            "emits": [
+              {
+                "event": "SEED_TABLE_NEXT",
+                "payload": {
+                  "cursor": 4
+                }
+              }
+            ],
+            "entity": {
+              "fails": 1,
+              "writes": 0,
+              "lines": [
+                "PermissionGrant: write not applied: refused duplicate key"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a batch answered with applied outcomes counts its rows and writes on",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "PG_WRITTEN",
+          "entity": {
+            "table": {
+              "name": "PermissionGrant",
+              "collection": "permission_grants",
+              "fields": [],
+              "indexes": []
+            },
+            "rows": [
+              {
+                "id": "g1"
+              }
+            ],
+            "offset": 0,
+            "cursor": 3,
+            "fails": 0,
+            "writes": 0,
+            "lines": []
+          },
+          "payload": {
+            "key": "write",
+            "outcomes": [
+              {
+                "kind": "created"
+              },
+              {
+                "kind": "updated"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "writing",
+            "emits": [
+              {
+                "event": "SEED_WRITE_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "fails": 0,
+              "writes": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

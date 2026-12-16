@@ -25,7 +25,7 @@ orbital PagePresenceOrbital {
     pageKey : string! @description "The page, or the record on it, the person has open." @synonyms "page, record, where" @mock "plan-week, plan-week, project:Project Id 1"
     personId : Person @description "The person whose beat this is." @synonyms "person, viewer, who" @mock "Person Id 2, Person Id 3, Person Id 4"
     personName : string @description "The person's name as the line shows it." @synonyms "name, viewer name" @mock "Luka Kranjc, Ana Novak, Jure Mlakar" = ""
-    seenAt : instant @description "When the person's page last beat." @synonyms "last seen, beat time" @mock "-1m, -2m, -3m"
+    seenAt : instant! @description "When the person's page last beat." @synonyms "last seen, beat time" @mock "-1m, -2m, -3m"
   }
 
   trait PagePresenceBeat -> PresenceScene [client] {
@@ -77,7 +77,7 @@ orbital PagePresenceOrbital {
       PRESENCE_FAILED -> idle
         (emit PRESENCE_UNAVAILABLE { error: (default ?error "") })
       PRESENCE_STAMPED -> idle
-        (fetch PresenceBeat { filter: { pageKey: @entity.pageKey }, limit: 200, emit: { success: PRESENCE_READ, failure: PRESENCE_READ_FAILED } })
+        (fetch PresenceBeat { filter: (and (= (object/get @entity pageKey) @entity.pageKey) (>= (object/get @entity seenAt) (time/add @now (- 0 @config.windowSeconds) "second"))), orderBy: "seenAt:desc", limit: 200, emit: { success: PRESENCE_READ, failure: PRESENCE_READ_FAILED } })
       PRESENCE_READ_FAILED -> idle
         (emit PRESENCE_UNAVAILABLE { error: (default ?error "") })
       PRESENCE_READ -> idle

@@ -70,8 +70,9 @@ orbital PageTraceOrbital {
 
     state live {
       INIT -> closed
-      PAGE_TRACE_ITEM -> live
-        (emit PAGE_TRACED { key: @entity.key, dispatch: ?value.dispatch })
+      PAGE_TRACE_ITEM -> live when (!= ?value.dispatch null)
+        (emit PAGE_TRACED { key: @entity.key, dispatch: (as ?value.dispatch PageTraceDispatch) })
+      PAGE_TRACE_ITEM -> live when (= ?value.dispatch null)
       PAGE_TRACE_STREAM_FAILED -> closed
         (if (> (array/len @entity.browser) 0) (cancel-call (str/concat @entity.key "-browser")) null)
         (if (> (array/len @entity.server) 0) (cancel-call (str/concat @entity.key "-server")) null)
@@ -133,10 +134,10 @@ orbital PageTraceOrbital {
       }
         @tier "internal"
       PAGE_TRACE_ITEM {
-        value : { dispatch : PageTraceDispatch! }!
+        value : { type : string?, dispatch : PageTraceDispatch? }!
         key : string
       }
-        @description "One dispatch the kernel traced."
+        @description "One message of the trace stream: a dispatch the kernel traced, or the stream's own attached or disconnected notice, which carries no dispatch and is not forwarded."
         @tier "internal"
       PAGE_TRACE_STREAM_FAILED {
         error : string!

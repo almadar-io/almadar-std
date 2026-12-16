@@ -1,0 +1,391 @@
+{
+  "atom": "flow/atoms/std-share-link-review.lolo",
+  "trait": "ReviewStaffVersions",
+  "note": "Staff list an item's versions ordered by version, add version max+1 through ADD_REQUEST, and switch the shown version.",
+  "cases": [
+    {
+      "id": "staff-ask-for-the-versions-of-one-item",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSIONS_ASK",
+          "from": "ready",
+          "payload": {
+            "itemId": "i1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-asking-without-an-item-does-nothing",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSIONS_ASK",
+          "from": "ready",
+          "payload": {
+            "itemId": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-versions-of-the-item-are-listed-oldest-first",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSIONS_READ",
+          "from": "ready",
+          "entity": {
+            "wantedItem": "i1",
+            "adding": false
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r2",
+                "scopeId": "s1",
+                "itemId": "i1",
+                "parentId": "",
+                "version": 2,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "u2",
+                "mediaType": "image",
+                "openPath": "",
+                "files": [],
+                "platform": ""
+              },
+              {
+                "id": "r1",
+                "scopeId": "s1",
+                "itemId": "i1",
+                "parentId": "",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "u1",
+                "mediaType": "image",
+                "openPath": "",
+                "files": [],
+                "platform": ""
+              },
+              {
+                "id": "x1",
+                "scopeId": "s1",
+                "itemId": "other",
+                "parentId": "",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "u1",
+                "mediaType": "image",
+                "openPath": "",
+                "files": [],
+                "platform": ""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_VERSIONS",
+                "payload": {
+                  "itemId": "i1",
+                  "versions": [
+                    {
+                      "id": "r1",
+                      "version": 1,
+                      "title": "Banner",
+                      "mediaUrl": "u1",
+                      "mediaType": "image",
+                      "decision": "none"
+                    },
+                    {
+                      "id": "r2",
+                      "version": 2,
+                      "title": "Banner",
+                      "mediaUrl": "u2",
+                      "mediaType": "image",
+                      "decision": "none"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STAFF_ADD_REQUEST"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "adding-a-version-reads-the-rows-first",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSION_ADD",
+          "from": "ready",
+          "payload": {
+            "itemId": "i1",
+            "mediaUrl": "u2",
+            "mediaType": "image"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ReviewRequest"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-version-without-a-file-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSION_ADD",
+          "from": "ready",
+          "payload": {
+            "itemId": "i1",
+            "mediaUrl": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_VERSIONS_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "version-2-is-handed-to-add-request-with-max-plus-one",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSIONS_READ",
+          "from": "ready",
+          "entity": {
+            "wantedItem": "i1",
+            "adding": true,
+            "pendingMediaUrl": "u2",
+            "pendingMediaType": "image"
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "scopeId": "s1",
+                "itemId": "i1",
+                "parentId": "",
+                "version": 1,
+                "kind": "creative",
+                "title": "Banner",
+                "description": "",
+                "status": "waiting",
+                "decision": "none",
+                "body": "",
+                "mediaUrl": "u1",
+                "mediaType": "image",
+                "openPath": "",
+                "files": [],
+                "platform": ""
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_ADD_REQUEST",
+                "payload": {
+                  "scopeId": "s1",
+                  "itemId": "i1",
+                  "parentId": "",
+                  "version": 2,
+                  "kind": "creative",
+                  "title": "Banner",
+                  "description": "",
+                  "mediaUrl": "u2",
+                  "mediaType": "image",
+                  "openPath": "",
+                  "platform": ""
+                }
+              },
+              {
+                "event": "STAFF_VERSION_ADDED",
+                "payload": {
+                  "itemId": "i1",
+                  "version": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "STAFF_VERSIONS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-adding-to-an-item-with-no-rows-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSIONS_READ",
+          "from": "ready",
+          "entity": {
+            "wantedItem": "i1",
+            "adding": true,
+            "pendingMediaUrl": "u2",
+            "pendingMediaType": "image"
+          },
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_VERSIONS_REFUSED"
+              }
+            ],
+            "neverEmits": [
+              "STAFF_ADD_REQUEST"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "switching-emits-the-chosen-version-for-a-pins-view",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSION_SWITCH",
+          "from": "ready",
+          "entity": {
+            "wantedItem": "i1",
+            "versions": [
+              {
+                "id": "r1",
+                "version": 1,
+                "title": "Banner",
+                "mediaUrl": "u1",
+                "mediaType": "image",
+                "decision": "none"
+              },
+              {
+                "id": "r2",
+                "version": 2,
+                "title": "Banner",
+                "mediaUrl": "u2",
+                "mediaType": "image",
+                "decision": "none"
+              }
+            ]
+          },
+          "payload": {
+            "itemId": "i1",
+            "version": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_VERSION_SHOWN",
+                "payload": {
+                  "itemId": "i1",
+                  "version": 1,
+                  "fileId": "r1",
+                  "mediaUrl": "u1",
+                  "mediaType": "image"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-switching-to-an-unlisted-version-is-refused",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "STAFF_VERSION_SWITCH",
+          "from": "ready",
+          "entity": {
+            "wantedItem": "i1",
+            "versions": [
+              {
+                "id": "r1",
+                "version": 1,
+                "title": "Banner",
+                "mediaUrl": "u1",
+                "mediaType": "image",
+                "decision": "none"
+              }
+            ]
+          },
+          "payload": {
+            "itemId": "i1",
+            "version": 9
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STAFF_VERSIONS_REFUSED"
+              }
+            ],
+            "neverEmits": [
+              "STAFF_VERSION_SHOWN"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

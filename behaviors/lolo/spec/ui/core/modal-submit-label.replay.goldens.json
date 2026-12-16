@@ -1,116 +1,344 @@
 {
- "atom": "../ui/core/atoms/std-modal.lolo",
- "trait": "ModalRecordModal",
- "note": "submitLabel renames the form submit button; unset (empty) falls back to the save catalog label, so the form shows the catalog default.",
- "cases": [
-  {
-   "id": "submit-label-names-the-forms-button",
-   "config": { "fields": ["name"], "submitLabel": "Send to the owner" },
-   "steps": [
+  "atom": "../ui/core/atoms/std-modal.lolo",
+  "trait": "ModalRecordModal",
+  "note": "submitLabel renames the form submit button; unset leaves it empty so the form keeps its own default.",
+  "cases": [
     {
-     "from": "idle",
-     "entity": { "id": "" },
-     "event": "MODAL_SCENE",
-     "payload": { "open": true, "row": {}, "error": "", "mode": "create" },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "effects": [
-       {
-        "type": "render-ui",
-        "arg0": "modal",
-        "arg1": {
-         "children": [
-          {
-           "children": [
-            { "name": "layout-panel-top", "size": "lg", "type": "icon" },
-            { "content": "Details", "type": "typography", "variant": "h3" }
-           ],
-           "direction": "horizontal",
-           "gap": "sm",
-           "type": "stack"
+      "id": "submit-label-names-the-forms-button",
+      "config": {
+        "fields": [
+          "name"
+        ],
+        "submitLabel": "Send to the owner"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": ""
           },
-          { "type": "divider" },
-          {
-           "cancelEvent": "CLOSE",
-           "entity": ["default", "@payload.row", {}],
-           "conditionalFields": {},
-           "relationScopes": {},
-           "relationOptions": {},
-           "fieldOverrides": [],
-           "sections": [],
-           "fields": ["list", "name"],
-           "mode": "@payload.mode",
-           "submitEvent": "FORM_SUBMIT",
-           "submitLabel": ["if", ["=", "Send to the owner", ""], ["i18n/t", "std-modal:save"], "Send to the owner"],
-           "type": "form-section",
-           "relationsData": ["default", "@payload.relations", {}]
+          "event": "MODAL_SCENE",
+          "payload": {
+            "open": true,
+            "row": {},
+            "error": "",
+            "mode": "create"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "modal",
+                "arg1": {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "name": "layout-panel-top",
+                          "size": "lg",
+                          "type": "icon"
+                        },
+                        {
+                          "content": "Details",
+                          "type": "typography",
+                          "variant": "h3"
+                        }
+                      ],
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "type": "stack"
+                    },
+                    {
+                      "type": "divider"
+                    },
+                    {
+                      "cancelEvent": "CLOSE",
+                      "entity": [
+                        "default",
+                        "@payload.row",
+                        {}
+                      ],
+                      "conditionalFields": {},
+                      "relationScopes": {},
+                      "relationsData": [
+                        "default",
+                        "@payload.relations",
+                        {}
+                      ],
+                      "relationOptions": {},
+                      "fieldOverrides": [
+                        "if",
+                        false,
+                        "@config.fieldOverrides",
+                        [
+                          "array/concat",
+                          [
+                            "array/map",
+                            "@config.fieldOverrides",
+                            [
+                              "fn",
+                              "o",
+                              [
+                                "object/merge",
+                                {
+                                  "hint": ""
+                                },
+                                "@o"
+                              ]
+                            ]
+                          ],
+                          [
+                            "let",
+                            [
+                              [
+                                "names",
+                                [
+                                  "list",
+                                  "name"
+                                ],
+                                "{\"version\":1,\"type\":{\"kind\":\"array\",\"inner\":{\"kind\":\"string\"}}}"
+                              ]
+                            ],
+                            [
+                              "array/map",
+                              [
+                                "array/filter",
+                                "@names",
+                                [
+                                  "fn",
+                                  "n",
+                                  [
+                                    "not",
+                                    [
+                                      "array/some",
+                                      "@config.fieldOverrides",
+                                      [
+                                        "fn",
+                                        "o",
+                                        [
+                                          "=",
+                                          "@o.name",
+                                          "@n"
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "fn",
+                                "n",
+                                {
+                                  "name": "@n",
+                                  "hint": ""
+                                }
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      "sections": [],
+                      "fields": [
+                        "list",
+                        "name"
+                      ],
+                      "mode": "@payload.mode",
+                      "submitEvent": "FORM_SUBMIT",
+                      "submitLabel": [
+                        "if",
+                        [
+                          "=",
+                          "Send to the owner",
+                          ""
+                        ],
+                        [
+                          "i18n/t",
+                          "std-modal:save"
+                        ],
+                        "Send to the owner"
+                      ],
+                      "type": "form-section"
+                    }
+                  ],
+                  "direction": "vertical",
+                  "gap": "md",
+                  "type": "stack"
+                }
+              }
+            ]
           }
-         ],
-         "direction": "vertical",
-         "gap": "md",
-         "type": "stack"
         }
-       }
       ]
-     }
-    }
-   ]
-  }
-  ,
-  {
-   "id": "control-without-submit-label-the-form-keeps-its-default",
-   "config": { "fields": ["name"] },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "entity": { "id": "" },
-     "event": "MODAL_SCENE",
-     "payload": { "open": true, "row": {}, "error": "", "mode": "create" },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "effects": [
-       {
-        "type": "render-ui",
-        "arg0": "modal",
-        "arg1": {
-         "children": [
-          {
-           "children": [
-            { "name": "layout-panel-top", "size": "lg", "type": "icon" },
-            { "content": "Details", "type": "typography", "variant": "h3" }
-           ],
-           "direction": "horizontal",
-           "gap": "sm",
-           "type": "stack"
+      "id": "control-without-submit-label-the-form-keeps-its-default",
+      "config": {
+        "fields": [
+          "name"
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": ""
           },
-          { "type": "divider" },
-          {
-           "cancelEvent": "CLOSE",
-           "entity": ["default", "@payload.row", {}],
-           "conditionalFields": {},
-           "relationScopes": {},
-           "relationOptions": {},
-           "fieldOverrides": [],
-           "sections": [],
-           "fields": ["list", "name"],
-           "mode": "@payload.mode",
-           "submitEvent": "FORM_SUBMIT",
-           "submitLabel": ["if", ["=", "", ""], ["i18n/t", "std-modal:save"], ""],
-           "type": "form-section",
-           "relationsData": ["default", "@payload.relations", {}]
+          "event": "MODAL_SCENE",
+          "payload": {
+            "open": true,
+            "row": {},
+            "error": "",
+            "mode": "create"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "modal",
+                "arg1": {
+                  "children": [
+                    {
+                      "children": [
+                        {
+                          "name": "layout-panel-top",
+                          "size": "lg",
+                          "type": "icon"
+                        },
+                        {
+                          "content": "Details",
+                          "type": "typography",
+                          "variant": "h3"
+                        }
+                      ],
+                      "direction": "horizontal",
+                      "gap": "sm",
+                      "type": "stack"
+                    },
+                    {
+                      "type": "divider"
+                    },
+                    {
+                      "cancelEvent": "CLOSE",
+                      "entity": [
+                        "default",
+                        "@payload.row",
+                        {}
+                      ],
+                      "conditionalFields": {},
+                      "relationScopes": {},
+                      "relationsData": [
+                        "default",
+                        "@payload.relations",
+                        {}
+                      ],
+                      "relationOptions": {},
+                      "fieldOverrides": [
+                        "if",
+                        false,
+                        "@config.fieldOverrides",
+                        [
+                          "array/concat",
+                          [
+                            "array/map",
+                            "@config.fieldOverrides",
+                            [
+                              "fn",
+                              "o",
+                              [
+                                "object/merge",
+                                {
+                                  "hint": ""
+                                },
+                                "@o"
+                              ]
+                            ]
+                          ],
+                          [
+                            "let",
+                            [
+                              [
+                                "names",
+                                [
+                                  "list",
+                                  "name"
+                                ],
+                                "{\"version\":1,\"type\":{\"kind\":\"array\",\"inner\":{\"kind\":\"string\"}}}"
+                              ]
+                            ],
+                            [
+                              "array/map",
+                              [
+                                "array/filter",
+                                "@names",
+                                [
+                                  "fn",
+                                  "n",
+                                  [
+                                    "not",
+                                    [
+                                      "array/some",
+                                      "@config.fieldOverrides",
+                                      [
+                                        "fn",
+                                        "o",
+                                        [
+                                          "=",
+                                          "@o.name",
+                                          "@n"
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "fn",
+                                "n",
+                                {
+                                  "name": "@n",
+                                  "hint": ""
+                                }
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      "sections": [],
+                      "fields": [
+                        "list",
+                        "name"
+                      ],
+                      "mode": "@payload.mode",
+                      "submitEvent": "FORM_SUBMIT",
+                      "submitLabel": [
+                        "if",
+                        [
+                          "=",
+                          "",
+                          ""
+                        ],
+                        [
+                          "i18n/t",
+                          "std-modal:save"
+                        ],
+                        ""
+                      ],
+                      "type": "form-section"
+                    }
+                  ],
+                  "direction": "vertical",
+                  "gap": "md",
+                  "type": "stack"
+                }
+              }
+            ]
           }
-         ],
-         "direction": "vertical",
-         "gap": "md",
-         "type": "stack"
         }
-       }
       ]
-     }
     }
-   ]
-  }
- ]
+  ]
 }

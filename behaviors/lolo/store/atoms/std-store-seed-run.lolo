@@ -160,7 +160,12 @@ orbital StoreSeedOrbital {
         (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
       SEED_WRITE_NEXT -> writing when (< @entity.offset (array/len @entity.rows))
         (emit PG_WRITE { key: "write", url: @entity.url, batch: { ops: (array/map (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)) (fn r { kind: "upsert", entityType: @entity.table.name, data: (object/pick @r (array/concat ["id", "createdAt", "updatedAt"] (array/map @entity.table.fields (fn c @c.name)))) })), onFailure: "atomic" }, collections: (object/fromEntries [[@entity.table.name, @entity.table.collection]]) })
-      PG_WRITTEN -> writing
+      PG_WRITTEN -> between when (array/some ?outcomes (fn o (not (array/includes ["created", "updated"] (default @o.kind "")))))
+        (set @entity.fails (+ @entity.fails 1))
+        (set @entity.lines (array/append @entity.lines (str/concat @entity.table.name ": write not applied: " (let ((bad (default (array/find ?outcomes (fn o (not (array/includes ["created", "updated"] (default @o.kind ""))))) {}))) (str/concat (default (object/get @bad "kind") "") " " (default (object/get @bad "message") ""))))))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (emit SEED_TABLE_NEXT { cursor: @entity.cursor })
+      PG_WRITTEN -> writing when (not (array/some ?outcomes (fn o (not (array/includes ["created", "updated"] (default @o.kind ""))))))
         (set @entity.writes (+ @entity.writes (array/len (array/slice @entity.rows @entity.offset (+ @entity.offset @config.pageSize)))))
         (set @entity.offset (+ @entity.offset @config.pageSize))
         (emit SEED_WRITE_NEXT {})

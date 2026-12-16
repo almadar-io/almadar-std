@@ -7,6 +7,7 @@ type ReviewLinkField = { name : string!, value : string! }
 type ReviewLinkPin = { id : string!, x : number, y : number, time : number, label : string, resolved : boolean }
 type ReviewLinkSubjectPins = { subject : string!, pins : [ReviewLinkPin]! }
 type ReviewFile = { id : string!, name : string!, url : string!, mediaType : "image" | "video" | "none" }
+type ReviewStaffVersion = { id : string!, version : number!, title : string!, mediaUrl : string!, mediaType : string!, decision : string! }
 type ReviewLinkDecisionRow = { id : string!, version : number!, decision : string!, reviewerName : string!, note : string!, itemId : string }
 
 orbital ShareLinkReviewOrbital {
@@ -115,6 +116,12 @@ orbital ShareLinkReviewOrbital {
     suggestedBody : string @description "The text the holder suggested instead of the post's copy; blank when none." @synonyms "suggested edit, proposed text" = ""
     suggestedBy : string @description "The name the holder typed with the suggested text." = ""
     suggestionStatus : "none" | "pending" | "accepted" | "declined" @description "Where the holder's suggested text stands: waiting for the team, accepted into the copy, or declined." @synonyms "suggestion state" = none
+    versions : [ReviewStaffVersion] @intrinsic @description "The versions of the wanted item, as last read." = []
+    wantedItem : string @intrinsic @description "The item whose versions staff are looking at." = ""
+    shownVersion : number @intrinsic @description "The version staff chose to show." = 0
+    adding : boolean @intrinsic @description "A new version waits for the item's rows to be read." = false
+    pendingMediaUrl : string @intrinsic @description "The file the new version holds." = ""
+    pendingMediaType : string @intrinsic = "none"
   }
 
   entity ReviewDecision [persistent: review_decisions] {
@@ -303,6 +310,7 @@ orbital ShareLinkReviewOrbital {
       LinkMint.TOKEN_MINTED -> LINK_TOKEN_MINTED
       LinkMint.TOKEN_REFUSED -> LINK_TOKEN_REFUSED
       HubDesk.HUB_LINK_NEEDED -> ISSUE_HUB_LINK
+      ReviewStaffVersions.STAFF_ADD_REQUEST -> ADD_REQUEST
     }
 
     config {
@@ -1745,6 +1753,144 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
+  ;; Staff side of an item's versions: the rows of one itemId ordered by version. A new version is written by ADD_REQUEST (ReviewLinkIssuer), never a second write path.
+  trait ReviewStaffVersions -> ReviewRequest [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STAFF_VERSIONS_ASK -> ready when (validate/required ?itemId)
+        (set @entity.wantedItem ?itemId)
+        (set @entity.adding false)
+        (fetch ReviewRequest { filter: (= (object/get @entity itemId) ?itemId), limit: @config.versionLimit, emit: { success: STAFF_VERSIONS_READ, failure: STAFF_VERSIONS_UNREAD } })
+      STAFF_VERSION_ADD -> ready when (and (validate/required ?itemId) (validate/required ?mediaUrl))
+        (set @entity.wantedItem ?itemId)
+        (set @entity.adding true)
+        (set @entity.pendingMediaUrl ?mediaUrl)
+        (set @entity.pendingMediaType (default ?mediaType "none"))
+        (fetch ReviewRequest { filter: (= (object/get @entity itemId) ?itemId), limit: @config.versionLimit, emit: { success: STAFF_VERSIONS_READ, failure: STAFF_VERSIONS_UNREAD } })
+      STAFF_VERSION_ADD -> ready
+        (emit STAFF_VERSIONS_REFUSED { itemId: (default ?itemId ""), message: @config.refusedText })
+      STAFF_VERSIONS_READ -> ready when (and @entity.adding (> (array/len (array/filter ?data (fn r (= @r.itemId @entity.wantedItem)))) 0))
+        (let ((rows (array/filter ?data (fn r (= @r.itemId @entity.wantedItem)))))
+          (let ((latest (array/first (array/filter @rows (fn r (= @r.version (default (array/max @rows "version") 1)))))))
+            (do
+              (set @entity.adding false)
+              (emit STAFF_ADD_REQUEST { scopeId: @latest.scopeId, itemId: @entity.wantedItem, parentId: (default @latest.parentId ""), version: (+ (default (array/max @rows "version") 1) 1), kind: (default @latest.kind ""), title: (default @latest.title ""), description: (default @latest.description ""), mediaUrl: @entity.pendingMediaUrl, mediaType: @entity.pendingMediaType, openPath: (default @latest.openPath ""), platform: (default @latest.platform "") })
+              (emit STAFF_VERSION_ADDED { itemId: @entity.wantedItem, version: (+ (default (array/max @rows "version") 1) 1) }))))
+      STAFF_VERSIONS_READ -> ready when @entity.adding
+        (set @entity.adding false)
+        (emit STAFF_VERSIONS_REFUSED { itemId: @entity.wantedItem, message: @config.noItemText })
+      STAFF_VERSIONS_READ -> ready
+        (set @entity.versions (array/sort (array/filter ?data (fn r (= @r.itemId @entity.wantedItem))) "version" "asc"))
+        (emit STAFF_VERSIONS { itemId: @entity.wantedItem, versions: (array/map @entity.versions (fn r { id: @r.id, version: (default @r.version 1), title: (default @r.title ""), mediaUrl: (default @r.mediaUrl ""), mediaType: (default @r.mediaType "none"), decision: (default @r.decision "none") })) })
+      STAFF_VERSIONS_UNREAD -> ready
+        (emit STAFF_VERSIONS_REFUSED { itemId: (default @entity.wantedItem ""), message: @config.unreadText })
+      STAFF_VERSION_SWITCH -> ready when (and (= ?itemId @entity.wantedItem) (array/some @entity.versions (fn r (= @r.version ?version))))
+        (set @entity.shownVersion ?version)
+        (emit STAFF_VERSION_SHOWN { itemId: ?itemId, version: ?version, fileId: (default (array/first (array/map (array/filter @entity.versions (fn r (= @r.version ?version))) (fn r @r.id))) ""), mediaUrl: (default (array/first (array/map (array/filter @entity.versions (fn r (= @r.version ?version))) (fn r @r.mediaUrl))) ""), mediaType: (default (array/first (array/map (array/filter @entity.versions (fn r (= @r.version ?version))) (fn r @r.mediaType))) "none") })
+      STAFF_VERSION_SWITCH -> ready
+        (emit STAFF_VERSIONS_REFUSED { itemId: (default ?itemId ""), message: @config.noVersionText })
+    }
+
+    emits {
+      STAFF_VERSIONS -> external {
+        itemId : string!
+        versions : [ReviewStaffVersion]!
+      }
+        @description "The versions of one item, oldest first."
+        @tier "domain"
+      STAFF_VERSION_SHOWN -> external {
+        itemId : string!
+        version : number!
+        fileId : string!
+        mediaUrl : string!
+        mediaType : string!
+      }
+        @description "The version staff chose to show; fileId is that version's row id, so a pins view reads the subject itemId:fileId."
+        @tier "domain"
+      STAFF_VERSION_ADDED -> external {
+        itemId : string!
+        version : number!
+      }
+        @description "A new version was handed to ADD_REQUEST; ask the versions again to list it."
+        @tier "secondary"
+      STAFF_ADD_REQUEST -> external {
+        scopeId : string!
+        itemId : string!
+        parentId : string?
+        version : number?
+        kind : string?
+        title : string?
+        description : string?
+        mediaUrl : string?
+        mediaType : string?
+        openPath : string?
+        platform : string?
+      }
+        @description "Internal: the next version, written by ReviewLinkIssuer's ADD_REQUEST."
+        @tier "internal"
+      STAFF_VERSIONS_REFUSED -> external {
+        itemId : string
+        message : string!
+      }
+        @description "A version was not added or switched, or versions were not read."
+        @tier "secondary"
+      STAFF_VERSIONS_READ {
+        data : [ReviewRequest]!
+      }
+        @tier "internal"
+      STAFF_VERSIONS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      STAFF_VERSIONS_ASK {
+        itemId : string!
+      }
+        @description "List the versions of one item."
+        @tier "domain"
+      STAFF_VERSION_ADD {
+        itemId : string!
+        mediaUrl : string!
+        mediaType : string?
+      }
+        @description "Add the next version of an item (max version + 1) with the uploaded file."
+        @tier "domain"
+      STAFF_VERSION_SWITCH {
+        itemId : string!
+        version : number!
+      }
+        @description "Choose which listed version is shown."
+        @tier "domain"
+      STAFF_VERSIONS_READ {
+        data : [ReviewRequest]!
+      }
+        @tier "internal"
+      STAFF_VERSIONS_UNREAD {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    config {
+      versionLimit : number = 200
+        @label "Versions read"
+        @description "The most rows one read returns."
+        @tier "policy"
+      refusedText : string = "A version needs an item and a file."
+        @tier "presentation"
+      noItemText : string = "The item has no versions to follow."
+        @tier "presentation"
+      noVersionText : string = "That version is not listed."
+        @tier "presentation"
+      unreadText : string = "The versions could not be read."
+        @tier "presentation"
+    }
+  }
+
   ;; One pin model: the link holder's pins are std-review-pins ReviewPin rows (author kind link: typed name and token id).
   trait LinkPins = Pins.traits.ReviewLinkPins -> ReviewPin {
     listens {
@@ -1753,7 +1899,7 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
-  page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk
+  page boot as ReviewLinkBoot -> ColleagueGate, ColleagueMint, LinkScope, LinkResolve, HubDesk, ReviewStaffVersions
   page "/review-link/:token" as ReviewLinkPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
   page "/review-link/:token/:itemId" as ReviewLinkItemPage -> ReviewLinkGuest, ReviewLinkIssuer, LinkMint, LinkPins [access: public]
 }

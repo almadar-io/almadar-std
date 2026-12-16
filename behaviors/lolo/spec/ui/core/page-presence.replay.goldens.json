@@ -1,238 +1,305 @@
 {
- "atom": "../ui/core/atoms/std-page-presence.lolo",
- "trait": "PagePresenceModel",
- "cases": [
-  {
-   "id": "the read keeps only beats inside the window and names them",
-   "now": 1700000000000,
-   "config": {
-    "windowSeconds": 60
-   },
-   "entity": {
-    "id": "p",
-    "pageKey": "plan-week",
-    "names": []
-   },
-   "steps": [
+  "atom": "../ui/core/atoms/std-page-presence.lolo",
+  "trait": "PagePresenceModel",
+  "cases": [
     {
-     "from": "idle",
-     "event": "PRESENCE_READ",
-     "payload": {
-      "data": [
-       {
-        "id": "plan-week|a",
-        "pageKey": "plan-week",
-        "personId": "a",
-        "personName": "Ana Novak",
-        "seenAt": "2023-11-14T22:12:50.000Z"
-       },
-       {
-        "id": "plan-week|j",
-        "pageKey": "plan-week",
-        "personId": "j",
-        "personName": "Jure Mlakar",
-        "seenAt": "2023-11-14T21:56:40.000Z"
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "entity": {
-       "names": [
-        "Ana Novak"
-       ]
+      "id": "the read keeps only beats inside the window and names them",
+      "now": 1700000000000,
+      "config": {
+        "windowSeconds": 60
       },
-      "emits": [
-       {
-        "event": "PRESENCE_SCENE",
-        "payload": {
-         "names": [
+      "entity": {
+        "id": "p",
+        "pageKey": "plan-week",
+        "names": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "plan-week|a",
+                "pageKey": "plan-week",
+                "personId": "a",
+                "personName": "Ana Novak",
+                "seenAt": "2023-11-14T22:12:50.000Z"
+              },
+              {
+                "id": "plan-week|j",
+                "pageKey": "plan-week",
+                "personId": "j",
+                "personName": "Jure Mlakar",
+                "seenAt": "2023-11-14T21:56:40.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "names": [
+                "Ana Novak"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PRESENCE_SCENE",
+                "payload": {
+                  "names": [
+                    "Ana Novak"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a read with every beat outside the window names no one",
+      "now": 1700000000000,
+      "config": {
+        "windowSeconds": 60
+      },
+      "entity": {
+        "id": "p",
+        "pageKey": "plan-week",
+        "names": [
           "Ana Novak"
-         ]
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_READ",
+          "payload": {
+            "data": [
+              {
+                "id": "plan-week|j",
+                "pageKey": "plan-week",
+                "personId": "j",
+                "personName": "Jure Mlakar",
+                "seenAt": "2023-11-14T21:56:40.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "names": []
+            },
+            "emits": [
+              {
+                "event": "PRESENCE_SCENE",
+                "payload": {
+                  "names": []
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a read with every beat outside the window names no one",
-   "now": 1700000000000,
-   "config": {
-    "windowSeconds": 60
-   },
-   "entity": {
-    "id": "p",
-    "pageKey": "plan-week",
-    "names": [
-     "Ana Novak"
-    ]
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "PRESENCE_READ",
-     "payload": {
-      "data": [
-       {
-        "id": "plan-week|j",
+      "id": "a scope moves the page key to the record and beats there",
+      "entity": {
+        "id": "p",
         "pageKey": "plan-week",
-        "personId": "j",
-        "personName": "Jure Mlakar",
-        "seenAt": "2023-11-14T21:56:40.000Z"
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "entity": {
-       "names": []
+        "names": []
       },
-      "emits": [
-       {
-        "event": "PRESENCE_SCENE",
-        "payload": {
-         "names": []
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_SCOPE",
+          "payload": {
+            "key": "task:t1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "pageKey": "task:t1"
+            },
+            "emits": [
+              {
+                "event": "PRESENCE_BEAT",
+                "payload": {}
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a scope moves the page key to the record and beats there",
-   "entity": {
-    "id": "p",
-    "pageKey": "plan-week",
-    "names": []
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "PRESENCE_SCOPE",
-     "payload": {
-      "key": "task:t1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
+      "id": "control: a page with no key beats nothing",
       "entity": {
-       "pageKey": "task:t1"
+        "id": "p",
+        "pageKey": "",
+        "names": []
       },
-      "emits": [
-       {
-        "event": "PRESENCE_BEAT",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: a page with no key beats nothing",
-   "entity": {
-    "id": "p",
-    "pageKey": "",
-    "names": []
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PRESENCE_BEAT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed read says presence is unavailable",
-   "entity": {
-    "id": "p",
-    "pageKey": "plan-week",
-    "names": []
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PRESENCE_READ_FAILED",
-     "payload": {
-      "error": "store down",
-      "code": "unavailable"
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "PRESENCE_UNAVAILABLE",
-        "payload": {
-         "error": "store down"
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_BEAT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a beat that arrives before the model has its key is stamped under the configured key",
-   "config": {
-    "pageKey": "workload"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "PRESENCE_BEAT",
-     "payload": {},
-     "expect": {
-      "effects": [
-       {
-        "type": "let"
-       }
-      ],
+      "id": "a failed read says presence is unavailable",
       "entity": {
-       "pageKey": "workload"
-      }
-     },
-     "entity": {
-      "pageKey": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed stamp says presence is unavailable",
-   "steps": [
-    {
-     "from": "idle",
-     "entity": {
-      "id": "p",
-      "pageKey": "workload"
-     },
-     "event": "PRESENCE_FAILED",
-     "payload": {
-      "error": "down",
-      "code": "io"
-     },
-     "expect": {
-      "effects": [
-       {
-        "type": "emit",
-        "arg0": "PRESENCE_UNAVAILABLE"
-       }
+        "id": "p",
+        "pageKey": "plan-week",
+        "names": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_READ_FAILED",
+          "payload": {
+            "error": "store down",
+            "code": "unavailable"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PRESENCE_UNAVAILABLE",
+                "payload": {
+                  "error": "store down"
+                }
+              }
+            ]
+          }
+        }
       ]
-     }
+    },
+    {
+      "id": "a beat that arrives before the model has its key is stamped under the configured key",
+      "config": {
+        "pageKey": "workload"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_BEAT",
+          "payload": {},
+          "expect": {
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "entity": {
+              "pageKey": "workload"
+            }
+          },
+          "entity": {
+            "pageKey": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed stamp says presence is unavailable",
+      "steps": [
+        {
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "pageKey": "workload"
+          },
+          "event": "PRESENCE_FAILED",
+          "payload": {
+            "error": "down",
+            "code": "io"
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PRESENCE_UNAVAILABLE"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "G-BEHAVIORS-320 the read asks only for beats inside the window, newest first",
+      "now": 1700000000000,
+      "config": {
+        "windowSeconds": 60
+      },
+      "entity": {
+        "id": "p",
+        "pageKey": "task:T1",
+        "names": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PRESENCE_STAMPED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "PresenceBeat",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "pageKey"
+                      ],
+                      "@entity.pageKey"
+                    ],
+                    [
+                      ">=",
+                      [
+                        "object/get",
+                        "@entity",
+                        "seenAt"
+                      ],
+                      [
+                        "time/add",
+                        "@now",
+                        [
+                          "-",
+                          0,
+                          60
+                        ],
+                        "second"
+                      ]
+                    ]
+                  ],
+                  "orderBy": "seenAt:desc",
+                  "limit": 200,
+                  "emit": {
+                    "success": "PRESENCE_READ",
+                    "failure": "PRESENCE_READ_FAILED"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

@@ -76,7 +76,9 @@ orbital RasmListOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      RASM_PAGE_ORIGINS -> ready
+      RASM_PAGE_ORIGINS -> ready when (= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
+        (set @entity.pageOrigins ?offsets)
+      RASM_PAGE_ORIGINS -> ready when (!= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
         (set @entity.pageOrigins ?offsets)
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
@@ -105,7 +107,8 @@ orbital RasmListOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
       RASM_LIST_ROWS -> ready when (!= ?id @config.id)
-      RASM_POINTER -> ready
+      RASM_POINTER -> ready when (and (= @entity.pressId "") (not @entity.scrolling) (= @entity.dragId "") (not (str/startsWith (default ?id "") (str/concat @config.id ":"))))
+      RASM_POINTER -> ready when (not (and (= @entity.pressId "") (not @entity.scrolling) (= @entity.dragId "") (not (str/startsWith (default ?id "") (str/concat @config.id ":")))))
         (let ((wn (- @entity.winTo @entity.winFrom)))
           (let ((plate (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id)) (check (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":check"))) ?id)) (trl (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":trail"))) ?id)) (crt (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":caret"))) ?id)))
             (let ((act (array/find (let ((hits : [RasmRowActionHit] (array/flatten (array/map (array/range @wn) (fn k (let ((i (+ @entity.winFrom @k))) (let ((rw (default (array/nth @entity.rows @i) { id: "", title: "" }))) (array/map (array/range (array/len (default @rw.actions []))) (fn j (let ((a (default (array/nth (default @rw.actions []) @j) { id: "" }))) { hid: (str/concat @config.id ":row:" @i ":act:" @j), index: @i, id: @rw.id, action: @a.id, off: (default @a.disabled false), hide: (default @a.hidden false) })))))))))) @hits) (fn h (and (= @h.hid ?id) (not @h.hide))))))

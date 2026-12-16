@@ -196,6 +196,14 @@ orbital LiveMachineOrbital {
       codeShare : number = 1
         @label "Code share"
         @description "The code column's share at rest."
+      plainCode : boolean = false
+        @label "Plain code box"
+        @description "Paint the source on the code block's own dark box instead of the theme surface, with the trait name as a caption above it. A dark stage in a document that is in light mode needs it, because the themed block takes its light or dark syntax colors from the document's mode, not from the stage's palette."
+        @tier "domain"
+      shown : [string]
+        @label "Shown events"
+        @description "Draw only the transitions of these events, and the states they touch plus the initial one; unset draws the whole machine, an empty list only the initial state. A lesson reveals a machine a few arrows at a time."
+        @tier "domain"
       diagramShare : number = 1
         @label "Diagram share"
         @description "The diagram column's share at rest."
@@ -214,24 +222,29 @@ orbital LiveMachineOrbital {
         rightClassName: (str/concat "min-w-0 @sm:w-auto @sm:basis-0 transition-[flex-grow] duration-500 ease-out motion-reduce:transition-none @sm:grow-[" @config.codeShare "] @sm:hover:grow-[" @config.focusShare "] @sm:focus-within:grow-[" @config.focusShare "]")
         children: [{
         type: state-machine-view
-        description: (as @entity.subject SubjectExpr)
+        description: (if (== @config.shown null) (as @entity.subject SubjectExpr) (let ((kept (array/filter @entity.transitions (fn t (array/includes (default @config.shown []) @t.event))))) (as (object/merge (default @entity.subject { machine: { stateMachine: { states: [], transitions: [] } }, source: { text: "", transitions: [] } }) { machine: (object/merge (default @entity.subject.machine { stateMachine: { states: [], transitions: [] } }) { stateMachine: (object/merge (default @entity.subject.machine.stateMachine { states: [], transitions: [] }) { states: (array/filter (default @entity.subject.machine.stateMachine.states []) (fn s (or (= @s.isInitial true) (array/some @kept (fn t (or (= @t.from @s.name) (= @t.to @s.name))))))), transitions: @kept }) }) }) SubjectExpr)))
         showHeader: @config.showHeader
         annotations: @config.annotations
         activeState: @entity.active
-        activeTransition: @entity.fired
+        activeTransition: (if (== @config.shown null) @entity.fired (let ((fired (default (if (>= (default @entity.fired -1) 0) (array/nth @entity.transitions (default @entity.fired -1)) null) { from: "", to: "", event: "" }))) (array/findIndex (array/filter @entity.transitions (fn t (array/includes (default @config.shown []) @t.event))) (fn x (and (= @x.event @fired.event) (= @x.from @fired.from) (= @x.to @fired.to))))))
         visitedStates: @entity.visited
         followActive: true
         direction: (i18n/direction)
         aria-label: (str/concat @entity.title " — " (i18n/t "diagram.label"))
         }, {
+        type: stack
+        direction: vertical
+        gap: xs
+        children: [(if @config.plainCode { type: typography, variant: caption, color: muted, content: (str/concat @entity.title ".lolo") } null), {
         type: code-block
         className: "p-0"
         code: @entity.sourceText
         language: "lolo"
-        title: (str/concat @entity.title ".lolo")
+        title: (if @config.plainCode null (str/concat @entity.title ".lolo"))
         highlightLines: @entity.highlight
         maxHeight: "26rem"
         showCopyButton: true
+        }]
         }]
       }
         @label "Diagram view"
