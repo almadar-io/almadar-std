@@ -8,6 +8,7 @@ orbital SlideDeckOrbital {
   entity SlideDeck [runtime] {
     id : string!
     slideIndex : number @description "Zero-based index of the slide currently shown." @synonyms "current slide, cursor, position" = 0
+    held : boolean @description "While true the deck stays on its slide and ignores GO_TO, NEXT, PREV and PICK: something on the slide, a game or a form, holds it." @synonyms "locked, frozen, pinned" = false
   }
 
   trait SlideDeckPresenter -> @rebindable SlideDeck [client] {
@@ -17,33 +18,36 @@ orbital SlideDeckOrbital {
       INIT -> presenting
         (set @entity.slideIndex @config.startIndex)
         (when @config.paints (render-ui main @config.bodyContent))
-      GO_TO -> presenting
+      GO_TO -> presenting when (not @entity.held)
         (set @entity.slideIndex ?index)
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
-      NEXT -> presenting when (< @entity.slideIndex (- @config.slideCount 1))
+      NEXT -> presenting when (and (not @entity.held) (< @entity.slideIndex (- @config.slideCount 1)))
         (set @entity.slideIndex (+ @entity.slideIndex 1))
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
-      NEXT -> presenting when (and @config.loop (>= @entity.slideIndex (- @config.slideCount 1)) (> @config.slideCount 1))
+      NEXT -> presenting when (and (not @entity.held) @config.loop (>= @entity.slideIndex (- @config.slideCount 1)) (> @config.slideCount 1))
         (set @entity.slideIndex 0)
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
       NEXT -> presenting when (or (<= @config.slideCount 1) (and (not @config.loop) (>= @entity.slideIndex (- @config.slideCount 1))))
-      PREV -> presenting when (> @entity.slideIndex 0)
+      PREV -> presenting when (and (not @entity.held) (> @entity.slideIndex 0))
         (set @entity.slideIndex (- @entity.slideIndex 1))
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
-      PREV -> presenting when (and @config.loop (<= @entity.slideIndex 0) (> @config.slideCount 1))
+      PREV -> presenting when (and (not @entity.held) @config.loop (<= @entity.slideIndex 0) (> @config.slideCount 1))
         (set @entity.slideIndex (- @config.slideCount 1))
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
       PREV -> presenting when (and (<= @entity.slideIndex 0) (or (not @config.loop) (<= @config.slideCount 1)))
-      PICK -> presenting when (>= (object/get @config.pickTargets (default ?unitId "") -1) 0)
+      PICK -> presenting when (and (not @entity.held) (>= (object/get @config.pickTargets (default ?unitId "") -1) 0))
         (set @entity.slideIndex (object/get @config.pickTargets (default ?unitId "") 0))
         (emit SLIDE_CHANGED { index: @entity.slideIndex })
         (when @config.paints (render-ui main @config.bodyContent))
       PICK -> presenting when (< (object/get @config.pickTargets (default ?unitId "") -1) 0)
+      HOLD -> presenting
+        (set @entity.held ?held)
+        (when @config.paints (render-ui main @config.bodyContent))
     }
 
     emits {
@@ -69,6 +73,12 @@ orbital SlideDeckOrbital {
       PREV {}
         @description "Step to the previous of `slideCount` slides; at the first it wraps to the last when `loop` is on and does nothing otherwise."
         @synonyms "previous slide, back"
+        @tier "domain"
+      HOLD {
+        held : boolean!
+      }
+        @description "Hold the deck on its slide (true) or let it move again (false): while held it ignores GO_TO, NEXT, PREV and PICK and the arrows are disabled. A slide that runs a game or a form holds the deck while it is busy."
+        @synonyms "lock slides, freeze the deck, pin the slide, release"
         @tier "domain"
       PICK {
         unitId : string
@@ -134,9 +144,9 @@ orbital SlideDeckOrbital {
           gap: md
           align: center
           children: [
-            (if @config.showArrows { type: button, variant: ghost, size: lg, icon: @config.prevIcon, aria-label: "Previous slide", action: GO_TO, actionPayload: { index: (if @config.loop (math/wrap (- @entity.slideIndex 1) 0 (array/len @config.slides)) (math/max 0 (- @entity.slideIndex 1))) }, disabled: (and (== @config.loop false) (<= @entity.slideIndex 0)) } null),
+            (if @config.showArrows { type: button, variant: ghost, size: lg, icon: @config.prevIcon, aria-label: "Previous slide", action: GO_TO, actionPayload: { index: (if @config.loop (math/wrap (- @entity.slideIndex 1) 0 (array/len @config.slides)) (math/max 0 (- @entity.slideIndex 1))) }, disabled: (or @entity.held (and (== @config.loop false) (<= @entity.slideIndex 0))) } null),
             { type: center, className: "flex-1 min-w-0", minHeight: @config.stageMinHeight, children: (array/map [@entity.slideIndex] (fn i { type: box, className: "w-full", children: [(if (>= @i 0) (array/nth @config.slides @i) null)] })) },
-            (if @config.showArrows { type: button, variant: ghost, size: lg, icon: @config.nextIcon, aria-label: "Next slide", action: GO_TO, actionPayload: { index: (if @config.loop (math/wrap (+ @entity.slideIndex 1) 0 (array/len @config.slides)) (math/min (- (array/len @config.slides) 1) (+ @entity.slideIndex 1))) }, disabled: (and (== @config.loop false) (>= @entity.slideIndex (- (array/len @config.slides) 1))) } null)
+            (if @config.showArrows { type: button, variant: ghost, size: lg, icon: @config.nextIcon, aria-label: "Next slide", action: GO_TO, actionPayload: { index: (if @config.loop (math/wrap (+ @entity.slideIndex 1) 0 (array/len @config.slides)) (math/min (- (array/len @config.slides) 1) (+ @entity.slideIndex 1))) }, disabled: (or @entity.held (and (== @config.loop false) (>= @entity.slideIndex (- (array/len @config.slides) 1)))) } null)
           ]
         }, (if @config.showProgress {
           type: stack

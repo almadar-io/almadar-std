@@ -276,7 +276,7 @@ orbital ModalRecordOrbital {
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
             relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
+            fieldOverrides: (if @config.descriptionHints @config.fieldOverrides (array/concat (array/map @config.fieldOverrides (fn o (object/merge { hint: "" } @o))) (let ((names : [string] @config.fields)) (array/map (array/filter @names (fn n (not (array/some @config.fieldOverrides (fn o (= @o.name @n)))))) (fn n { name: @n, hint: "" })))))
             sections: @config.sections
             fields: @config.fields
             mode: ?mode
@@ -306,7 +306,7 @@ orbital ModalRecordOrbital {
             conditionalFields: @config.conditionalFields
             relationScopes: @config.relationScopes
             relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
+            fieldOverrides: (if @config.descriptionHints @config.fieldOverrides (array/concat (array/map @config.fieldOverrides (fn o (object/merge { hint: "" } @o))) (let ((names : [string] @config.fields)) (array/map (array/filter @names (fn n (not (array/some @config.fieldOverrides (fn o (= @o.name @n)))))) (fn n { name: @n, hint: "" })))))
             sections: @config.sections
             fields: @config.fields
             mode: ?mode
@@ -381,6 +381,11 @@ orbital ModalRecordOrbital {
         @label "Any per-field display copy overrides?"
         @description "Per-field label/placeholder/hint overrides, and readonly to show a value that cannot be changed, keyed by field name. Types, options and required-ness stay entity-schema-driven (declare once on the entity); override only display copy the entity's @description doesn't fit."
         @synonyms "field labels, custom labels, help text overrides, placeholder text"
+        @tier "presentation"
+      descriptionHints : boolean = false
+        @label "Should each field show its schema description as help text?"
+        @description "true shows a field's @description under its input when no fieldOverrides hint is given. false (default) shows only hints the call site writes, so authoring metadata never reaches a localized form as copy."
+        @synonyms "field help from schema, description hints, auto help text"
         @tier "presentation"
       sections : [ModalSection] = []
         @label "Which fieldsets group the fields?"

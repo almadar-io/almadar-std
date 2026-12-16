@@ -10,7 +10,7 @@ type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
 type CardChildRow = { id : string, title : string, detail : string }
 type BoardCrossRefRow = { id : string!, leftId : string, rightId : string }
-type CardLink = { label : string!, id : string!, event : string! }
+type CardLink = { label : string!, id : string!, kind : string! }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
 type BoardLinkRow = { id : string!, ownerId : string, targetId : string, title : string }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
@@ -1013,6 +1013,12 @@ orbital BoardOrbital {
         @description "A card within the board has been selected or activated."
         @synonyms "select, activate, view, show"
         @tier "domain"
+      CARD_LINK_OPENED -> external {
+        id : string!
+        kind : string!
+      }
+        @description "A name on a card (cardLinks) was pressed; id is the record's id and kind says which record."
+        @tier "domain"
       CLOSE_CARD -> external
         @description "Indicates a card has been dismissed or removed."
         @synonyms "dismiss, remove, hide, close"
@@ -1218,7 +1224,7 @@ orbital BoardOrbital {
         @tier "domain"
       cardLinks : [CardLink] = []
         @label "Named links on each card"
-        @description "Each entry is a name shown on the card (a client, project or person) read from the card's own row, e.g. `{ label: @item.projectName, id: @item.projectId.id, event: OPEN_PROJECT }`. It draws as a ghost button that emits its event with { id } so the name opens its record. An entry with an empty label or id draws nothing. Empty (the default) draws no links."
+        @description "Each entry is a name shown on the card (a client, project or person) read from the card's own row, e.g. `{ label: @item.projectName, id: @item.projectId.id, kind: 'project' }`. It draws as a ghost button that emits CARD_LINK_OPENED with { id, kind } so the name opens its record. An entry with an empty label or id draws nothing. Empty (the default) draws no links."
         @synonyms "name links on card, open client from card, open project from card, open person from card"
         @tier "domain"
       cardChildGroups : [CardChildGroup] = []
@@ -1396,8 +1402,8 @@ orbital BoardOrbital {
                       variant: caption
                     }] (if (array/some @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) [{
                       children: (array/map (array/filter @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) (fn k {
-                        action: @k.event
-                        actionPayload: { id: @k.id }
+                        action: CARD_LINK_OPENED
+                        actionPayload: { id: @k.id, kind: @k.kind }
                         label: @k.label
                         size: sm
                         type: button
@@ -1664,8 +1670,8 @@ orbital BoardOrbital {
                       variant: caption
                     }] (if (array/some @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) [{
                       children: (array/map (array/filter @config.cardLinks (fn k (and (validate/required (object/get @k label "")) (validate/required (object/get @k id ""))))) (fn k {
-                        action: @k.event
-                        actionPayload: { id: @k.id }
+                        action: CARD_LINK_OPENED
+                        actionPayload: { id: @k.id, kind: @k.kind }
                         label: @k.label
                         size: sm
                         type: button
