@@ -14,7 +14,7 @@ uses Email from "std/behaviors/std-email"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
 uses X509 from "std/behaviors/std-x509"
-type IssuerApp = { id : string!, origins : [string]! }
+type IssuerApp = { id : string!, origins : [string]!, password : boolean? }
 type IssuerCodeField = { name : string!, value : string! }
 type GoogleBody = { app : string!, idToken : string! }
 type SignUpBody = { app : string!, email : string!, password : string!, name : string }
@@ -117,29 +117,35 @@ orbital AuthIssuerOrbital {
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
       SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
-      SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (or (not (validate/email (str/trim @payload.body.email))) (< (str/len @payload.body.password) @config.minPasswordLength)))
+      SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (= @a.password false)))))
+        (emit ISSUER_ANSWERED { status: 403, body: (json/stringify { error: "password-disabled" }) })
+      SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (or (not (validate/email (str/trim @payload.body.email))) (< (str/len @payload.body.password) @config.minPasswordLength)))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid-input" }) })
-      SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)) (>= (str/len @payload.body.password) @config.minPasswordLength))
+      SIGN_UP_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (validate/email (str/trim @payload.body.email)) (>= (str/len @payload.body.password) @config.minPasswordLength))
         (set @entity.seq (+ @entity.seq 1))
         (emit RUN_SIGN_UP { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
       SIGN_IN_CALLED -> idle when (= @payload.body null)
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
       SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
-      SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (not (validate/email (str/trim @payload.body.email))))
+      SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (= @a.password false)))))
+        (emit ISSUER_ANSWERED { status: 403, body: (json/stringify { error: "password-disabled" }) })
+      SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (not (validate/email (str/trim @payload.body.email))))
         (emit ISSUER_ANSWERED { status: 401, body: (json/stringify { error: "wrong-credentials" }) })
-      SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)))
+      SIGN_IN_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (validate/email (str/trim @payload.body.email)))
         (set @entity.seq (+ @entity.seq 1))
         (emit RUN_SIGN_IN { key: (str/concat "r" @entity.seq), requestId: @entity.seq, continueUrl: (let ((origin (default (object/get (default @payload.headers {}) "origin") ""))) (if (and (!= @origin "") (array/includes (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) @origin)) (str/concat @origin @config.signInPath) "")), body: @payload.body })
       LINK_SEND_CALLED -> idle when (= @payload.body null)
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
       LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
-      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (not (validate/email (str/trim @payload.body.email))))
+      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (= @a.password false)))))
+        (emit ISSUER_ANSWERED { status: 403, body: (json/stringify { error: "password-disabled" }) })
+      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (not (validate/email (str/trim @payload.body.email))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid-input" }) })
-      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)) (not (array/some (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) (fn o (or (= @payload.body.continueUrl @o) (str/startsWith @payload.body.continueUrl (str/concat @o "/")) (str/startsWith @payload.body.continueUrl (str/concat @o "?")) (str/startsWith @payload.body.continueUrl (str/concat @o "#")))))))
+      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (validate/email (str/trim @payload.body.email)) (not (array/some (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) (fn o (or (= @payload.body.continueUrl @o) (str/startsWith @payload.body.continueUrl (str/concat @o "/")) (str/startsWith @payload.body.continueUrl (str/concat @o "?")) (str/startsWith @payload.body.continueUrl (str/concat @o "#")))))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid-continue-url" }) })
-      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)) (array/some (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) (fn o (or (= @payload.body.continueUrl @o) (str/startsWith @payload.body.continueUrl (str/concat @o "/")) (str/startsWith @payload.body.continueUrl (str/concat @o "?")) (str/startsWith @payload.body.continueUrl (str/concat @o "#"))))))
+      LINK_SEND_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (validate/email (str/trim @payload.body.email)) (array/some (default (object/get (default (array/find @config.apps (fn a (= @a.id @payload.body.app))) { id: "", origins: [] }) "origins") []) (fn o (or (= @payload.body.continueUrl @o) (str/startsWith @payload.body.continueUrl (str/concat @o "/")) (str/startsWith @payload.body.continueUrl (str/concat @o "?")) (str/startsWith @payload.body.continueUrl (str/concat @o "#"))))))
         (set @entity.seq (+ @entity.seq 1))
         (emit RUN_LINK_SEND { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
       LINK_COMPLETE_CALLED -> idle when (= @payload.body null)
@@ -155,9 +161,11 @@ orbital AuthIssuerOrbital {
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
       PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
-      PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (or (not (validate/email (str/trim @payload.body.email))) (< (str/len @payload.body.password) @config.minPasswordLength)))
+      PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (= @a.password false)))))
+        (emit ISSUER_ANSWERED { status: 403, body: (json/stringify { error: "password-disabled" }) })
+      PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (or (not (validate/email (str/trim @payload.body.email))) (< (str/len @payload.body.password) @config.minPasswordLength)))
         (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid-input" }) })
-      PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (validate/email (str/trim @payload.body.email)) (>= (str/len @payload.body.password) @config.minPasswordLength))
+      PASSWORD_SET_CALLED -> idle when (and (!= @payload.body null) (array/some @config.apps (fn a (and (= @a.id @payload.body.app) (!= @a.password false)))) (validate/email (str/trim @payload.body.email)) (>= (str/len @payload.body.password) @config.minPasswordLength))
         (set @entity.seq (+ @entity.seq 1))
         (emit RUN_PASSWORD_SET { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
       REFRESH_CALLED -> idle when (= @payload.body null)
@@ -1040,7 +1048,7 @@ orbital AuthIssuerOrbital {
         @tier "policy"
       apps : [IssuerApp] = []
         @label "Apps"
-        @description "The apps the issuer serves: each id becomes a token audience, and a link's continueUrl must be one of its origins."
+        @description "The apps the issuer serves: each id becomes a token audience, and a link's continueUrl must be one of its origins. An app with password false is refused password sign-up, password sign-in, sign-in links and password setting (403 password-disabled); Google sign-in stays."
         @tier "policy"
       keyId : string = ""
         @label "Signing key id"
