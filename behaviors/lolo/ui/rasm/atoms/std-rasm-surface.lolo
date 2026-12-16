@@ -169,6 +169,11 @@ orbital RasmSurfaceOrbital {
       RASM_FOCUS -> dirty
         (set @entity.focused ?id)
       RASM_PAINT -> dirty
+        (when (!= ?clears null)
+          (let ((gone : [string] (array/filter (object/keys @entity.paints) (fn k (str/startsWith @k (default ?clears ""))))))
+            (do
+              (set @entity.paints (object/omit @entity.paints @gone))
+              (set @entity.paintOrigins (object/omit @entity.paintOrigins @gone)))))
         (set @entity.paints (object/set @entity.paints ?id { id: ?id, z: ?z, nodes: ?nodes, texts: (default ?texts []), hitRegions: (let ((hrs : [RasmHitRegion] (default ?hitRegions []))) @hrs) }))
         (set @entity.paintOrigins (if (= ?origin null) (object/omit @entity.paintOrigins [?id]) (object/set @entity.paintOrigins ?id (default ?origin ""))))
       RASM_SCRUB -> dirty
@@ -403,6 +408,11 @@ orbital RasmSurfaceOrbital {
       RASM_FOCUS -> dirty
         (set @entity.focused ?id)
       RASM_PAINT -> dirty
+        (when (!= ?clears null)
+          (let ((gone : [string] (array/filter (object/keys @entity.paints) (fn k (str/startsWith @k (default ?clears ""))))))
+            (do
+              (set @entity.paints (object/omit @entity.paints @gone))
+              (set @entity.paintOrigins (object/omit @entity.paintOrigins @gone)))))
         (set @entity.paints (object/set @entity.paints ?id { id: ?id, z: ?z, nodes: ?nodes, texts: (default ?texts []), hitRegions: (let ((hrs : [RasmHitRegion] (default ?hitRegions []))) @hrs) }))
         (set @entity.paintOrigins (if (= ?origin null) (object/omit @entity.paintOrigins [?id]) (object/set @entity.paintOrigins ?id (default ?origin ""))))
       RASM_SCRUB -> dirty
@@ -689,7 +699,7 @@ orbital RasmSurfaceOrbital {
         @description "Note the origin each placed control's rect is in, so its paint is drawn there."
       RASM_ORIGIN { id : string!  x : number!  y : number!  scale : number  origin : string  clip : RasmClip }
         @description "An origin moved or rescaled: its children's paints are drawn at its new position and `scale` (1 when absent), none of them placed or painted again. `clip`, a rect in the space the origin sits in, cuts what is drawn in it (a board's view, a viewport)."
-      RASM_PAINT { id : string!  z : number!  nodes : [node]!  texts : [RasmText]  n : number  origin : string  hitRegions : [RasmHitRegion] }
+      RASM_PAINT { id : string!  z : number!  nodes : [node]!  texts : [RasmText]  n : number  origin : string  hitRegions : [RasmHitRegion]  clears : string? }
         @description "Keep one control's nodes and its catalog-keyed texts at its z and repaint; each text is painted in the active locale."
       RASM_SCRUB { id : string!  paints : [string]!  from : number!  to : number!  keyframes : [RasmScrubFrame]! }
         @description "Play these paints' keyframes at the page scroll between from and to (px); the same id replaces an earlier scrub."
