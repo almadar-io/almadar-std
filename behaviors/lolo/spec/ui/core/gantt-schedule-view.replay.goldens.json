@@ -1,36 +1,99 @@
 {
- "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
- "trait": "TaskGanttSchedule",
- "cases": [
-  {
-   "id": "a zoom press is handed to the model as ZOOM_PRESSED",
-   "entity": { "id": "v" },
-   "steps": [
+  "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
+  "trait": "TaskGanttSchedule",
+  "cases": [
     {
-     "from": "ready",
-     "event": "ZOOM_CLICK",
-     "payload": { "zoom": "quarter" },
-     "expect": {
-      "fired": true,
-      "exactEmits": [{ "event": "ZOOM_PRESSED", "payload": { "zoom": "quarter" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: retry is handed over as RETRY_PRESSED only",
-   "entity": { "id": "v" },
-   "steps": [
+      "id": "a zoom press is handed to the model as ZOOM_PRESSED",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ZOOM_CLICK",
+          "payload": {
+            "zoom": "quarter"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "ZOOM_PRESSED",
+                "payload": {
+                  "zoom": "quarter"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "ready",
-     "event": "RETRY_CLICK",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "exactEmits": [{ "event": "RETRY_PRESSED", "payload": {} }]
-     }
+      "id": "control: retry is handed over as RETRY_PRESSED only",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RETRY_CLICK",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "RETRY_PRESSED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pressed bar hands its id on as the configured event",
+      "config": {
+        "clickableBars": true,
+        "onBarClick": "OPEN_TASK"
+      },
+      "entity": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BAR_CLICK",
+          "payload": {
+            "id": "t1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "OPEN_TASK",
+                "payload": {
+                  "id": "t1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control with clickable bars off a press does nothing",
+      "entity": {},
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BAR_CLICK",
+          "payload": {
+            "id": "t1"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

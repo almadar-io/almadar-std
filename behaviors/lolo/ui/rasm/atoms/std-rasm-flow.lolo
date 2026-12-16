@@ -44,7 +44,7 @@ type MapScenePeek = { id : string!, detail : [MapDetail]! }
 type MapBadge = { kind : string!, value : number!, tone : string! }
 type MapSceneNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, x : number!, y : number!, r : number!, selected : boolean!, hovered : boolean!, focused : boolean!, dragging : boolean!, dropTarget : boolean!, linkTarget : boolean!, dim : boolean!, entering : boolean!, leaving : boolean!, from : MapScenePoint?, at : number?, into : string?, icon : string?, iconTone : string? }
 type MapScenePoint = { x : number!, y : number! }
-type MapSceneEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed"!, weight : number!, points : [MapScenePoint]?, highlighted : boolean! }
+type MapSceneEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed" | "builds"!, weight : number!, points : [MapScenePoint]?, highlighted : boolean! }
 type MapSceneRegion = { group : string!, x : number!, y : number!, w : number!, h : number!, label : string!, tone : string!, closing : boolean? }
 type MapMenuEntry = { action : string!, labelKey : MessageKey!, icon : string! }
 type MapSceneMenu = { id : string!, x : number!, y : number!, items : [MapMenuEntry]!, active : string! }
@@ -427,7 +427,7 @@ orbital RasmFlowOrbital {
                 (ci (default (object/get @entity.looks (str/concat @ls "/control/idle") null) {}))
                 (lf (str/concat @config.labelWeight " " @config.labelSize "px " @config.labelFamily))
                 (ctl [{ id: (str/concat @config.id ":mc:in"), key: @config.zoomInLabel, i: 0 }, { id: (str/concat @config.id ":mc:out"), key: @config.zoomOutLabel, i: 1 }, { id: (str/concat @config.id ":mc:fit"), key: @config.fitLabel, i: 2 }])
-                (menuItems (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu)) (cnt (math/max 1 (array/len @m.items)))) (array/map (array/range 0 @cnt) (fn i (let ((it (default (array/nth @m.items @i) (as { action: "", labelKey: @m.id, icon: "" } MapMenuEntry))) (ang (- (* 6.2831853 (/ @i @cnt)) 1.5707963))) { action: (default @it.action ""), lk: @it.labelKey, wx: (+ @m.x (* @config.mapMenuRadius (math/cos @ang))), wy: (+ @m.y (* @config.mapMenuRadius (math/sin @ang))) }))))))
+                (menuItems (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu)) (cnt (math/max 1 (array/len @m.items)))) (array/map (array/range 0 @cnt) (fn i (let ((it (default (array/nth @m.items @i) (as { action: "", labelKey: @m.id, icon: "" } MapMenuEntry))) (ang (- (* 6.2831853 (/ @i @cnt)) 1.5707963))) { action: (default @it.action ""), lk: @it.labelKey, icon: (default @it.icon ""), ux: (math/cos @ang), uy: (math/sin @ang), wx: (+ @m.x (/ (* @config.mapMenuRadius (math/cos @ang)) (math/max 0.0001 @vp.zoom))), wy: (+ @m.y (/ (* @config.mapMenuRadius (math/sin @ang)) (math/max 0.0001 @vp.zoom))) }))))))
                 (byId (default (as (array/reduce @sc.nodes {} (fn acc q (object/set @acc @q.id @q))) MapSceneIndex) {}))
                 (peekNode (if (= @sc.peek null) null (array/find @sc.nodes (fn q (= @q.id @sc.peek.id)))))
                 (peekDetail (if (= @sc.peek null) [] (let ((pp (as @sc.peek MapScenePeek))) @pp.detail)))
@@ -444,7 +444,7 @@ orbital RasmFlowOrbital {
               z: @config.z,
               texts: (array/concat
                 (if @config.controls (array/map @ctl (fn c { id: (str/concat @c.id ":label"), key: (let ((kk (as { k: @c.key } RasmKey))) @kk.k), x: (+ @r.x (+ 12 (+ (* @c.i (+ @cs 6)) (/ @cs 2)))), y: (+ @r.y (- @r.h (+ 12 (/ @cs 2)))), z: (+ @config.z 9), align: "center", baseline: "middle", color: @ci.textColor, font: @ci.font, maxWidth: @cs })) [])
-                (array/map @menuItems (fn mi2 { id: (str/concat @config.id ":menu:" @mi2.action ":label"), key: (let ((kk (as { k: @mi2.lk } RasmKey))) @kk.k), x: (+ @r.x (* (- @mi2.wx @vp.x) @vp.zoom)), y: (+ @r.y (* (- (+ @mi2.wy @config.mapMenuItemR) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "center", baseline: "top", color: @mi.textColor, font: @mi.font, maxWidth: (* 4 (* @config.mapMenuItemR @vp.zoom)) }))
+                (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu)) (out (+ @config.mapMenuRadius (+ @config.mapMenuItemR (+ 8 @config.mapMenuLabelGap))))) (array/map @menuItems (fn mi2 { id: (str/concat @config.id ":menu:" @mi2.action ":label"), key: (let ((kk (as { k: @mi2.lk } RasmKey))) @kk.k), x: (+ @r.x (+ (* (- @m.x @vp.x) @vp.zoom) (* @out @mi2.ux))), y: (+ @r.y (+ (* (- @m.y @vp.y) @vp.zoom) (* @out @mi2.uy))), z: (+ @config.z 13), align: (if (> @mi2.ux 0.35) "left" (if (< @mi2.ux -0.35) "right" "center")), baseline: (if (> @mi2.uy 0.35) "top" (if (< @mi2.uy -0.35) "bottom" "middle")), color: (default @lb.textColor @mi.textColor), font: (default @lb.font @mi.font), maxWidth: @config.mapMenuLabelW }))))
                 (if (= @peekNode null) [] (array/map (array/range (array/len @peekDetail)) (fn i (let ((dl (array/nth @peekDetail @i))) (let ((kk (as { k: @dl.key } RasmKey))) { id: (str/concat @config.id ":peek:" @peekNode.id ":detaillabel:" @dl.key), key: @kk.k, params: { value: @dl.text }, x: (+ @r.x (* (- (+ @peekNode.x (+ @peekNode.r 14) 12) @vp.x) @vp.zoom)), y: (+ @r.y (* (- (+ (- @peekNode.y (/ @config.mapPeekH 2)) 54 (* @i @config.mapPeekLineH)) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "left", baseline: "top", color: @pk.textColor, font: (default @pk.font @lf), maxWidth: (* (- @config.mapPeekW 24) @vp.zoom) })))))
                 (if (= @peekNode null) [] [{ id: (str/concat @config.id ":peek:" @peekNode.id ":open"), key: (let ((kk (as { k: @config.openLessonLabel } RasmKey))) @kk.k), x: (+ @r.x (* (- (+ @peekNode.x (+ @peekNode.r 14) 12 (/ @config.mapPeekBtnW 2)) @vp.x) @vp.zoom)), y: (+ @r.y (* (- (- (+ (- @peekNode.y (/ @config.mapPeekH 2)) @peekH) (+ 18 (/ @config.mapPeekBtnH 2))) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "center", baseline: "middle", color: @pb.textColor, font: @pb.font, maxWidth: (* @config.mapPeekBtnW @vp.zoom) }]))
               nodes: [{ type: draw-group, id: (str/concat @config.id "-clip"), position: { x: @r.x, y: @r.y, z: @config.z }, clip: (if @config.clip (str/concat "M0 0H" @r.w "V" @r.h "H0Z") null), items: (array/concat
@@ -513,7 +513,7 @@ orbital RasmFlowOrbital {
                           (let ((lsz (math/max @config.labelSize (/ @config.mapLabelMinPx (math/max 0.05 @vp.zoom))))
                                 (lw (if (> @config.mapLabelMinPx 0) (* @config.mapLabelWidth (/ @lsz @config.labelSize)) @config.mapLabelWidth)))
                             (if (not (or (= @config.mapLabelMinPx 0) @n.selected @n.hovered (array/includes @labeled @n0.id))) []
-                            [{ type: draw-text, id: (str/concat @config.id ":nt:" @n.id), text: @n.label, position: { x: (- @n.x (/ @lw 2)), y: (+ @n.y (+ @rr 8)), z: (+ @config.z 7) }, anchor: "top-left", align: "center", baseline: "top", width: @lw, maxLines: @config.mapLabelLines, truncate: true, color: @lk.textColor, font: (if (> @config.mapLabelMinPx 0) (str/concat @config.labelWeight " " @lsz "px " @config.labelFamily) (default @lk.font @lf)), halo: (if (= @lb.fill null) null { color: @lb.fill, width: (default @lb.strokeWidth 4) }), opacity: @op, hit: false }])))))
+                            [{ type: draw-text, id: (str/concat @config.id ":nt:" @n.id), text: @n.label, position: { x: (- @n.x (/ @lw 2)), y: (+ @n.y (+ @rr 8)), z: (+ @config.z 7) }, anchor: "top-left", align: "center", baseline: "top", width: @lw, maxLines: @config.mapLabelLines, truncate: true, color: @lk.textColor, font: (if (> @config.mapLabelMinPx 0) (str/concat @config.labelWeight " " @lsz "px " @config.labelFamily) (default @lk.font @lf)), halo: (if (= @lb.fill null) null { color: @lb.fill, width: (default @lb.strokeWidth 4) }), opacity: (if (= @sc.menu null) @op (* @op @config.mapMenuLabelDim)), hit: false }])))))
                         (let ((fr (default @n0.from null))
                               (arr (array/find @pq (fn m (and (= @m.kind "arrive") (array/includes @m.ids @n0.id)))))
                               (mrg (array/find @pq (fn m (and (= @m.kind "merge") (= (default @m.into "") @n0.id)))))
@@ -553,8 +553,8 @@ orbital RasmFlowOrbital {
                           (array/concat [{ type: draw-shape, id: (str/concat @config.id ":thread"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 9) }, d: (str/concat "M" @tsx " " @tsy "Q" (+ (/ (+ @tsx @tt.x) 2) (* (- 0 @tuy) (* @config.mapCurve @tdist))) " " (+ (/ (+ @tsy @tt.y) 2) (* @tux (* @config.mapCurve @tdist))) " " @tt.x " " @tt.y), stroke: @th.stroke, strokeWidth: (default @th.strokeWidth 3), hit: false }] [{ type: draw-shape, id: (str/concat @config.id ":threadend"), shape: ellipse, anchor: "center", position: { x: @tt.x, y: @tt.y, z: (+ @config.z 9) }, radiusX: @config.mapHandleR, radiusY: @config.mapHandleR, fill: @th.fill, stroke: @th.stroke, strokeWidth: (default @th.strokeWidth 3), hit: false }])))))))
                   (if (= @sc.lasso null) [] (let ((la (as @sc.lasso MapSceneLasso))) [{ type: draw-shape, id: (str/concat @config.id ":lasso"), shape: rect, anchor: "top-left", position: { x: (math/min @la.x0 @la.x1), y: (math/min @la.y0 @la.y1), z: (+ @config.z 9) }, width: (math/abs (- @la.x1 @la.x0)), height: (math/abs (- @la.y1 @la.y0)), fill: @ln.fill, stroke: @ln.stroke, strokeWidth: (default @ln.strokeWidth 1.5), corners: @ln.corners, hit: false }]))
                   (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu))) (array/concat
-                    [{ type: draw-shape, id: (str/concat @config.id ":menubackdrop"), shape: ellipse, anchor: "center", position: { x: @m.x, y: @m.y, z: (+ @config.z 10) }, radiusX: (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)), radiusY: (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)), fill: @mn.fill, stroke: @mn.stroke, strokeWidth: (default @mn.strokeWidth 1), shadow: @mn.shadow, hit: false }]
-                    (array/map @menuItems (fn mi2 (let ((lk (if (= @mi2.action @m.active) @ma @mi))) { type: draw-shape, id: (str/concat @config.id ":menu:" @mi2.action), shape: ellipse, anchor: "center", position: { x: @mi2.wx, y: @mi2.wy, z: (+ @config.z 11) }, radiusX: @config.mapMenuItemR, radiusY: @config.mapMenuItemR, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: (default @lk.strokeWidth 2), shadow: @lk.shadow, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":menu:" @mi2.action ":label"), disabled: false, order: (+ @config.order 200), focused: false } }))))))
+                    [{ type: draw-shape, id: (str/concat @config.id ":menubackdrop"), shape: ellipse, anchor: "center", position: { x: @m.x, y: @m.y, z: (+ @config.z 10) }, radiusX: (/ (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)) (math/max 0.0001 @vp.zoom)), radiusY: (/ (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)) (math/max 0.0001 @vp.zoom)), fill: @mn.fill, stroke: @mn.stroke, strokeWidth: (default @mn.strokeWidth 1), shadow: @mn.shadow, hit: false }]
+                    (array/flatten (array/map @menuItems (fn mi2 (let ((lk (if (= @mi2.action @m.active) @ma @mi))) (array/concat [{ type: draw-shape, id: (str/concat @config.id ":menu:" @mi2.action), shape: ellipse, anchor: "center", position: { x: @mi2.wx, y: @mi2.wy, z: (+ @config.z 11) }, radiusX: (/ @config.mapMenuItemR (math/max 0.0001 @vp.zoom)), radiusY: (/ @config.mapMenuItemR (math/max 0.0001 @vp.zoom)), fill: @lk.fill, stroke: @lk.stroke, strokeWidth: (default @lk.strokeWidth 2), shadow: @lk.shadow, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":menu:" @mi2.action ":label"), disabled: false, order: (+ @config.order 200), focused: false } }] (if (= @mi2.icon "") [] [{ type: draw-sprite, id: (str/concat @config.id ":menu:" @mi2.action ":icon"), asset: { url: (str/concat "https://api.iconify.design/" (if (str/includes @mi2.icon ":") (default (array/nth (str/split @mi2.icon ":") 0) "lucide") "lucide") "/" (if (str/includes @mi2.icon ":") (default (array/nth (str/split @mi2.icon ":") 1) "") @mi2.icon) ".svg") }, anchor: "center", position: { x: @mi2.wx, y: @mi2.wy, z: (+ @config.z 12) }, width: (/ @config.mapMenuIconSize (math/max 0.0001 @vp.zoom)), height: (/ @config.mapMenuIconSize (math/max 0.0001 @vp.zoom)), tint: @lk.textColor, hit: false }])))))))))
                   (if (= @peekNode null) [] (let ((cx0 (+ @peekNode.x (+ @peekNode.r 14))) (cy0 (- @peekNode.y (/ @config.mapPeekH 2))) (pm (array/find @peekNode.badges (fn q (= @q.kind @config.badgeMastery)))))
                     (array/concat
                       [{ type: draw-shape, id: (str/concat @config.id ":peek:" @peekNode.id), shape: rect, anchor: "top-left", position: { x: @cx0, y: @cy0, z: (+ @config.z 12) }, width: @config.mapPeekW, height: @peekH, fill: @pk.fill, stroke: @pk.stroke, strokeWidth: (default @pk.strokeWidth 1.5), corners: @pk.corners, shadow: @pk.shadow, hit: true, semantic: { role: "button", label: @peekNode.label, disabled: false, order: (+ @config.order 300), focused: false } }]
@@ -1053,9 +1053,27 @@ orbital RasmFlowOrbital {
         @tier "presentation"
       mapMenuRadius : number = 54
         @label "Menu radius"
+        @description "The radial menu ring's radius in screen pixels, the same at every zoom."
         @tier "presentation"
       mapMenuItemR : number = 17
         @label "Menu item radius"
+        @description "A radial menu item's radius in screen pixels, the same at every zoom."
+        @tier "presentation"
+      mapMenuIconSize : number = 18
+        @label "Menu icon size"
+        @description "The side, in screen pixels, of the icon drawn in each radial menu item; the menu keeps its screen size at every zoom."
+        @tier "presentation"
+      mapMenuLabelGap : number = 6
+        @label "Menu label gap"
+        @description "Screen pixels between the radial menu's backdrop and an item's label, which sits outside it on the item's side."
+        @tier "presentation"
+      mapMenuLabelW : number = 140
+        @label "Menu label width"
+        @description "The widest a radial menu label paints, in screen pixels."
+        @tier "presentation"
+      mapMenuLabelDim : number = 0.15
+        @label "Node labels under a menu"
+        @description "The opacity node labels keep while a radial menu is open, so the menu's own labels read clearly over them."
         @tier "presentation"
       mapPeekW : number = 184
         @label "Peek card width"

@@ -20,6 +20,11 @@ orbital XpOrbital {
         (set @entity.xpToNext @config.baseXpToNext)
         (set @entity.level 1)
         (set @entity.xpBaseline @config.initialEnemies)
+      XP_LOAD -> active
+        (set @entity.xp @config.startXp)
+        (set @entity.xpToNext @config.baseXpToNext)
+        (set @entity.level 1)
+        (set @entity.xpBaseline ?enemies)
       UNITS_CHANGED -> active when @config.running
         (set @entity.xp (if (< (default @payload.enemiesAlive @entity.xpBaseline) @entity.xpBaseline) (+ @entity.xp (* (- @entity.xpBaseline (default @payload.enemiesAlive @entity.xpBaseline)) @config.xpPerKill)) @entity.xp))
         (set @entity.xpBaseline (default @payload.enemiesAlive @entity.xpBaseline))
@@ -39,6 +44,8 @@ orbital XpOrbital {
 
     listens {
       UNITS_CHANGED { playersAlive : number, enemiesAlive : number }
+      XP_LOAD { enemies : number! }
+        @description "Start a level over: xp and level reset, with this many enemies as the kill baseline."
     }
 
     config {

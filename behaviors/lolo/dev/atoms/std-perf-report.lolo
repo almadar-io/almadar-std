@@ -1,0 +1,179 @@
+app std-perf-report [
+  version: "1.0.0",
+  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. The first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures."
+]
+;; @capabilities "report where the running page spends its time to the server log"
+uses PageTrace from "std/behaviors/std-page-trace"
+uses TraceCost from "std/behaviors/std-trace-cost"
+
+type PerfHostRow = { name : string!, count : number!, totalMs : number!, p50Ms : number!, p95Ms : number!, maxMs : number! }
+type PerfStepCost = { startNs : number!, ns : number!, allocs : number!, allocBytes : number! }
+type PerfTracedOutcome = { trait : string!, from : string!, to : string!, event : string?, executed : boolean!, cost : PerfStepCost? }
+type PerfTracedDispatch = { seq : number!, outcomes : [PerfTracedOutcome]! }
+type PerfFoldOutcome = { trait : string!, event : string?, cost : PerfStepCost? }
+type PerfCostRanked = { site : string!, trait : string!, event : string!, op : string!, count : number!, totalNs : number!, maxNs : number!, p50Ns : number!, p95Ns : number!, allocs : number!, allocBytes : number! }
+
+orbital PerfReportOrbital {
+  entity PerfReportRun [runtime] {
+    id : string!
+    open : boolean @description "True once the first host window opened the page trace." = false
+    windows : number @description "Counts the host windows reported so far." = 0
+    windowMs : number @description "The length in ms of the last host window." = 0
+    host : [PerfHostRow] @description "The host phases of the last window." = []
+  }
+
+  entity PerfWindow [persistent: perf_windows] {
+    @create none "A measuring tool: any visitor who opened the page in its measuring mode reports its own windows."
+    @read none "A measuring tool: the reports hold timings only, no person's data."
+    id : string!
+    window : number @description "The window's number in its page visit." = 0
+    windowMs : number @description "The window's length in ms." = 0
+    host : [PerfHostRow] @description "The host phases of the window." = []
+    steps : [PerfCostRanked] @description "The kernel steps of the window by total time." = []
+    unmeasured : number @description "Traced steps that carried no cost." = 0
+  }
+
+  trait PerfReport -> PerfReportRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PERF_HOST -> ready
+        (when (not @entity.open) (do (set @entity.open true) (emit PERF_TRACE_OPEN { key: "perf" })))
+        (set @entity.windows (+ @entity.windows 1))
+        (set @entity.windowMs ?windowMs)
+        (set @entity.host ?rows)
+        (emit PERF_COST_ASK { key: "perf" })
+      PERF_TRACED -> ready
+        (emit PERF_FOLD { site: "page", outcomes: (array/map (array/filter ?dispatch.outcomes (fn o @o.executed)) (fn o (as { trait: @o.trait, event: @o.event, cost: @o.cost } PerfFoldOutcome))) })
+      PERF_COST -> ready
+        (emit PERF_REPORTED { window: @entity.windows, windowMs: @entity.windowMs, host: @entity.host, steps: ?steps, unmeasured: ?unmeasured })
+        (emit PERF_COST_RESET {})
+      PERF_TRACE_FAILED -> ready
+        (set @entity.open false)
+        (emit PERF_REPORTED { window: @entity.windows, windowMs: @entity.windowMs, host: @entity.host, steps: [], unmeasured: 0 })
+    }
+
+    emits {
+      PERF_TRACE_OPEN -> internal {
+        key : string!
+      }
+        @tier "internal"
+      PERF_FOLD -> internal {
+        site : string!
+        outcomes : [PerfFoldOutcome]!
+      }
+        @tier "internal"
+      PERF_COST_ASK -> internal {
+        key : string!
+      }
+        @tier "internal"
+      PERF_COST_RESET -> internal {
+      }
+        @tier "internal"
+      PERF_REPORTED -> external {
+        window : number!
+        windowMs : number!
+        host : [PerfHostRow]!
+        steps : [PerfCostRanked]!
+        unmeasured : number!
+      }
+        @description "One window of the page's measured time: the host phases and the kernel steps by total time."
+        @tier "domain"
+    }
+
+    listens {
+      PERF_HOST -> input {
+        windowMs : number!
+        rows : [PerfHostRow]!
+      }
+        @description "One window of host timings, sent by the host only in its measuring mode."
+        @synonyms "host timings, frame timings, performance sample"
+      PerfReportPageTrace.PAGE_TRACED -> PERF_TRACED
+      PerfReportPageTrace.PAGE_TRACE_FAILED -> PERF_TRACE_FAILED
+      PerfReportCost.COST_TABLE -> PERF_COST
+      PERF_TRACED {
+        key : string!
+        dispatch : PerfTracedDispatch!
+      }
+        @tier "internal"
+      PERF_TRACE_FAILED {
+        key : string!
+        error : string!
+      }
+        @tier "internal"
+      PERF_COST {
+        key : string!
+        steps : [PerfCostRanked]!
+        effects : [PerfCostRanked]!
+        unmeasured : number!
+      }
+        @tier "internal"
+    }
+  }
+
+  ;; the report is folded beside the page in the browser; the line is written on the server, where the log is kept
+  ;; the row is the step's server work: without it the browser would run the step, and the line would go to its console
+  trait PerfLog -> PerfWindow [server] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PERF_WRITE -> ready
+        (persist create PerfWindow { window: ?window, windowMs: ?windowMs, host: ?host, steps: ?steps, unmeasured: ?unmeasured } { emit: { success: PERF_SAVED, failure: PERF_SAVE_FAILED } })
+        (log (str/concat "perf.report " (json/stringify { window: ?window, windowMs: ?windowMs, host: ?host, steps: ?steps, unmeasured: ?unmeasured })) info)
+      PERF_SAVED -> ready
+      PERF_SAVE_FAILED -> ready
+        (log (str/concat "perf.report not kept: " ?error) warn)
+        (emit PERF_NOT_KEPT { error: ?error })
+    }
+
+    emits {
+      PERF_NOT_KEPT -> external {
+        error : string!
+      }
+        @description "A window could not be kept as a row; its line was still written to the log."
+        @tier "domain"
+    }
+
+    listens {
+      PerfReport.PERF_REPORTED -> PERF_WRITE
+      PERF_WRITE {
+        window : number!
+        windowMs : number!
+        host : [PerfHostRow]!
+        steps : [PerfCostRanked]!
+        unmeasured : number!
+      }
+        @description "Keep one window of the page's measured time as a row and write it to the program log."
+        @tier "internal"
+      PERF_SAVED {
+        id : string
+      }
+        @tier "internal"
+      PERF_SAVE_FAILED {
+        error : string!
+      }
+        @tier "internal"
+    }
+  }
+
+  trait PerfReportPageTrace = PageTrace.traits.PageTrace {
+    config {
+      cost: true
+    }
+    listens {
+      PerfReport.PERF_TRACE_OPEN -> PAGE_TRACE_OPEN
+    }
+  }
+
+  trait PerfReportCost = TraceCost.traits.TraceCost {
+    listens {
+      PerfReport.PERF_FOLD -> COST_FOLD
+      PerfReport.PERF_COST_ASK -> COST_TABLE_ASK
+      PerfReport.PERF_COST_RESET -> COST_RESET
+    }
+  }
+
+  page boot as PerfReportStart -> PerfReport, PerfLog, PerfReportPageTrace, PerfReportCost
+}

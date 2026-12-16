@@ -75,7 +75,7 @@
       ]
     },
     {
-      "id": "a-read-stamp-with-no-membership-creates-it",
+      "id": "a-read-stamp-with-no-keyed-membership-looks-it-up-by-conversation-and-member",
       "config": {},
       "entity": {
         "id": "x",
@@ -90,6 +90,96 @@
           "payload": {
             "error": "not found",
             "code": "not-found"
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Mama",
+            "email": "m@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "ConversationMember"
+              }
+            ],
+            "neverEmits": [
+              "READ_MARK_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-membership-found-by-conversation-and-member-gets-the-read-stamp-under-its-own-id",
+      "config": {},
+      "entity": {
+        "id": "x",
+        "readChannel": "family",
+        "readName": "Family",
+        "readDirect": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "READ_MEMBER_FOUND",
+          "payload": {
+            "data": [
+              {
+                "id": "ChannelMember Id 7",
+                "channel": "family",
+                "member": "u1"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Mama",
+            "email": "m@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ConversationMember",
+                "arg2": {
+                  "id": [
+                    "object/get",
+                    [
+                      "array/first",
+                      "@payload.data"
+                    ],
+                    "id"
+                  ],
+                  "unreadCount": 0,
+                  "lastReadAt": "@now"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-membership-at-all-creates-it",
+      "config": {},
+      "entity": {
+        "id": "x",
+        "readChannel": "family",
+        "readName": "Family",
+        "readDirect": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "READ_MEMBER_FOUND",
+          "payload": {
+            "data": []
           },
           "identity": {
             "id": "u1",

@@ -2,6 +2,8 @@ app std-grid-tactics [
   version: "1.0.0",
   description: "Headless grid-tactics unit-authority: the SOLE writer of units. Applies MOVE/ATTACK/SPAWN/HEAL intents from any source (player, AI, production, or progression) and runs the enemy AI_TURN pipeline, emitting BURST hit-particles and UNITS_CHANGED survivor counts. Renders nothing."
 ]
+type TacticsBlock = { x : number!, y : number!, w : number!, h : number! }
+
 orbital GridTacticsOrbital {
   type Unit = {
     id : string!
@@ -35,6 +37,11 @@ orbital GridTacticsOrbital {
     id : string!
     units : [Unit] = []
     tiles : [Tile] = []
+    gridBlocks : [TacticsBlock] = []
+    gridW : number = 0
+    gridH : number = 0
+    gridSight : number = -1
+    gridLoaded : boolean = false
   }
 
   trait GridTactics -> @rebindable TacticsState [client] {
@@ -46,7 +53,7 @@ orbital GridTacticsOrbital {
         (set @entity.tiles (if (> (array/len @config.tiles) 0) @config.tiles (array/flatten (array/map (array/range 0 @config.gridHeight) (fn gy (array/map (array/range 0 @config.gridWidth) (fn gx { id: (str/concat "t-" @gx "-" @gy), x: @gx, y: @gy, passable: true })))))))
 
       MOVE -> active when @config.running
-        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.id @payload.unitId) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (and (and (!= (array/find @entity.tiles (fn t (and (== (object/get @t x) @payload.x) (== (object/get @t y) @payload.y)))) null) (== (object/get (array/find @entity.tiles (fn t (and (== (object/get @t x) @payload.x) (== (object/get @t y) @payload.y)))) passable) true)) (== (array/len (array/filter @entity.units (fn o (and (!= @o.id @payload.unitId) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y))))))) 0)))) (object/merge @u { position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, yaw:(if (and (== @payload.x (object/get (object/get @u position) x)) (== @payload.y (object/get (object/get @u position) y))) (object/get @u yaw 0) (if (>= (math/abs (- @payload.x (object/get (object/get @u position) x))) (math/abs (- @payload.y (object/get (object/get @u position) y)))) (if (> @payload.x (object/get (object/get @u position) x)) 1.5708 -1.5708) (if (> @payload.y (object/get (object/get @u position) y)) 0 3.1416))) }) @u))))
+        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.id @payload.unitId) (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (!= @o.id @payload.unitId) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y))))))) 0))) (object/merge @u { position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, yaw:(if (and (== @payload.x (object/get (object/get @u position) x)) (== @payload.y (object/get (object/get @u position) y))) (object/get @u yaw 0) (if (>= (math/abs (- @payload.x (object/get (object/get @u position) x))) (math/abs (- @payload.y (object/get (object/get @u position) y)))) (if (> @payload.x (object/get (object/get @u position) x)) 1.5708 -1.5708) (if (> @payload.y (object/get (object/get @u position) y)) 0 3.1416))) }) @u))))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
 
       ATTACK -> active when @config.running
@@ -55,20 +62,70 @@ orbital GridTacticsOrbital {
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
 
       SPAWN -> active when @config.running
-        (set @entity.units (if (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (and (and (!= (array/find @entity.tiles (fn t (and (== (object/get @t x) @payload.x) (== (object/get @t y) @payload.y)))) null) (== (object/get (array/find @entity.tiles (fn t (and (== (object/get @t x) @payload.x) (== (object/get @t y) @payload.y)))) passable) true)) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0))) (array/append @entity.units { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType }) @entity.units))
+        (set @entity.units (if (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0)) (array/append @entity.units { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType }) @entity.units))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
 
       HEAL -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team @payload.team) (> @u.health 0)) (object/merge @u { health: (if (= @u.maxHealth null) (+ @u.health @payload.amount) (math/min @u.maxHealth (+ @u.health @payload.amount))) }) @u))))
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
 
       AI_TURN -> active when @config.running
-        (emit BURST { particles: (array/map (array/filter @entity.units (fn u (and (and (== @u.team "player") (> @u.health 0)) (> (array/len (array/filter @entity.units (fn e (and (and (== @e.team "enemy") (> @e.health 0)) (== (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1))))) 0)))) (fn u { id: (str/concat "fx-ai-" @u.id), type: "hit", x: @u.position.x, z: @u.position.y, message: "-1", ttl: 3 })) })
-        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team "player") (> @u.health 0)) (if (> (array/len (array/filter @entity.units (fn e (and (and (== @e.team "enemy") (> @e.health 0)) (== (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1))))) 0) (object/merge @u { health: (math/max 0 (- @u.health 1)) }) @u) @u))))
-        (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team "enemy") (> @u.health 0)) (if (== (array/len (array/filter @entity.units (fn p (and (and (== @p.team "player") (> @p.health 0)) (== (grid/manhattan-distance (object/get @u position) (object/get @p position)) 1))))) 0) (let ((target (let ((players (array/filter @entity.units (fn p (and (== @p.team "player") (> @p.health 0)))))) (let ((nearestDist (array/min (array/map @players (fn p (grid/manhattan-distance (object/get @p position) (object/get @u position))))))) (array/find @players (fn p (== (grid/manhattan-distance (object/get @p position) (object/get @u position)) @nearestDist))))))) (if (== @target null) @u (let ((nextX (math/clamp (+ (object/get (object/get @u position) x) (math/sign (- (object/get (object/get @target position) x) (object/get (object/get @u position) x)))) 0 (- @config.gridWidth 1))) (nextY (math/clamp (+ (object/get (object/get @u position) y) (math/sign (- (object/get (object/get @target position) y) (object/get (object/get @u position) y)))) 0 (- @config.gridHeight 1)))) (if (and (grid/in-bounds { x: @nextX, y: @nextY } @config.gridWidth @config.gridHeight) (and (and (!= (array/find @entity.tiles (fn t (and (== (object/get @t x) @nextX) (== (object/get @t y) @nextY)))) null) (== (object/get (array/find @entity.tiles (fn t (and (== (object/get @t x) @nextX) (== (object/get @t y) @nextY)))) passable) true)) (== (array/len (array/filter @entity.units (fn o (and (!= @o.id @u.id) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @nextX) (== (object/get (object/get @o position) y) @nextY))))))) 0))) (object/merge @u { position: { x: @nextX, y: @nextY }, x: @nextX, y: @nextY, yaw: (if (== @nextX (object/get (object/get @u position) x)) (if (> @nextY (object/get (object/get @u position) y)) 0 (if (< @nextY (object/get (object/get @u position) y)) 3.1416 (object/get @u yaw 0))) (if (> @nextX (object/get (object/get @u position) x)) 1.5708 -1.5708)) }) @u)))) @u) @u))))
+        (if @config.strikeAfterMove
+          (do (emit AI_MARCH { side: "enemy", prey: "player", hold: "" }) (emit AI_STRIKE { side: "enemy", prey: "player", hold: "" }))
+          (do (emit AI_STRIKE { side: "enemy", prey: "player", hold: "" }) (emit AI_MARCH { side: "enemy", prey: "player", hold: "" })))
+        (if @config.autoPlayers
+          (do (emit AI_MARCH { side: "player", prey: "enemy", hold: (default @payload.hold "") }) (emit AI_STRIKE { side: "player", prey: "enemy", hold: (default @payload.hold "") }))
+          null)
+        (emit AI_DONE { })
+
+      AI_STRIKE -> active when @config.running
+        (emit BURST { particles: (array/map (array/filter @entity.units (fn u (and (= @u.team ?prey) (> @u.health 0) (> (array/len (array/filter @entity.units (fn e (and (= @e.team ?side) (!= @e.id ?hold) (> @e.health 0) (= (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1))))) 0)))) (fn u (let ((touching (array/filter @entity.units (fn e (and (= @e.team ?side) (!= @e.id ?hold) (> @e.health 0) (= (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1)))))) { id: (str/concat "fx-ai-" @u.id), type: "hit", x: @u.position.x, z: @u.position.y, message: (str/concat "-" (if (array/some @touching (fn e (and (!= @config.heavyType "") (= (default @e.unitType "") @config.heavyType)))) @config.heavyDamage (if (= ?side "enemy") @config.aiDamage @config.attackDamage))), ttl: 3 }))) })
+        (set @entity.units (array/map @entity.units (fn u (if (and (= @u.team ?prey) (> @u.health 0)) (let ((touching (array/filter @entity.units (fn e (and (= @e.team ?side) (!= @e.id ?hold) (> @e.health 0) (= (grid/manhattan-distance (object/get @e position) (object/get @u position)) 1)))))) (if (= (array/len @touching) 0) @u (object/merge @u { health: (math/max 0 (- @u.health (if (array/some @touching (fn e (and (!= @config.heavyType "") (= (default @e.unitType "") @config.heavyType)))) @config.heavyDamage (if (= ?side "enemy") @config.aiDamage @config.attackDamage)))) }))) @u))))
+
+      AI_MARCH -> active when @config.running
+        (let ((start @entity.units)
+              (sight (if (= ?side "enemy") (if @entity.gridLoaded @entity.gridSight @config.sightRange) -1)))
+          (set @entity.units (array/reduce (array/filter @entity.units (fn u (and (= @u.team ?side) (!= @u.id ?hold) (> @u.health 0)))) @start (fn acc e
+            (let ((ux (object/get (object/get @e position) x))
+                  (uy (object/get (object/get @e position) y))
+                  (players (array/filter @acc (fn p (and (= @p.team ?prey) (> @p.health 0))))))
+              (let ((nearest (array/min (array/map @players (fn p (grid/manhattan-distance (object/get @p position) { x: @ux, y: @uy }))))))
+                (let ((target (array/find @players (fn p (= (grid/manhattan-distance (object/get @p position) { x: @ux, y: @uy }) @nearest)))))
+                  (if (= @target null) @acc
+                    (if (or (<= (default @nearest 0) 1) (and (>= @sight 0) (> (default @nearest 0) @sight))) @acc
+                      (let ((tx (object/get (object/get @target position) x)) (ty (object/get (object/get @target position) y)))
+                        (let ((sx (math/sign (- @tx @ux))) (sy (math/sign (- @ty @uy))) (wide (>= (math/abs (- @tx @ux)) (math/abs (- @ty @uy)))))
+                          (let ((ax (if @config.orthogonalMarch (if @wide (+ @ux @sx) @ux) (+ @ux @sx)))
+                                (ay (if @config.orthogonalMarch (if @wide @uy (+ @uy @sy)) (+ @uy @sy)))
+                                (bx (if @config.orthogonalMarch (if @wide @ux (+ @ux @sx)) (+ @ux @sx)))
+                                (by (if @config.orthogonalMarch (if @wide (+ @uy @sy) @uy) (+ @uy @sy))))
+                            (let ((openA (and (if @entity.gridLoaded (and (grid/in-bounds { x: @ax, y: @ay } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @ax @b.x) (< @ax (+ @b.x @b.w)) (>= @ay @b.y) (< @ay (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @ax, y: @ay } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @ax) (= @t.y @ay) (= @t.passable true)))))) (not (array/some @acc (fn o (and (> @o.health 0) (= (object/get (object/get @o position) x) @ax) (= (object/get (object/get @o position) y) @ay)))))))
+                                  (openB (and (if @entity.gridLoaded (and (grid/in-bounds { x: @bx, y: @by } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @bx @b.x) (< @bx (+ @b.x @b.w)) (>= @by @b.y) (< @by (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @bx, y: @by } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @bx) (= @t.y @by) (= @t.passable true)))))) (not (array/some @acc (fn o (and (> @o.health 0) (= (object/get (object/get @o position) x) @bx) (= (object/get (object/get @o position) y) @by))))))))
+                              (if (or @openA @openB)
+                                (let ((nx (if @openA @ax @bx)) (ny (if @openA @ay @by)))
+                                  (array/map @acc (fn u (if (= @u.id @e.id) (object/merge @u { position: { x: @nx, y: @ny }, x: @nx, y: @ny, yaw: (if (= @nx @ux) (if (> @ny @uy) 0 (if (< @ny @uy) 3.1416 (object/get @u yaw 0))) (if (> @nx @ux) 1.5708 -1.5708)) }) @u))))
+                                @acc))))))))))))))
+
+      AI_DONE -> active when @config.running
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
+
+      LEVEL_LOAD -> active
+        (set @entity.units (array/map ?units (fn u (object/merge @u { x: @u.position.x, y: @u.position.y, z: (default @u.z 0), maxHealth: (default @u.maxHealth @u.health) }))))
+        (set @entity.gridBlocks ?blocks)
+        (set @entity.gridW ?width)
+        (set @entity.gridH ?height)
+        (set @entity.gridSight ?aggro)
+        (set @entity.gridLoaded true)
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
     }
 
     emits {
+      AI_STRIKE -> internal { side : string!  prey : string!  hold : string! }
+        @tier "internal"
+      AI_MARCH -> internal { side : string!  prey : string!  hold : string! }
+        @tier "internal"
+      AI_DONE -> internal { }
+        @tier "internal"
       BURST -> external {
         particles : [Fx]
       }
@@ -85,8 +142,11 @@ orbital GridTacticsOrbital {
     listens {
       MOVE { unitId : string, x : number!, y : number! }
       ATTACK { targetId : string }
-      AI_TURN { turn : number }
-      SPAWN { id : string, x : number, y : number, team : string, health : number!, maxHealth : number, unitType : string }
+      AI_TURN { turn : number, hold : string }
+        @description "The enemies act; with autoPlayers the player units other than hold act too."
+      LEVEL_LOAD { units : [Unit]!, blocks : [TacticsBlock]!, width : number!, height : number!, aggro : number! }
+        @description "Replace the roster and board with a level: walls block movement, enemies march only within aggro cells (negative is unlimited)."
+      SPAWN { id : string, x : number!, y : number!, team : string, health : number!, maxHealth : number, unitType : string }
       HEAL { team : string, amount : number! }
         @description "Heals every living unit of the team by amount, capped at maxHealth; a unit with no maxHealth declared has no cap."
     }
@@ -115,6 +175,34 @@ orbital GridTacticsOrbital {
       attackDamage : number = 1
         @label "Attack Damage"
         @description "Health removed from a target per ATTACK intent"
+        @tier "domain"
+      aiDamage : number = 1
+        @label "AI Damage"
+        @description "Health a player loses on AI_TURN while an enemy stands next to it"
+        @tier "domain"
+      heavyType : string = ""
+        @label "Heavy Unit Type"
+        @description "Enemy unitType that strikes with heavyDamage"
+        @tier "domain"
+      heavyDamage : number = 2
+        @label "Heavy Damage"
+        @description "Health a player loses when a heavyType enemy stands next to it"
+        @tier "domain"
+      sightRange : number = -1
+        @label "Sight Range"
+        @description "Enemies march only toward players within this many cells; negative is unlimited. A loaded level's aggro replaces it."
+        @tier "domain"
+      orthogonalMarch : boolean = false
+        @label "Orthogonal March"
+        @description "Enemies step one axis at a time, taking the other axis when the first is blocked; off steps diagonally"
+        @tier "domain"
+      autoPlayers : boolean = false
+        @label "Auto Players"
+        @description "On AI_TURN player units also march on and strike the nearest enemy, except the held one"
+        @tier "domain"
+      strikeAfterMove : boolean = false
+        @label "Strike After Move"
+        @description "Enemies march before they strike; off strikes first"
         @tier "domain"
     }
   }

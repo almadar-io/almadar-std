@@ -530,6 +530,16 @@ orbital ConversationOrbital {
           emit: { failure: READ_MARK_MISSED, success: READ_MARKED }
         })
       READ_MARK_MISSED -> idle when (= ?code "not-found")
+        (fetch ConversationMember {
+          filter: (and (= (object/get @entity channel) @entity.readChannel) (= (object/get @entity member) @user.id))
+          limit: 1
+          emit: { failure: READ_MARK_FAILED, success: READ_MEMBER_FOUND }
+        })
+      READ_MEMBER_FOUND -> idle when (> (array/len ?data) 0)
+        (persist update ConversationMember { id: (object/get (array/first ?data) "id"), unreadCount: 0, lastReadAt: @now } {
+          emit: { failure: READ_MARK_FAILED, success: READ_MARKED }
+        })
+      READ_MEMBER_FOUND -> idle when (= (array/len ?data) 0)
         (persist upsert ConversationMember (if (= @entity.readName "") { id: (str/concat @entity.readChannel ":" @user.id), channel: @entity.readChannel, member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now } { id: (str/concat @entity.readChannel ":" @user.id), channel: @entity.readChannel, channelName: @entity.readName, isDirect: @entity.readDirect, member: @user.id, memberName: @user.name, unreadCount: 0, lastReadAt: @now }) {
           emit: { failure: READ_MARK_FAILED, success: READ_MARKED }
         })
@@ -562,6 +572,11 @@ orbital ConversationOrbital {
         code : string
       }
         @description "Internal: the read stamp found no membership to update; a missing one is created, any other failure is reported."
+        @tier "internal"
+      READ_MEMBER_FOUND -> internal {
+        data : [ConversationMember]!
+      }
+        @description "Internal: the viewer's membership of the conversation looked up by conversation and member, for a row whose id is not the conversation:member key (a seeded or imported one); an empty answer means there is none yet."
         @tier "internal"
     }
 

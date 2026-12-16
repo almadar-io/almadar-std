@@ -4,7 +4,8 @@ app std-graph-force-layout [
 ]
 ;; @capabilities "force directed layout, grouped graph, expandable group regions, pinned nodes, deterministic"
 
-type ForceNode = { id : string!, group : string!, w : number!, h : number!, weight : number! }
+type ForceNode = { id : string!, group : string!, w : number!, h : number!, weight : number!, rank : number? }
+type ForceRow = { id : string!, group : string!, dx : number!, dy : number! }
 type ForceEdge = { from : string!, to : string!, weight : number! }
 type ForcePin = { id : string!, x : number!, y : number! }
 type ForcePosition = { id : string!, x : number!, y : number! }
@@ -12,7 +13,7 @@ type ForceRegion = { group : string!, x : number!, y : number!, w : number!, h :
 type ForceSpan = { group : string!, rw : number!, rh : number!, cell : number!, cols : number! }
 type ForceEnd = { a : number!, b : number!, d : number! }
 type ForceBox = { id : string!, w : number!, h : number!, top : boolean!, fixed : boolean! }
-type ForcePending = { key : CallKey!, warm : boolean!, spans : [ForceSpan]!, boxes : [ForceBox]!, starts : [ForceAt]! }
+type ForcePending = { key : CallKey!, warm : boolean!, spans : [ForceSpan]!, boxes : [ForceBox]!, starts : [ForceAt]!, rows : [ForceRow]! }
 type ForcePrev = { id : string!, x : number!, y : number! }
 type ForceAt = { has : boolean!, x : number!, y : number! }
 type ForceHome = { id : string!, w : number!, h : number!, r : number!, pinned : boolean!, home : number!, scope : string!, hx : number!, hy : number! }
@@ -43,17 +44,35 @@ orbital GraphForceLayoutOrbital {
               (zh : ForceHome { id: "", w: 0, h: 0, r: 0, pinned: false, home: -1, scope: "", hx: 0, hy: 0 }))
           (let ((top : [ForceNode] (array/filter ?nodes (fn n (not (and (!= @n.group "") (array/includes @ids @n.group))))))
                 (vis : [ForceNode] (array/filter ?nodes (fn n (and (!= @n.group "") (array/includes @ids @n.group) (array/includes ?expanded @n.group))))))
-            (let ((groups : [string] (array/unique (array/map @vis (fn n @n.group)))))
+            (let ((groups : [string] (array/unique (array/map @vis (fn n @n.group))))
+                  (ranked : [string] (array/filter (array/unique (array/map @vis (fn n @n.group))) (fn g (array/every (array/filter @vis (fn n (= @n.group @g))) (fn n (!= @n.rank null)))))))
               (let ((spans : [ForceSpan]
                       (array/map @groups (fn g
                         (let ((ms (array/filter @vis (fn n (= @n.group @g)))))
+                         (if (array/includes @ranked @g)
+                          (let ((cell (+ @gap (default (array/max (array/map @ms (fn n (math/hypot @n.w @n.h)))) 0)))
+                                (ranks (array/sort (array/unique (array/map @ms (fn n (default @n.rank 0)))))))
+                            (let ((cols (default (array/max (array/map @ranks (fn r (array/len (array/filter @ms (fn n (= (default @n.rank 0) @r))))))) 1)))
+                              { group: @g, cell: @cell, cols: @cols,
+                                rw: (+ (* 2 @pad) (* @cols @cell)),
+                                rh: (+ (* 2 @pad) (* (array/len @ranks) @cell)) }))
                           (let ((cell (+ @gap (default (array/max (array/map @ms (fn n (math/hypot @n.w @n.h)))) 0)))
                                 (cols (math/ceil (default (math/sqrt (array/len @ms)) 0))))
                             { group: @g, cell: @cell, cols: @cols,
                               rw: (+ (* 2 @pad) (* @cols @cell)),
-                              rh: (+ (* 2 @pad) (* (math/ceil (default (/ (array/len @ms) @cols) 1)) @cell)) })))))
-                    (src : [ForceNode] (array/concat @top @vis)))
+                              rh: (+ (* 2 @pad) (* (math/ceil (default (/ (array/len @ms) @cols) 1)) @cell)) }))))))
+                    (src : [ForceNode] (array/concat @top (array/filter @vis (fn n (not (array/includes @ranked @n.group)))))))
                 (let ((bodyIds : [string] (array/map @src (fn n @n.id)))
+                      (rows : [ForceRow]
+                        (array/flatten (array/map @ranked (fn g
+                          (let ((ms (array/filter @vis (fn n (= @n.group @g))))
+                                (sp (default (array/find @spans (fn q (= @q.group @g))) { group: @g, rw: 0, rh: 0, cell: 0, cols: 1 })))
+                            (let ((ranks (array/sort (array/unique (array/map @ms (fn n (default @n.rank 0)))))))
+                              (array/map @ms (fn m
+                                (let ((same (array/map (array/filter @ms (fn n (= (default @n.rank 0) (default @m.rank 0)))) (fn n @n.id))))
+                                  { id: @m.id, group: @g,
+                                    dx: (+ (* -0.5 @sp.rw) @pad (* 0.5 @sp.cell (- @sp.cols (array/len @same))) (* @sp.cell (array/indexOf @same @m.id)) (* 0.5 @sp.cell)),
+                                    dy: (+ (* -0.5 @sp.rh) @pad (* @sp.cell (array/indexOf @ranks (default @m.rank 0))) (* 0.5 @sp.cell)) })))))))))
                       (scopeOf (array/map @src (fn n (if (and (!= @n.group "") (array/includes @ids @n.group) (array/includes ?expanded @n.group)) @n.group ""))))
                       (pinOf (array/map @src (fn n (array/find ?pinned (fn p (= @p.id @n.id)))))))
                   (let ((n (array/len @src))
@@ -130,7 +149,7 @@ orbital GraphForceLayoutOrbital {
                               (iters (math/max 1 (if @warm @config.settleIterations @config.iterations))))
                           (do (set @entity.pending
                                 (array/append (array/filter @entity.pending (fn p (!= @p.key ?key)))
-                                  { key: ?key, warm: @warm, spans: @spans,
+                                  { key: ?key, warm: @warm, spans: @spans, rows: @rows,
                                     boxes: (array/map @homes (fn h { id: @h.id, w: @h.w, h: @h.h, top: (< @h.home 0), fixed: @h.pinned })), starts: (array/map (array/range 0 @n) (fn i (let ((bs (default (array/nth @bases @i) @z0)) (p (default (array/nth @at @i) @z0))) { has: @bs.has, x: @p.x, y: @p.y }))) }))
                             (emit FORCE_SIM_REQUEST
                               { key: ?key, bodies: @bodies,
@@ -138,16 +157,16 @@ orbital GraphForceLayoutOrbital {
                                 charges: { strength: @config.repulsion,
                                            scope: (array/concat
                                              [(array/map (array/filter @homes (fn h (= @h.scope ""))) (fn h @h.id))]
-                                             (array/map @groups (fn g (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id))))) },
+                                             (array/map (array/filter @groups (fn g (not (array/includes @ranked @g)))) (fn g (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id))))) },
                                 wells: (array/concat
                                   [{ x: 0, y: 0, strength: @config.centerGravity, members: (array/map (array/filter @homes (fn h (= @h.scope ""))) (fn h @h.id)), anchor: "" }]
-                                  (array/map @groups (fn g { x: 0, y: 0, strength: @config.groupGravity, members: (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id)), anchor: @g }))),
+                                  (array/map (array/filter @groups (fn g (not (array/includes @ranked @g)))) (fn g { x: 0, y: 0, strength: @config.groupGravity, members: (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id)), anchor: @g }))),
                                 bounds: (array/map (array/filter @homes (fn h (!= @h.scope ""))) (fn h { members: [@h.id], x: (- 0 @h.hx), y: (- 0 @h.hy), w: (* 2 @h.hx), h: (* 2 @h.hy), anchor: @h.scope })),
                                 collide: true, damping: @config.velocityDecay, iterations: @iters, alpha: (if @warm @config.settleAlpha 1),
                                 alphaDecay: (- 1 (default (math/pow 0.001 (default (/ 1 @iters) 1)) 0)), seed: ?seed })))))))))))))))
 
       FORCE_SIM_DONE -> ready when (array/some @entity.pending (fn p (= @p.key ?key)))
-        (let ((ctx (default (array/find @entity.pending (fn p (= @p.key ?key))) { key: ?key, warm: false, spans: [], boxes: [], starts: [] }))
+        (let ((ctx (default (array/find @entity.pending (fn p (= @p.key ?key))) { key: ?key, warm: false, spans: [], boxes: [], starts: [], rows: [] }))
               (zp : FlPlaced { id: "", x: 0, y: 0 }))
           (let ((n (array/len @ctx.boxes))
                 (anyPin (array/some @ctx.boxes (fn b @b.fixed)))
@@ -173,7 +192,8 @@ orbital GraphForceLayoutOrbital {
                     (do (set @entity.count @n)
                       (set @entity.pending (array/filter @entity.pending (fn p (!= @p.key ?key))))
                       (emit LAYOUT_FORCE_READY
-                        { key: ?key, positions: @placed, regions: @regions,
+                        { key: ?key, regions: @regions,
+                          positions: (array/concat @placed (array/map @ctx.rows (fn rw (let ((c (default (array/find @placed (fn q (= @q.id @rw.group))) { id: "", x: 0, y: 0 }))) { id: @rw.id, x: (+ @c.x @rw.dx), y: (+ @c.y @rw.dy) })))),
                           width: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "x") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "w") 2) 0)))) (array/map @regions (fn r (+ @r.x @r.w))))) 0),
                           height: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "y") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "h") 2) 0)))) (array/map @regions (fn r (+ @r.y @r.h))))) 0) }))))))))))
     }
@@ -204,7 +224,7 @@ orbital GraphForceLayoutOrbital {
 
     listens {
       LAYOUT_FORCE_REQUEST { key : CallKey!  nodes : [ForceNode]!  edges : [ForceEdge]!  expanded : [string]!  pinned : [ForcePin]!  seed : number!  previous : [ForcePrev] }
-        @description "Lay out the graph with forces. A node's group names another node of the request; the groups in expanded open into regions."
+        @description "Lay out the graph with forces. A node's group names another node of the request; the groups in expanded open into regions. An open group whose members all carry a rank lays them in rows by rank, lowest first, each row centred, instead of settling them with forces."
         @synonyms "force layout, graph positions"
       FORCE_SIM_DONE { key : CallKey!  bodies : [FlPlaced]! }
         @description "The settled bodies of a request this atom handed to the physics."
