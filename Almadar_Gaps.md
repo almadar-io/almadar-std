@@ -183,6 +183,8 @@ Next code: `G-STD-716`
   Evidence: observed.
   Validate-preventable: no.
 
+  - 2026-12-17 (P-086 A5): fixed — `std-system-stats` gains `lastWatch`/`watchTimeoutMs` (default 0), `STATS_WATCHED`, a `watchExpired` tick; `std-launchpad` LaunchpadHome a `watch every 10s [visible]` heartbeat with `watchTimeoutMs: 30000`. validate 0/0, system-stats goldens 27/27 + launchpad goldens 35/35 (+orb 12, tabs 10, updates 15, store 12, recents 9); idle CPU after the timeout 0.25–0.28 s/30 s (was ~0.9–1.0 s). Open: a golden naming the expiry — the replay schema has no tick-time step yet.
+
 - **G-STD-715** [mechanical] — `orb profile launchpad` measures whatever the URL paints, so against a launchpad that needs sign-in it silently profiles the sign-in card for every catalog page (2026-12-17: an "about 1 s busy" baseline of three behavior pages was the login form); it has no sign-in step and no check that the page it measures is the behavior. Owner: std-orb-profile. Reproduce: `orb profile launchpad --base http://127.0.0.1:4795 --limit 1 --cpu` against the erlang launchpad, then screenshot the same URL. Prevention rung: verifiers (the profile asserts the measured page shows the behavior).
   Severity: medium.
   Root cause: one-off.
