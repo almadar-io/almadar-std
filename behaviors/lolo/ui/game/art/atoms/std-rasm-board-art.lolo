@@ -33,7 +33,7 @@ orbital RasmBoardArtOrbital {
         (emit BOARD_ART_SEND { n: @entity.sent, cast: ?cast })
       RASM_BOARD_CAST -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
       BOARD_ART_SEND -> ready
-        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter @k.parts (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (let ((wgsl : string (str/concat (str/join @libs "\n") "\n" @src))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: @wgsl, params: [0, 1, 0, 0], live: true, sheet: (if (= @config.bakedBase "") null (let ((fp (hash/sha 256 (str/concat @wgsl "\n// bake " @config.bakeFrames " " @config.bakeCellW " " @config.bakeCellH " " (str/join (array/map @config.bakeRows (fn r (str/concat @r.state ":" @r.periodMs ":" @r.loop))) ",")) "hex"))) (if (= @fp null) null { url: (str/concat @config.bakedBase "/" @fp ".webp"), frames: @config.bakeFrames, cellW: @config.bakeCellW, cellH: @config.bakeCellH, rows: @config.bakeRows }))) }]]))))))))
+        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter @k.parts (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (let ((wgsl : string (str/concat (str/join @libs "\n") "\n" @src))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: @wgsl, params: [0, 1, 0, 0], live: true, sheet: (if (= @config.bakedBase "") null (let ((fp (hash/sha 256 (str/concat @wgsl "\n// bake v" @config.bakeVersion " " @config.bakeFrames " " @config.bakeCellW " " @config.bakeCellH " " (str/join (array/map @config.bakeRows (fn r (str/concat @r.state ":" @r.periodMs ":" @r.loop))) ",")) "hex"))) (if (= @fp null) null { url: (str/concat @config.bakedBase "/" @fp ".webp"), frames: @config.bakeFrames, cellW: @config.bakeCellW, cellH: @config.bakeCellH, rows: @config.bakeRows }))) }]]))))))))
           (do (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground, lens: @config.lens })
           (when (!= @config.bakedBase "") (emit RASM_PRELOAD { id: @config.preloadId, urls: (array/reduce (object/values @art) [] (fn acc m (if (= @m.sheet null) @acc (array/append @acc @m.sheet.url)))) }))))
     }
@@ -130,6 +130,10 @@ orbital RasmBoardArtOrbital {
       bakedBase : string = ""
         @label "Baked art base"
         @description "Empty, each kind is drawn live by its shader. Otherwise the base URL of this kit's baked sprite sheets: each material gains a `sheet` whose url is this base, a slash, the SHA-256 (hex) of the kind's WGSL plus the bake layout, and `.webp`, so a changed shader or layout names a new sheet. A board draws a kind with a sheet as a sprite stepping through the cells of its state's row; the game's bake step makes the sheets."
+        @tier "presentation"
+      bakeVersion : number = 2
+        @label "Bake revision"
+        @description "The sheet rendition revision: part of every sheet's url, so a change in how the bake renders a cell (its canvas background, bleed or clamping) makes new sheets instead of serving the old ones."
         @tier "presentation"
       bakeFrames : number = 8
         @label "Frames per state"

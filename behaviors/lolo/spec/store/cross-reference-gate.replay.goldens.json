@@ -1,0 +1,110 @@
+{
+ "atom": "store/atoms/std-cross-reference.lolo",
+ "orbital": "CrossReferenceOrbital",
+ "trait": "CrossReferenceGate",
+ "note": "PF-MG-05.04: unlink deletes the junction row it found by (leftId, rightId) and reloads the link set; a pair with no row is refused without a delete.",
+ "cases": [
+  {
+   "id": "PF-MG-05.04 unlink deletes the link row by id and reloads the set",
+   "entity": {
+    "id": "x",
+    "leftId": "t1",
+    "filteredLinks": [
+     {
+      "id": "l1",
+      "leftId": "t1",
+      "rightId": "t2",
+      "createdAt": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "UnlinkRequested",
+     "payload": {
+      "leftId": "t1",
+      "rightId": "t2"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "manager"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "pendingDeleteId": "l1"
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "LinkRemoved",
+     "payload": {
+      "id": "l1",
+      "deleted": true
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "manager"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "CrossRefLink"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "PF-MG-05.04 control a pair with no link row is refused without a delete",
+   "entity": {
+    "id": "x",
+    "leftId": "t1",
+    "filteredLinks": [
+     {
+      "id": "l1",
+      "leftId": "t1",
+      "rightId": "t2",
+      "createdAt": ""
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "UnlinkRequested",
+     "payload": {
+      "leftId": "t1",
+      "rightId": "t9"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "email": "a@x.si",
+      "role": "manager"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "LinkOpFailed"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

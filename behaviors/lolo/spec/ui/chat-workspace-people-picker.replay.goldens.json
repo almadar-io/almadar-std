@@ -1,489 +1,632 @@
 {
- "atom": "ui/core/atoms/std-chat-workspace.lolo",
- "trait": "PeoplePicker",
- "note": "Add people never left its loading skeleton: a failed load only raised a notice, and a second Add people press was not heard while the picker was open.",
- "cases": [
-  {
-   "id": "a-failed-load-replaces-the-skeleton-with-the-error-and-a-retry",
-   "entity": {
-    "id": "x",
-    "pickChannel": "c1",
-    "pickName": "general"
-   },
-   "steps": [
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeoplePicker",
+  "note": "Add people never left its loading skeleton: a failed load only raised a notice, and a second Add people press was not heard while the picker was open.",
+  "cases": [
     {
-     "from": "open",
-     "event": "PICK_FAILED",
-     "payload": {
-      "error": "denied"
-     },
-     "expect": {
-      "state": "open",
-      "effects": [
-       {
-        "type": "render-ui",
-        "arg0": "main"
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker"
-   ]
-  },
-  {
-   "id": "add-people-while-open-retargets-and-reloads",
-   "entity": {
-    "id": "x",
-    "pickChannel": "c1",
-    "pickName": "general"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "PICK",
-     "payload": {
-      "channel": "c2",
-      "name": "design"
-     },
-     "expect": {
-      "state": "open",
+      "id": "a-failed-load-replaces-the-skeleton-with-the-error-and-a-retry",
       "entity": {
-       "pickChannel": "c2",
-       "pickName": "design"
+        "id": "x",
+        "pickChannel": "c1",
+        "pickName": "general"
       },
-      "effects": [
-       {
-        "type": "render-ui"
-       },
-       {
-        "type": "emit",
-        "arg0": "PICK_REQUESTED"
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker"
-   ]
-  },
-  {
-   "id": "control-a-closed-picker-opens-on-add-people",
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "closed",
-     "event": "PICK",
-     "payload": {
-      "channel": "c1",
-      "name": "general"
-     },
-     "expect": {
-      "state": "open",
-      "effects": [
-       {
-        "type": "render-ui"
-       },
-       {
-        "type": "set"
-       },
-       {
-        "type": "set"
-       },
-       {
-        "type": "emit",
-        "arg0": "PICK_REQUESTED"
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker"
-   ]
-  },
-  {
-   "id": "a-person-added-to-a-private-channel-is-marked-private",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "pickChannel": "leads",
-    "pickName": "leads",
-    "pickPrivate": true
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "PERSON_ADD",
-     "payload": {
-      "id": "p3",
-      "row": {
-       "id": "p3",
-       "name": "Cene"
-      }
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "PERSON_PRESSED",
-        "payload": {
-         "channel": "leads",
-         "channelName": "leads",
-         "id": "p3",
-         "name": "Cene",
-         "isPrivate": true
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-person-added-to-a-public-channel-is-not",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "pickChannel": "leads",
-    "pickName": "leads",
-    "pickPrivate": false
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "PERSON_ADD",
-     "payload": {
-      "id": "p3",
-      "row": {
-       "id": "p3",
-       "name": "Cene"
-      }
-     },
-     "expect": {
-      "state": "open",
-      "emits": [
-       {
-        "event": "PERSON_PRESSED",
-        "payload": {
-         "channel": "leads",
-         "channelName": "leads",
-         "id": "p3",
-         "name": "Cene",
-         "isPrivate": false
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-members-load-is-announced-then-the-people-to-pick-from-are-fetched",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "pickChannel": "c1"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PickMembersLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "c1:p1",
-        "member": "p1"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "PICK_MEMBERS_FED",
-        "payload": {
-         "ids": [
-          "p1"
-         ]
-        }
-       }
-      ],
-      "effects": [
-       {
-        "type": "emit",
-        "arg0": "PICK_MEMBERS_FED"
-       },
-       {
-        "type": "fetch",
-        "arg0": "WorkspacePerson"
-       }
-      ]
-     },
-     "trait": "PeoplePickerData"
-    }
-   ]
-  },
-  {
-   "id": "control-the-picker-reload-for-another-channel-fetches-nothing",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "pickChannel": "c1"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "REFRESH",
-     "payload": {
-      "channel": "c2"
-     },
-     "expect": {
-      "state": "open",
-      "fired": true,
-      "neverEmits": [
-       "PICK_REQUESTED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-member-added-to-this-channel-reloads-the-picker",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "pickChannel": "c1"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "REFRESH",
-     "payload": {
-      "channel": "c1"
-     },
-     "expect": {
-      "state": "open",
-      "effects": [
-       {
-        "type": "emit",
-        "arg0": "PICK_REQUESTED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-fed-member-ids-are-kept-so-the-picker-leaves-them-out",
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "open",
-     "event": "PICK_MEMBERS_FED",
-     "payload": {
-      "ids": [
-       "p1"
-      ]
-     },
-     "expect": {
-      "state": "open",
-      "entity": {
-       "pickMemberIds": [
-        "p1"
-       ]
-      }
-     },
-     "trait": "PeoplePicker"
-    }
-   ]
-  },
-  {
-   "id": "the-data-trait-reads-the-members-when-asked",
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PICK_REQUESTED",
-     "payload": {
-      "channel": "c1"
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "fetch",
-        "arg0": "WorkspaceMembership"
-       }
-      ]
-     },
-     "trait": "PeoplePickerData"
-    }
-   ]
-  },
-  {
-   "id": "the-loaded-people-are-announced-as-PICK_PEOPLE_FED",
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PickPeopleLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "p1",
-        "name": "Ana"
-       }
-      ]
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "PICK_PEOPLE_FED",
-        "payload": {
-         "rows": [
-          {
-           "id": "p1",
-           "name": "Ana"
+      "steps": [
+        {
+          "from": "open",
+          "event": "PICK_FAILED",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "state": "open",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
           }
-         ]
         }
-       }
-      ]
-     },
-     "trait": "PeoplePickerData"
-    }
-   ]
-  },
-  {
-   "id": "a-failed-read-is-announced-as-PICK_FAILED",
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "PickLoadFailed",
-     "payload": {
-      "error": "denied"
-     },
-     "expect": {
-      "state": "idle",
-      "emits": [
-       {
-        "event": "PICK_FAILED",
-        "payload": {
-         "error": "denied"
-        }
-       }
       ],
-      "neverEmits": [
-       "PICK_PEOPLE_FED"
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker"
       ]
-     },
-     "trait": "PeoplePickerData"
+    },
+    {
+      "id": "add-people-while-open-retargets-and-reloads",
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1",
+        "pickName": "general"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PICK",
+          "payload": {
+            "channel": "c2",
+            "name": "design"
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "pickChannel": "c2",
+              "pickName": "design"
+            },
+            "effects": [
+              {
+                "type": "render-ui"
+              },
+              {
+                "type": "emit",
+                "arg0": "PICK_REQUESTED"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker"
+      ]
+    },
+    {
+      "id": "control-a-closed-picker-opens-on-add-people",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "PICK",
+          "payload": {
+            "channel": "c1",
+            "name": "general"
+          },
+          "expect": {
+            "state": "open",
+            "effects": [
+              {
+                "type": "render-ui"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "emit",
+                "arg0": "PICK_REQUESTED"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker"
+      ]
+    },
+    {
+      "id": "a-person-added-to-a-private-channel-is-marked-private",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickChannel": "leads",
+        "pickName": "leads",
+        "pickPrivate": true
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PERSON_ADD",
+          "payload": {
+            "id": "p3",
+            "row": {
+              "id": "p3",
+              "name": "Cene"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "PERSON_PRESSED",
+                "payload": {
+                  "channel": "leads",
+                  "channelName": "leads",
+                  "id": "p3",
+                  "name": "Cene",
+                  "isPrivate": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-person-added-to-a-public-channel-is-not",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickChannel": "leads",
+        "pickName": "leads",
+        "pickPrivate": false
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PERSON_ADD",
+          "payload": {
+            "id": "p3",
+            "row": {
+              "id": "p3",
+              "name": "Cene"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "PERSON_PRESSED",
+                "payload": {
+                  "channel": "leads",
+                  "channelName": "leads",
+                  "id": "p3",
+                  "name": "Cene",
+                  "isPrivate": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-members-load-is-announced-then-the-people-to-pick-from-are-fetched",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PickMembersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1:p1",
+                "member": "p1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PICK_MEMBERS_FED",
+                "payload": {
+                  "ids": [
+                    "p1"
+                  ]
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PICK_MEMBERS_FED"
+              },
+              {
+                "type": "fetch",
+                "arg0": "WorkspacePerson"
+              }
+            ]
+          },
+          "trait": "PeoplePickerData"
+        }
+      ]
+    },
+    {
+      "id": "control-the-picker-reload-for-another-channel-fetches-nothing",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "open",
+            "fired": true,
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-member-added-to-this-channel-reloads-the-picker",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "open",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PICK_REQUESTED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-fed-member-ids-are-kept-so-the-picker-leaves-them-out",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PICK_MEMBERS_FED",
+          "payload": {
+            "ids": [
+              "p1"
+            ]
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "pickMemberIds": [
+                "p1"
+              ]
+            }
+          },
+          "trait": "PeoplePicker"
+        }
+      ]
+    },
+    {
+      "id": "the-data-trait-reads-the-members-when-asked",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PICK_REQUESTED",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMembership"
+              }
+            ]
+          },
+          "trait": "PeoplePickerData"
+        }
+      ]
+    },
+    {
+      "id": "the-loaded-people-are-announced-as-PICK_PEOPLE_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PickPeopleLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "p1",
+                "name": "Ana"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PICK_PEOPLE_FED",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "p1",
+                      "name": "Ana"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "trait": "PeoplePickerData"
+        }
+      ]
+    },
+    {
+      "id": "a-failed-read-is-announced-as-PICK_FAILED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PickLoadFailed",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PICK_FAILED",
+                "payload": {
+                  "error": "denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PICK_PEOPLE_FED"
+            ]
+          },
+          "trait": "PeoplePickerData"
+        }
+      ]
+    },
+    {
+      "id": "a-direct-message-load-is-remembered-so-the-picked-person-carries-isDirect",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "trait": "PeoplePickerData",
+          "from": "idle",
+          "event": "PickMembersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "dm-u1-u2:u1",
+                "channel": "dm-u1-u2",
+                "member": "u1",
+                "memberName": "Ana",
+                "channelName": "Bor",
+                "isDirect": true
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pickDirect": true
+            },
+            "emits": [
+              {
+                "event": "PICK_MEMBERS_FED",
+                "payload": {
+                  "ids": [
+                    "u1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "PeoplePickerData",
+          "from": "idle",
+          "event": "PERSON_PRESSED",
+          "payload": {
+            "channel": "dm-u1-u2",
+            "channelName": "Bor",
+            "id": "u3",
+            "name": "Cene",
+            "isPrivate": false
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MEMBER_PICKED",
+                "payload": {
+                  "channel": "dm-u1-u2",
+                  "channelName": "Bor",
+                  "id": "u3",
+                  "name": "Cene",
+                  "isPrivate": false,
+                  "isDirect": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-channel-load-clears-the-direct-message-memory",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "pickDirect": true
+      },
+      "steps": [
+        {
+          "trait": "PeoplePickerData",
+          "from": "idle",
+          "event": "PickMembersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1:p1",
+                "channel": "c1",
+                "member": "p1",
+                "isDirect": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pickDirect": false
+            },
+            "emits": [
+              {
+                "event": "PICK_MEMBERS_FED",
+                "payload": {
+                  "ids": [
+                    "p1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

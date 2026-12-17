@@ -155,6 +155,7 @@ orbital ChatWorkspaceOrbital {
     pickChannel : string @intrinsic @description "The conversation people are being added to." = ""
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
     pickPrivate : boolean @intrinsic @description "Whether the conversation people are being added to is private, so their memberships are marked private." = false
+    pickDirect : boolean @intrinsic @description "Whether the conversation people are being added to is a direct message." = false
     pickMemberIds : [string] @intrinsic @description "The ids of the people who already belong to the conversation, so the picker leaves them out." = []
     rasmPickOpen : boolean @intrinsic @description "Whether the Rasm people picker is open." = false
     rasmPickChannel : string @intrinsic @description "The conversation the Rasm picker adds people to." = ""
@@ -394,6 +395,9 @@ orbital ChatWorkspaceOrbital {
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadChannels"), message: ?error })
       CHANNEL_ROW -> listing
         (emit CHANNEL_PICKED { channel: (default ?row.channel ""), name: (default ?row.channelName ""), isDirect: false })
+      OPEN_CHANNEL_NAME -> listing
+        (let ((row (array/find @entity.channelRows (fn r (= (default @r.channelName "") (default ?name ""))))))
+          (when (!= @row null) (emit CHANNEL_PICKED { channel: (default @row.channel ""), name: (default @row.channelName ""), isDirect: false })))
       NEW_CHANNEL -> listing
         (emit NEW_CHANNEL_REQUESTED { })
       MARK_OPEN -> listing
@@ -425,6 +429,11 @@ orbital ChatWorkspaceOrbital {
         id : string!
         row : WorkspaceMembership!
       }
+        @tier "presentation"
+      OPEN_CHANNEL_NAME {
+        name : string!
+      }
+        @description "Open the channel with this name, the deep link from a task's Ask in the channel action."
         @tier "presentation"
       NEW_CHANNEL {
       }
@@ -1156,6 +1165,8 @@ orbital ChatWorkspaceOrbital {
           itemClickEvent: THREAD_OPEN
           entity: ?rows
           pageSize: 0
+          scrollToSelected: true
+          selectedId: (let ((rs (default ?rows [])) (n (array/len (default ?rows [])))) (if (= @n 0) "" (let ((last (array/nth @rs (- @n 1)))) (if (validate/required @last) (default (object/get @last "id") "") ""))))
           sortBy: timestamp
           sortDirection: asc
           groupBy: timestamp
@@ -2659,12 +2670,14 @@ orbital ChatWorkspaceOrbital {
     state idle {
       INIT -> idle
       PICK_REQUESTED -> idle
+        (set @entity.pickDirect false)
         (fetch WorkspaceMembership {
           limit: @config.maxRows
           emit: { failure: PickLoadFailed, success: PickMembersLoaded }
           filter: (= (object/get @entity channel) ?channel)
         })
       PickMembersLoaded -> idle
+        (set @entity.pickDirect (array/some ?data (fn m (default @m.isDirect false))))
         (emit PICK_MEMBERS_FED { ids: (array/map ?data (fn m (default @m.member ""))) })
         (fetch WorkspacePerson {
           limit: @config.maxRows
@@ -2675,7 +2688,7 @@ orbital ChatWorkspaceOrbital {
       PickLoadFailed -> idle
         (emit PICK_FAILED { error: (default ?error "") })
       PERSON_PRESSED -> idle
-        (emit MEMBER_PICKED { channel: ?channel, channelName: (default ?channelName ""), id: ?id, name: (default ?name ""), isPrivate: (default ?isPrivate false) })
+        (emit MEMBER_PICKED { channel: ?channel, channelName: (default ?channelName ""), id: ?id, name: (default ?name ""), isPrivate: (default ?isPrivate false), isDirect: @entity.pickDirect })
     }
 
     emits {
@@ -2699,8 +2712,9 @@ orbital ChatWorkspaceOrbital {
         id : string!
         name : string
         isPrivate : boolean
+        isDirect : boolean
       }
-        @description "A person was picked to add to the open conversation."
+        @description "A person was picked to add to the open conversation; isDirect says the conversation is a one-to-one direct message."
         @synonyms "add people, add member"
         @tier "domain"
       PickLoadFailed -> internal {

@@ -12,7 +12,7 @@ orbital RecordItemOrbital {
   type MetaFieldSpec = { key : string!, label : string, kind : text | boolean | select | readonly, options : [string], icon : string, format : date | currency | number | boolean | percent }
   type RecordSection = { title : string!, titleKey : MessageKey?, fields : [string] }
   type RecordStage = { value : string!, label : string! }
-  type LinkField = { field : string!, kind : string!, labelField : string, label : string, labelKey : MessageKey? }
+  type LinkField = { field : string!, kind : string!, labelField : string, label : string, labelKey : MessageKey?, recordLabelField : string }
   type CrumbLink = { label : string!, href : string! }
   type RecordTab ={ id : string!, label : string!, fields : [string], content : render-ui }
   type LineItemColumn = { key : string!, header : string, align : left | center | right, format : badge | date | currency | number | percent | boolean }
@@ -1119,7 +1119,7 @@ orbital RecordItemOrbital {
           variant: ghost
           size: sm
           icon: link
-          label: (if (!= @rname "") @rname (if (!= (object/get @l labelKey) null) (i18n/t (object/get @l labelKey)) (if (validate/required (object/get @l label)) (object/get @l label) @rid)))
+          label: (let ((rec (if (validate/required (object/get @l recordLabelField)) (default (object/get @entity.loadedRow (object/get @l recordLabelField)) "") ""))) (if (!= @rname "") @rname (if (!= @rec "") @rec (if (!= (object/get @l labelKey) null) (i18n/t (object/get @l labelKey)) (if (validate/required (object/get @l label)) (object/get @l label) @rid)))))
           action: RELATION_OPEN
           actionPayload: { field: (object/get @l field), id: @rid, name: @rname, kind: (object/get @l kind) }
         }))))

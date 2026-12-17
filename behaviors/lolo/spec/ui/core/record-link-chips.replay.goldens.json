@@ -5,48 +5,232 @@
  "cases": [
   {
    "id": "a-chip-per-non-empty-link-field",
-   "config": {"linkFields": [{"field": "ownerId", "kind": "person", "label": "Owner"}, {"field": "managerId", "kind": "person", "label": "Manager"}]},
-   "entity": {"id": "r1"},
+   "config": {
+    "linkFields": [
+     {
+      "field": "ownerId",
+      "kind": "person",
+      "label": "Owner"
+     },
+     {
+      "field": "managerId",
+      "kind": "person",
+      "label": "Manager"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "SHOW_LINKS",
-     "payload": {"data": {"id": "r1", "ownerId": "u7", "managerId": ""}},
+     "payload": {
+      "data": {
+       "id": "r1",
+       "ownerId": "u7",
+       "managerId": ""
+      }
+     },
      "expect": {
       "state": "idle",
-      "rendered": [{"slot": "main", "props": {"type": "stack", "children.0.type": "button", "children.0.label": "Owner", "children.0.action": "RELATION_OPEN", "children.0.actionPayload": {"field": "ownerId", "id": "u7", "name": "", "kind": "person"}}}]
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "type": "stack",
+         "children.0.type": "button",
+         "children.0.label": "Owner",
+         "children.0.action": "RELATION_OPEN",
+         "children.0.actionPayload": {
+          "field": "ownerId",
+          "id": "u7",
+          "name": "",
+          "kind": "person"
+         }
+        }
+       }
+      ]
      },
-     "options": {"render": true, "renderProps": true}
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
     }
    ]
   },
   {
    "id": "control-a-hydrated-row-labels-the-chip-from-its-label-field",
-   "config": {"linkFields": [{"field": "owner", "kind": "person", "labelField": "name"}]},
-   "entity": {"id": "r1"},
+   "config": {
+    "linkFields": [
+     {
+      "field": "owner",
+      "kind": "person",
+      "labelField": "name"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "SHOW_LINKS",
-     "payload": {"data": {"id": "r1", "owner": {"id": "u7", "name": "Ada"}}},
+     "payload": {
+      "data": {
+       "id": "r1",
+       "owner": {
+        "id": "u7",
+        "name": "Ada"
+       }
+      }
+     },
      "expect": {
       "state": "idle",
-      "rendered": [{"slot": "main", "props": {"children.0.label": "Ada", "children.0.actionPayload": {"field": "owner", "id": "u7", "name": "Ada", "kind": "person"}}}]
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.label": "Ada",
+         "children.0.actionPayload": {
+          "field": "owner",
+          "id": "u7",
+          "name": "Ada",
+          "kind": "person"
+         }
+        }
+       }
+      ]
      },
-     "options": {"render": true, "renderProps": true}
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
     }
    ]
   },
   {
    "id": "control-no-link-fields-paints-nothing",
-   "entity": {"id": "r1"},
+   "entity": {
+    "id": "r1"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "SHOW_LINKS",
-     "payload": {"data": {"id": "r1", "ownerId": "u7"}},
-     "expect": {"state": "idle", "rendered": []},
-     "options": {"render": true, "renderProps": true}
+     "payload": {
+      "data": {
+       "id": "r1",
+       "ownerId": "u7"
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": []
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a link field with no hydrated row is labelled by the record label field, not its id",
+   "config": {
+    "linkFields": [
+     {
+      "field": "projectId",
+      "kind": "project",
+      "labelField": "name",
+      "recordLabelField": "projectName"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SHOW_LINKS",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "projectId": "p1",
+       "projectName": "Spring campaign"
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.label": "Spring campaign",
+         "children.0.actionPayload": {
+          "field": "projectId",
+          "id": "p1",
+          "name": "",
+          "kind": "project"
+         }
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a hydrated project row still labels from its name field",
+   "config": {
+    "linkFields": [
+     {
+      "field": "projectId",
+      "kind": "project",
+      "labelField": "name",
+      "recordLabelField": "projectName"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r1"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SHOW_LINKS",
+     "payload": {
+      "data": {
+       "id": "t1",
+       "projectId": {
+        "id": "p1",
+        "name": "Spring campaign"
+       },
+       "projectName": "Stale"
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.label": "Spring campaign"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
     }
    ]
   }
