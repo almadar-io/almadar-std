@@ -493,8 +493,12 @@ orbital Launchpad {
   }
 
   trait SystemStatsMeter = Stats.traits.SystemStatsMeter {
+    config {
+      watchTimeoutMs : 30000
+    }
     listens {
       LaunchpadHome.STATS_START -> STATS_START
+      LaunchpadHome.STATS_WATCHED -> STATS_WATCHED
     }
   }
 
@@ -953,6 +957,11 @@ orbital Launchpad {
         (emit APP_OPEN { behavior: ?id })
     }
 
+    ticks {
+      watch every 10s [visible]
+        (emit STATS_WATCHED {})
+    }
+
     emits {
       HOME_SHOWN
       ORB_PUSH { }
@@ -989,6 +998,9 @@ orbital Launchpad {
       STATS_START -> external {
       }
         @description "Begin sampling the machine."
+      STATS_WATCHED -> external {
+      }
+        @description "A watcher heartbeat, while this page is on screen."
       ORB_STATS_ASK -> external {
       }
         @description "Read the orb's kernel counters (and its version, the first time)."

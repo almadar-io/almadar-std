@@ -17,6 +17,7 @@ orbital SystemStatsOrbital {
     active : boolean = false
     sampling : boolean = false
     dueAt : instant? = null
+    lastWatch : instant? = null
     pids : [number] = []
     memoryTotal : number = 0
     memoryUsed : number = 0
@@ -36,6 +37,10 @@ orbital SystemStatsOrbital {
   trait SystemStatsMeter -> SystemStatsRun {
     config {
       stepOwner : "viewer" | "program" | "row" = program
+      watchTimeoutMs : number = 0
+        @label "Watch timeout"
+        @description "Milliseconds since the last STATS_WATCHED heartbeat after which sampling stops; 0 never expires."
+        @tier "policy"
       intervalMs : number = 3000
         @label "Sample interval"
         @description "Milliseconds between the end of one sample and the start of the next; it is checked once a second, so it is kept to the second."
@@ -47,9 +52,13 @@ orbital SystemStatsOrbital {
       INIT -> ready
       STATS_START -> ready
         (set @entity.active true)
+        (set @entity.lastWatch @now)
         (set @entity.dueAt null)
       STATS_STOP -> ready
         (set @entity.active false)
+      STATS_WATCHED -> ready
+        (set @entity.active true)
+        (set @entity.lastWatch @now)
       STATS_WATCH -> ready when (and @entity.active (not @entity.sampling))
         (set @entity.pids ?pids)
         (emit STATS_SAMPLE {})
@@ -130,6 +139,9 @@ orbital SystemStatsOrbital {
       sampleDue every 1s [background]
         when (and @entity.active (not @entity.sampling) (or (== @entity.dueAt null) (>= (time/diff @now @entity.dueAt "ms") 0)))
         (emit STATS_SAMPLE {})
+      watchExpired every 1s [background]
+        when (and (> @config.watchTimeoutMs 0) @entity.active (!= @entity.lastWatch null) (> (time/diff @now @entity.lastWatch "ms") @config.watchTimeoutMs))
+        (set @entity.active false)
     }
 
     emits {
@@ -228,6 +240,9 @@ orbital SystemStatsOrbital {
       }
         @description "Stop sampling; a sample in flight still finishes."
         @synonyms "stop monitoring, pause system stats"
+      STATS_WATCHED -> input {
+      }
+        @description "A watcher heartbeat: sampling stays on while these arrive."
       STATS_WATCH -> input {
         pids : [number]!
       }
