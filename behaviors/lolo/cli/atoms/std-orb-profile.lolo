@@ -39,6 +39,7 @@ type ProfileGroupTime = { group : string!, ms : number! }
 type ProfileLongTask = { startMs : number!, durMs : number!, groups : [ProfileGroupTime]!, unattributedMs : number! }
 type ProfilePageMetrics = { jsHeapUsedBytes : number!, jsHeapTotalBytes : number!, nodes : number!, layoutCount : number!, recalcStyleCount : number!, taskSeconds : number!, scriptSeconds : number!, layoutSeconds : number!, recalcStyleSeconds : number! }
 type ProfileLeavesReply = { result : { result : { value : [string]? }! }! }
+type ProfileBoolReply = { result : { result : { value : boolean? }! }! }
 type ProfileHeapSite = { site : string!, bytes : number! }
 type ProfileCpuSite = { site : string!, ms : number! }
 type ProfileTaskFunctions = { startMs : number!, durMs : number!, functions : [ProfileCpuSite]! }
@@ -440,7 +441,12 @@ orbital OrbProfileOrbital {
         (set @entity.pageError (str/concat ?code ": " ?error))
         (emit PROFILE_TRACE_STOP { label: @entity.current })
       PROFILE_SETTLED -> browsing when (= (default ?key "") "settle")
-        (emit PROFILE_TRACE_STOP { label: @entity.current })
+        (emit PROFILE_EVALUATE { key: "page-shows", expression: (str/concat "Boolean(document.body && (document.body.innerText || '').includes(" (json/stringify (str/concat "almadar-behaviors/" @entity.current)) "))") })
+      PROFILE_EVALUATED -> browsing when (= ?key "page-shows")
+        (let ((shown (default (object/get (object/get (object/get (default (json/parse ?frame ProfileBoolReply) { result: { result: { value: false } } }) "result") "result") "value") false)))
+          (do
+            (if (not @shown) (set @entity.pageError "the page does not show the behavior") null)
+            (emit PROFILE_TRACE_STOP { label: @entity.current })))
       PROFILE_PAGE_COST -> browsing
         (let ((tasks : [ProfileLongTask] ?longTasks) (metrics : ProfilePageMetrics ?metrics))
           (do

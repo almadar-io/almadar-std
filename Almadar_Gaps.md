@@ -191,6 +191,8 @@ Next code: `G-STD-716`
   Evidence: observed.
   Validate-preventable: no.
 
+  - 2026-12-17 (P-086 A5): the measured-page assertion landed — after each settle `std-orb-profile` evaluates `document.body.innerText.includes("almadar-behaviors/" + current)` (`PROFILE_EVALUATE key page-shows`, type `ProfileBoolReply`) and sets `pageError` "the page does not show the behavior"; validate 0/0, orb-profile goldens 41/41; the repro now reports `ERROR the page does not show the behavior` for accounting-cards. Still missing: the sign-in step itself (the profile still measures the sign-in card, now flagged).
+
 - **G-STD-712** [mechanical] — An atom answer shaped for the wire (`status` + `body : string` written by `json/stringify`) is read in process by sibling atoms that `json/parse` the body back: the json round trip CLAUDE.md bans, across events. Occurrences: std-dev-personas `PERSONAS_ANSWERED` (inbound `personas`, spec/auth/dev-personas.lolo) parsed by std-dev-persona-picker (LIST_ANSWERED, `PersonaListReply`) and by std-guest-session lines 682/686 (`GuestPersonasReply`, while its `SEED_PERSONAS` sibling branch reads the same shape typed with `as`); std-orb-mcp lines 318/326 parse `body` of `COMPLETE_ANSWERED`/`TEST_ANSWERED` as `McpJson`. Found by the P-086 Phase 7 scan of std atoms that parse kernel answers (none parse a `program/*` answer; these are atom answers). Owner: std (the answer contract gains the typed reply the in-process readers use; the HTTP body stays the wire text). Prevention rung: (2) `orb validate` (a string field every emitter fills by `json/stringify` and every reader `json/parse`s).
   Severity: low.
   Root cause: one-off.
