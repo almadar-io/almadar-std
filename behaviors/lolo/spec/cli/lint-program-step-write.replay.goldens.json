@@ -6266,6 +6266,356 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-viewer-trait-a-routed-page-event-reaches-persisting-a-create-none-entity-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create": "only the import writes tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "emit",
+                                "Go"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Plan",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Trig",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "Task",
+                                {
+                                  "title": "x"
+                                },
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "Go",
+                          "triggers": "Trig",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "Water"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Q",
+                      "path": "/q",
+                      "traits": [
+                        {
+                          "ref": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_T_VIEWER_STEP_NONE_WAIVED",
+                      "path": "orbitals.Tasks.traits.Plan",
+                      "message": "Trait 'Plan' persists create Task in a viewer's step, but Task declares `@create none`, which admits nobody but the program: the write is refused on every run (EXEC-FIELD-6)",
+                      "suggestion": "State who may create Task with a predicate (or `anyone`), or make the write from a boot-only trait or one stating the `stepOwner` program",
+                      "severity": "error",
+                      "entity": "Task",
+                      "field": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-boot-trait-a-routed-page-event-reaches-is-a-program-step-not-a-viewer-step",
+      "steps": [
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Tasks",
+                  "entity": {
+                    "name": "Task",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ],
+                    "access_waivers": {
+                      "create": "only the import writes tasks"
+                    }
+                  },
+                  "traits": [
+                    {
+                      "name": "Water",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Do",
+                            "effects": [
+                              [
+                                "emit",
+                                "Go"
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Plan",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "Trig",
+                            "effects": [
+                              [
+                                "persist",
+                                "create",
+                                "Task",
+                                {
+                                  "title": "x"
+                                },
+                                {
+                                  "emit": {
+                                    "failure": "Failed",
+                                    "success": "Done"
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "Go",
+                          "triggers": "Trig",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "Water"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "P",
+                      "path": "/p",
+                      "traits": [
+                        {
+                          "ref": "Water"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "B",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "Plan"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintProgramStepWrite",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "program-step-write",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

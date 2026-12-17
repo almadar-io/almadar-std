@@ -149,6 +149,9 @@ orbital GuestSessionOrbital {
     guestSigningIn : boolean @description "A credential was handed to the guest and its IDENTITY_BOUND or IDENTITY_AL_REFUSED has not arrived yet." = false
     guestPersonaActing : boolean @description "A persona sign-in was asked of the guest and settles on a later tick: the issuer answers over the network, so neither PERSONA_SIGNED_IN nor PERSONA_SIGN_IN_REFUSED is in the asking step." = false
     guestViewerActing : boolean @description "The split viewer's persona sign-in was asked and settles on a later tick, as guestPersonaActing." = false
+    guestLegHeld : string @description "The first viewer leg of a split guest, held while the viewer's persona sign-in settles so the leg replays signed in; empty when none is held." = ""
+    guestLegHeldOrbital : string @description "The orbital of the held viewer leg." = ""
+    guestLegHeldBody : string @description "The body of the held viewer leg." = ""
     guestReturnTo : string @description "The page a denied guest asked for, opened again once it has signed in." = ""
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
@@ -226,9 +229,6 @@ orbital GuestSessionOrbital {
   }
 
   trait GuestPlan = Seed.traits.MockSeed {
-    config {
-      seedTargets: []
-    }
     listens {
       GuestPlanStream.CORPUS_IS -> CORPUS_IS
       GuestSession.GUEST_PLAN -> DATASET_PLAN with { program: ?program, nowMs: ?nowMs }
@@ -830,7 +830,9 @@ orbital GuestSessionOrbital {
           (do
             (program/dispatch (str/concat ?orbital "..$MOUNT") {} { guest: ?guest, wire: true, client: false, orbital: ?orbital, event: "$MOUNT", mount: [], clientId: @entity.guestViewer } { emit: { failure: GUEST_STEP_FAILED } })
             (program/dispatch (str/concat ?orbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: ?guest, wire: true, client: false, orbital: ?orbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_STEP_FAILED } })
-            (emit GUEST_LEG_AGAIN { guest: ?guest, leg: ?leg, orbital: ?orbital, body: ?body })))
+            (set @entity.guestLegHeld ?leg)
+            (set @entity.guestLegHeldOrbital ?orbital)
+            (set @entity.guestLegHeldBody ?body)))
       GUEST_LEG -> live when (and (= ?guest @entity.guestHandle) (= @entity.guestPendingToken "") (or (= @entity.guestPersona "") (= @entity.guestPersonaTrait "") (= (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" "") @entity.guestViewer)))
         (set @entity.guestViewer (object/get (default (json/parse ?body GuestLegBody) {}) "clientId" ""))
         (set @entity.guestViewerOrbital ?orbital)
@@ -891,10 +893,12 @@ orbital GuestSessionOrbital {
           } { emit: { success: GUEST_LEG_ANSWERED, failure: GUEST_LEG_FAILED } }))
       GUEST_VIEWER_SIGNED -> live when (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))
         (set @entity.guestViewerActing false)
+        (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody "")))
       GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED")))))
         (set @entity.guestViewerActing true)
       GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
         (set @entity.guestViewerActing false)
+        (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody "")))
         (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default (object/get (default (as ?value GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) })
       GUEST_LEG -> live when (!= ?guest @entity.guestHandle)
         (emit GUEST_LEG_DONE { guest: ?guest, leg: ?leg, error: "The guest this leg was sent to is closed" })
@@ -1050,7 +1054,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_PAINTS { guest: @entity.guestHandle, route: @entity.guestRoute, page: @entity.guestPage, paints: @entity.guestPaints, seq: @entity.guestPaintSeq })
         (when (> (array/len (default ?value.hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?value.hostAsks []) }))
         (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?value.emitted []) }))
-        (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (when (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
+        (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (when (!= @entity.guestLegHeld "") (do (emit GUEST_LEG_AGAIN { guest: @entity.guestHandle, leg: @entity.guestLegHeld, orbital: @entity.guestLegHeldOrbital, body: @entity.guestLegHeldBody }) (set @entity.guestLegHeld "") (set @entity.guestLegHeldOrbital "") (set @entity.guestLegHeldBody ""))) (when (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
         (when (and @entity.guestPersonaActing (array/some (default ?value.emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestPersonaActing false) (emit GUEST_PERSONA_ACTED { value: { emitted: (default ?value.emitted []) } })))
         (let ((mine : [GuestHostDispatch] (array/filter (default ?value.dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
           (when (and @config.split (> (array/len @mine) 0)) (emit GUEST_DISPATCHED { guest: @entity.guestHandle, dispatches: @mine })))

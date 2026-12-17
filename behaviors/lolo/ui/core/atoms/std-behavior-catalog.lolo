@@ -177,6 +177,7 @@ orbital BehaviorCatalogOrbital {
 
   trait BehaviorCatalogData -> @rebindable BehaviorCatalogView {
     config {
+      stepOwner : "viewer" | "program" | "row" = viewer
       scope : [string] = ["almadar-std/ui/core"]
         @label "Where to look"
         @description "Registry folders (`<prefix>/<topic>[/<tier>]`) the catalog lists."
@@ -219,7 +220,23 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
-      INIT -> loading when (and @config.loadOnInit @config.prefetch)
+      INIT -> ready when (and (= @entity.status "ready") (> (array/len @entity.entries) 0))
+        (set @entity.topicPackage @config.startPackage)
+        (set @entity.topic @config.startTopic)
+        (set @entity.rows (array/map (array/filter @entity.entries (fn e (or (= @config.startTopic "") (and (= @e.package @config.startPackage) (= @e.topic @config.startTopic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
+        (emit CATALOG_SETTLED {})
+        (emit CATALOG_TOPICS { topics: @entity.topics })
+        (when @config.prefetch (emit CATALOG_TREE { data: (array/map @entity.entries (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
+        (emit CATALOG_SHOWN {})
+      CATALOG_LOAD -> ready when (and (= @entity.status "ready") (> (array/len @entity.entries) 0))
+        (set @entity.topicPackage @config.startPackage)
+        (set @entity.topic @config.startTopic)
+        (set @entity.rows (array/map (array/filter @entity.entries (fn e (or (= @config.startTopic "") (and (= @e.package @config.startPackage) (= @e.topic @config.startTopic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
+        (emit CATALOG_SETTLED {})
+        (emit CATALOG_TOPICS { topics: @entity.topics })
+        (when @config.prefetch (emit CATALOG_TREE { data: (array/map @entity.entries (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
+        (emit CATALOG_SHOWN {})
+      INIT -> loading when (and @config.loadOnInit @config.prefetch (not (and (= @entity.status "ready") (> (array/len @entity.entries) 0))))
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
         (set @entity.status loading)
@@ -230,7 +247,7 @@ orbital BehaviorCatalogOrbital {
           key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
-      INIT -> loading when (and @config.loadOnInit (not @config.prefetch))
+      INIT -> loading when (and @config.loadOnInit (not @config.prefetch) (not (and (= @entity.status "ready") (> (array/len @entity.entries) 0))))
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
         (set @entity.status loading)
@@ -240,12 +257,12 @@ orbital BehaviorCatalogOrbital {
           key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
-      INIT -> loading when (not @config.loadOnInit)
+      INIT -> loading when (and (not @config.loadOnInit) (not (and (= @entity.status "ready") (> (array/len @entity.entries) 0))))
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-      CATALOG_LOAD -> loading when @config.prefetch
+      CATALOG_LOAD -> loading when (and @config.prefetch (not (and (= @entity.status "ready") (> (array/len @entity.entries) 0))))
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
         (set @entity.status loading)
@@ -256,7 +273,7 @@ orbital BehaviorCatalogOrbital {
           key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
-      CATALOG_LOAD -> loading when (not @config.prefetch)
+      CATALOG_LOAD -> loading when (and (not @config.prefetch) (not (and (= @entity.status "ready") (> (array/len @entity.entries) 0))))
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
         (set @entity.status loading)
@@ -278,7 +295,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.rows (array/map (array/filter ?value (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (set @entity.topics (array/map (array/unique (array/map ?value (fn e { package: @e.package, topic: @e.topic }))) (fn t { package: @t.package, topic: @t.topic, count: (array/count ?value (fn e (and (= @e.package @t.package) (= @e.topic @t.topic)))) })))
+        (set @entity.topics (let ((groups (array/groupBy ?value (fn e (str/concat @e.package "|" @e.topic))))) (array/map (object/keys @groups) (fn k (let ((g (object/get @groups @k [])) (f (default (array/first (object/get @groups @k [])) { package: "", topic: "" }))) { package: @f.package, topic: @f.topic, count: (array/len @g) })))))
         (emit CATALOG_TOPICS { topics: @entity.topics })
         (when @config.prefetch (emit CATALOG_TREE { data: (array/map ?value (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
         (emit CATALOG_SHOWN {})
@@ -306,6 +323,10 @@ orbital BehaviorCatalogOrbital {
         (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> ready
         (emit CATALOG_TOPICS { topics: @entity.topics })
+        (emit CATALOG_SHOWN {})
+      CATALOG_LOAD -> ready
+        (emit CATALOG_TOPICS { topics: @entity.topics })
+        (when @config.prefetch (emit CATALOG_TREE { data: (array/map @entity.entries (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
         (emit CATALOG_SHOWN {})
       SEARCH -> ready when (= ?searchTerm "")
         (set @entity.query "")
@@ -364,7 +385,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.error ?detail)
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?detail) })
+        (emit CATALOG_NOTICE { notice: "searchFailed", detail: ?detail })
         (emit CATALOG_SHOWN {})
       INIT -> loading
         (set @entity.status loading)
@@ -385,19 +406,19 @@ orbital BehaviorCatalogOrbital {
         (set @entity.error ?detail)
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?detail) })
+        (emit CATALOG_NOTICE { notice: "searchFailed", detail: ?detail })
         (emit CATALOG_SHOWN {})
       EMBEDDED -> ready when (= (array/len ?embeddings) 0)
         (set @entity.error "The model returned no embedding")
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (i18n/t "searchNoEmbedding") })
+        (emit CATALOG_NOTICE { notice: "noEmbedding", detail: "" })
         (emit CATALOG_SHOWN {})
       SEARCH_FAILED -> ready
         (set @entity.error ?message)
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?message) })
+        (emit CATALOG_NOTICE { notice: "searchFailed", detail: ?message })
         (emit CATALOG_SHOWN {})
     }
 
@@ -434,7 +455,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.knobs [])
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (str/concat "Details failed: " ?error) })
+        (emit CATALOG_NOTICE { notice: "detailsFailed", detail: ?error })
         (emit CATALOG_SHOWN {})
     }
 
@@ -481,6 +502,11 @@ orbital BehaviorCatalogOrbital {
       CATALOG_SHOWN
       CATALOG_SETTLED
         @tier "internal"
+      CATALOG_NOTICE -> external {
+        notice : "noEmbedding" | "searchFailed" | "detailsFailed"!
+        detail : string!
+      }
+        @description "A search or details read failed: the message to tell the person."
       CATALOG_TREE -> external {
         data : [BehaviorCatalogLeaf]!
       }
@@ -589,7 +615,7 @@ orbital BehaviorCatalogOrbital {
         @synonyms "filter by topic, pick category, browse topic"
       RETRY
       CATALOG_LOAD
-        @description "List the folders now: the start a catalog mounted with loadOnInit off waits for; heard only while it has not listed yet."
+        @description "List the folders now: the start a catalog mounted with loadOnInit off waits for; once listed it announces the listing again without reading."
         @synonyms "load the catalog, start listing"
       SCOPE {
         paths : [string]!
@@ -643,6 +669,12 @@ orbital BehaviorCatalogOrbital {
     state idle {
       INIT -> idle
         (emit DRAW {})
+      NOTICE -> idle when (= ?notice "noEmbedding")
+        (notify error (i18n/t "searchNoEmbedding"))
+      NOTICE -> idle when (= ?notice "searchFailed")
+        (notify error (str/concat (i18n/t "searchFailed") " " ?detail))
+      NOTICE -> idle when (= ?notice "detailsFailed")
+        (notify error (str/concat (i18n/t "detailsFailed") " " ?detail))
       DRAW -> idle when (= @entity.status loading)
         (render-ui main <loading-state message={@entity.loadingMessage} />)
       DRAW -> idle when (and (= @entity.status failed) (= @config.look chips))
@@ -796,7 +828,12 @@ orbital BehaviorCatalogOrbital {
     listens {
       BehaviorCatalogData.CATALOG_SHOWN -> DRAW
       BehaviorCatalogData.CATALOG_SETTLED -> DRAW
+      BehaviorCatalogData.CATALOG_NOTICE -> NOTICE
       DRAW { }
+      NOTICE {
+        notice : "noEmbedding" | "searchFailed" | "detailsFailed"!
+        detail : string!
+      }
       SEARCH {
         searchTerm : string!
       }

@@ -49,12 +49,18 @@ orbital StorageOrbital {
   }
 
   trait StorageSigner = SigV4.traits.SigV4Signer {
+    config {
+      stepOwner: program
+    }
     listens {
       StorageCall.STORAGE_SIGV4 -> SIGV4_SIGN
     }
   }
 
   trait StorageKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     events {
       HTTP_SEND: STORAGE_NET_SEND
       HTTP_CANCEL: STORAGE_NET_CANCEL
@@ -75,6 +81,7 @@ orbital StorageOrbital {
       HTTP_FAILED: STORAGE_NET_FAILED
     }
     config {
+      stepOwner: program
       host: { anchor: { env: "STORAGE_S3_HOST" } }
       port: 443
       tls: true
@@ -99,13 +106,14 @@ orbital StorageOrbital {
       TIMER_DUE: STORAGE_CLOCK_TIMER_DUE
     }
     config {
+      stepOwner: program
       timeoutMs: 300000
       cancelOnDeadline: false
     }
     listens {
       StorageCall.STORAGE_HTTP_SEND -> STORAGE_CLOCK_START per @payload.key with { key: (as ?key CallKey) }
       StorageHttp.STORAGE_NET_REPLIED -> STORAGE_CLOCK_SUCCEEDED per @payload.key with { key: (as ?key CallKey) }
-      StorageHttp.STORAGE_NET_FAILED -> STORAGE_CLOCK_FAILED per @payload.key with { key: (as ?key CallKey), error: ?error }
+      StorageHttp.STORAGE_NET_FAILED -> STORAGE_CLOCK_FAILED per @payload.key with { key: (as ?key CallKey), error: ?error } when (!= (default ?key "") "")
     }
   }
 
@@ -123,6 +131,7 @@ orbital StorageOrbital {
       TIMER_DUE: STORAGE_RUN_TIMER_DUE
     }
     config {
+      stepOwner: program
       maxAttempts: 3
       baseDelayMs: 100
       multiplier: 2
@@ -526,6 +535,7 @@ orbital StorageOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = viewer
       bucket : string = ""
         @label "Default bucket"
         @description "The bucket used when an action names none."
@@ -673,6 +683,7 @@ orbital StorageOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       tls : boolean = true
         @label "TLS"
         @description "True addresses https, false http; it and the port knob build the host header the request is signed with, so they must equal the StorageHttp tls and port."
@@ -1156,13 +1167,14 @@ orbital StorageOrbital {
       StorageHttp.STORAGE_NET_REPLIED -> STORAGE_DOWNLOAD_REPLIED per @payload.key with { status: ?status, headers: ?headers, body: (bytes/to-base64 ?body), key: ?key } when (str/startsWith ?key "download:")
       StorageHttp.STORAGE_NET_REPLIED -> STORAGE_LIST_REPLIED per @payload.key with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key } when (str/startsWith ?key "list:")
       StorageHttp.STORAGE_NET_REPLIED -> STORAGE_DELETE_REPLIED per @payload.key with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key } when (str/startsWith ?key "delete:")
-      StorageHttp.STORAGE_NET_FAILED -> STORAGE_HTTP_FAILED per @payload.key with { error: ?error, kind: ?kind, key: ?key }
+      StorageHttp.STORAGE_NET_FAILED -> STORAGE_HTTP_FAILED per @payload.key with { error: ?error, kind: ?kind, key: ?key } when (!= (default ?key "") "")
       StorageTimeout.STORAGE_CLOCK_TIMED_OUT -> STORAGE_HTTP_FAILED per @payload.key with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
       StorageRetry.STORAGE_RUN_ATTEMPT -> STORAGE_ATTEMPT per @payload.key
       StorageRetry.STORAGE_RUN_GAVE_UP -> STORAGE_GAVE_UP per @payload.key
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       pathPrefix : string = ""
         @label "Path prefix"
         @description "A path every request and url sits under, for an S3-compatible service served below a path (for example /s3); empty for AWS."

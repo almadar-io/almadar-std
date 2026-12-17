@@ -663,6 +663,12 @@ orbital BehaviorPlayground {
     state idle {
       INIT -> idle
         (render-ui main { type: typography, content: "Loading the catalog", variant: caption, color: muted, className: "px-3" })
+      NOTICE -> idle when (= ?notice "noEmbedding")
+        (notify error (i18n/t "searchNoEmbedding"))
+      NOTICE -> idle when (= ?notice "searchFailed")
+        (notify error (str/concat (i18n/t "searchFailed") " " ?detail))
+      NOTICE -> idle when (= ?notice "detailsFailed")
+        (notify error (str/concat (i18n/t "detailsFailed") " " ?detail))
       TOPICS_COUNTED -> idle
         (set @entity.topics ?topics)
         (render-ui main { type: typography, content: (str/concat (array/sum (array/map ?topics (fn t @t.count))) " behaviors · " (array/len ?topics) " topics"), variant: caption, color: muted, className: "px-3" })
@@ -675,6 +681,11 @@ orbital BehaviorPlayground {
 
     listens {
       BehaviorCatalogData.CATALOG_TOPICS -> TOPICS_COUNTED
+      BehaviorCatalogData.CATALOG_NOTICE -> NOTICE
+      NOTICE {
+        notice : "noEmbedding" | "searchFailed" | "detailsFailed"!
+        detail : string!
+      }
       PlaygroundStage.STATUS -> STATUS
       TOPICS_COUNTED {
         topics : [PlaygroundTopic]!

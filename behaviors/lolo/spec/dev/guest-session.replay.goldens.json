@@ -10570,7 +10570,7 @@
                       "type": "drawer",
                       "isOpen": true,
                       "modal": false,
-                      "title": "Trace · this behavior",
+                      "title": "Trace \u00b7 this behavior",
                       "position": "right",
                       "width": "min(520px, 92vw)",
                       "closeEvent": "GUEST_TRACE_CLOSED",
@@ -10815,7 +10815,7 @@
                                       "variant": "caption",
                                       "color": "muted",
                                       "className": "break-all",
-                                      "content": "••••1234"
+                                      "content": "\u2022\u2022\u2022\u20221234"
                                     },
                                     {
                                       "type": "button",
@@ -10941,7 +10941,7 @@
                                       "variant": "caption",
                                       "color": "muted",
                                       "className": "break-all",
-                                      "content": "••••abcd"
+                                      "content": "\u2022\u2022\u2022\u2022abcd"
                                     },
                                     {
                                       "type": "button",
@@ -10995,7 +10995,7 @@
                                   "type": "typography",
                                   "variant": "caption",
                                   "color": "muted",
-                                  "content": "slot-x — its name is only known at run time"
+                                  "content": "slot-x \u2014 its name is only known at run time"
                                 }
                               ]
                             },
@@ -11154,7 +11154,7 @@
                                           "type": "badge",
                                           "variant": "neutral",
                                           "size": "sm",
-                                          "label": "×3"
+                                          "label": "\u00d73"
                                         }
                                       ]
                                     },
@@ -11354,7 +11354,7 @@
                       "type": "drawer",
                       "isOpen": true,
                       "modal": false,
-                      "title": "Trace · this behavior",
+                      "title": "Trace \u00b7 this behavior",
                       "position": "right",
                       "width": "min(520px, 92vw)",
                       "closeEvent": "GUEST_TRACE_CLOSED",
@@ -11599,7 +11599,7 @@
                                       "variant": "caption",
                                       "color": "muted",
                                       "className": "break-all",
-                                      "content": "••••1234"
+                                      "content": "\u2022\u2022\u2022\u20221234"
                                     },
                                     null
                                   ]
@@ -11835,7 +11835,7 @@
                       "type": "drawer",
                       "isOpen": true,
                       "modal": false,
-                      "title": "Trace · this behavior",
+                      "title": "Trace \u00b7 this behavior",
                       "position": "right",
                       "width": "min(520px, 92vw)",
                       "closeEvent": "GUEST_TRACE_CLOSED",
@@ -13969,7 +13969,16 @@
                         "type": "program/dispatch"
                       },
                       {
-                        "type": "emit"
+                        "type": "program/dispatch"
+                      },
+                      {
+                        "type": "set"
+                      },
+                      {
+                        "type": "set"
+                      },
+                      {
+                        "type": "set"
                       }
                     ]
                   }
@@ -13978,15 +13987,12 @@
             ],
             "entity": {
               "guestViewer": "tab-1",
-              "guestViewerOrbital": "RasmPanel"
+              "guestViewerOrbital": "RasmPanel",
+              "guestLegHeld": "guest-1:0:1",
+              "guestLegHeldOrbital": "RasmPanel"
             },
-            "emits": [
-              {
-                "event": "GUEST_LEG_AGAIN",
-                "payload": {
-                  "leg": "guest-1:0:1"
-                }
-              }
+            "neverEmits": [
+              "GUEST_LEG_AGAIN"
             ]
           },
           "session": "guest-plan"
@@ -21244,6 +21250,238 @@
           "session": "guest-plan"
         }
       ]
+    },
+    {
+      "id": "the-guest-plan-plans-every-mock-record-of-the-program",
+      "steps": [
+        {
+          "trait": "GuestPlan",
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Timer",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "label",
+                        "type": "string"
+                      }
+                    ],
+                    "collection": "timers",
+                    "instances": [
+                      {
+                        "id": "T-1",
+                        "label": "One"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "count": 3,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "rows": [
+                    {
+                      "entity": "Timer",
+                      "rows": [
+                        {
+                          "id": "T-1",
+                          "label": "One"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "emitCounts": {
+              "DATASET_PLANNED": 1
+            },
+            "neverEmits": [
+              "DATASET_FAILED",
+              "DATASET_DONE"
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-program-with-no-mock-data-plans-no-rows",
+      "steps": [
+        {
+          "trait": "GuestPlan",
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Bare",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      }
+                    ],
+                    "collection": "bares"
+                  }
+                }
+              ]
+            },
+            "count": 3,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "rows": []
+                }
+              }
+            ],
+            "emitCounts": {
+              "DATASET_PLANNED": 1
+            },
+            "neverEmits": [
+              "DATASET_FAILED",
+              "DATASET_DONE"
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "split-a-viewer-sign-in-that-signed-in-replays-the-held-leg",
+      "config": {
+        "split": true
+      },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_VIEWER_SIGNED",
+          "payload": {
+            "value": {
+              "success": true,
+              "emittedEvents": [
+                {
+                  "event": "PERSONA_SIGNED_IN",
+                  "payload": {
+                    "subject": "u2"
+                  }
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestPaints": [],
+            "guestError": "",
+            "guestPersona": "u1",
+            "guestPersonaTrait": "DevLoginDevPersonas",
+            "guestViewer": "tab-1",
+            "guestViewerOrbital": "RasmPanel",
+            "guestLegHeld": "guest-1:0:1",
+            "guestLegHeldOrbital": "RasmPanel",
+            "guestLegHeldBody": "{\"event\":\"INIT\",\"clientId\":\"tab-1\",\"route\":\"/\",\"mount\":[]}"
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "entity": {
+              "guestLegHeld": "",
+              "guestLegHeldOrbital": "",
+              "guestLegHeldBody": "",
+              "guestViewerActing": false
+            },
+            "emits": [
+              {
+                "event": "GUEST_LEG_AGAIN",
+                "payload": {
+                  "guest": "guest-1",
+                  "leg": "guest-1:0:1",
+                  "orbital": "RasmPanel"
+                }
+              }
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-viewer-sign-in-with-no-held-leg-replays-nothing",
+      "config": {
+        "split": true
+      },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_VIEWER_SIGNED",
+          "payload": {
+            "value": {
+              "success": true,
+              "emittedEvents": [
+                {
+                  "event": "PERSONA_SIGNED_IN",
+                  "payload": {
+                    "subject": "u2"
+                  }
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestPaints": [],
+            "guestError": "",
+            "guestPersona": "u1",
+            "guestPersonaTrait": "DevLoginDevPersonas",
+            "guestViewer": "tab-1",
+            "guestViewerOrbital": "RasmPanel"
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "neverEmits": [
+              "GUEST_LEG_AGAIN"
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
     }
   ]
 }

@@ -169,7 +169,25 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 - **G-STD-702** [mechanical] — A `.lolo` run program driving std-load-ramp never ends after `LOAD_DONE`: it prints `stress: done` and stays up, so every ramp run on 2026-12-16 was killed by hand. The ramp stops its users before it finishes, so something it or std-load-user started stays live (a stream key, a think timer or a keyed HTTP client row). Owner: std-load-ramp and std-load-user. Reproduce: `orb run ~/.almadar/stress/stress-run-erlang-anon.lolo` and wait past the done line. Prevention rung: (3) verifiers, a goldens case that a finished ramp leaves no open key or timer. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-713`
+Next code: `G-STD-716`
+
+- **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
+  Severity: high.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
+
+- **G-STD-714** [mechanical] — The launchpad's system-stats meter ticks every 3 s for the life of the server with no viewer: `LaunchpadHome` INIT emits `STATS_START` (dev/organisms/std-launchpad.lolo:784) and nothing emits `STATS_STOP`; each tick runs about 10 dispatches (SystemStatsMeter, OrbStatsReader, OrbProcessSample) plus their info log lines. Owner: almadar-std (std-launchpad, std-system-stats). Reproduce: idle :4795, count `SystemStatsMeter` lines in ~/.almadar/launchpad/launchpad-erlang.err.log. Prevention rung: verifiers (idle CPU of a served program).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-715** [mechanical] — `orb profile launchpad` measures whatever the URL paints, so against a launchpad that needs sign-in it silently profiles the sign-in card for every catalog page (2026-12-17: an "about 1 s busy" baseline of three behavior pages was the login form); it has no sign-in step and no check that the page it measures is the behavior. Owner: std-orb-profile. Reproduce: `orb profile launchpad --base http://127.0.0.1:4795 --limit 1 --cpu` against the erlang launchpad, then screenshot the same URL. Prevention rung: verifiers (the profile asserts the measured page shows the behavior).
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
 - **G-STD-712** [mechanical] — An atom answer shaped for the wire (`status` + `body : string` written by `json/stringify`) is read in process by sibling atoms that `json/parse` the body back: the json round trip CLAUDE.md bans, across events. Occurrences: std-dev-personas `PERSONAS_ANSWERED` (inbound `personas`, spec/auth/dev-personas.lolo) parsed by std-dev-persona-picker (LIST_ANSWERED, `PersonaListReply`) and by std-guest-session lines 682/686 (`GuestPersonasReply`, while its `SEED_PERSONAS` sibling branch reads the same shape typed with `as`); std-orb-mcp lines 318/326 parse `body` of `COMPLETE_ANSWERED`/`TEST_ANSWERED` as `McpJson`. Found by the P-086 Phase 7 scan of std atoms that parse kernel answers (none parse a `program/*` answer; these are atom answers). Owner: std (the answer contract gains the typed reply the in-process readers use; the HTTP body stays the wire text). Prevention rung: (2) `orb validate` (a string field every emitter fills by `json/stringify` and every reader `json/parse`s).
   Severity: low.

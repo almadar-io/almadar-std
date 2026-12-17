@@ -4,7 +4,7 @@ app std-orb-lint-program-step-write [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-program-step-write — the `orb lint program-step-write <file>` command (G-CROSS-812). A step of the program session has no viewer: under EXEC-FIELD-1 a `persist update|upsert` that changes a field not declared `@update server` meets the entity's `@update` with the anonymous viewer, so when every `or` arm of that `@update` reads a viewer fact (@user or @held, the arm shape ORB_S_ANONYMOUS_ADMITTED reads) the write is denied on every run, and validate passed it. The rule reports [ORB_T_PROGRAM_STEP_WRITE_DENIED] for such a persist in a transition of a trait that has a `[background]` tick, reached from that tick (an interval or cron tick; a state timeout or deadline tick fires in the session that armed it, EXEC-TICK-9, and is not read) through the events the tick and each reached transition produce (an `emit`, or the `emit` map of a fetch, persist, call-service or program/eval) heard by a transition of the same trait, by a transition a trait of another orbital or trait routes the tick's own event to with `Source.EVENT -> TRIGGER` (one routed hop; an event a reached transition of another trait emits is not followed, because a keyed call's completion runs for the session that asked), or of a trait whose `stepOwner` config knob defaults to `program` (every transition of it). A persist batch is read through its literal ops (`create`, `update`, `upsert`, `delete`) or the op a `(array/map <rows> (fn w <op>))` builds. An entity that states `@update none` admits the program's own step (EXEC-FIELD-6), so its writes are not reported. A data literal it cannot read to its field names (not an object, or an `object/set` chain ending in one, with literal keys), a persist create (tested by `@create` alone), an entity with no `@update` predicate or one that states `@update anyone`, and a step reached only through a second routed hop are not reported. A viewer step (a trait on a routed page that no background tick reaches and that does not state the `stepOwner` program) is also reported [ORB_T_VIEWER_STEP_NONE_WAIVED] when it persists (create, update, upsert, delete, read) or fetches an entity whose operation states `none` with no predicate: under EXEC-FIELD-6 `none` admits nobody but the program. Clean answers `lint program-step-write: clean` (status 200, exit 0); findings answer status 500 (exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-program-step-write — the `orb lint program-step-write <file>` command (G-CROSS-812). A step of the program session has no viewer: under EXEC-FIELD-1 a `persist update|upsert` that changes a field not declared `@update server` meets the entity's `@update` with the anonymous viewer, so when every `or` arm of that `@update` reads a viewer fact (@user or @held, the arm shape ORB_S_ANONYMOUS_ADMITTED reads) the write is denied on every run, and validate passed it. The rule reports [ORB_T_PROGRAM_STEP_WRITE_DENIED] for such a persist in a transition of a trait that has a `[background]` tick, reached from that tick (an interval or cron tick; a state timeout or deadline tick fires in the session that armed it, EXEC-TICK-9, and is not read) through the events the tick and each reached transition produce (an `emit`, or the `emit` map of a fetch, persist, call-service or program/eval) heard by a transition of the same trait, by a transition a trait of another orbital or trait routes the tick's own event to with `Source.EVENT -> TRIGGER` (one routed hop; an event a reached transition of another trait emits is not followed, because a keyed call's completion runs for the session that asked), or of a trait whose `stepOwner` config knob defaults to `program` (every transition of it). A persist batch is read through its literal ops (`create`, `update`, `upsert`, `delete`) or the op a `(array/map <rows> (fn w <op>))` builds. An entity that states `@update none` admits the program's own step (EXEC-FIELD-6), so its writes are not reported. A data literal it cannot read to its field names (not an object, or an `object/set` chain ending in one, with literal keys), a persist create (tested by `@create` alone), an entity with no `@update` predicate or one that states `@update anyone`, and a step reached only through a second routed hop are not reported. A viewer step (a trait on a routed page that no background tick reaches and that does not state the `stepOwner` program; a trait mounted only on protocol pages (`boot`, `http` and the other endpoint pages), which the program session steps by EXEC-OWNER-1 and EXEC-FIELD-1 unless it states the `viewer` owner, is not one, nor is a delivery into it) is also reported [ORB_T_VIEWER_STEP_NONE_WAIVED] when it persists (create, update, upsert, delete, read) or fetches an entity whose operation states `none` with no predicate: under EXEC-FIELD-6 `none` admits nobody but the program. Clean answers `lint program-step-write: clean` (status 200, exit 0); findings answer status 500 (exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-program-step-write"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -23,7 +23,7 @@ type PwMachine = { transitions : [PwTrans] }
 type PwSrc = { kind : string, trait : string }
 type PwLis = { event : string, triggers : string, source : PwSrc }
 type PwEdge = { from : string, to : string }
-type PwTrait = { name : string, stateMachine : PwMachine, ticks : [PwTick], listens : [PwLis], config : Map string PwObj }
+type PwTrait = { name : string, dispatch : string, stateMachine : PwMachine, ticks : [PwTick], listens : [PwLis], config : Map string PwObj }
 type PwRef = { ref : string }
 type PwPage = { name : string, protocol : string, traits : [PwRef] }
 type PwOrbital = { name : string, entity : PwEnt, auxiliaryEntities : [PwEnt], traits : [PwTrait], pages : [PwPage] }
@@ -31,6 +31,7 @@ type PwProgram = { orbitals : [PwOrbital]! }
 type PwRaw = { ev : string!, eff : PwVal!, tick : boolean! }
 type PwUnit = { tk : string!, tn : string!, on : string!, ev : string!, tick : boolean!, prog : boolean!, rt : boolean!, out : [string]!, ps : [PwList]!, fs : [string]! }
 type PwWalk = { node : PwVal!, keys : [string]!, open : boolean!, done : boolean! }
+type PwView = { seen : Map string boolean!, front : [number]!, all : [number]!, done : boolean! }
 type PwReach = { evs : Map string boolean!, hit : [number]!, done : boolean! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
@@ -45,6 +46,7 @@ orbital OrbLintProgramStepWriteOrbital {
     findings : [OrbFinding] = []
     units : [PwUnit] = []
     reached : [number] = []
+    viewers : [number] = []
     vfindings : [OrbFinding] = []
     edges : [PwEdge] = []
   }
@@ -64,7 +66,7 @@ orbital OrbLintProgramStepWriteOrbital {
      (let ((t : PwTrait (default (array/nth @trs @ti) @ntr)))
       (let ((trans : [PwTrans] (object/get (object/get @t "stateMachine" {}) "transitions" []))
             (bg : [PwTick] (array/filter (object/get @t "ticks" []) (fn k (and (= (object/get @k "runsInBackground" false) true) (not (object/has @k "afterEntryMs")) (not (object/has @k "at"))))))
-            (prog : boolean (= (object/get (object/get (object/get @t "config" {}) "stepOwner" {}) "default" "") "program")) (rt : boolean (array/includes @rtn (object/get @t "name" ""))))
+            (prog : boolean (= (object/get (object/get (object/get @t "config" {}) "stepOwner" {}) "default" "") "program")) (rt : boolean (or (array/includes @rtn (object/get @t "name" "")) (= (object/get @t "dispatch" "") "client"))))
        (if (and (= (array/len @bg) 0) (not @prog) (not @rt) (= (array/len (array/filter (object/get @t "listens" []) (fn l (= (object/get (object/get @l "source" {}) "kind" "") "trait")))) 0)) []
         (let ((raws : [PwRaw] (array/concat
                     (array/map @bg (fn k (let ((r : PwRaw { ev: "", eff: (object/get @k "effects" @npw), tick: true })) @r)))
@@ -109,6 +111,23 @@ orbital OrbLintProgramStepWriteOrbital {
       (let ((hit : [number] (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (not (object/get @u "tick")) (or (object/get @u "prog") (object/has @evs (str/concat (object/get @u "tk") "|" (object/get @u "ev"))))))))))
        (let ((evs2 : Map string boolean (object/merge @evs (object/fromEntries (array/map (array/flatten (array/map @hit (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (array/map (object/get @u "out") (fn e (str/concat (object/get @u "tk") "|" @e))))))) (fn s [@s, true]))))))
         (let ((nx : PwReach { evs: @evs2, hit: @hit, done: (= (array/len (object/keys @evs2)) (array/len (object/keys @evs))) })) @nx))))))) "hit"))))
+        (set @entity.viewers (let ((us : [PwUnit] @entity.units) (eds : [PwEdge] @entity.edges) (orbs : [PwOrbital] (object/get @payload.program "orbitals" [])) (nu : PwUnit { tk: "", tn: "", on: "", ev: "", tick: false, prog: false, rt: false, out: [], ps: [], fs: [] }))
+ (let ((allPg : [PwPage] (array/flatten (array/map @orbs (fn o (object/get @o "pages" [])))))
+       (allTr : [PwTrait] (array/flatten (array/map @orbs (fn o (object/get @o "traits" [])))))
+       (rn : [string] (array/flatten (array/map (array/filter @allPg (fn pg (not (object/has @pg "protocol")))) (fn pg (array/map (object/get @pg "traits" []) (fn tr (object/get @tr "ref" "")))))))
+       (bootN : [string] (array/filter (array/flatten (array/map (array/filter @allPg (fn pg (object/has @pg "protocol"))) (fn pg (array/map (object/get @pg "traits" []) (fn tr (object/get @tr "ref" "")))))) (fn n (and (not (array/includes @rn @n)) (not (array/some @allTr (fn t (and (= (object/get @t "name" "") @n) (= (object/get (object/get (object/get @t "config" {}) "stepOwner" {}) "default" "") "viewer")))))))))
+       (edgeIdx : Map string [PwEdge] (array/groupBy @eds (fn g (default (object/get @g "from") ""))))
+       (cand : [number] (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (not (object/get @u "prog")) (not (object/get @u "tick")) (not (array/includes @bootN (object/get @u "tn"))))))))
+       (seed : [number] (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (object/get @u "rt") (not (object/get @u "prog")) (not (object/get @u "tick")) (not (array/includes @bootN (object/get @u "tn")))))))))
+  (let ((unitIdx : Map string [number] (array/groupBy @cand (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (str/concat (object/get @u "tk") "|" (object/get @u "ev"))))))
+        (init : PwView { seen: (object/fromEntries (array/map @seed (fn ui [(str/concat "" @ui), true]))), front: @seed, all: @seed, done: false }))
+   (object/get (array/reduce (array/range 0 (+ (array/len @us) 1)) @init
+    (fn (acc i)
+     (if (object/get @acc "done") @acc
+      (let ((seen : Map string boolean (object/get @acc "seen")) (front : [number] (object/get @acc "front")))
+       (let ((keys : [string] (array/flatten (array/map @front (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (array/flatten (array/map (object/get @u "out") (fn e (array/concat [(str/concat (object/get @u "tk") "|" @e)] (array/map (object/get @edgeIdx (str/concat (object/get @u "tn") "|" @e) []) (fn g (default (object/get @g "to") "")))))))))))))
+        (let ((fresh : [number] (array/unique (array/filter (array/flatten (array/map @keys (fn k (object/get @unitIdx @k [])))) (fn ui (not (object/has @seen (str/concat "" @ui))))))))
+         (let ((nx : PwView { seen: (object/merge @seen (object/fromEntries (array/map @fresh (fn ui [(str/concat "" @ui), true])))), front: @fresh, all: (array/concat (object/get @acc "all") @fresh), done: (= (array/len @fresh) 0) })) @nx))))))) "all")))))
         (set @entity.findings (let ((orbs : [PwOrbital] (object/get @payload.program "orbitals" [])) (us : [PwUnit] @entity.units) (nstr : [string] []) (nu : PwUnit { tk: "", tn: "", on: "", ev: "", tick: false, prog: false, rt: false, out: [], ps: [], fs: [] }) (nent : PwEnt { name: "" }) (nf : [OrbFinding] []))
  (let ((defs : [PwEnt] (array/flatten (array/map @orbs (fn o (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn xe (validate/object @xe))))))))
   (let ((entMap : Map string PwEnt (object/fromEntries (array/map @defs (fn d [(object/get @d "name" ""), @d])))))
@@ -138,7 +157,7 @@ orbital OrbLintProgramStepWriteOrbital {
         (set @entity.vfindings (let ((orbs : [PwOrbital] (object/get @payload.program "orbitals" [])) (us : [PwUnit] @entity.units) (rset : [number] @entity.reached) (nstr : [string] []) (nu : PwUnit { tk: "", tn: "", on: "", ev: "", tick: false, prog: false, rt: false, out: [], ps: [], fs: [] }) (nent : PwEnt { name: "" }) (nf : [OrbFinding] []))
  (let ((defs : [PwEnt] (array/flatten (array/map @orbs (fn o (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn xe (validate/object @xe))))))))
   (let ((entMap : Map string PwEnt (object/fromEntries (array/map @defs (fn d [(object/get @d "name" ""), @d])))))
-   (array/unique (array/flatten (array/map (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (object/get @u "rt") (not (object/get @u "prog")) (not (object/get @u "tick")) (not (array/includes @rset @ui)))))) (fn ui
+   (array/unique (array/flatten (array/map (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (array/includes @entity.viewers @ui) (not (object/get @u "prog")) (not (object/get @u "tick")) (not (array/includes @rset @ui)))))) (fn ui
     (let ((u : PwUnit (default (array/nth @us @ui) @nu)))
      (array/concat
       (array/flatten (array/map (array/unique (object/get @u "fs")) (fn en
