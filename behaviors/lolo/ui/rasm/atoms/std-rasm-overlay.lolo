@@ -35,7 +35,6 @@ orbital RasmOverlayOrbital {
 
     state closed {
       INIT -> open when @config.open
-        (log "DBG overlay INIT open" warn)
         (set @entity.viewW (if @entity.sized @entity.viewW @config.surfaceWidth))
         (set @entity.viewH (if @entity.sized @entity.viewH @config.surfaceHeight))
         (set @entity.fresh true)
@@ -60,7 +59,6 @@ orbital RasmOverlayOrbital {
         (set @entity.viewW ?width)
         (set @entity.viewH ?height)
       RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
-        (log (str/concat "DBG overlay OPEN matched " ?id) warn)
         (set @entity.fresh true)
         (set @entity.enteredMs (time/epoch-ms @now))
         (set @entity.layouts (+ @entity.layouts 1))
@@ -70,6 +68,13 @@ orbital RasmOverlayOrbital {
     }
 
     state open {
+      RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
+        (set @entity.fresh true)
+        (set @entity.enteredMs (time/epoch-ms @now))
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit OVERLAY_LAYOUT { n: @entity.layouts })
+        (emit RASM_VISIBLE { owner: @config.id, shown: @config.contents, hidden: [] })
+        (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_TRAP { owner: @config.id, order: @config.trap }))
       INIT -> open when @config.open
         (set @entity.viewW (if @entity.sized @entity.viewW @config.surfaceWidth))
         (set @entity.viewH (if @entity.sized @entity.viewH @config.surfaceHeight))
@@ -104,15 +109,12 @@ orbital RasmOverlayOrbital {
         (set @entity.layouts (+ @entity.layouts 1))
         (emit OVERLAY_LAYOUT { n: @entity.layouts })
       RASM_OVERLAY_CLOSE -> closed when (= ?id @config.id)
-        (log (str/concat "DBG overlay close matched " ?id) warn)
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_PAINT { origin: "", n: @entity.paints, id: @config.id, z: @config.z, nodes: [] })
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: @config.contents })
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
-        (log "DBG overlay close emits done" warn)
         (set @entity.hasPanel false)
       RASM_OVERLAY_CLOSE -> open when (!= ?id @config.id)
-        (log (str/concat "DBG overlay close MISMATCH got " ?id " want " @config.id) warn)
       RASM_POINTER -> closed when (and (and (= ?id (str/concat @config.id ":scrim")) (= ?kind "up")) @config.dismissOnScrim)
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_PAINT { origin: "", n: @entity.paints, id: @config.id, z: @config.z, nodes: [] })

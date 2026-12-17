@@ -169,7 +169,6 @@ orbital RasmSurfaceOrbital {
       RASM_FOCUS -> dirty
         (set @entity.focused ?id)
       RASM_PAINT -> dirty
-        (when (= ?id "dlg") (log "DBG surface paint dlg" warn))
         (when (!= ?clears null)
           (let ((gone : [string] (array/filter (object/keys @entity.paints) (fn k (str/startsWith @k (default ?clears ""))))))
             (do
@@ -190,8 +189,6 @@ orbital RasmSurfaceOrbital {
             (set @entity.movedMs (time/epoch-ms @now))
             (set @entity.moveSign (* (if (= ?forward false) -1 1) (if (= @entity.dir "rtl") -1 1)))))
         (set @entity.hidden (array/concat (array/filter @entity.hidden (fn h (not (array/includes ?shown @h)))) (array/filter ?hidden (fn h (not (array/includes @entity.hidden @h))))))
-        (log (str/concat "DBG surface visible: hidden=" (json/stringify @entity.hidden)) warn)
-        (log (str/concat "DBG surface dirty visible: hidden=" (json/stringify @entity.hidden)) warn)
         (emit RASM_HIDDEN { ids: @entity.hidden })
       SURFACE_REPAINT -> ready
         (set @entity.drawn { paints: @entity.paints, hidden: @entity.hidden, leaving: @entity.leaving, entering: @entity.entering, movedMs: @entity.movedMs, moveSign: @entity.moveSign, paintOrigins: @entity.paintOrigins, placedIn: @entity.placedIn, origins: @entity.origins, focused: @entity.focused, scrubs: @entity.scrubs })
@@ -397,7 +394,6 @@ orbital RasmSurfaceOrbital {
         (set @entity.scrollY ?offset)
         (emit RASM_PAGE_SCROLLED { offset: ?offset, max: ?max })
       RASM_PLACE -> dirty
-        (when (array/some ?placed (fn p (str/startsWith (default @p.id "") "dlg"))) (log "DBG surface place dlg" warn))
         (set @entity.placedIn (array/reduce ?placed @entity.placedIn (fn acc p (object/set @acc @p.id (default @p.origin "")))))
       RASM_ORIGIN -> dirty when (or (= (default ?origin "") "") (object/has @entity.origins (default ?origin "")))
         (let ((settled (array/reduce (array/range 0 (array/len (object/keys @entity.pendingOrigins))) { o: (object/set @entity.origins ?id { x: ?x, y: ?y, scale: (default ?scale 1), origin: (default ?origin ""), clip: ?clip }), p: (object/omit @entity.pendingOrigins [?id]) } (fn acc i (let ((due (object/filter @acc.p (fn k v (object/has @acc.o @v.origin))))) { o: (object/merge @acc.o @due), p: (object/omit @acc.p (object/keys @due)) })))))
@@ -432,7 +428,6 @@ orbital RasmSurfaceOrbital {
             (set @entity.movedMs (time/epoch-ms @now))
             (set @entity.moveSign (* (if (= ?forward false) -1 1) (if (= @entity.dir "rtl") -1 1)))))
         (set @entity.hidden (array/concat (array/filter @entity.hidden (fn h (not (array/includes ?shown @h)))) (array/filter ?hidden (fn h (not (array/includes @entity.hidden @h))))))
-        (log (str/concat "DBG surface DIRTY visible: owner=" ?owner " shown=" (json/stringify ?shown) " hidden=" (json/stringify @entity.hidden)) warn)
         (emit RASM_HIDDEN { ids: @entity.hidden })
       SURFACE_REPAINT -> ready
         (set @entity.drawn { paints: @entity.paints, hidden: @entity.hidden, leaving: @entity.leaving, entering: @entity.entering, movedMs: @entity.movedMs, moveSign: @entity.moveSign, paintOrigins: @entity.paintOrigins, placedIn: @entity.placedIn, origins: @entity.origins, focused: @entity.focused, scrubs: @entity.scrubs })
