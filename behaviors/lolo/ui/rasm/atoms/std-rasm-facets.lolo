@@ -106,7 +106,7 @@ orbital RasmFacetsOrbital {
                   (emit @config.clear {}))))))
       FACETS_PAINT -> ready when (!= @entity.rect null)
         (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (rtl (= @entity.dir "rtl")) (nc (array/len @entity.chips)) (cv (and @config.clearable (array/some @entity.chips (fn c @c.selected)))) (blank : RasmFacetChip { id: "", label: "", selected: false, group: "", disabled: false }))
-          (let ((lastGroup : string (let ((lc : RasmFacetChip (default (array/nth @entity.chips (- @nc 1)) @blank))) @lc.group)))
+          (let ((lastGroup : string (if (= @nc 0) "" (let ((lc : RasmFacetChip (default (array/nth @entity.chips (- @nc 1)) @blank))) @lc.group))))
             (let ((clearChip : RasmFacetChip { id: "", label: "Clear", labelKey: @config.clearLabel, selected: false, group: @lastGroup, disabled: false }))
               (let ((items : [RasmFacetChip] (array/concat @entity.chips (if @cv [@clearChip] []))))
                 (let ((ni (array/len @items)) (widths : [number] (array/map @items (fn c (+ (* 2 @config.padX) (* (str/len @c.label) @config.charW) (if (!= (default @c.count null) null) (+ @config.countGap (* (str/len (str/concat "" (default @c.count 0))) @config.charW)) 0))))))
