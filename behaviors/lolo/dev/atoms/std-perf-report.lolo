@@ -1,6 +1,6 @@
 app std-perf-report [
   version: "1.0.0",
-  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. The first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures."
+  description: "std-perf-report — writes where the running page spends its time to the server log, window by window, while the host measures it. The host sends PERF_HOST { windowMs, rows } once per window only when a person opened the page in its measuring mode (the web shell: ?perf=1, or ?perf=steps for the per-step table); each row is one host phase it timed (a kernel call, a decode, a scene write, a canvas frame or render, a frame gap, a tap until its paint) with its count, total, median, 95th percentile and maximum in ms. Host timing alone (?perf=1) sends PERF_REPORTED with no steps and traces nothing, so the kernel times are the page's own. With steps (?perf=steps) the first PERF_HOST opens a trace of the page with cost (std-page-trace, cost on: EXEC-COST-1); every traced dispatch is folded into std-trace-cost. Each PERF_HOST then asks the folded table and, with it, sends PERF_REPORTED { window, windowMs, host, steps, unmeasured } to the server trait, which keeps it as a PerfWindow row (perf_windows) and writes it as one info line `perf.report <json>` to the program log; the row is the step's server work, so the step runs on the server where the log is kept, and the table is emptied for the next window. A page opened without the measuring mode receives no PERF_HOST, so nothing is traced, folded or sent. Subject-agnostic: it knows nothing of the page it measures."
 ]
 ;; @capabilities "report where the running page spends its time to the server log"
 uses PageTrace from "std/behaviors/std-page-trace"
@@ -39,11 +39,14 @@ orbital PerfReportOrbital {
     state ready {
       INIT -> ready
       PERF_HOST -> ready
-        (when (not @entity.open) (do (set @entity.open true) (emit PERF_TRACE_OPEN { key: "perf" })))
         (set @entity.windows (+ @entity.windows 1))
         (set @entity.windowMs ?windowMs)
         (set @entity.host ?rows)
-        (emit PERF_COST_ASK { key: "perf" })
+        (if (default ?steps false)
+          (do
+            (when (not @entity.open) (do (set @entity.open true) (emit PERF_TRACE_OPEN { key: "perf" })))
+            (emit PERF_COST_ASK { key: "perf" }))
+          (emit PERF_REPORTED { window: @entity.windows, windowMs: ?windowMs, host: ?rows, steps: [], unmeasured: 0 }))
       PERF_TRACED -> ready
         (emit PERF_FOLD { site: "page", outcomes: (array/map (array/filter ?dispatch.outcomes (fn o @o.executed)) (fn o (as { trait: @o.trait, event: @o.event, cost: @o.cost } PerfFoldOutcome))) })
       PERF_COST -> ready
@@ -86,8 +89,9 @@ orbital PerfReportOrbital {
       PERF_HOST -> input {
         windowMs : number!
         rows : [PerfHostRow]!
+        steps : boolean
       }
-        @description "One window of host timings, sent by the host only in its measuring mode."
+        @description "One window of host timings, sent by the host only in its measuring mode. `steps` asks for the kernel's per-step table as well, which traces every dispatch and so adds its own cost to the kernel times."
         @synonyms "host timings, frame timings, performance sample"
       PerfReportPageTrace.PAGE_TRACED -> PERF_TRACED
       PerfReportPageTrace.PAGE_TRACE_FAILED -> PERF_TRACE_FAILED

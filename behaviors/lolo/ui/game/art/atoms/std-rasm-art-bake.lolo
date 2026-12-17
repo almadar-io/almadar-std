@@ -1,0 +1,110 @@
+app std-rasm-art-bake [
+  version: "0.1.0",
+  description: "std-rasm-art-bake — the page a game's bake step photographs: it takes a std-rasm-board-art kit's RASM_BOARD_ART (every kind's material, each with the `sheet` its bakedBase names) and paints one kind's whole sprite sheet at a time on a transparent canvas the sheet's size, one cell per state row and frame, each cell the kind's shader frozen at its instant (`material.at` = frame / frames of the state's period) with the board's state index, facing 1 and the board's art bleed, exactly as a std-rasm-board actor draws it. It sweeps the declared `terrains` in order: on placement it sends RASM_BOARD_TERRAIN for the first, takes that kit's RASM_BOARD_ART, and a tap moves to the next kind with a sheet in the order the kit's map lists them, then to the next terrain. The painted sheet is one semantic image labelled with its sheet url, read by the bake driver from the accessibility tree; past the last terrain the page paints one image labelled `bake:done`. The bake driver drives it through std-chrome: navigate, read the label, element-shot the canvas, tap, repeat."
+]
+;; @capabilities "art bake, sprite sheet, shader to image"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
+type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
+
+orbital RasmArtBakeOrbital {
+  entity RasmArtBakeRun [runtime] {
+    id : string!
+    art : Map string RasmMaterial @description "The kit's kinds, as its last RASM_BOARD_ART sent them." = {}
+    index : number @description "Which kind with a sheet is painted, in the kit map's order." = 0
+    terrainAt : number @description "Which of the declared terrains is being baked." = 0
+    started : boolean @description "Whether the first terrain was asked for." = false
+    taps : number @description "How many taps the page has taken; every sheet paint shows it in a status node, so a driver knows the page moved." = 0
+  }
+
+  trait RasmArtBake -> RasmArtBakeRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOARD_ART -> ready when (and (= ?id @config.boardId) (= ?terrain (default (array/nth @config.terrains @entity.terrainAt) "")))
+        (set @entity.art ?art)
+        (set @entity.index 0)
+        (emit BAKE_PAINT { n: 0 })
+      RASM_BOARD_ART -> ready when (not (and (= ?id @config.boardId) (= ?terrain (default (array/nth @config.terrains @entity.terrainAt) ""))))
+      RASM_PLACE -> ready when (not @entity.started)
+        (set @entity.started true)
+        (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains 0) "") })
+      RASM_PLACE -> ready when @entity.started
+        (emit BAKE_PAINT { n: @entity.index })
+      RASM_POINTER -> ready when (and (= ?kind "up") (< (+ @entity.index 1) (array/len (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null))))))))
+        (set @entity.taps (+ @entity.taps 1))
+        (set @entity.index (+ @entity.index 1))
+        (emit BAKE_PAINT { n: @entity.index })
+      RASM_POINTER -> ready when (and (= ?kind "up") (not (< (+ @entity.index 1) (array/len (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))) (< @entity.terrainAt (array/len @config.terrains)))
+        (set @entity.taps (+ @entity.taps 1))
+        (set @entity.terrainAt (+ @entity.terrainAt 1))
+        (set @entity.index 0)
+        (set @entity.art {})
+        (if (< @entity.terrainAt (array/len @config.terrains))
+          (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains @entity.terrainAt) "") })
+          (emit BAKE_PAINT { n: -1 }))
+      BAKE_PAINT -> ready
+        (let ((baked : [string] (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))
+          (if (>= @entity.terrainAt (array/len @config.terrains))
+            (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] })
+            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })))
+              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @sh.frames @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @sh.frames) (fn f { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @f @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), 1, 0, 0, @config.bleed, 0, 0, 0] } }))))))) }))))
+    }
+
+    emits {
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The sheet of the kind being baked, or nothing past the last."
+        @tier "primary"
+      BAKE_PAINT -> internal { n : number! }
+        @description "Paint the current kind's sheet."
+        @tier "internal"
+      RASM_BOARD_TERRAIN -> external { id : string!  terrain : string! }
+        @description "Ask the next terrain's kit for its art."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOARD_ART { id : string!  terrain : string!  art : Map string RasmMaterial! }
+        @description "The kit's kinds to bake."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "The canvas is placed: paint the current sheet."
+      RASM_POINTER { kind : string!  id : string!  x : number!  y : number!  index : number }
+        @description "A tap moves to the next kind."
+      BAKE_PAINT { n : number! }
+        @description "Paint the current kind's sheet."
+    }
+
+    config {
+      boardId : string = "board"
+        @label "Board id"
+        @description "The kits' board id: the bake asks RASM_BOARD_TERRAIN of it and takes only its RASM_BOARD_ART."
+        @tier "presentation"
+      terrains : [string] = []
+        @label "Terrains"
+        @description "The terrains to bake, in order; each is one kit's terrain."
+        @tier "presentation"
+      id : string = "bake"
+        @label "Paint id"
+        @description "The surface paint the sheet is drawn as."
+        @tier "presentation"
+      states : [string] = ["idle", "walk", "attack", "hit", "death", "jump"]
+        @label "Board states"
+        @description "The board's states knob, in its order: a row's state is drawn with its index here as px.a.x, as the board's actor does."
+        @tier "presentation"
+      bleed : number = 1.5
+        @label "Art bleed"
+        @description "The board's artBleed: each cell is the whole bled rect an actor's shader paints, passed as px.b.x."
+        @tier "presentation"
+    }
+  }
+}

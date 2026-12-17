@@ -1,0 +1,103 @@
+app std-rasm-preload [
+  version: "0.1.0",
+  description: "std-rasm-preload — loads a list of images before they are needed: on RASM_PRELOAD it draws each URL once (duplicates dropped) as an invisible 1x1 sprite, so the canvas fetches and decodes it while a loading screen shows. It reads the canvas's image counts (RASM_ASSETS from std-rasm-surface): with a `progressId` it sets that std-rasm-progress bar (source data) to the images arrived over the images asked for, and once nothing is pending and the scene asks for at least as many images as it was given, it clears its sprites and emits RASM_PRELOADED with how many failed. The counts cover every image the scene asks for, so loading also waits for the page's other images. An empty list is done at once."
+]
+
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string! }
+
+orbital RasmPreloadOrbital {
+  entity RasmPreloadRun [runtime] {
+    id : string!
+    urls : [string] @description "The images being loaded, duplicates dropped." = []
+    loading : boolean @description "True from RASM_PRELOAD until every image has arrived." = false
+  }
+
+  trait RasmPreload -> RasmPreloadRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RASM_PRELOAD -> loading when (and (= ?id @config.id) (> (array/len ?urls) 0))
+        (set @entity.urls (array/unique ?urls))
+        (set @entity.loading true)
+        (emit RASM_PAINT {
+          id: @config.id,
+          z: @config.z,
+          texts: [],
+          nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
+        })
+      RASM_PRELOAD -> idle when (and (= ?id @config.id) (= (array/len ?urls) 0))
+        (emit RASM_PRELOADED { id: @config.id, failed: 0 })
+      RASM_PRELOAD -> idle when (!= ?id @config.id)
+      RASM_ASSETS -> idle
+    }
+
+    state loading {
+      INIT -> loading
+      RASM_PRELOAD -> loading when (and (= ?id @config.id) (> (array/len ?urls) 0))
+        (set @entity.urls (array/unique ?urls))
+        (emit RASM_PAINT {
+          id: @config.id,
+          z: @config.z,
+          texts: [],
+          nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
+        })
+      RASM_PRELOAD -> loading when (or (!= ?id @config.id) (= (array/len ?urls) 0))
+      RASM_ASSETS -> idle when (and (= ?pending 0) (>= ?total (array/len @entity.urls)))
+        (when (!= @config.progressId "") (emit RASM_PROGRESS_SET { id: @config.progressId, value: (+ ?ready ?failed), max: ?total }))
+        (set @entity.loading false)
+        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: [] })
+        (emit RASM_PRELOADED { id: @config.id, failed: ?failed })
+      RASM_ASSETS -> loading when (not (and (= ?pending 0) (>= ?total (array/len @entity.urls))))
+        (when (!= @config.progressId "") (emit RASM_PROGRESS_SET { id: @config.progressId, value: (+ ?ready ?failed), max: ?total }))
+    }
+
+    emits {
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The invisible sprites that make the canvas fetch each image, or none once they have all arrived."
+        @tier "primary"
+      RASM_PROGRESS_SET -> external {
+        id : string!
+        value : number!
+        max : number!
+      }
+        @description "With a progress id: the images arrived (ready or failed) over the images the scene asks for."
+        @tier "domain"
+      RASM_PRELOADED -> external {
+        id : string!
+        failed : number!
+      }
+        @description "Every image has arrived; `failed` counts those that could not load."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_PRELOAD { id : string!  urls : [string]! }
+        @description "Load these images: replaces the list being loaded."
+      RASM_ASSETS { total : number!  ready : number!  failed : number!  pending : number! }
+        @description "The canvas's image counts from std-rasm-surface."
+    }
+
+    config {
+      id : string = "preload"
+        @label "Id"
+        @description "The RASM_PRELOAD key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order of the invisible sprites."
+        @tier "presentation"
+      progressId : string = ""
+        @label "Progress bar"
+        @description "The std-rasm-progress (source data) bar to set as images arrive; none when empty."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmPreloadStart -> RasmPreload
+}

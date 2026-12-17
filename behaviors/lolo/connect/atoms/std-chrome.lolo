@@ -39,6 +39,7 @@ type NavInfo = { url : string!, title : string! }
 type TextRead = { url : string!, title : string!, lang : string!, text : string! }
 type LinkList = [PageLink]
 type ClickRead = { found : boolean!, url : string! }
+type ClickPoint = { x : number!, y : number! }
 type FocusRead = { focused : PageFocus? }
 type FrameNavigated = { id : string!, parentId : string? }
 type FrameNavigatedEvent = { params : { frame : FrameNavigated! }! }
@@ -393,7 +394,10 @@ orbital ChromeOrbital {
       CHROME_REPLY -> starting when (= @payload.key "enable-runtime")
         (set @entity.stage "enable-ax")
         (emit CDP_COMMAND { key: "enable-ax" method: "Accessibility.enable" sessionId: @entity.sessionId paramsJson: (json/stringify { }) })
-      CHROME_REPLY -> starting when (= @payload.key "enable-ax")
+      CHROME_REPLY -> starting when (and (= @payload.key "enable-ax") @config.transparentBackground)
+        (set @entity.stage "background")
+        (emit CDP_COMMAND { key: "background" method: "Emulation.setDefaultBackgroundColorOverride" sessionId: @entity.sessionId paramsJson: (json/stringify { color: { r: 0 g: 0 b: 0 a: 0 } }) })
+      CHROME_REPLY -> starting when (or (and (= @payload.key "enable-ax") (not @config.transparentBackground)) (= @payload.key "background"))
         (set @entity.stage "download")
         (emit CDP_COMMAND { key: "download" method: "Browser.setDownloadBehavior" paramsJson: (json/stringify { behavior: "allow" downloadPath: @entity.downloadPath eventsEnabled: true }) })
       CHROME_REPLY -> ready when (= @payload.key "download")
@@ -464,7 +468,7 @@ orbital ChromeOrbital {
       PAGE_CLICK -> busy when (not (= (== @payload.index null) (== @payload.selector null)))
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "click") (set @entity.callerKey @payload.key) (set @entity.stage "click") (set @entity.navSeen false)
-        (emit CDP_COMMAND { key: "click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") returnByValue: true }) })
+        (emit CDP_COMMAND { key: "click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (if (= @payload.at null) (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") (str/concat @config.pressScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) x: @payload.at.x y: @payload.at.y }) ")")) returnByValue: true }) })
       PAGE_PRELOAD_SOURCE -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "preload") (set @entity.callerKey @payload.key) (set @entity.stage "preload")
@@ -780,7 +784,7 @@ orbital ChromeOrbital {
                   (set @entity.shotClip { x: @x0 y: @y0 width: (- @x1 @x0) height: (- @y1 @y0) })
                   (set @entity.shotBox { x: (- @px @x0) y: (- @py @y0) width: @entity.elRect.width height: @entity.elRect.height })
                   (set @entity.stage "el-shot")
-                  (emit CDP_COMMAND { key: "el-shot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: @entity.shotFormat captureBeyondViewport: true clip: { x: @x0 y: @y0 width: (- @x1 @x0) height: (- @y1 @y0) scale: 1 } } (if (and (= @entity.shotFormat "jpeg") (!= @entity.shotQuality null)) { quality: @entity.shotQuality } {}))) }))))))
+                  (emit CDP_COMMAND { key: "el-shot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: @entity.shotFormat captureBeyondViewport: true clip: { x: @x0 y: @y0 width: (- @x1 @x0) height: (- @y1 @y0) scale: 1 } } (if (and (or (= @entity.shotFormat "jpeg") (= @entity.shotFormat "webp")) (!= @entity.shotQuality null)) { quality: @entity.shotQuality } {}))) }))))))
       CHROME_REPLY -> ready when (= @payload.key "el-shot")
         (let ((r (json/parse @payload.frame DataReply)))
           (let ((b (bytes/from-base64 (default @r.result.data ""))))
@@ -1176,6 +1180,10 @@ orbital ChromeOrbital {
         @label "Script directory"
         @description "A directory under the working directory, ending with /, that PAGE_INJECT script paths are relative to. The composer sets it and grants fs read on it."
         @tier "domain"
+      transparentBackground : boolean = false
+        @label "Transparent background"
+        @description "Off, the tab paints Chrome's default white behind a page with no background. On, setup sets the tab's default background to fully transparent (Emulation.setDefaultBackgroundColorOverride), so PAGE_SCREENSHOT and PAGE_ELEMENT_SHOT keep alpha where the page paints nothing, as a sprite or art bake needs."
+        @tier "policy"
       gpu : boolean = false
         @label "Leave the GPU on"
         @description "Off, Chrome is launched with --disable-gpu, which is right for reading and measuring pages. On, that argument is replaced by --enable-unsafe-webgpu and --ignore-gpu-blocklist, for a page that draws on a WebGPU or WebGL canvas and would otherwise show nothing in a screenshot."
@@ -1256,6 +1264,10 @@ orbital ChromeOrbital {
         @label "Click function"
         @description "Page function taking { sel, index, selector } that clicks one element and answers { found, url } as a JSON string."
         @tier "infra"
+      pressScript : string = "((a)=>{const e=a.selector!==null?document.querySelector(a.selector):([...document.querySelectorAll(a.sel)][a.index]||null);if(!e){return JSON.stringify({found:false,url:location.href});}const r=e.getBoundingClientRect();if(r.width<=0||r.height<=0){return JSON.stringify({found:false,url:location.href});}const u=location.href;const o={bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:1,clientX:r.left+a.x*r.width,clientY:r.top+a.y*r.height};e.dispatchEvent(new PointerEvent('pointermove',{...o,buttons:0}));e.dispatchEvent(new PointerEvent('pointerdown',o));e.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0}));return JSON.stringify({found:true,url:u});})"
+        @label "Press function"
+        @description "Page function taking { sel, index, selector, x, y } that presses the pointer at fraction x, y of one element's box (pointermove, pointerdown, pointerup) and answers { found, url } as a JSON string; found is false for no element or one with no box."
+        @tier "infra"
       focusScript : string = "((r)=>{const e=document.activeElement;if(!e||e===document.body||e===document.documentElement){return JSON.stringify({focused:null});}const tag=e.tagName.toLowerCase();const key=tag==='input'?'input:'+(e.getAttribute('type')||'text'):tag;const role=e.getAttribute('role')||r[key]||r[tag]||'';const lb=e.getAttribute('aria-labelledby');const lt=lb?lb.split(' ').map(i=>{const n=document.getElementById(i);return n?n.innerText:'';}).join(' ').trim():'';const name=e.getAttribute('aria-label')||lt||(e.innerText||'').trim()||e.getAttribute('alt')||e.getAttribute('title')||'';const sel=(n)=>{if(n.id){return '#'+CSS.escape(n.id);}const p=[];let c=n;while(c&&c.nodeType===1&&c!==document.documentElement){const par=c.parentElement;const t=c.tagName.toLowerCase();if(!par){break;}const k=[...par.children].filter(x=>x.tagName===c.tagName);p.unshift(t+':nth-of-type('+(k.indexOf(c)+1)+')');c=par;}return 'html > '+p.join(' > ');};const b=e.getBoundingClientRect();return JSON.stringify({focused:{tag:tag,role:role,name:name,selector:sel(e),rect:{x:b.x,y:b.y,width:b.width,height:b.height}}});})"
         @label "Focus function"
         @description "Page function taking the implicit role table that reads the focused element: tag, role, accessible name (aria-label, aria-labelledby text, inner text, alt, title in that order), a unique CSS selector from the id or an nth-of-type path, and its rectangle."
@@ -1289,8 +1301,9 @@ orbital ChromeOrbital {
         key : string!
         index : number
         selector : string
+        at : ClickPoint
       }
-        @description "Click the element at a PAGE_LINKS index or matching a CSS selector (exactly one); answers PAGE_CLICKED."
+        @description "Click the element at a PAGE_LINKS index or matching a CSS selector (exactly one); answers PAGE_CLICKED. With at, the click is a pointer press (move, down, up) at that fraction of the element's box, for elements that listen to pointer events such as a canvas."
         @synonyms "click link, press button"
       PAGE_KEY {
         key : string!
@@ -1361,10 +1374,10 @@ orbital ChromeOrbital {
         key : string!
         selector : string!
         margin : number
-        format : "png" | "jpeg"
+        format : "png" | "jpeg" | "webp"
         quality : number
       }
-        @description "Screenshot one element found by a CSS selector: scroll it into view, wait elementSettleMs, measure its border box and capture it with margin (default elementMargin) clamped inside the page content, without changing the page; quality applies to jpeg only. Answers PAGE_ELEMENT_SHOT_TAKEN, PAGE_FAILED element-missing when nothing matches, element-hidden when it has no box or no size."
+        @description "Screenshot one element found by a CSS selector: scroll it into view, wait elementSettleMs, measure its border box and capture it with margin (default elementMargin) clamped inside the page content, without changing the page; quality applies to jpeg and webp. Answers PAGE_ELEMENT_SHOT_TAKEN, PAGE_FAILED element-missing when nothing matches, element-hidden when it has no box or no size."
         @synonyms "element screenshot, capture element"
       PAGE_PRELOAD {
         key : string!

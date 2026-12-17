@@ -1,0 +1,348 @@
+{
+  "atom": "dev/atoms/std-mock-seed.lolo",
+  "trait": "MockSeed",
+  "note": "The plan lists each table after the tables its one-links point at, so a writer that commits table by table never inserts a row before the row it references.",
+  "cases": [
+    {
+      "id": "a-table-declared-before-its-link-target-is-planned-after-it",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Project",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "projects",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Project"
+                      },
+                      {
+                        "name": "client",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Client",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entity": {
+                    "name": "Client",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "clients",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Client"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "skipped": [],
+                  "rows": [
+                    {
+                      "entity": "Client",
+                      "rows": [
+                        {
+                          "title": "Client-1",
+                          "id": "Client Id 1"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Project",
+                      "rows": [
+                        {
+                          "title": "Project-1",
+                          "client": "Client Id 1",
+                          "id": "Project Id 1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "a-chain-of-links-is-planned-target-first",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "tasks",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Task"
+                      },
+                      {
+                        "name": "projectId",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Project",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entity": {
+                    "name": "Project",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "projects",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Project"
+                      },
+                      {
+                        "name": "client",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Client",
+                          "cardinality": "one"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entity": {
+                    "name": "Client",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "clients",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Client"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "skipped": [],
+                  "rows": [
+                    {
+                      "entity": "Client",
+                      "rows": [
+                        {
+                          "title": "Client-1",
+                          "id": "Client Id 1"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Project",
+                      "rows": [
+                        {
+                          "title": "Project-1",
+                          "client": "Client Id 1",
+                          "id": "Project Id 1"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Task",
+                      "rows": [
+                        {
+                          "title": "Task-1",
+                          "projectId": "Project Id 1",
+                          "id": "Task Id 1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "control-tables-without-links-keep-their-declared-order",
+      "steps": [
+        {
+          "event": "DATASET_PLAN",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "notes",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Note"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "entity": {
+                    "name": "Tag",
+                    "persistence": "persistent",
+                    "browser": false,
+                    "collection": "tags",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Tag"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "count": 1,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_PLANNED",
+                "payload": {
+                  "skipped": [],
+                  "rows": [
+                    {
+                      "entity": "Note",
+                      "rows": [
+                        {
+                          "title": "Note-1",
+                          "id": "Note Id 1"
+                        }
+                      ]
+                    },
+                    {
+                      "entity": "Tag",
+                      "rows": [
+                        {
+                          "title": "Tag-1",
+                          "id": "Tag Id 1"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    }
+  ]
+}

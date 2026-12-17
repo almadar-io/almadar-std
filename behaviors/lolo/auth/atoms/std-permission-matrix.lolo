@@ -5,7 +5,7 @@ app std-permission-matrix [
 ]
 type HolderPermissions = { id : string!, permissions : [string]? }
 type GrantRow = { id : string!, role : string!, module : string, canView : boolean, canCreate : boolean, canEdit : boolean, canApprove : boolean, canReadFinance : boolean, canSeeOthersHours : boolean, canSeeMargins : boolean }
-type HolderRow = { id : string!, role : string }
+type HolderRow = { id : string!, role : string, extraPermissions : [string]? }
 type ScopeField = { field : string!, prefix : string! }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital PermissionMatrixOrbital {
@@ -64,7 +64,8 @@ orbital PermissionMatrixOrbital {
     @read none "A substrate atom: the composing program rebinds this to its identity entity and states who reads it."
     id : string!
     role : string @description "The holder's role; the grants of this role become the holder's permissions." @synonyms "user role, group" = ""
-    permissions : [string]? @description "The holder's permissions as module:capability texts, written by PermissionHolderSync from the grants of the holder's role; absent while the matrix lists no grant for that role." @synonyms "grants, capabilities, access list"
+    permissions : [string]? @description "The holder's permissions as module:capability texts, written by PermissionHolderSync from the grants of the holder's role plus the holder's own extraPermissions; absent while the matrix lists no grant for that role and the holder has no extra right." @synonyms "grants, capabilities, access list"
+    extraPermissions : [string]? @description "Single rights given to this holder on top of their role's, as module:capability texts (for example leave:approve); PermissionHolderSync adds them to the holder's permissions." @synonyms "single rights, person grants, extra rights, individual permissions"
     syncGrants : [GrantRow] @intrinsic @description "The grant rows the running sync computes from." = []
     syncWrites : [HolderPermissions] @intrinsic @description "Each holder's computed permissions, written by the running sync." = []
   }
@@ -672,14 +673,20 @@ orbital PermissionMatrixOrbital {
     }
   }
 
-  ;; Copies each role's grants onto the rows of the people who hold that role,
-  ;; so entity policies read them as @user.permissions. A role the matrix lists
-  ;; no grant for gets no list, and its holders keep the program's role rules.
+  ;; Copies each role's grants plus the holder's own extra rights onto the holder's
+  ;; row, so entity policies read them as @user.permissions. A holder whose role the
+  ;; matrix lists no grant for and who has no extra right gets no list, and keeps the
+  ;; program's role rules.
   trait PermissionHolderSync -> @rebindable PermissionHolder {
     initial: idle
 
     state idle {
-      INIT -> idle
+      INIT -> idle when (not @config.syncOnStart)
+      INIT -> idle when @config.syncOnStart
+        (fetch PermissionGrant {
+          limit: @config.maxGrants
+          emit: { failure: PermissionSyncFailed, success: SyncGrantsLoaded }
+        })
       SYNC_PERMISSIONS -> idle
         (fetch PermissionGrant {
           limit: @config.maxGrants
@@ -704,9 +711,10 @@ orbital PermissionMatrixOrbital {
               (modules : [string] (array/unique (array/concat @config.modules @named)))
               (writes : [HolderPermissions] (array/map @holders (fn h
                 (let ((roles : [string] (array/concat [(default (object/get @h role) "")] (default (object/get @config.inherits (default (object/get @h role) "")) [])))
-                      (rows : [GrantRow] (array/filter @grants (fn g (array/includes @roles (object/get @g role))))))
-                  { id: (object/get @h id), permissions: (if (= (array/len @rows) 0) null
-                    (array/concat (array/flatten (array/map @modules (fn m
+                      (rows : [GrantRow] (array/filter @grants (fn g (array/includes @roles (object/get @g role)))))
+                      (extra : [string] (default (object/get @h extraPermissions) [])))
+                  { id: (object/get @h id), permissions: (if (and (= (array/len @rows) 0) (= (array/len @extra) 0)) null
+                    (array/unique (array/concat @extra (array/flatten (array/map @modules (fn m
                       (let ((exact : [GrantRow] (array/filter @rows (fn r (= (default (object/get @r module) "") @m))))
                             (gs : [GrantRow] (if (> (array/len @exact) 0) @exact (array/filter @rows (fn r (= (default (object/get @r module) "") ""))))))
                         (array/filter [(if (array/some @gs (fn g (object/get @g canView false))) (str/concat @m ":view") "")
@@ -718,9 +726,9 @@ orbital PermissionMatrixOrbital {
                                        (if (array/some @gs (fn g (object/get @g canSeeMargins false))) (str/concat @m ":margins") "")]
                           (fn c (!= @c "")))))))
                     (array/filter (array/map @config.scopeFields (fn sf
-                      (let ((v (default (object/get @h (object/get @sf field)) "")))
+                      (let ((v (default (as (object/get @h (object/get @sf field)) string) "")))
                         (if (= @v "") "" (str/concat (object/get @sf prefix) ":" @v)))))
-                      (fn c (!= @c ""))))) })))))
+                      (fn c (!= @c "")))))) })))))
           @writes))
         (persist batch (array/map @entity.syncWrites (fn w ["update" "PermissionHolder" (object/get @w id) { permissions: (object/get @w permissions) }])) {
           emit: { failure: PermissionSyncFailed, success: PermissionsWritten }
@@ -728,7 +736,8 @@ orbital PermissionMatrixOrbital {
       PermissionsWritten -> idle
         (emit PERMISSIONS_SYNCED { count: ?completedCount })
       PermissionSyncFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntUpdatePermissionsDash") " " ?error) (i18n/t "couldntUpdatePermissions")))
+        (log (str/concat "permission-sync.failed: " (default ?code "") " " (default ?error "")) error)
+        (emit PERMISSIONS_SYNC_FAILED { error: (default ?error ""), code: (default ?code "") })
     }
 
     emits {
@@ -737,6 +746,13 @@ orbital PermissionMatrixOrbital {
       }
         @description "Every holder's permissions now match the grants of their role."
         @synonyms "permissions updated, grants applied, access refreshed"
+        @tier "domain"
+      PERMISSIONS_SYNC_FAILED -> external {
+        error : string
+        code : string
+      }
+        @description "Recomputing the holders' permissions failed (over a cap, or a read or write refused); the holders keep their last permissions. A page shows it to whoever can act on it."
+        @synonyms "permission sync failed, access refresh failed"
         @tier "domain"
       PermissionSyncFailed {
         error : string
@@ -813,6 +829,11 @@ orbital PermissionMatrixOrbital {
         @label "Inherited roles"
         @description "Per holder role, the roles whose grant rows it also holds; a holder's permissions are the union of its own role's rows and those of the roles listed here, so a higher level is cumulative over the lower ones."
         @synonyms "role inheritance, cumulative levels, includes roles"
+        @tier "policy"
+      syncOnStart : boolean = false
+        @label "Sync when the trait starts"
+        @description "Recompute every holder's permissions when the trait is entered (INIT), so a composition on a boot page refreshes them each time the app starts, for example after its data is reset."
+        @synonyms "sync on boot, recompute at start, refresh on start"
         @tier "policy"
       maxGrants : number = 500
         @label "Grant rows per sync"

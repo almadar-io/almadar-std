@@ -1,0 +1,295 @@
+app std-art-bake-driver [
+  version: "0.1.0",
+  fs: { cwd: ".orbital/**": [read, write, create], cwd: ".orbital": [create] },
+  description: "std-art-bake-driver — a game's bake step: it photographs a std-rasm-art-bake page in a headless Chrome and stores each baked sprite sheet in object storage, so a std-rasm-board-art kit with a bakedBase finds every sheet it names. At start it lists the keys already stored under keyPrefix (every page), starts Chrome, sets the viewport to the sheet size at device scale 1 and opens pageUrl. Then, until the page labels itself `bake:done`: it reads the accessibility tree for the page's one image label (the sheet url), and when that url starts with bakedBase and its key (keyPrefix plus the url after bakedBase) is not stored yet, it element-shots the canvas as WebP at the declared quality and uploads it public under that key; a stored key is skipped. A tap on the canvas moves the page to the next sheet. An empty label (the page is waiting for a kit) is read again after settleMs. It answers BAKE_DONE with the counts, or BAKE_FAILED naming the step that failed; It writes bake.json into reportDir (ok, the counts, and a failure's step and error) and then stops Chrome either way."
+]
+;; @capabilities "art bake, sprite sheets, upload baked art, game build step"
+
+type PageAxNode = { id : string!, parent : string?, role : string!, name : string!, ignored : boolean! }
+type PageRect = { x : number!, y : number!, width : number!, height : number! }
+type StorageKey = { key : string!, size : number!, lastModified : number! }
+
+orbital ArtBakeDriverOrbital {
+  entity ArtBakeDriverRun [runtime] {
+    id : string!
+    stored : [string] @description "The keys already under keyPrefix when the bake started." = []
+    label : string @description "The sheet url the page shows now." = ""
+    baked : number @description "Sheets uploaded this run." = 0
+    skipped : number @description "Sheets already stored, not uploaded again." = 0
+    waits : number @description "Reads in a row that found the page waiting." = 0
+    tappedAt : string @description "The page's tap count when the driver last tapped it; the page has moved once its status node shows another." = ""
+    step : string @description "The step the bake stopped at, when it failed." = ""
+    error : string @description "Why it failed; empty when it finished." = ""
+  }
+
+  trait ArtBakeDriver -> ArtBakeDriverRun {
+    initial: idle
+
+    state idle {
+      INIT -> listing
+        (set @entity.baked 0)
+        (set @entity.skipped 0)
+        (set @entity.waits 0)
+        (set @entity.step "")
+        (set @entity.error "")
+        (set @entity.stored [])
+        (emit STORAGE_LIST { prefix: @config.keyPrefix, maxKeys: 1000, continuationToken: "" })
+    }
+
+    state listing {
+      INIT -> listing
+      STORAGE_LISTED -> listing when ?truncated
+        (set @entity.stored (array/concat @entity.stored (array/map ?keys (fn k @k.key))))
+        (emit STORAGE_LIST { prefix: @config.keyPrefix, maxKeys: 1000, continuationToken: (default ?nextToken "") })
+      STORAGE_LISTED -> starting when (not ?truncated)
+        (set @entity.stored (array/concat @entity.stored (array/map ?keys (fn k @k.key))))
+        (emit CHROME_START {})
+      STORAGE_FAILED -> reporting
+        (set @entity.step "list")
+        (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state starting {
+      INIT -> starting
+      CHROME_READY -> sizing
+        (emit PAGE_VIEWPORT { key: "bake", width: @config.width, height: @config.height, deviceScaleFactor: 1, mobile: false, textZoom: 1 })
+      CHROME_FAILED -> reporting
+        (set @entity.step "chrome")
+        (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state sizing {
+      INIT -> sizing
+      PAGE_VIEWPORT_SET -> loading
+        (emit PAGE_NAVIGATE { key: "bake", url: @config.pageUrl })
+      PAGE_FAILED -> reporting
+        (set @entity.step "viewport")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state loading {
+      INIT -> loading
+      PAGE_LOADED -> settling
+        (emit BAKE_TIMER_ARM { key: "settle", delayMs: @config.settleMs })
+      PAGE_FAILED -> reporting
+        (set @entity.step "open")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state settling {
+      INIT -> settling
+      BAKE_TIMER_DUE -> reading
+        (emit PAGE_AX_TREE { key: "bake" })
+    }
+
+    state reading {
+      INIT -> reading
+      PAGE_AX_TREE_READ -> settling when (and (not (array/some ?nodes (fn n (and (= @n.role "image") (= @n.name "bake:done"))))) (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt)))) (< @entity.waits @config.maxWaits))
+        (set @entity.waits (+ @entity.waits 1))
+        (emit BAKE_TIMER_ARM { key: "settle", delayMs: @config.settleMs })
+      PAGE_AX_TREE_READ -> reporting when (and (not (array/some ?nodes (fn n (and (= @n.role "image") (= @n.name "bake:done"))))) (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt)))) (>= @entity.waits @config.maxWaits))
+        (set @entity.step "tap")
+        (set @entity.error "the bake page did not move after a tap")
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      PAGE_AX_TREE_READ -> reporting when (array/some ?nodes (fn n (and (= @n.role "image") (= @n.name "bake:done"))))
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      PAGE_AX_TREE_READ -> settling when (and (not (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt))))) (not (array/some ?nodes (fn n (and (= @n.role "image") (= @n.name "bake:done"))))) (not (array/some ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase))))) (< @entity.waits @config.maxWaits))
+        (set @entity.waits (+ @entity.waits 1))
+        (emit BAKE_TIMER_ARM { key: "settle", delayMs: @config.settleMs })
+      PAGE_AX_TREE_READ -> reporting when (and (not (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt))))) (not (array/some ?nodes (fn n (and (= @n.role "image") (= @n.name "bake:done"))))) (not (array/some ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase))))) (>= @entity.waits @config.maxWaits))
+        (set @entity.step "page")
+        (set @entity.error "the bake page showed no sheet label")
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      PAGE_AX_TREE_READ -> tapping when (and (not (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt))))) (array/some ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase) (array/includes @entity.stored (str/concat @config.keyPrefix (str/slice @n.name (str/len @config.bakedBase) (str/len @n.name))))))))
+        (set @entity.waits 0)
+        (set @entity.tappedAt (default (array/nth (array/map (array/filter ?nodes (fn n (= @n.role "status"))) (fn n @n.name)) 0) ""))
+        (set @entity.skipped (+ @entity.skipped 1))
+        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      PAGE_AX_TREE_READ -> shooting when (and (not (array/some ?nodes (fn n (and (= @n.role "status") (= @n.name @entity.tappedAt))))) (array/some ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase) (not (array/includes @entity.stored (str/concat @config.keyPrefix (str/slice @n.name (str/len @config.bakedBase) (str/len @n.name)))))))))
+        (set @entity.waits 0)
+        (set @entity.tappedAt (default (array/nth (array/map (array/filter ?nodes (fn n (= @n.role "status"))) (fn n @n.name)) 0) ""))
+        (set @entity.label (default (array/nth (array/map (array/filter ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase)))) (fn n @n.name)) 0) ""))
+        (emit PAGE_ELEMENT_SHOT { key: "bake", selector: "canvas", margin: 0, format: "webp", quality: @config.quality })
+      PAGE_FAILED -> reporting
+        (set @entity.step "read")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state shooting {
+      INIT -> shooting
+      PAGE_ELEMENT_SHOT_TAKEN -> uploading
+        (emit STORAGE_UPLOAD { key: (str/concat @config.keyPrefix (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label))), content: (str/concat "data:image/webp;base64," (bytes/to-base64 ?image)), contentType: "image/webp", acl: "public" })
+      PAGE_FAILED -> reporting
+        (set @entity.step "shot")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state uploading {
+      INIT -> uploading
+      STORAGE_UPLOADED -> tapping
+        (set @entity.baked (+ @entity.baked 1))
+        (set @entity.stored (array/concat @entity.stored [?key]))
+        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      STORAGE_FAILED -> reporting
+        (set @entity.step "upload")
+        (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state tapping {
+      INIT -> tapping
+      PAGE_CLICKED -> settling
+        (emit BAKE_TIMER_ARM { key: "settle", delayMs: @config.settleMs })
+      PAGE_FAILED -> reporting
+        (set @entity.step "tap")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state reporting {
+      INIT -> reporting
+      BAKE_DIR_READY -> reporting
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: (= @entity.error ""), baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
+      BAKE_WRITTEN -> stopping when (= @entity.error "")
+        (emit BAKE_DONE { baked: @entity.baked, skipped: @entity.skipped })
+        (emit CHROME_STOP {})
+      BAKE_WRITTEN -> stopping when (!= @entity.error "")
+        (emit BAKE_FAILED { step: @entity.step, message: @entity.error })
+        (emit CHROME_STOP {})
+      BAKE_WRITE_FAILED -> stopping
+        (emit BAKE_FAILED { step: "report", message: (default ?error "the bake report could not be written") })
+        (emit CHROME_STOP {})
+      PAGE_FAILED -> reporting
+      STORAGE_FAILED -> reporting
+      CHROME_FAILED -> reporting
+    }
+
+    state stopping {
+      INIT -> stopping
+      CHROME_STOPPED -> idle
+      CHROME_FAILED -> idle
+      PAGE_FAILED -> stopping
+    }
+
+    emits {
+      STORAGE_LIST -> external { prefix : string!  maxKeys : number!  continuationToken : string! }
+        @description "List the sheets already stored."
+        @tier "primary"
+      STORAGE_UPLOAD -> external { key : string!  content : string!  contentType : string!  acl : string! }
+        @description "Store one sheet, public."
+        @tier "primary"
+      CHROME_START -> external {}
+        @description "Start the headless Chrome."
+        @tier "primary"
+      CHROME_STOP -> external {}
+        @description "Stop it."
+        @tier "primary"
+      PAGE_VIEWPORT -> external { key : string!  width : number!  height : number!  deviceScaleFactor : number!  mobile : boolean!  textZoom : number! }
+        @description "Size the page to one sheet."
+        @tier "primary"
+      PAGE_NAVIGATE -> external { key : string!  url : string! }
+        @description "Open the bake page."
+        @tier "primary"
+      PAGE_AX_TREE -> external { key : string! }
+        @description "Read which sheet the page shows."
+        @tier "primary"
+      PAGE_ELEMENT_SHOT -> external { key : string!  selector : string!  margin : number!  format : string!  quality : number! }
+        @description "Photograph the canvas."
+        @tier "primary"
+      PAGE_CLICK -> external { key : string!  selector : string!  at : { x : number!, y : number! }! }
+        @description "Move the page to the next sheet."
+        @tier "primary"
+      BAKE_TIMER_ARM -> external { key : string!  delayMs : number! }
+        @description "Wait for the page to paint."
+        @tier "primary"
+      BAKE_DONE -> external { baked : number!  skipped : number! }
+        @description "Every sheet is stored: how many were uploaded and how many were already there."
+        @tier "primary"
+      BAKE_FAILED -> external { step : string!  message : string! }
+        @description "The bake stopped at this step."
+        @tier "primary"
+    }
+
+    listens {
+      STORAGE_LISTED { keys : [StorageKey]!  truncated : boolean!  nextToken : string }
+        @description "The stored keys."
+      STORAGE_UPLOADED { key : string! }
+        @description "A sheet is stored."
+      STORAGE_FAILED { message : string! }
+        @description "Storage refused or failed."
+      CHROME_READY { browser : string! }
+        @description "Chrome is up."
+      CHROME_FAILED { code : string!  message : string! }
+        @description "Chrome did not start."
+      CHROME_STOPPED {}
+        @description "Chrome is down."
+      PAGE_VIEWPORT_SET { key : string! }
+        @description "The viewport is set."
+      PAGE_LOADED { key : string! }
+        @description "The page loaded."
+      PAGE_AX_TREE_READ { key : string!  nodes : [PageAxNode]! }
+        @description "The page's accessibility tree."
+      PAGE_ELEMENT_SHOT_TAKEN { key : string!  image : bytes! }
+        @description "The canvas image."
+      PAGE_CLICKED { key : string! }
+        @description "The tap landed."
+      PAGE_FAILED { key : string!  error : string! }
+        @description "A page call failed."
+      BAKE_TIMER_DUE { key : string! }
+        @description "The wait is over."
+      BAKE_DIR_READY {}
+        @description "The report folder exists."
+      BAKE_WRITTEN {}
+        @description "The report is written."
+      BAKE_WRITE_FAILED { error : string }
+        @description "The report could not be written."
+    }
+
+    config {
+      pageUrl : string = ""
+        @label "Bake page"
+        @description "The std-rasm-art-bake page the bake photographs."
+        @tier "infra"
+      bakedBase : string = ""
+        @label "Baked base"
+        @description "The kits' bakedBase: a page label that starts with it names a sheet."
+        @tier "infra"
+      keyPrefix : string = ""
+        @label "Storage key prefix"
+        @description "The storage key that bakedBase serves: a sheet at bakedBase + rest is stored at keyPrefix + rest."
+        @tier "infra"
+      width : number = 1024
+        @label "Sheet width"
+        @description "The viewport width in CSS pixels: the kits' bakeFrames times bakeCellW."
+        @tier "infra"
+      height : number = 768
+        @label "Sheet height"
+        @description "The viewport height in CSS pixels: the kits' rows times bakeCellH."
+        @tier "infra"
+      quality : number = 90
+        @label "WebP quality"
+        @description "The lossy WebP quality of each sheet, 0 to 100."
+        @tier "infra"
+      settleMs : number = 1500
+        @label "Settle"
+        @description "How long the page gets to compile and paint a sheet after it loads or a tap moves it."
+        @tier "infra"
+      reportDir : string = ".orbital/art-bake"
+        @label "Report folder"
+        @description "The folder, under the working directory, bake.json is written to: ok, baked, skipped, and the step and error of a failure."
+        @tier "infra"
+      maxWaits : number = 40
+        @label "Waits"
+        @description "Reads in a row that may find no sheet label before the bake fails."
+        @tier "infra"
+    }
+  }
+
+  page boot as ArtBakeDriverBoot -> ArtBakeDriver
+}

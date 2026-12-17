@@ -200,6 +200,22 @@ orbital LiveMachineOrbital {
         @label "Plain code box"
         @description "Paint the source on the code block's own dark box instead of the theme surface, with the trait name as a caption above it. A dark stage in a document that is in light mode needs it, because the themed block takes its light or dark syntax colors from the document's mode, not from the stage's palette."
         @tier "domain"
+      codeText : string = ""
+        @label "Code text"
+        @description "Show this text in the code panel instead of the trait's own source, in codeLanguage; unset shows the trait source."
+        @tier "domain"
+      codeTexts : [string] = []
+        @label "Code per transition"
+        @description "With codeText: one text per transition of the trait, in its order; when a transition fires, the panel shows its text, so the code moves with the frame. An empty entry keeps codeText."
+        @tier "domain"
+      codeLanguage : string = "lolo"
+        @label "Code language"
+        @description "The language the code panel colors its text as."
+        @tier "domain"
+      focusCode : boolean = false
+        @label "Focus code"
+        @description "Show only the lines of the transition that last fired (the first one before anything has), instead of the whole trait source."
+        @tier "domain"
       shown : [string]
         @label "Shown events"
         @description "Draw only the transitions of these events, and the states they touch plus the initial one; unset draws the whole machine, an empty list only the initial state. A lesson reveals a machine a few arrows at a time."
@@ -235,13 +251,13 @@ orbital LiveMachineOrbital {
         type: stack
         direction: vertical
         gap: xs
-        children: [(if @config.plainCode { type: typography, variant: caption, color: muted, content: (str/concat @entity.title ".lolo") } null), {
+        children: [(if @config.plainCode { type: typography, variant: caption, color: muted, content: (str/concat @entity.title (if (!= @config.codeText "") ".orb" ".lolo")) } null), {
         type: code-block
         className: "p-0"
-        code: @entity.sourceText
-        language: "lolo"
-        title: (if @config.plainCode null (str/concat @entity.title ".lolo"))
-        highlightLines: @entity.highlight
+        code: (if (!= @config.codeText "") (if (and (>= (default @entity.fired -1) 0) (!= (default (array/nth @config.codeTexts (default @entity.fired -1)) "") "")) (array/nth @config.codeTexts (default @entity.fired -1)) @config.codeText) (if (and @config.focusCode (!= @entity.sourceText "")) (let ((at (if (== @entity.highlight null) (array/find @entity.sourceLines (fn l (== @l.index 0))) @entity.highlight))) (if (== @at null) @entity.sourceText (str/join (array/slice (str/split @entity.sourceText "\n") (- @at.start 1) @at.end) "\n"))) @entity.sourceText))
+        language: @config.codeLanguage
+        title: (if @config.plainCode null (str/concat @entity.title (if (!= @config.codeText "") ".orb" ".lolo")))
+        highlightLines: (if (or @config.focusCode (!= @config.codeText "")) null @entity.highlight)
         maxHeight: "26rem"
         showCopyButton: true
         }]
