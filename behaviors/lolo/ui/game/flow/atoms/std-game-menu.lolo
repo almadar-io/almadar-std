@@ -60,6 +60,7 @@ orbital GameMenuOrbital {
                 (emit MENU_DRAW { })
                 (emit RASM_OVERLAY_OPEN { id: @config.dialogId })))))
       MENU_SHOW -> ready when (= @entity.screen "playing")
+        (log (str/concat "DBG gm MENU_SHOW playing, close " @config.dialogId) warn)
         (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
       MENU_DRAW -> ready
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" "") }))) })
@@ -85,6 +86,7 @@ orbital GameMenuOrbital {
         (set @entity.cursor (math/min (- (array/len @entity.rows) 1) (+ @entity.cursor 1)))
         (emit MENU_DRAW { })
       RASM_HOTKEY -> ready when (and (!= @entity.screen "playing") (array/includes @config.goKeys ?code) (> (array/len @entity.rows) 0))
+        (log (str/concat "DBG gm GO screen=" @entity.screen " cursor=" @entity.cursor " rows=" (array/len @entity.rows)) warn)
         (let ((r (array/nth @entity.rows @entity.cursor)))
           (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
       RASM_HOTKEY -> ready when (not (or (and (array/includes @config.pauseKeys ?code) (or (= @entity.screen "playing") (= @entity.screen "pause"))) (and (!= @entity.screen "playing") (> (array/len @entity.rows) 0) (or (array/includes @config.upKeys ?code) (array/includes @config.downKeys ?code) (array/includes @config.goKeys ?code)))))
@@ -111,6 +113,7 @@ orbital GameMenuOrbital {
         (set @entity.cursor @entity.difficulty)
         (emit MENU_SHOW { })
       MENU_COMMAND -> ready when (= ?command "difficulty")
+        (log "DBG gm difficulty chosen" warn)
         (set @entity.difficulty (math/max 0 (array/indexOf (array/map @config.difficulties (fn d @d.id)) ?target)))
         (emit MENU_PLAY { })
       MENU_COMMAND -> ready when (= ?command "next")
@@ -129,6 +132,7 @@ orbital GameMenuOrbital {
         (emit MENU_SHOW { })
       MENU_COMMAND -> ready when (not (array/includes ["open", "back", "level", "difficulty", "next", "restart", "resume", "quit"] ?command))
       MENU_PLAY -> ready
+        (log "DBG gm MENU_PLAY playing" warn)
         (set @entity.screen "playing")
         (emit GAME_START { level: @entity.level, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) "") })
         (emit GAME_LIVE { live: true })

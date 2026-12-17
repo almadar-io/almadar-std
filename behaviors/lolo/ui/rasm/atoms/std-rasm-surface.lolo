@@ -189,6 +189,8 @@ orbital RasmSurfaceOrbital {
             (set @entity.movedMs (time/epoch-ms @now))
             (set @entity.moveSign (* (if (= ?forward false) -1 1) (if (= @entity.dir "rtl") -1 1)))))
         (set @entity.hidden (array/concat (array/filter @entity.hidden (fn h (not (array/includes ?shown @h)))) (array/filter ?hidden (fn h (not (array/includes @entity.hidden @h))))))
+        (log (str/concat "DBG surface visible: hidden=" (json/stringify @entity.hidden)) warn)
+        (log (str/concat "DBG surface dirty visible: hidden=" (json/stringify @entity.hidden)) warn)
         (emit RASM_HIDDEN { ids: @entity.hidden })
       SURFACE_REPAINT -> ready
         (set @entity.drawn { paints: @entity.paints, hidden: @entity.hidden, leaving: @entity.leaving, entering: @entity.entering, movedMs: @entity.movedMs, moveSign: @entity.moveSign, paintOrigins: @entity.paintOrigins, placedIn: @entity.placedIn, origins: @entity.origins, focused: @entity.focused, scrubs: @entity.scrubs })
