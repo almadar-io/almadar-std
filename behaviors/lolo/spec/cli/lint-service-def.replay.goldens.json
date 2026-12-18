@@ -193,160 +193,6 @@
       ]
     },
     {
-      "id": "a rest service with no baseUrl is an error",
-      "steps": [
-        {
-          "event": "LINT_INPUT",
-          "from": "ready",
-          "payload": {
-            "file": "a.orb",
-            "raw": "",
-            "latin": true,
-            "program": {
-              "name": "site",
-              "orbitals": [
-                {
-                  "name": "O",
-                  "services": [
-                    {
-                      "type": "rest",
-                      "name": "w",
-                      "baseUrl": ""
-                    }
-                  ]
-                }
-              ]
-            },
-            "scope": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "LINT_FINISH",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "event": "LINT_FINISH",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "LINT_FOUND",
-                "payload": {
-                  "rule": "service-def",
-                  "findings": [
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[0].baseUrl",
-                      "message": "REST service requires a baseUrl",
-                      "suggestion": "",
-                      "severity": "error"
-                    }
-                  ],
-                  "scope": ""
-                }
-              }
-            ]
-          },
-          "trait": "OrbLintServiceDef"
-        }
-      ]
-    },
-    {
-      "id": "a baseUrl that is not http, https or an interpolation is an error",
-      "steps": [
-        {
-          "event": "LINT_INPUT",
-          "from": "ready",
-          "payload": {
-            "file": "a.orb",
-            "raw": "",
-            "latin": true,
-            "program": {
-              "name": "site",
-              "orbitals": [
-                {
-                  "name": "O",
-                  "services": [
-                    {
-                      "type": "rest",
-                      "name": "w",
-                      "baseUrl": "api.example.com"
-                    },
-                    {
-                      "type": "rest",
-                      "name": "w2",
-                      "baseUrl": "HTTP://x"
-                    },
-                    {
-                      "type": "rest",
-                      "name": "w3",
-                      "baseUrl": "ftp://x"
-                    }
-                  ]
-                }
-              ]
-            },
-            "scope": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "LINT_FINISH",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "event": "LINT_FINISH",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "LINT_FOUND",
-                "payload": {
-                  "rule": "service-def",
-                  "findings": [
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[0].baseUrl",
-                      "message": "Invalid URL: 'api.example.com'",
-                      "suggestion": "",
-                      "severity": "error"
-                    },
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[1].baseUrl",
-                      "message": "Invalid URL: 'HTTP://x'",
-                      "suggestion": "",
-                      "severity": "error"
-                    },
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[2].baseUrl",
-                      "message": "Invalid URL: 'ftp://x'",
-                      "suggestion": "",
-                      "severity": "error"
-                    }
-                  ],
-                  "scope": ""
-                }
-              }
-            ]
-          },
-          "trait": "OrbLintServiceDef"
-        }
-      ]
-    },
-    {
       "id": "an api-key auth with no keyName is an error but an empty keyName is not",
       "steps": [
         {
@@ -550,78 +396,6 @@
       ]
     },
     {
-      "id": "a zero timeout is an error and a positive one is not",
-      "steps": [
-        {
-          "event": "LINT_INPUT",
-          "from": "ready",
-          "payload": {
-            "file": "a.orb",
-            "raw": "",
-            "latin": true,
-            "program": {
-              "name": "site",
-              "orbitals": [
-                {
-                  "name": "O",
-                  "services": [
-                    {
-                      "type": "rest",
-                      "name": "w",
-                      "baseUrl": "https://api.x.com",
-                      "timeout": 0
-                    },
-                    {
-                      "type": "rest",
-                      "name": "w2",
-                      "baseUrl": "https://api.x.com",
-                      "timeout": 5
-                    }
-                  ]
-                }
-              ]
-            },
-            "scope": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "LINT_FINISH",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "event": "LINT_FINISH",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "LINT_FOUND",
-                "payload": {
-                  "rule": "service-def",
-                  "findings": [
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[0].timeout",
-                      "message": "Timeout of 0 may cause immediate failures",
-                      "suggestion": "",
-                      "severity": "error"
-                    }
-                  ],
-                  "scope": ""
-                }
-              }
-            ]
-          },
-          "trait": "OrbLintServiceDef"
-        }
-      ]
-    },
-    {
       "id": "control a socket with outbound events only is clean",
       "steps": [
         {
@@ -685,7 +459,7 @@
       ]
     },
     {
-      "id": "a socket with no name, no url and no events is an error",
+      "id": "a socket with no name and no events is an error",
       "steps": [
         {
           "event": "LINT_INPUT",
@@ -703,7 +477,7 @@
                     {
                       "type": "socket",
                       "name": "",
-                      "url": "",
+                      "url": "wss://x",
                       "events": {
                         "inbound": [],
                         "outbound": []
@@ -744,105 +518,9 @@
                       "severity": "error"
                     },
                     {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[0].url",
-                      "message": "Socket service requires a url",
-                      "suggestion": "",
-                      "severity": "error"
-                    },
-                    {
                       "code": "ORB_GEN_MISSING_FIELD",
                       "path": "orbitals[0].services[0].events",
                       "message": "Socket service has no inbound or outbound events defined",
-                      "suggestion": "",
-                      "severity": "error"
-                    }
-                  ],
-                  "scope": ""
-                }
-              }
-            ]
-          },
-          "trait": "OrbLintServiceDef"
-        }
-      ]
-    },
-    {
-      "id": "a socket url that is not ws or wss is an error",
-      "steps": [
-        {
-          "event": "LINT_INPUT",
-          "from": "ready",
-          "payload": {
-            "file": "a.orb",
-            "raw": "",
-            "latin": true,
-            "program": {
-              "name": "site",
-              "orbitals": [
-                {
-                  "name": "O",
-                  "services": [
-                    {
-                      "type": "socket",
-                      "name": "s",
-                      "url": "http://x",
-                      "events": {
-                        "inbound": [
-                          "a"
-                        ],
-                        "outbound": []
-                      }
-                    },
-                    {
-                      "type": "socket",
-                      "name": "s2",
-                      "url": "ws:/x",
-                      "events": {
-                        "inbound": [
-                          "a"
-                        ],
-                        "outbound": []
-                      }
-                    }
-                  ]
-                }
-              ]
-            },
-            "scope": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "LINT_FINISH",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "event": "LINT_FINISH",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "LINT_FOUND",
-                "payload": {
-                  "rule": "service-def",
-                  "findings": [
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[0].url",
-                      "message": "Socket URL must start with ws:// or wss://, got: 'http://x'",
-                      "suggestion": "",
-                      "severity": "error"
-                    },
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[1].url",
-                      "message": "Socket URL must start with ws:// or wss://, got: 'ws:/x'",
                       "suggestion": "",
                       "severity": "error"
                     }
@@ -1338,7 +1016,7 @@
                     {
                       "type": "rest",
                       "name": "a",
-                      "baseUrl": ""
+                      "baseUrl": "https://api.x.com"
                     }
                   ]
                 }
@@ -1367,13 +1045,6 @@
                 "payload": {
                   "rule": "service-def",
                   "findings": [
-                    {
-                      "code": "ORB_GEN_INVALID_VALUE",
-                      "path": "orbitals[0].services[1].baseUrl",
-                      "message": "REST service requires a baseUrl",
-                      "suggestion": "",
-                      "severity": "error"
-                    },
                     {
                       "code": "ORB_GEN_DUPLICATE",
                       "path": "orbitals[0].services[1]",

@@ -4,7 +4,7 @@ app std-orb-lint-service-def [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-service-def — the `orb lint service-def <file>` command, the port of service.rs validate_all_services: for each orbital service, a string or `ref` object that is not Alias.services.ServiceName is ORB_GEN_INVALID_REFERENCE; an inline rest, socket or mcp service reports ORB_E_MISSING_NAME for an empty name, ORB_GEN_INVALID_VALUE for a missing or non-http baseUrl, a secretEnv that is not UPPER_SNAKE_CASE, a zero timeout, a missing or non-ws socket url and a missing mcp serverPath, and ORB_GEN_MISSING_FIELD for an api-key auth without keyName, a socket with no events and an mcp service with no capabilities; a service named like an earlier inline service is ORB_GEN_DUPLICATE. A .lolo program never carries services (the lowering sets none), so the rule fires on .orb files. It lowers the file with program/read (status 500, exit 1 on findings). Clean answers `lint service-def: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-service-def — the `orb lint service-def <file>` command, the port of service.rs validate_all_services: for each orbital service, a string or `ref` object that is not Alias.services.ServiceName is ORB_GEN_INVALID_REFERENCE; an inline rest, socket or mcp service reports ORB_E_MISSING_NAME for an empty name, ORB_GEN_INVALID_VALUE for a secretEnv that is not UPPER_SNAKE_CASE and a missing mcp serverPath, and ORB_GEN_MISSING_FIELD for an api-key auth without keyName, a socket with no events and an mcp service with no capabilities; a service named like an earlier inline service is ORB_GEN_DUPLICATE. A .lolo program never carries services (the lowering sets none), so the rule fires on .orb files. It lowers the file with program/read (status 500, exit 1 on findings). Clean answers `lint service-def: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-service-def"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -45,24 +45,19 @@ orbital OrbLintServiceDefOrbital {
                           (if (and (validate/string @rf) (not (or (= @ty "rest") (= @ty "socket") (= @ty "mcp"))) (not (validate/pattern @rf "^[A-Z][a-zA-Z0-9]*\\.services\\.[a-zA-Z][a-zA-Z0-9]*$")))
                             [{ c: "ORB_GEN_INVALID_REFERENCE", p: "", m: (str/concat "Invalid service reference '" @rf "'. Must be in format 'Alias.services.ServiceName'") }] [])
                           (if (= @ty "rest")
-                            (let ((u (object/get @o "baseUrl" "")) (au (object/get @o "auth" null)))
+                            (let ((au (object/get @o "auth" null)))
                               (array/concat
                                 (if (= (object/get @o "name" "") "") [{ c: "ORB_E_MISSING_NAME", p: ".name", m: "Service name is required" }] [])
-                                (if (= @u "") [{ c: "ORB_GEN_INVALID_VALUE", p: ".baseUrl", m: "REST service requires a baseUrl" }]
-                                  (if (or (str/startsWith @u "http://") (str/startsWith @u "https://") (str/startsWith @u "${")) [] [{ c: "ORB_GEN_INVALID_VALUE", p: ".baseUrl", m: (str/concat "Invalid URL: '" @u "'") }]))
                                 (if (validate/object @au)
                                   (array/concat
                                     (if (and (= (object/get @au "type" "") "api-key") (= (object/get @au "keyName" null) null)) [{ c: "ORB_GEN_MISSING_FIELD", p: ".auth.keyName", m: "api-key auth should specify keyName" }] [])
                                     (let ((se (object/get @au "secretEnv" null)))
                                       (if (and (validate/string @se) (not (validate/pattern @se "^[A-Z_][A-Z0-9_]*$"))) [{ c: "ORB_GEN_INVALID_VALUE", p: ".auth.secretEnv", m: (str/concat "secretEnv '" @se "' should be UPPER_SNAKE_CASE") }] [])))
-                                  [])
-                                (if (= (object/get @o "timeout" null) 0) [{ c: "ORB_GEN_INVALID_VALUE", p: ".timeout", m: "Timeout of 0 may cause immediate failures" }] [])))
+                                  [])))
                             (if (= @ty "socket")
-                              (let ((u (object/get @o "url" "")) (ev (object/get @o "events" {})))
+                              (let ((ev (object/get @o "events" {})))
                                 (array/concat
                                   (if (= (object/get @o "name" "") "") [{ c: "ORB_E_MISSING_NAME", p: ".name", m: "Service name is required" }] [])
-                                  (if (= @u "") [{ c: "ORB_GEN_INVALID_VALUE", p: ".url", m: "Socket service requires a url" }]
-                                    (if (or (str/startsWith @u "ws://") (str/startsWith @u "wss://")) [] [{ c: "ORB_GEN_INVALID_VALUE", p: ".url", m: (str/concat "Socket URL must start with ws:// or wss://, got: '" @u "'") }]))
                                   (if (and (= (array/len (object/get @ev "inbound" [])) 0) (= (array/len (object/get @ev "outbound" [])) 0)) [{ c: "ORB_GEN_MISSING_FIELD", p: ".events", m: "Socket service has no inbound or outbound events defined" }] [])))
                               (if (= @ty "mcp")
                                 (array/concat
