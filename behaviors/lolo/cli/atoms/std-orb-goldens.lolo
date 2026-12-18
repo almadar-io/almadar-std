@@ -239,7 +239,8 @@ orbital GoldensOrbital {
         (set @entity.curCase (default (array/nth (object/get @entity.golden "cases") @entity.cursor) @entity.curCase))
         (program/step @entity.kernel
           [{ orbital: "KernelDispatchOrbital", trait: "KernelParity", from: "idle", event: (if (= @entity.costMode "measure") (if (< @entity.costPlays 5) "PARITY_NATIVE" "PARITY_LOLO") "PARITY_RUN"),
-             payload: { program: @entity.resolved, script: (let ((gf @entity.golden)) (array/map (object/get (default (array/nth (object/get @entity.golden "cases") @entity.cursor) @entity.curCase) "steps") (fn s (object/merge { trait: (object/get @s "trait" (object/get @gf "trait")), event: (object/get @s "event"), payload: (object/get @s "payload" {}) }
+             payload: { program: @entity.resolved, script: (let ((gf @entity.golden)) (array/map (object/get (default (array/nth (object/get @entity.golden "cases") @entity.cursor) @entity.curCase) "steps") (fn s (object/merge { trait: (object/get @s "trait" (object/get @gf "trait")), event: (object/get @s "event" (object/get @s "tick" "")), payload: (object/get @s "payload" {}) }
+                                     (if (object/has @s "tick") { tickPass: true } {})
                                      (if (object/has @s "session") { session: (object/get @s "session") } {})
                                      (if (object/has @s "now") { now: (object/get @s "now") } {}))))) } }]
           { key: "parity" cost: (= @entity.costMode "measure") emit: { success: GOLDENS_PARITY, failure: GOLDENS_PARITY_FAILED } })
