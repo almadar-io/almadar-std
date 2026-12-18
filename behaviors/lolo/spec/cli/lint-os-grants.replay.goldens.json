@@ -3232,7 +3232,17 @@
           "payload": {
             "value": {
               "guests": [
-                { "spec": "almadar-behaviors/project-friday", "grants": { "env": ["FRIDAY_PHOTO_BUCKET"] }, "missing": ["env \"FRIDAY_PHOTO_BUCKET\""] }
+                {
+                  "spec": "almadar-behaviors/project-friday",
+                  "grants": {
+                    "env": [
+                      "FRIDAY_PHOTO_BUCKET"
+                    ]
+                  },
+                  "missing": [
+                    "env \"FRIDAY_PHOTO_BUCKET\""
+                  ]
+                }
               ]
             }
           },
@@ -3486,6 +3496,471 @@
                 "payload": {
                   "status": 500,
                   "body": "[ORB_OS_GRANT_MISSING] orbitals[0 (Orders)].traits[0 (OrdersRunner)].stateMachine.transitions[0].effects[0]: `os/read-file` needs fs \"/etc/passwd\" read but orbital Orders does not grant it\n  suggestion: Add `fs: { \"/etc/passwd\": [read] }` to the orbital's bracket (`orbital Name [ \u2026 ]`) or the app's"
+                }
+              }
+            ],
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an app with pages holding proc lifecycle kinds warns that processes come from stepOwner/per declarations",
+      "steps": [
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "shop.orb",
+            "program": {
+              "name": "App",
+              "orbitals": [
+                {
+                  "name": "Main",
+                  "pages": [
+                    {
+                      "name": "boot"
+                    }
+                  ]
+                }
+              ],
+              "osGrants": {
+                "proc": [
+                  {
+                    "target": "lifecycle",
+                    "kinds": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            },
+            "kept": [],
+            "references": []
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "os/realpath"
+              }
+            ],
+            "state": "reading"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CWD",
+          "from": "reading",
+          "payload": {
+            "value": {
+              "path": "/w"
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/read"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_GUESTS",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "guests": []
+            }
+          },
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_MAP",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_SPLIT",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_OS_GRANT_KERNEL_FAMILY",
+                      "path": "osGrants",
+                      "severity": "warning",
+                      "message": "this program holds `proc: { lifecycle }` or `sched: { queue }`: processes come from `stepOwner`/`per` declarations, and this grant lets the program create or reorder processes directly",
+                      "suggestion": "Declare the processes with `stepOwner`/`per` and drop the grant; a std atom's grant shows up on the app that composes it",
+                      "validValues": []
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants-final",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ],
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an atom with no pages holding proc lifecycle does not warn",
+      "steps": [
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "shop.orb",
+            "program": {
+              "name": "App",
+              "orbitals": [],
+              "osGrants": {
+                "proc": [
+                  {
+                    "target": "lifecycle",
+                    "kinds": [
+                      "create"
+                    ]
+                  }
+                ]
+              }
+            },
+            "kept": [],
+            "references": []
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "os/realpath"
+              }
+            ],
+            "state": "reading"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CWD",
+          "from": "reading",
+          "payload": {
+            "value": {
+              "path": "/w"
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/read"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_GUESTS",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "guests": []
+            }
+          },
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_MAP",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_SPLIT",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants",
+                  "scope": "",
+                  "findings": []
+                }
+              },
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants-final",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ],
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: proc introspect alone does not warn",
+      "steps": [
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CALL_SITES",
+          "from": "ready",
+          "payload": {
+            "file": "shop.orb",
+            "program": {
+              "name": "App",
+              "orbitals": [],
+              "osGrants": {
+                "proc": [
+                  {
+                    "target": "introspect",
+                    "kinds": [
+                      "read"
+                    ]
+                  }
+                ]
+              }
+            },
+            "kept": [],
+            "references": []
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "os/realpath"
+              }
+            ],
+            "state": "reading"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CWD",
+          "from": "reading",
+          "payload": {
+            "value": {
+              "path": "/w"
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/os-grants"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_CHECKED",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "findings": []
+            }
+          },
+          "expect": {
+            "effects": [
+              {
+                "type": "program/read"
+              }
+            ],
+            "state": "checking"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_GUESTS",
+          "from": "checking",
+          "payload": {
+            "value": {
+              "guests": []
+            }
+          },
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_MAP",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "mapping"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_SPLIT",
+          "from": "mapping",
+          "payload": {},
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "trait": "OrbLintOsGrants",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants",
+                  "scope": "",
+                  "findings": []
+                }
+              },
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "os-grants-final",
+                  "scope": "",
+                  "findings": []
                 }
               }
             ],

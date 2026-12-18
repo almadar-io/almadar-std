@@ -2,7 +2,7 @@ app std-orb-lint-os-grants [
   version: "1.0.0",
   inbound: ["cli-lint-os-grants"],
   fs: { cwd: "**": [read], "/**": [read] },
-  description: "std-orb-lint-os-grants — the `orb lint os-grants <file>` command, the static os-grant check. It asks the kernel (`program/os-grants`, twice: the program as written, then the finished program) for the typed findings of the file's resolved program and words them: ORB_OS_GRANT_MISSING (an `os/` call the grants of its orbital do not cover), ORB_OS_GRANT_UNUSED (a warning: a granted entry no call uses), ORB_OS_GRANT_ENTRY_INVALID (an entry that can match nothing) ORB_OS_TARGET_NOT_STATIC (a computed target, so its grant cannot be checked) ORB_GPU_SHADER_INVALID (a literal gpu/shader-create WGSL source naga refuses) and ORB_GPU_BINDING_MISMATCH (a gpu/bind-group-create whose literal entries do not fit the bindings its pipeline uses, the pipeline traced through the trait to its WGSL; the finished-program pass only), at the site the kernel names. The finished-program pass answers as the rule os-grants-final, which belongs to `orb validate --final` only, except for a program whose app header declares grants (a finished program): its finished-program findings whose target is a literal (`bounded`) answer as the rule os-grants, so plain `orb validate` reports them, and those whose target is chosen per call stay under os-grants-final. Clean answers `lint os-grants: clean` (status 200, exit 0); findings are status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); a file the compiler cannot resolve is skipped here: validate reports that failure itself."
+  description: "std-orb-lint-os-grants — the `orb lint os-grants <file>` command, the static os-grant check. It asks the kernel (`program/os-grants`, twice: the program as written, then the finished program) for the typed findings of the file's resolved program and words them: ORB_OS_GRANT_MISSING (an `os/` call the grants of its orbital do not cover), ORB_OS_GRANT_UNUSED (a warning: a granted entry no call uses), ORB_OS_GRANT_ENTRY_INVALID (an entry that can match nothing) ORB_OS_TARGET_NOT_STATIC (a computed target, so its grant cannot be checked) ORB_GPU_SHADER_INVALID (a literal gpu/shader-create WGSL source naga refuses) and ORB_GPU_BINDING_MISMATCH (a gpu/bind-group-create whose literal entries do not fit the bindings its pipeline uses, the pipeline traced through the trait to its WGSL; the finished-program pass only) and ORB_OS_GRANT_KERNEL_FAMILY (a warning: an app (a program declaring a page) holds `proc: { lifecycle }` or `sched: { queue }`, grants that create or reorder processes directly where processes come from `stepOwner`/`per` declarations), at the site the kernel names. The finished-program pass answers as the rule os-grants-final, which belongs to `orb validate --final` only, except for a program whose app header declares grants (a finished program): its finished-program findings whose target is a literal (`bounded`) answer as the rule os-grants, so plain `orb validate` reports them, and those whose target is chosen per call stay under os-grants-final. Clean answers `lint os-grants: clean` (status 200, exit 0); findings are status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); a file the compiler cannot resolve is skipped here: validate reports that failure itself."
 ]
 uses Spec from "almadar-std/lint-os-grants"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -11,6 +11,10 @@ type GrNode = string | number | boolean | [GrNode?] | Map string GrNode?
 type GrFinding = { code : string!, orbital : string, call : string, entry : string, site : string!, grant : string, app : boolean, argument : number, via : string, bounded : boolean }
 type GrAnswer = { findings : [GrFinding]! }
 type GrProgram = { osGrants : GrNode? }
+type GrEntry = { target : string!, kinds : [string]! }
+type GrHeld = { kernel : [GrEntry]?, proc : [GrEntry]?, sched : [GrEntry]? }
+type GrHolder = { name : string, osGrants : GrHeld?, pages : [GrNode]? }
+type GrHolderProgram = { osGrants : GrHeld?, orbitals : [GrHolder]? }
 type GrGuest = { spec : string!, missing : [string]!, grants : GrNode? }
 type GrGuestAnswer = { guests : [GrGuest]! }
 type GrTagged = { final : boolean!, f : GrFinding! }
@@ -19,7 +23,7 @@ type RcRefRow = { kind : string!, path : string!, callSite : GrNode!, declaratio
 type RcKept = { orbital : number!, traits : [string]! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintOsGrantsCodes = { missing : LintCodeDecl, unused : LintCodeDecl, entryInvalid : LintCodeDecl, targetNotStatic : LintCodeDecl, shaderInvalid : LintCodeDecl, bindingMismatch : LintCodeDecl, guestMissing : LintCodeDecl, configEnvUngranted : LintCodeDecl }
+type LintOsGrantsCodes = { missing : LintCodeDecl, unused : LintCodeDecl, entryInvalid : LintCodeDecl, targetNotStatic : LintCodeDecl, shaderInvalid : LintCodeDecl, bindingMismatch : LintCodeDecl, kernelFamily : LintCodeDecl, guestMissing : LintCodeDecl, configEnvUngranted : LintCodeDecl }
 
 orbital OrbLintOsGrantsOrbital {
   uses CsInput from "std/behaviors/std-orb-lint-call-site-input"
@@ -34,6 +38,7 @@ orbital OrbLintOsGrantsOrbital {
     mapped : [GrMapped] = []
     guests : [GrGuest] = []
     guestFindings : [OrbFinding] = []
+    familyFindings : [OrbFinding] = []
     findings : [OrbFinding] = []
     finalFindings : [OrbFinding] = []
     shown : [OrbFinding] = []
@@ -47,6 +52,7 @@ orbital OrbLintOsGrantsOrbital {
       LINT_CALL_SITES -> reading
         (set @entity.file @payload.file)
         (set @entity.pass "written")
+        (set @entity.familyFindings (let ((prog (as @payload.program GrHolderProgram))) (if (= @prog null) [] (let ((hasPage (array/some (object/get @prog "orbitals" []) (fn o (> (array/len (object/get @o "pages" [])) 0)))) (holders (array/concat [{ name: "", osGrants: (object/get @prog "osGrants") }] (object/get @prog "orbitals" [])))) (array/flatten (array/map (array/range 0 (array/len @holders)) (fn i (let ((h (default (array/nth @holders @i) { name: "" })) (g (default (object/get (default (array/nth @holders @i) { name: "" }) "osGrants") {}))) (if (and @hasPage (or (array/some (object/get @g "proc" []) (fn e (and (= (object/get @e "target") "lifecycle") (> (array/len (object/get @e "kinds" [])) 0)))) (array/some (object/get @g "sched" []) (fn e (and (= (object/get @e "target") "queue") (> (array/len (object/get @e "kinds" [])) 0)))))) [{ code: @config.codes.kernelFamily.code, path: (if (= @i 0) "osGrants" (str/concat "orbitals[" (- @i 1) " (" (object/get @h "name" "") ")].osGrants")), severity: "warning", message: "this program holds `proc: { lifecycle }` or `sched: { queue }`: processes come from `stepOwner`/`per` declarations, and this grant lets the program create or reorder processes directly", suggestion: "Declare the processes with `stepOwner`/`per` and drop the grant; a std atom's grant shows up on the app that composes it", validValues: [] }] [])))))))))
         (set @entity.app (let ((prog (as @payload.program GrProgram))) (if (= @prog null) false (!= (object/get @prog "osGrants" null) null))))
         (os/realpath { anchor: "cwd" path: "." } { key: "os-grants-cwd" emit: { success: LINT_CWD, failure: LINT_GRANTS_FAILED } })
       LINT_FINISH -> ready
@@ -91,7 +97,7 @@ orbital OrbLintOsGrantsOrbital {
         (set @entity.guestFindings (array/flatten (array/map @entity.guests (fn g (array/map (object/get @g "missing") (fn m { code: @config.codes.guestMissing.code, path: (str/concat "guests[" (object/get @g "spec") "]"), severity: "error", message: (str/concat "guest " (object/get @g "spec") " declares " @m ", which the opener holds no grant for"), suggestion: "Grant it in the opener's app header (or an orbital bracket), or drop it from the guest", validValues: [] }))))))
         (emit LINT_SPLIT { })
       LINT_SPLIT -> ready
-        (set @entity.findings (array/concat (array/map (array/filter @entity.mapped (fn m (or (not (object/get @m "final")) (and @entity.app (object/get @m "bounded"))))) (fn m (object/get @m "finding"))) @entity.guestFindings))
+        (set @entity.findings (array/concat (array/concat (array/map (array/filter @entity.mapped (fn m (or (not (object/get @m "final")) (and @entity.app (object/get @m "bounded"))))) (fn m (object/get @m "finding"))) @entity.guestFindings) @entity.familyFindings))
         (set @entity.finalFindings (array/map (array/filter @entity.mapped (fn m (and (object/get @m "final") (not (and @entity.app (object/get @m "bounded")))))) (fn m (object/get @m "finding"))))
         (emit LINT_FINISH { })
     }
@@ -131,7 +137,7 @@ orbital OrbLintOsGrantsOrbital {
         @description "Internal: answer with the verdicts."
     }
     config {
-      codes : LintOsGrantsCodes = { missing: { code: "ORB_OS_GRANT_MISSING", category: "os", description: "An os/ call that the grants of its orbital (app level plus its own) do not cover" }, unused: { code: "ORB_OS_GRANT_UNUSED", category: "os", description: "A granted entry that no os/ call of the orbital (or of the program, at app level) uses; a warning" }, entryInvalid: { code: "ORB_OS_GRANT_ENTRY_INVALID", category: "os", description: "A declared grant entry that can match nothing" }, targetNotStatic: { code: "ORB_OS_TARGET_NOT_STATIC", category: "os", description: "An os/ call target that is computed, so its grant cannot be checked at build time" }, shaderInvalid: { code: "ORB_GPU_SHADER_INVALID", category: "os", description: "A literal gpu/shader-create WGSL source that naga refuses to parse or validate" }, bindingMismatch: { code: "ORB_GPU_BINDING_MISMATCH", category: "os", description: "A gpu/bind-group-create whose literal entries do not fit the bindings its traced pipeline's entry points use in its WGSL" } , guestMissing: { code: "ORB_OS_GUEST_GRANT_MISSING", category: "os", description: "A guest the program names with behavior/ref declares an env, net or fs grant that the program, as opener, does not hold" }, configEnvUngranted: { code: "ORB_CONFIG_ENV_UNGRANTED", category: "os", description: "A config value read from an env variable the program holds no env grant for" } }
+      codes : LintOsGrantsCodes = { missing: { code: "ORB_OS_GRANT_MISSING", category: "os", description: "An os/ call that the grants of its orbital (app level plus its own) do not cover" }, unused: { code: "ORB_OS_GRANT_UNUSED", category: "os", description: "A granted entry that no os/ call of the orbital (or of the program, at app level) uses; a warning" }, entryInvalid: { code: "ORB_OS_GRANT_ENTRY_INVALID", category: "os", description: "A declared grant entry that can match nothing" }, targetNotStatic: { code: "ORB_OS_TARGET_NOT_STATIC", category: "os", description: "An os/ call target that is computed, so its grant cannot be checked at build time" }, shaderInvalid: { code: "ORB_GPU_SHADER_INVALID", category: "os", description: "A literal gpu/shader-create WGSL source that naga refuses to parse or validate" }, bindingMismatch: { code: "ORB_GPU_BINDING_MISMATCH", category: "os", description: "A gpu/bind-group-create whose literal entries do not fit the bindings its traced pipeline's entry points use in its WGSL" } , kernelFamily: { code: "ORB_OS_GRANT_KERNEL_FAMILY", category: "os", description: "An app (a program declaring at least one page) holds proc lifecycle or sched queue kinds, which create or reorder processes directly; a warning" }, guestMissing: { code: "ORB_OS_GUEST_GRANT_MISSING", category: "os", description: "A guest the program names with behavior/ref declares an env, net or fs grant that the program, as opener, does not hold" }, configEnvUngranted: { code: "ORB_CONFIG_ENV_UNGRANTED", category: "os", description: "A config value read from an env variable the program holds no env grant for" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }
