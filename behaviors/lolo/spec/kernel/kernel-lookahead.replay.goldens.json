@@ -1,0 +1,2077 @@
+{
+ "atom": "kernel/atoms/std-kernel-lookahead.lolo",
+ "trait": "Lookahead",
+ "note": "std-kernel-lookahead: the search played one ply per event over hand-fed kernel/submit answers; the runner cascades an emit (a ply's LOOKAHEAD_NEXT pops the next path and its kernel/submit fails with no guest open), so entity assertions name the fields the cascade leaves alone and a frontier is asserted after that pop. kernel/guards and kernel/submit need an open guest, which a replay does not hold, so the legal-move filter is played only where it answers no arm (the no-legal-move control) and every ply's answers are fed as the guest would answer them.",
+ "cases": [
+  {
+   "id": "depth-1-two-candidates-picks-the-higher-score",
+   "note": "depth 1: each candidate is one ply; the 5 beats the 3, so the second candidate is answered with its score.",
+   "config": {
+    "depth": 1,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         0
+        ]
+       },
+       {
+        "moves": [
+         1
+        ]
+       }
+      ],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "kernel/submit"
+       }
+      ],
+      "entity": {
+       "current": [
+        0
+       ],
+       "frontier": [
+        {
+         "moves": [
+          1
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 3
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ]
+       }
+      ],
+      "current": [
+       0
+      ],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "emits": [
+       {
+        "event": "LOOKAHEAD_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "plies": 1,
+       "found": true,
+       "bestScore": 3,
+       "bestIndex": 0,
+       "frontier": []
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ]
+       }
+      ],
+      "current": [
+       0
+      ],
+      "plies": 1,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 3,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "current": [
+        1
+       ],
+       "frontier": []
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 5
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       1
+      ],
+      "plies": 1,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 3,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 2,
+       "bestScore": 5,
+       "bestIndex": 1
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       1
+      ],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 1,
+      "bestScore": 5,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "effects": [
+       {
+        "type": "kernel/submit"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "closing",
+     "event": "LOOKAHEAD_CLOSED",
+     "payload": {
+      "value": {
+       "answers": [
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 1,
+      "bestScore": 5,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LOOKAHEAD_DONE",
+        "payload": {
+         "found": true,
+         "candidate": {
+          "trait": "Game",
+          "from": "playing",
+          "event": "MOVE",
+          "payload": {
+           "dir": "b"
+          }
+         },
+         "index": 1,
+         "score": 5,
+         "plies": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-lower-later-score-keeps-the-earlier-best",
+   "note": "control: the second candidate scores 2 against the 3 held, so the best stays the first.",
+   "config": {
+    "depth": 1,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 2
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       1
+      ],
+      "plies": 1,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 3,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 2,
+       "bestScore": 3,
+       "bestIndex": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "depth-2-extends-a-fired-path-by-every-candidate",
+   "note": "depth 2: a fired one-move path pushes its two extensions in front of the paths still waiting.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 1
+          },
+          "to": "mid"
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ],
+        "froms": [
+         "playing"
+        ]
+       }
+      ],
+      "current": [
+       0
+      ],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": "",
+      "currentFroms": [
+       "playing"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 1,
+       "frontier": [
+        {
+         "moves": [
+          0,
+          1
+         ],
+         "froms": [
+          "playing",
+          "mid"
+         ]
+        },
+        {
+         "moves": [
+          1
+         ],
+         "froms": [
+          "playing"
+         ]
+        }
+       ]
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         0,
+         1
+        ],
+        "froms": [
+         "playing",
+         "mid"
+        ]
+       },
+       {
+        "moves": [
+         1
+        ],
+        "froms": [
+         "playing"
+        ]
+       }
+      ],
+      "current": [],
+      "plies": 1,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 1,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "set"
+       },
+       {
+        "type": "kernel/submit"
+       }
+      ],
+      "entity": {
+       "current": [
+        0,
+        1
+       ],
+       "currentFroms": [
+        "playing",
+        "mid"
+       ]
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 1
+          }
+         }
+        },
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 9
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       0,
+       1
+      ],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 1,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 3,
+       "bestScore": 9,
+       "bestIndex": 0,
+       "frontier": []
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 1
+          }
+         }
+        },
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 9
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       1,
+       0
+      ],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 1,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 3,
+       "bestScore": 9,
+       "bestIndex": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-path-at-depth-is-not-extended",
+   "note": "control: a two-move path at depth 2 pushes nothing.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 1
+          }
+         }
+        },
+        {
+         "step": {
+          "fired": true,
+          "entity": {
+           "score": 2
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       0,
+       1
+      ],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "frontier": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-path-whose-commit-did-not-fire-is-pruned",
+   "note": "the answer's last commit did not fire: the path is neither scored nor extended.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "step": {
+          "fired": false,
+          "entity": {
+           "score": 99
+          }
+         }
+        },
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       0
+      ],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "plies": 1,
+       "found": false,
+       "bestScore": 0,
+       "frontier": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "budget-exhausted-answers-the-best-so-far",
+   "note": "budget 2 and two plies played with paths left: the search closes and answers the best held.",
+   "config": {
+    "depth": 2,
+    "budget": 2,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ]
+       },
+       {
+        "moves": [
+         0,
+         1
+        ]
+       }
+      ],
+      "current": [],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 4,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "effects": [
+       {
+        "type": "kernel/submit"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "closing",
+     "event": "LOOKAHEAD_CLOSED",
+     "payload": {
+      "value": {
+       "answers": [
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ]
+       }
+      ],
+      "current": [],
+      "plies": 2,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 4,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LOOKAHEAD_DONE",
+        "payload": {
+         "found": true,
+         "candidate": {
+          "trait": "Game",
+          "from": "playing",
+          "event": "MOVE",
+          "payload": {
+           "dir": "a"
+          }
+         },
+         "index": 0,
+         "score": 4,
+         "plies": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-under-budget-takes-the-next-path",
+   "note": "control: one ply of a budget of 2 is played, so the next path is asked.",
+   "config": {
+    "depth": 2,
+    "budget": 2,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [
+       {
+        "moves": [
+         1
+        ]
+       }
+      ],
+      "current": [],
+      "plies": 1,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 4,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "entity": {
+       "current": [
+        1
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-guard-rejecting-every-candidate-answers-no-move",
+   "note": "the guest answers no arm for either candidate (here no guest is open, as a guard rejecting every candidate leaves no arm): the frontier is empty, the search closes with no move.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "opening",
+     "event": "LOOKAHEAD_SNAPSHOT",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "snapshot": "snap-1"
+        }
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "searching",
+      "emits": [
+       {
+        "event": "LOOKAHEAD_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "snapshot": "snap-1",
+       "frontier": []
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "effects": [
+       {
+        "type": "kernel/submit"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "closing",
+     "event": "LOOKAHEAD_CLOSED",
+     "payload": {
+      "value": {
+       "answers": [
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LOOKAHEAD_DONE",
+        "payload": {
+         "found": false,
+         "candidate": null,
+         "index": null,
+         "score": null,
+         "plies": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-commit-restores-and-answers-failed",
+   "note": "a commit of the path failed (failed is its index): the snapshot is restored and dropped, then LOOKAHEAD_FAILED.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_PLY",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "failure": "refused"
+        },
+        "skipped"
+       ],
+       "failed": 0
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [
+       0
+      ],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "cleaning",
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "kernel/submit"
+       }
+      ],
+      "entity": {
+       "error": "a commit of the path was refused"
+      }
+     }
+    },
+    {
+     "trait": "Lookahead",
+     "from": "cleaning",
+     "event": "LOOKAHEAD_CLEANED",
+     "payload": {
+      "value": {
+       "answers": [
+        {},
+        {}
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": "a commit of the path was refused"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LOOKAHEAD_FAILED",
+        "payload": {
+         "error": "a commit of the path was refused"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-snapshot-answers-failed",
+   "note": "the guest refuses the snapshot (rows in its host's store): LOOKAHEAD_FAILED with the reason.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "opening",
+     "event": "LOOKAHEAD_REFUSED",
+     "payload": {
+      "error": "invalid: rows live in the host store",
+      "kind": "invalid"
+     },
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LOOKAHEAD_FAILED",
+        "payload": {
+         "error": "invalid: rows live in the host store"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "start-payload-candidates-override-the-config-ones",
+   "note": "LOOKAHEAD_START carries the moves the game computed from its live state: they replace the knob's.",
+   "config": {
+    "depth": 1,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "idle",
+     "event": "LOOKAHEAD_START",
+     "payload": {
+      "guest": "g1",
+      "candidates": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "x"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "y"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "l",
+      "guest": "",
+      "snapshot": "",
+      "moves": [],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "opening",
+      "entity": {
+       "guest": "g1",
+       "moves": [
+        {
+         "trait": "Game",
+         "from": "playing",
+         "event": "MOVE",
+         "payload": {
+          "dir": "x"
+         }
+        },
+        {
+         "trait": "Game",
+         "from": "playing",
+         "event": "MOVE",
+         "payload": {
+          "dir": "y"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-start-without-candidates-uses-the-knob",
+   "note": "no candidates in the payload: the knob is the default.",
+   "config": {
+    "depth": 1,
+    "budget": 64,
+    "scoreField": "score",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "idle",
+     "event": "LOOKAHEAD_START",
+     "payload": {
+      "guest": "g1"
+     },
+     "entity": {
+      "id": "l",
+      "guest": "",
+      "snapshot": "",
+      "moves": [],
+      "frontier": [],
+      "current": [],
+      "plies": 0,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "opening",
+      "entity": {
+       "guest": "g1",
+       "moves": [
+        {
+         "trait": "Game",
+         "from": "playing",
+         "event": "MOVE",
+         "payload": {
+          "dir": "a"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "alternate-the-opponent-reply-lowers-a-move",
+   "note": "alternate, depth 2: A scores 5 at depth 1 but the opponent's best reply leaves it -10; B scores 2 and its worst reply leaves 0, so B is chosen.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "players": "alternate",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "explored": [
+       {
+        "moves": [
+         0
+        ],
+        "score": 5
+       },
+       {
+        "moves": [
+         0,
+         0
+        ],
+        "score": -10
+       },
+       {
+        "moves": [
+         0,
+         1
+        ],
+        "score": -8
+       },
+       {
+        "moves": [
+         1
+        ],
+        "score": 2
+       },
+       {
+        "moves": [
+         1,
+         0
+        ],
+        "score": 0
+       },
+       {
+        "moves": [
+         1,
+         1
+        ],
+        "score": 1
+       }
+      ],
+      "current": [],
+      "plies": 6,
+      "found": false,
+      "bestIndex": 0,
+      "bestScore": 0,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "entity": {
+       "found": true,
+       "bestIndex": 1,
+       "bestScore": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-one-player-keeps-the-higher-first-move",
+   "note": "control: the same explored tree with players one keeps the held best, A with 5; a reply never lowers it.",
+   "config": {
+    "depth": 2,
+    "budget": 64,
+    "scoreField": "score",
+    "players": "one",
+    "candidates": [
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "a"
+      }
+     },
+     {
+      "trait": "Game",
+      "from": "playing",
+      "event": "MOVE",
+      "payload": {
+       "dir": "b"
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Lookahead",
+     "from": "searching",
+     "event": "LOOKAHEAD_NEXT",
+     "payload": {},
+     "entity": {
+      "id": "l",
+      "guest": "g1",
+      "snapshot": "snap-1",
+      "moves": [
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "a"
+        }
+       },
+       {
+        "trait": "Game",
+        "from": "playing",
+        "event": "MOVE",
+        "payload": {
+         "dir": "b"
+        }
+       }
+      ],
+      "frontier": [],
+      "explored": [
+       {
+        "moves": [
+         0
+        ],
+        "score": 5
+       },
+       {
+        "moves": [
+         0,
+         0
+        ],
+        "score": -10
+       },
+       {
+        "moves": [
+         0,
+         1
+        ],
+        "score": -8
+       },
+       {
+        "moves": [
+         1
+        ],
+        "score": 2
+       },
+       {
+        "moves": [
+         1,
+         0
+        ],
+        "score": 0
+       },
+       {
+        "moves": [
+         1,
+         1
+        ],
+        "score": 1
+       }
+      ],
+      "current": [],
+      "plies": 6,
+      "found": true,
+      "bestIndex": 0,
+      "bestScore": 5,
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "closing",
+      "entity": {
+       "found": true,
+       "bestIndex": 0,
+       "bestScore": 5
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

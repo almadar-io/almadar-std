@@ -11,15 +11,18 @@ mkdir -p $G/.observed $G/known-failures
 touch $G/known-failures/cost.txt
 obs=$G/.observed/cost.txt
 : > "$obs"
-sidecars=$(find behaviors/lolo/spec -name '*.goldens.json.cost.json' | LC_ALL=C sort)
+sidecars=$(find behaviors/lolo/spec ../almadar-behaviors/behaviors/lolo/spec -name '*.goldens.json.cost.json' 2>/dev/null | LC_ALL=C sort)
 count=$(printf '%s\n' "$sidecars" | grep -c . || true)
 if [ "$count" -eq 0 ]; then
-  echo "t8 cost: no .cost.json sidecars found under behaviors/lolo/spec"
+  echo "t8 cost: no .cost.json sidecars found under std and almadar-behaviors specs"
   exit 2
 fi
 for s in $sidecars; do
   f=${s%.cost.json}
-  out=$($ORB goldens --cost check "$f" 2>/dev/null)
+  case "$f" in
+    ../*) d=${f%%/behaviors/*}; out=$(cd "$d" && $ORB goldens --cost check "${f#"$d"/}" 2>/dev/null) ;;
+    *) out=$($ORB goldens --cost check "$f" 2>/dev/null) ;;
+  esac
   printf '%s\n' "$out" | awk -v f="$f" '/^fail  /{ sub(/^fail  /, ""); print f "#" $0 }' >> "$obs"
   if ! printf '%s\n' "$out" | grep -qE '^(pass|fail|skip)  '; then
     echo "$f#FILE" >> "$obs"

@@ -188,7 +188,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-730** [mechanical] — std-kernel-dispatch's KernelParity half-run arm emits PARITY_NEXT with an `at` payload field that nothing reads, added only to quiet ORB_CIRCUIT_SELF_EMIT_LOOP; the self-loop terminates by cursor advance, which the checker cannot see. almadar-std. Reproduce: remove the `at` field from the PARITY_NEXT emit and `orb validate` std-kernel-dispatch. Prevention rung: (2) `orb validate` (the self-emit-loop check should see entity progress).
   Severity: low. Root cause: one-off. Evidence: observed. Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-731`
+- **G-STD-731** [mechanical] — The std goldens harness passed an expected `rows: []` in the guest-session control although the atom seeds three id-only rows, so the expectation compare treats an empty expected array loosely (suspected in std-orb-goldens). Owner: almadar-std std-orb-goldens expectation compare. Reproduce: a case expecting `rows: []` against a state holding id-only rows; the case should fail. Prevention rung: (3) the goldens verifier (strict array compare).
+  Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: no.
+- **G-STD-732** [mechanical] — line-up-flat (P-092 proof game) reports a draw as GAME_RESULT lost (score 0) because the shared game menu has no draw screen; the std game menu/result atom needs a draw outcome. Owner: almadar-std game result atom. Reproduce: play line-up-flat to a full board. Prevention rung: none (non-structural).
+  Severity: low. Root cause: one-off. Evidence: observed. Validate-preventable: no.
+
+Next code: `G-STD-733`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

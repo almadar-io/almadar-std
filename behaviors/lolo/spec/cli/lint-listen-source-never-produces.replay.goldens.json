@@ -4254,6 +4254,201 @@
           }
         }
       ]
+    },
+    {
+      "id": "control-a-dead-always-emit-is-no-producer-and-the-route-reports",
+      "steps": [
+        {
+          "trait": "OrbLintListenSourceNeverProduces",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "p",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "OE",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Browse",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": []
+                          }
+                        ]
+                      },
+                      "emits": [
+                        {
+                          "event": "EDIT_ROW",
+                          "scope": "internal"
+                        }
+                      ],
+                      "config": {
+                        "itemActions": {
+                          "type": "array",
+                          "default": [
+                            {
+                              "event": "VIEW",
+                              "label": "View"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "name": "EditModal",
+                      "linkedEntity": "E",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "OPEN_EDIT",
+                            "effects": []
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "EDIT_ROW",
+                          "triggers": "OPEN_EDIT",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "Browse"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintListenSourceNeverProduces",
+          "event": "CHAINS_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "chains": [
+              {
+                "Browse": [],
+                "EditModal": []
+              }
+            ],
+            "missing": false
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintListenSourceNeverProduces",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "Browse": [
+                "VIEW"
+              ],
+              "EditModal": []
+            },
+            "byEffect": {
+              "Browse": [],
+              "EditModal": []
+            },
+            "deadAlways": {
+              "Browse": [
+                "EDIT_ROW"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_COMPUTE",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintListenSourceNeverProduces",
+          "event": "LINT_COMPUTE",
+          "from": "ready",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintListenSourceNeverProduces",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "listen-source-never-produces",
+                  "findings": [
+                    {
+                      "code": "ORB_X_LISTEN_SOURCE_NEVER_PRODUCES",
+                      "path": "orbitals.O.traits.EditModal.listens",
+                      "message": "listens route Browse.EDIT_ROW -> OPEN_EDIT: Browse's emits contract declares EDIT_ROW, but no live effect, rendered affordance, or config item action at this call site produces it \u2014 a config override (e.g. itemActions/browseItemActions narrowed) likely removed the only producer",
+                      "suggestion": "restore EDIT_ROW to Browse's active affordance config, or drop the EditModal route if the removal is intentional",
+                      "severity": "error"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

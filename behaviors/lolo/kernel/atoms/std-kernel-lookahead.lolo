@@ -1,0 +1,176 @@
+app std-kernel-lookahead [
+  version: "0.1.0",
+  kernel: { "guest": [step] },
+  description: "std-kernel-lookahead — a bounded what-if search over an opened guest program (P-092 Phase 10), built only from the kernel floor's own operators. LOOKAHEAD_START { guest, candidates? } takes the handle program/open answered and the moves the game computed from its live state (the candidates knob when it carries none). The atom seals one snapshot of the guest (kernel/submit snapshot), keeps the candidates the guest would fire from the state each names (kernel/guards, no effect run, nothing kept) as the depth-1 paths, then plays one ply per event: LOOKAHEAD_NEXT pops a path and asks one kernel/submit of its commits followed by a restore of the snapshot, so the guest is back as it was after every ply and the commits run exactly as the guest would run them (EXEC-METAL-8). The ply's last commit answers the guest's entity row after the path; its scoreField is the path's score, a path whose commit did not fire is pruned, and a path shorter than depth is extended by every candidate (depth first). The search stops when the paths run out or budget plies were played, drops the snapshot and answers LOOKAHEAD_DONE { found, candidate, index, score, plies }: the first move of the best-scoring path (the first found wins a tie), found false and no candidate when no candidate was legal or none fired. A refused or failed ply restores the snapshot and drops it, then answers LOOKAHEAD_FAILED { error }. Each ply is one event round trip, never a loop inside one step (EXEC-CONC-9). A candidate names the state its trait fires from at the start; a later move of a path fires from the state the path's previous move of that trait reached (the commit answer's to), so a path of several moves follows the guest's real states.",
+]
+;; @capabilities "what-if search, lookahead over a guest program, snapshot restore search, bounded game tree search"
+
+type LRow = Map string SExpr
+type LCandidate = { trait : string!, from : string!, event : string!, payload : SExpr? }
+type LRequest = { trait : string!, from : string!, event : string!, payload : SExpr }
+type LExplored = { moves : [number]!, score : number! }
+type LPath = { moves : [number]!, froms : [string]! }
+type LStepOut = { fired : boolean!, to : string?, entity : LRow! }
+type LAnswer = { step : LStepOut! }
+type LSnapshotAnswer = { snapshot : string! }
+type LRestore = { snapshot : string! }
+type LCommand = { commit : LRequest?, restore : LRestore? }
+type LSubmitted = { answers : [SExpr]!, failed : number? }
+
+orbital LookaheadOrbital {
+  entity LookaheadRun [runtime] {
+    id : string!
+    guest : string! = ""
+    snapshot : string! = ""
+    moves : [LRequest]! = []
+    frontier : [LPath]! = []
+    explored : [LExplored]! = []
+    current : [number]! = []
+    currentFroms : [string]! = []
+    plies : number! = 0
+    found : boolean! = false
+    bestIndex : number! = 0
+    bestScore : number! = 0
+    error : string! = ""
+  }
+
+  trait Lookahead -> LookaheadRun [server] {
+    initial: idle
+
+    config {
+      depth : number = 2
+        @label "Depth"
+        @description "How many moves a searched path holds at most."
+        @tier "infra"
+      budget : number = 64
+        @label "Budget"
+        @description "The most plies (one commit path each) the search plays before it answers the best so far."
+        @tier "infra"
+      scoreField : string = "score"
+        @label "Score field"
+        @description "The guest entity field the search maximizes, read from the row the last commit of a path answers."
+        @tier "infra"
+      players : "one" | "alternate" = one
+        @label "Players"
+        @description "one keeps the best score over every ply of a path (a single player maximizing). alternate searches two players: depth 1 is the searcher's move (maximized), depth 2 the opponent's (minimized), depth 3 the searcher's again; a first move is valued by its explored replies, backed up by min and max."
+        @tier "infra"
+      candidates : [LCandidate] = []
+        @label "Candidates"
+        @description "The default moves to try (used when LOOKAHEAD_START carries none): the trait, the state it fires from, the event and its payload."
+        @tier "infra"
+    }
+
+    state idle {
+      INIT -> idle
+      LOOKAHEAD_START -> opening
+        (set @entity.guest ?guest)
+        (set @entity.snapshot "")
+        (set @entity.plies 0)
+        (set @entity.found false)
+        (set @entity.bestIndex 0)
+        (set @entity.bestScore 0)
+        (set @entity.error "")
+        (set @entity.current [])
+        (set @entity.currentFroms [])
+        (set @entity.frontier [])
+        (set @entity.explored [])
+        (set @entity.moves (array/map (if (> (array/len (default ?candidates [])) 0) ?candidates @config.candidates) (fn c { trait: @c.trait, from: @c.from, event: @c.event, payload: (default @c.payload {}) })))
+        (kernel/submit @entity.guest [{ snapshot: true }] { emit: { success: LOOKAHEAD_SNAPSHOT, failure: LOOKAHEAD_REFUSED } })
+    }
+
+    state opening {
+      INIT -> opening
+      LOOKAHEAD_SNAPSHOT -> searching
+        (set @entity.snapshot (object/get (default (as (array/nth ?value.answers 0) LSnapshotAnswer) { snapshot: "" }) "snapshot"))
+        (set @entity.frontier (array/map (array/filter (array/range (array/len @entity.moves)) (fn i (!= (object/get (kernel/guards @entity.guest (default (array/nth @entity.moves @i) { trait: "", from: "", event: "", payload: {} })) "arm") null))) (fn i { moves: [@i], froms: [(object/get (default (array/nth @entity.moves @i) { trait: "", from: "", event: "", payload: {} }) "from")] })))
+        (emit LOOKAHEAD_NEXT {})
+      LOOKAHEAD_REFUSED -> idle
+        (emit LOOKAHEAD_FAILED { error: (default ?error "the guest refused the snapshot") })
+    }
+
+    state searching {
+      INIT -> searching
+      LOOKAHEAD_NEXT -> closing when (or (= (array/len @entity.frontier) 0) (>= @entity.plies @config.budget))
+        (let ((tree : [LExplored] (array/reduce (array/range 1 @config.depth) @entity.explored (fn acc k (let ((d : number (- @config.depth @k))) (array/map @acc (fn e (let ((kids : [LExplored] (array/filter @acc (fn c (and (= (array/len @c.moves) (+ @d 1)) (= (array/take @c.moves @d) @e.moves)))))) (if (and (= (array/len @e.moves) @d) (> (array/len @kids) 0)) { moves: @e.moves, score: (default (if (= (% (+ @d 1) 2) 0) (array/min (array/map @kids (fn c @c.score))) (array/max (array/map @kids (fn c @c.score)))) 0) } @e))))))))
+              (roots : [LExplored] (array/filter @tree (fn e (= (array/len @e.moves) 1))))
+              (top : number (default (array/max (array/map @roots (fn e @e.score))) 0)))
+          (when (and (= @config.players "alternate") (> (array/len @roots) 0))
+            (do (set @entity.found true)
+                (set @entity.bestScore @top)
+                (set @entity.bestIndex (default (array/nth (default (object/get (default (array/first (array/filter @roots (fn e (= @e.score @top)))) { moves: [0], score: 0 }) "moves") [0]) 0) 0)))))
+        (kernel/submit @entity.guest [{ "drop-snapshot": { snapshot: @entity.snapshot } }] { emit: { success: LOOKAHEAD_CLOSED, failure: LOOKAHEAD_REFUSED } })
+      LOOKAHEAD_NEXT -> searching
+        (set @entity.current (default (object/get (default (array/nth @entity.frontier 0) { moves: [], froms: [] }) "moves") []))
+        (set @entity.currentFroms (default (object/get (default (array/nth @entity.frontier 0) { moves: [], froms: [] }) "froms") []))
+        (set @entity.frontier (array/drop @entity.frontier 1))
+        (kernel/submit @entity.guest
+          (let ((commits : [LCommand] (array/map (array/range (array/len @entity.current)) (fn k (let ((m : LRequest (default (array/nth @entity.moves (default (array/nth @entity.current @k) 0)) { trait: "", from: "", event: "", payload: {} }))) { commit: { trait: @m.trait, from: (default (array/nth @entity.currentFroms @k) @m.from), event: @m.event, payload: @m.payload } }))))
+                (back : [LCommand] [{ restore: { snapshot: @entity.snapshot } }]))
+            (array/concat @commits @back))
+          { emit: { success: LOOKAHEAD_PLY, failure: LOOKAHEAD_REFUSED } })
+      LOOKAHEAD_PLY -> cleaning when (!= ?value.failed null)
+        (set @entity.error "a commit of the path was refused")
+        (kernel/submit @entity.guest [{ restore: { snapshot: @entity.snapshot } }, { "drop-snapshot": { snapshot: @entity.snapshot } }] { emit: { success: LOOKAHEAD_CLEANED, failure: LOOKAHEAD_CLEAN_REFUSED } })
+      LOOKAHEAD_PLY -> searching
+        (set @entity.plies (+ @entity.plies 1))
+        (let ((n : number (array/len @entity.current))
+              (fired : boolean (array/every (array/range (array/len @entity.current)) (fn i (let ((a : LAnswer (default (as (array/nth ?value.answers @i) LAnswer) { step: { fired: false, entity: {} } }))) @a.step.fired))))
+              (last : LAnswer (default (as (array/nth ?value.answers (- (array/len @entity.current) 1)) LAnswer) { step: { fired: false, entity: {} } }))
+              (score : number (default (as (object/get @last.step.entity @config.scoreField null) number) 0)))
+          (do
+            (when @fired (set @entity.explored (array/append @entity.explored { moves: @entity.current, score: @score })))
+            (when (and @fired (= @config.players "one") (or (not @entity.found) (> @score @entity.bestScore)))
+              (do (set @entity.found true) (set @entity.bestScore @score) (set @entity.bestIndex (default (array/nth @entity.current 0) 0))))
+            (when (and @fired (< @n @config.depth))
+              (set @entity.frontier (array/concat (array/map (array/range (array/len @entity.moves)) (fn j (let ((m : LRequest (default (array/nth @entity.moves @j) { trait: "", from: "", event: "", payload: {} }))
+                                                                                                         (same : [number] (array/filter (array/range @n) (fn k (= (object/get (default (array/nth @entity.moves (default (array/nth @entity.current @k) 0)) { trait: "", from: "", event: "", payload: {} }) "trait") @m.trait))))
+                                                                                                         (prev : LAnswer (default (as (array/nth ?value.answers (default (array/nth @same (- (array/len @same) 1)) 0)) LAnswer) { step: { fired: false, entity: {} } })))
+                                                                                                    { moves: (array/append @entity.current @j), froms: (array/append @entity.currentFroms (if (= (array/len @same) 0) @m.from (default @prev.step.to @m.from))) }))) @entity.frontier)))))
+        (emit LOOKAHEAD_NEXT {})
+    }
+
+    state closing {
+      INIT -> closing
+      LOOKAHEAD_CLOSED -> idle
+        (emit LOOKAHEAD_DONE { found: @entity.found, candidate: (if @entity.found (array/nth @entity.moves @entity.bestIndex) null), index: (if @entity.found @entity.bestIndex null), score: (if @entity.found @entity.bestScore null), plies: @entity.plies })
+      LOOKAHEAD_REFUSED -> idle
+        (emit LOOKAHEAD_FAILED { error: (default ?error "the snapshot could not be dropped") })
+    }
+
+    state cleaning {
+      INIT -> cleaning
+      LOOKAHEAD_CLEANED -> idle
+        (emit LOOKAHEAD_FAILED { error: @entity.error })
+      LOOKAHEAD_CLEAN_REFUSED -> idle
+        (emit LOOKAHEAD_FAILED { error: (str/concat @entity.error ": " (default ?error "the snapshot could not be restored")) })
+    }
+
+    emits {
+      LOOKAHEAD_NEXT -> internal { }
+        @description "Play the next ply of the search."
+      LOOKAHEAD_DONE -> external { found : boolean!, candidate : LCandidate?, index : number?, score : number?, plies : number! }
+        @description "The search ended: the best first move with its score, or found false when no candidate was legal or none fired."
+      LOOKAHEAD_FAILED -> external { error : string! }
+        @description "A kernel/submit of the search was refused or a commit of a path failed; the guest is restored as it was."
+    }
+
+    listens {
+      LOOKAHEAD_START -> input { guest : string!  candidates : [LCandidate]? }
+        @description "Search the guest program a program/open answered, over the payload's candidates, else the candidates knob."
+      LOOKAHEAD_SNAPSHOT { value : LSubmitted! }
+      LOOKAHEAD_PLY { value : LSubmitted! }
+      LOOKAHEAD_CLOSED { value : LSubmitted! }
+      LOOKAHEAD_CLEANED { value : LSubmitted! }
+      LOOKAHEAD_CLEAN_REFUSED {
+        error : string
+        kind : string
+      }
+      LOOKAHEAD_REFUSED {
+        error : string
+        kind : string
+      }
+    }
+  }
+
+  page boot as LookaheadStart -> Lookahead
+}
