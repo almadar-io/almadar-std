@@ -439,7 +439,7 @@ orbital RateBucketOrbital {
         (emit RASM_STATE_SET { id: @config.alertId, kind: (if (= ?scene.status "open") "hidden" "error"), title: "", body: (if (= ?scene.status "open") "" @config.alertText), action: "" })
         (emit RASM_PRESS_SET { id: @config.requestId, disabled: (!= ?scene.status "open") })
       RATE_REQUEST_PRESS -> shown when (= @entity.scene.status "open")
-        (emit REQUEST_PRESSED {})
+        (emit REQUEST_PRESSED { requestId: (+ @entity.scene.count 1) })
       RATE_RESET_PRESS -> shown
         (emit RESET_PRESSED {})
     }
@@ -489,6 +489,7 @@ orbital RateBucketOrbital {
         @description "Sets a Rasm pressable's disabled state."
         @tier "presentation"
       REQUEST_PRESSED -> external {
+        requestId : number!
       }
         @description "The person pressed Request."
         @tier "presentation"

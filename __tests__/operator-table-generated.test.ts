@@ -34,9 +34,9 @@ describe('canonical-operators.json is only ever generated', () => {
 
   it('control: an option added to the file by hand is drift', () => {
     const edited = JSON.parse(JSON.stringify(checkedIn)) as CanonicalOperatorTable;
-    const commit = edited.operators['kernel/commit'];
+    const commit = edited.operators['kernel/step'];
     commit.params = [...(commit.params ?? []), { name: 'handAdded', type: 'string' }];
-    expect(drift(edited)).toEqual(['kernel/commit']);
+    expect(drift(edited)).toEqual(['kernel/step']);
   });
 });
 

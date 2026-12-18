@@ -22,9 +22,9 @@ const OS_ANY = ['os/close', 'os/fetch', 'os/recv'];
 // Device ports the client's own host answers (G-CROSS-806): a host ask like browser/open-file-picker, never the OS host's.
 const OS_CLIENT = ['os/audio-in', 'os/video-decode', 'os/video-feed'];
 
-const MEM_EFFECTS = ['mem/alloc', 'mem/arena-drop', 'mem/arena-new', 'mem/atomic-add', 'mem/atomic-cas', 'mem/atomic-load', 'mem/atomic-store', 'mem/borrow', 'mem/free', 'mem/freeze', 'mem/release', 'mem/write'];
-const KERNEL_EFFECTS = ['kernel/commit', 'kernel/queue-back', 'kernel/queue-front'];
-const KERNEL_PURE = ['kernel/apply', 'kernel/frame', 'kernel/stamp', 'kernel/step', 'kernel/worklist'];
+const MEM_EFFECTS = ['mem/submit'];
+const KERNEL_EFFECTS = ['kernel/submit'];
+const KERNEL_PURE = ['kernel/apply', 'kernel/frame', 'kernel/guards', 'kernel/stamp', 'kernel/step', 'kernel/worklist'];
 const FFI_EFFECTS = ['ffi/call'];
 const GPU_EFFECTS = ['gpu/bind-group-create', 'gpu/buffer-create', 'gpu/device-close', 'gpu/device-open', 'gpu/pipeline-create', 'gpu/query-create', 'gpu/release', 'gpu/sampler-create', 'gpu/shader-create', 'gpu/submit', 'gpu/texture-create'];
 const MEM_PURE = ['mem/length', 'mem/read', 'mem/read-int', 'mem/read-uint'];
@@ -41,7 +41,7 @@ describe('runsOn', () => {
 
   it('the server set is the data-owning effects, the OS watchers, and the effects that read installed packages through orb', () => {
     expect(getOperatorsRunningOn('server')).toEqual([
-      'access-check', 'behavior/catalog', 'behavior/dependencies', 'behavior/describe', 'behavior/packages', 'behavior/resolve', 'behavior/source', 'call-service', 'cancel-call', 'credential-connect', 'credential-forget', 'credential-list', 'credential-mode', 'credential-remove', 'credential-rotate', 'credential-set', 'credential-status', 'credential-test', 'fetch', 'fetch-stream', 'ffi/call', 'identity/sign-in', 'identity/sign-out',
+      'access-check', 'behavior/catalog', 'behavior/dependencies', 'behavior/describe', 'behavior/packages', 'behavior/resolve', 'behavior/source', 'call-service', 'cancel-call', 'credential-connect', 'credential-forget', 'credential-list', 'credential-mode', 'credential-remove', 'credential-rotate', 'credential-set', 'credential-status', 'credential-test', 'fetch', 'ffi/call', 'identity/sign-in', 'identity/sign-out',
       ...OS_EFFECTS,
       'persist', 'persist/read-named', 'program/close', 'program/compose', 'program/dispatch', 'program/eval', 'program/inputs', 'program/lazy', 'program/live', 'program/navigate', 'program/open', 'program/os-grants', 'program/print', 'program/prove', 'program/read', 'program/resolve-rows', 'program/self', 'program/step', 'program/tick', 'program/validate', 'random-bytes', 'store/sample',
     ].sort());
@@ -224,7 +224,7 @@ describe('runsOn', () => {
       'audio/change-music', 'audio/clock', 'audio/play-sound', 'audio/schedule', 'audio/stop-music', 'audio/stop-sound', 'auth/consent', 'auth/sign-in', 'auth/sign-out',
       'browser/beacon', 'browser/camera-capture', 'browser/clipboard-read', 'browser/clipboard-write', 'browser/embed', 'browser/geolocation-current', 'browser/open-file-picker', 'browser/page-facts', 'browser/prompt', 'browser/push-subscribe', 'browser/read-file', 'browser/scan-code',
       'browser/tab-act', 'browser/tab-apply', 'browser/tab-apply-many', 'browser/tab-capture', 'browser/tab-close', 'browser/tab-list', 'browser/tab-navigate', 'browser/tab-open', 'browser/tab-query', 'browser/tab-unwatch', 'browser/tab-watch',
-      'navigate', 'navigate-back', ...OS_CLIENT, 'program/host-ask', 'render-ui', 'send-server',
+      'host/ask', 'navigate', 'navigate-back', ...OS_CLIENT, 'program/host-ask', 'render-ui',
     ]);
   });
 

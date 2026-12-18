@@ -210,7 +210,20 @@ interface Reader {
     name: string;
     open: boolean;
     takesOff: boolean;
+    command: boolean;
     fields: { key: string; rust: string; ty: Ty; required: boolean; nullable: boolean }[];
+}
+
+/** The `{ <name>: { ...record } }` alternatives of a submit list's command type, each with its record. */
+function commandsOf(ty: Ty): { name: string; record: TyNode }[] {
+    if (typeof ty !== 'object' || ty.kind !== 'array') return [];
+    return alts(itemOf(ty)).flatMap((alt) => {
+        if (typeof alt !== 'object' || alt.kind !== 'object' || !alt.fields) return [];
+        const keys = Object.keys(alt.fields);
+        const record = keys.length === 1 ? alt.fields[keys[0]] : undefined;
+        if (record === undefined || typeof record !== 'object' || record.kind !== 'object' || !record.fields) return [];
+        return [{ name: keys[0], record }];
+    });
 }
 
 function readersOf(operators: Record<string, CanonicalOperatorEntry>): Reader[] {
@@ -219,6 +232,28 @@ function readersOf(operators: Record<string, CanonicalOperatorEntry>): Reader[] 
     for (const operator of Object.keys(operators).filter((name) => SCOPE.test(name)).sort()) {
         (operators[operator].params ?? []).forEach((param, index) => {
             const record = param.type;
+            if (isTy(record)) {
+                for (const command of commandsOf(record)) {
+                    const declared = command.record.fields ?? {};
+                    const optional = new Set(command.record.optional ?? []);
+                    const open = command.record.open === true;
+                    const name = `${pascal(operator)}${pascal(command.name)}`;
+                    names.add(name);
+                    out.push({
+                        operator,
+                        index,
+                        param: command.name,
+                        name,
+                        open,
+                        takesOff: false,
+                        command: true,
+                        fields: Object.keys(declared).map((key) => {
+                            const { ty: inner, nullable } = nonNull(declared[key]);
+                            return { key, rust: rustField(key), ty: inner, required: !open && !optional.has(key), nullable };
+                        }),
+                    });
+                }
+            }
             if (!isTy(record) || typeof record !== 'object' || record.kind !== 'object' || !record.fields) return;
             const declared = record.fields;
             const takesOff = 'emit' in declared;
@@ -236,6 +271,7 @@ function readersOf(operators: Record<string, CanonicalOperatorEntry>): Reader[] 
                 name,
                 open,
                 takesOff,
+                command: false,
                 fields: keys.map((key) => {
                     const { ty: inner, nullable } = nonNull(declared[key]);
                     return { key, rust: rustField(key), ty: inner, required: !open && !optional.has(key), nullable };
@@ -252,7 +288,9 @@ function str(text: string): string {
 
 function structOf(r: Reader): string {
     const lines: string[] = [];
-    lines.push(`/// The \`${r.param}\` record of \`${r.operator}\` (operand ${r.index + 1})${r.open ? ', open: an undeclared field is passed over' : ''}.`);
+    lines.push(r.command
+        ? `/// The \`${r.param}\` command of \`${r.operator}\`'s list (operand ${r.index + 1})${r.open ? ', open: an undeclared field is passed over' : ''}.`
+        : `/// The \`${r.param}\` record of \`${r.operator}\` (operand ${r.index + 1})${r.open ? ', open: an undeclared field is passed over' : ''}.`);
     lines.push('#[derive(Debug, Clone, PartialEq)]');
     lines.push(`pub struct ${r.name} {`);
     for (const f of r.fields) {
@@ -377,6 +415,7 @@ pub struct ReaderEntry {
 export function operatorOptionsRust(operators: Record<string, CanonicalOperatorEntry>): string {
     const readers = readersOf(operators);
     const entries = readers
+        .filter((r) => !r.command)
         .map((r) => `    ReaderEntry { operator: ${r.name}::OPERATOR, operand: ${r.index}, fields: ${r.name}::FIELDS, open: ${r.open} },`)
         .join('\n');
     const takenOff = readers.some((r) => !r.open && r.takesOff)

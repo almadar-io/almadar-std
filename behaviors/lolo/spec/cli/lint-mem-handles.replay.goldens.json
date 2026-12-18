@@ -5984,729 +5984,2104 @@
     }
    ]
   },
- {
-  "id": "gpu-a-submit-read-of-a-released-buffer-is-a-use-after-release",
-  "steps": [
-   {
-    "event": "SITES_HEARD",
-    "from": "ready",
-    "payload": {
-     "scope": "",
-     "guardHeads": {},
-     "guardRoots": {},
-     "calls": {
-      "gpu/buffer-create": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
-        "node": [
-         "gpu/buffer-create",
-         "@entity.device",
-         "storage",
-         {
-          "emit": {
-           "success": "BUF_OK",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/release": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
-        "node": [
-         "gpu/release",
-         "@entity.buf",
-         {
-          "emit": {
-           "success": "RELEASED",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/submit": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
-        "node": [
-         "gpu/submit",
-         "@entity.device",
-         [
+  {
+   "id": "gpu-a-submit-read-of-a-released-buffer-is-a-use-after-release",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "gpu/buffer-create": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "gpu/buffer-create",
+          "@entity.device",
+          "storage",
           {
-           "read": {
-            "buffer": "@entity.buf"
+           "emit": {
+            "success": "BUF_OK",
+            "failure": "FAILED"
            }
           }
          ],
-         {
-          "emit": {
-           "success": "READ_OK",
-           "failure": "FAILED"
+         "at": 0
+        }
+       ],
+       "gpu/release": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
+         "node": [
+          "gpu/release",
+          "@entity.buf",
+          {
+           "emit": {
+            "success": "RELEASED",
+            "failure": "FAILED"
+           }
           }
-         }
-        ],
-        "at": 0
-       }
-      ]
-     },
-     "trait": [],
-     "entity": []
-    },
-    "expect": {
-     "fired": true
-    }
-   },
-   {
-    "event": "LINT_INPUT",
-    "from": "ready",
-    "payload": {
-     "file": "a.lolo",
-     "raw": "",
-     "latin": true,
-     "program": {
-      "name": "gpu",
-      "orbitals": [
-       {
-        "name": "GpuOrbital",
-        "traits": [
-         {
-          "name": "GpuUser",
-          "stateMachine": {
-           "states": [
-            {
-             "name": "idle",
-             "isInitial": true
-            },
-            {
-             "name": "creating"
-            },
-            {
-             "name": "releasing"
-            },
-            {
-             "name": "using"
+         ],
+         "at": 0
+        }
+       ],
+       "gpu/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
+         "node": [
+          "gpu/submit",
+          "@entity.device",
+          [
+           {
+            "read": {
+             "buffer": "@entity.buf"
             }
-           ],
-           "transitions": [
-            {
-             "from": "idle",
-             "to": "idle",
-             "event": "INIT"
-            },
-            {
-             "from": "idle",
-             "to": "creating",
-             "event": "GO",
-             "effects": [
-              [
-               "gpu/buffer-create",
-               "@entity.device",
-               "storage",
-               {
-                "emit": {
-                 "success": "BUF_OK",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "creating",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "creating",
-             "to": "releasing",
-             "event": "BUF_OK",
-             "effects": [
-              [
-               "set",
-               "@entity.buf",
-               "@payload.buffer"
-              ],
-              [
-               "gpu/release",
-               "@entity.buf",
-               {
-                "emit": {
-                 "success": "RELEASED",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "releasing",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "releasing",
-             "to": "using",
-             "event": "RELEASED",
-             "effects": [
-              [
-               "gpu/submit",
-               "@entity.device",
+           }
+          ],
+          {
+           "emit": {
+            "success": "READ_OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "gpu",
+       "orbitals": [
+        {
+         "name": "GpuOrbital",
+         "traits": [
+          {
+           "name": "GpuUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "creating"
+             },
+             {
+              "name": "releasing"
+             },
+             {
+              "name": "using"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "creating",
+              "event": "GO",
+              "effects": [
                [
+                "gpu/buffer-create",
+                "@entity.device",
+                "storage",
                 {
-                 "read": {
-                  "buffer": "@entity.buf"
+                 "emit": {
+                  "success": "BUF_OK",
+                  "failure": "FAILED"
                  }
                 }
-               ],
-               {
-                "emit": {
-                 "success": "READ_OK",
-                 "failure": "FAILED"
-                }
-               }
+               ]
               ]
-             ]
-            },
-            {
-             "from": "using",
-             "to": "idle",
-             "event": "READ_OK"
-            }
-           ]
-          }
-         }
-        ]
-       }
-      ]
-     },
-     "scope": ""
-    },
-    "expect": {
-     "fired": true,
-     "state": "ready",
-     "emits": [
-      {
-       "event": "LINT_FINISH",
-       "payload": {}
-      }
-     ]
-    }
-   },
-   {
-    "event": "LINT_FINISH",
-    "payload": {},
-    "expect": {
-     "emits": [
-      {
-       "event": "LINT_FOUND",
-       "payload": {
-        "rule": "mem-handles",
-        "scope": "",
-        "findings": [
-         {
-          "code": "ORB_GPU_USE_AFTER_RELEASE",
-          "path": "orbitals[0 (GpuOrbital)].traits[0 (GpuUser)].stateMachine.transitions[5]",
-          "message": "`(gpu/submit ...)` command `read.buffer` names `@entity.buf`, a handle that `gpu/release` or `gpu/device-close` already ended on some path to this transition",
-          "suggestion": "Stop using the handle after it is released or closed, or rebind the field from a fresh creation first",
-          "severity": "error"
-         }
-        ]
-       }
-      }
-     ]
-    }
-   }
-  ]
- },
- {
-  "id": "gpu-a-submit-compute-bind-group-that-was-released-is-a-use-after-release",
-  "steps": [
-   {
-    "event": "SITES_HEARD",
-    "from": "ready",
-    "payload": {
-     "scope": "",
-     "guardHeads": {},
-     "guardRoots": {},
-     "calls": {
-      "gpu/buffer-create": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
-        "node": [
-         "gpu/buffer-create",
-         "@entity.device",
-         "storage",
-         {
-          "emit": {
-           "success": "BUF_OK",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/release": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
-        "node": [
-         "gpu/release",
-         "@entity.bg",
-         {
-          "emit": {
-           "success": "RELEASED",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/submit": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
-        "node": [
-         "gpu/submit",
-         "@entity.device",
-         [
-          {
-           "compute": {
-            "pipeline": "p",
-            "bindGroups": [
-             "@entity.bg"
-            ],
-            "dispatch": [
-             1,
-             1,
-             1
+             },
+             {
+              "from": "creating",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "creating",
+              "to": "releasing",
+              "event": "BUF_OK",
+              "effects": [
+               [
+                "set",
+                "@entity.buf",
+                "@payload.buffer"
+               ],
+               [
+                "gpu/release",
+                "@entity.buf",
+                {
+                 "emit": {
+                  "success": "RELEASED",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "releasing",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "releasing",
+              "to": "using",
+              "event": "RELEASED",
+              "effects": [
+               [
+                "gpu/submit",
+                "@entity.device",
+                [
+                 {
+                  "read": {
+                   "buffer": "@entity.buf"
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "READ_OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "using",
+              "to": "idle",
+              "event": "READ_OK"
+             }
             ]
            }
           }
-         ],
-         {
-          "emit": {
-           "success": "READ_OK",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
        }
       ]
-     },
-     "trait": [],
-     "entity": []
+     }
     },
-    "expect": {
-     "fired": true
-    }
-   },
-   {
-    "event": "LINT_INPUT",
-    "from": "ready",
-    "payload": {
-     "file": "a.lolo",
-     "raw": "",
-     "latin": true,
-     "program": {
-      "name": "gpu",
-      "orbitals": [
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
        {
-        "name": "GpuOrbital",
-        "traits": [
-         {
-          "name": "GpuUser",
-          "stateMachine": {
-           "states": [
-            {
-             "name": "idle",
-             "isInitial": true
-            },
-            {
-             "name": "creating"
-            },
-            {
-             "name": "releasing"
-            },
-            {
-             "name": "using"
-            }
-           ],
-           "transitions": [
-            {
-             "from": "idle",
-             "to": "idle",
-             "event": "INIT"
-            },
-            {
-             "from": "idle",
-             "to": "creating",
-             "event": "GO",
-             "effects": [
-              [
-               "gpu/buffer-create",
-               "@entity.device",
-               "storage",
-               {
-                "emit": {
-                 "success": "BUF_OK",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "creating",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "creating",
-             "to": "releasing",
-             "event": "BUF_OK",
-             "effects": [
-              [
-               "set",
-               "@entity.buf",
-               "@payload.buffer"
-              ],
-              [
-               "set",
-               "@entity.bg",
-               "@payload.bindGroup"
-              ],
-              [
-               "gpu/release",
-               "@entity.bg",
-               {
-                "emit": {
-                 "success": "RELEASED",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "releasing",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "releasing",
-             "to": "using",
-             "event": "RELEASED",
-             "effects": [
-              [
-               "gpu/submit",
-               "@entity.device",
-               [
-                {
-                 "compute": {
-                  "pipeline": "p",
-                  "bindGroups": [
-                   "@entity.bg"
-                  ],
-                  "dispatch": [
-                   1,
-                   1,
-                   1
-                  ]
-                 }
-                }
-               ],
-               {
-                "emit": {
-                 "success": "READ_OK",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "using",
-             "to": "idle",
-             "event": "READ_OK"
-            }
-           ]
-          }
-         }
-        ]
-       }
-      ]
-     },
-     "scope": ""
-    },
-    "expect": {
-     "fired": true,
-     "state": "ready",
-     "emits": [
-      {
-       "event": "LINT_FINISH",
-       "payload": {}
-      }
-     ]
-    }
-   },
-   {
-    "event": "LINT_FINISH",
-    "payload": {},
-    "expect": {
-     "emits": [
-      {
-       "event": "LINT_FOUND",
-       "payload": {
-        "rule": "mem-handles",
-        "scope": "",
-        "findings": [
-         {
-          "code": "ORB_GPU_USE_AFTER_RELEASE",
-          "path": "orbitals[0 (GpuOrbital)].traits[0 (GpuUser)].stateMachine.transitions[5]",
-          "message": "`(gpu/submit ...)` command `compute.bindGroups` names `@entity.bg`, a handle that `gpu/release` or `gpu/device-close` already ended on some path to this transition",
-          "suggestion": "Stop using the handle after it is released or closed, or rebind the field from a fresh creation first",
-          "severity": "error"
-         }
-        ]
-       }
-      }
-     ]
-    }
-   }
-  ]
- },
- {
-  "id": "control-gpu-a-submit-before-the-release-is-clean",
-  "steps": [
-   {
-    "event": "SITES_HEARD",
-    "from": "ready",
-    "payload": {
-     "scope": "",
-     "guardHeads": {},
-     "guardRoots": {},
-     "calls": {
-      "gpu/buffer-create": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
-        "node": [
-         "gpu/buffer-create",
-         "@entity.device",
-         "storage",
-         {
-          "emit": {
-           "success": "BUF_OK",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/submit": [
-       {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
-        "node": [
-         "gpu/submit",
-         "@entity.device",
-         [
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
           {
-           "read": {
-            "buffer": "@entity.buf"
+           "code": "ORB_GPU_USE_AFTER_RELEASE",
+           "path": "orbitals[0 (GpuOrbital)].traits[0 (GpuUser)].stateMachine.transitions[5]",
+           "message": "`(gpu/submit ...)` command `read.buffer` names `@entity.buf`, a handle that `gpu/release` or `gpu/device-close` already ended on some path to this transition",
+           "suggestion": "Stop using the handle after it is released or closed, or rebind the field from a fresh creation first",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "gpu-a-submit-compute-bind-group-that-was-released-is-a-use-after-release",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "gpu/buffer-create": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "gpu/buffer-create",
+          "@entity.device",
+          "storage",
+          {
+           "emit": {
+            "success": "BUF_OK",
+            "failure": "FAILED"
            }
           }
          ],
-         {
-          "emit": {
-           "success": "READ_OK",
-           "failure": "FAILED"
+         "at": 0
+        }
+       ],
+       "gpu/release": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
+         "node": [
+          "gpu/release",
+          "@entity.bg",
+          {
+           "emit": {
+            "success": "RELEASED",
+            "failure": "FAILED"
+           }
           }
-         }
-        ],
-        "at": 0
-       }
-      ],
-      "gpu/release": [
+         ],
+         "at": 0
+        }
+       ],
+       "gpu/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
+         "node": [
+          "gpu/submit",
+          "@entity.device",
+          [
+           {
+            "compute": {
+             "pipeline": "p",
+             "bindGroups": [
+              "@entity.bg"
+             ],
+             "dispatch": [
+              1,
+              1,
+              1
+             ]
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "READ_OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "gpu",
+       "orbitals": [
+        {
+         "name": "GpuOrbital",
+         "traits": [
+          {
+           "name": "GpuUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "creating"
+             },
+             {
+              "name": "releasing"
+             },
+             {
+              "name": "using"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "creating",
+              "event": "GO",
+              "effects": [
+               [
+                "gpu/buffer-create",
+                "@entity.device",
+                "storage",
+                {
+                 "emit": {
+                  "success": "BUF_OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "creating",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "creating",
+              "to": "releasing",
+              "event": "BUF_OK",
+              "effects": [
+               [
+                "set",
+                "@entity.buf",
+                "@payload.buffer"
+               ],
+               [
+                "set",
+                "@entity.bg",
+                "@payload.bindGroup"
+               ],
+               [
+                "gpu/release",
+                "@entity.bg",
+                {
+                 "emit": {
+                  "success": "RELEASED",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "releasing",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "releasing",
+              "to": "using",
+              "event": "RELEASED",
+              "effects": [
+               [
+                "gpu/submit",
+                "@entity.device",
+                [
+                 {
+                  "compute": {
+                   "pipeline": "p",
+                   "bindGroups": [
+                    "@entity.bg"
+                   ],
+                   "dispatch": [
+                    1,
+                    1,
+                    1
+                   ]
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "READ_OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "using",
+              "to": "idle",
+              "event": "READ_OK"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
        {
-        "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
-        "node": [
-         "gpu/release",
-         "@entity.buf",
-         {
-          "emit": {
-           "success": "RELEASED",
-           "failure": "FAILED"
-          }
-         }
-        ],
-        "at": 0
+        "event": "LINT_FINISH",
+        "payload": {}
        }
       ]
-     },
-     "trait": [],
-     "entity": []
+     }
     },
-    "expect": {
-     "fired": true
-    }
-   },
-   {
-    "event": "LINT_INPUT",
-    "from": "ready",
-    "payload": {
-     "file": "a.lolo",
-     "raw": "",
-     "latin": true,
-     "program": {
-      "name": "gpu",
-      "orbitals": [
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
        {
-        "name": "GpuOrbital",
-        "traits": [
-         {
-          "name": "GpuUser",
-          "stateMachine": {
-           "states": [
-            {
-             "name": "idle",
-             "isInitial": true
-            },
-            {
-             "name": "creating"
-            },
-            {
-             "name": "reading"
-            },
-            {
-             "name": "releasing"
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_GPU_USE_AFTER_RELEASE",
+           "path": "orbitals[0 (GpuOrbital)].traits[0 (GpuUser)].stateMachine.transitions[5]",
+           "message": "`(gpu/submit ...)` command `compute.bindGroups` names `@entity.bg`, a handle that `gpu/release` or `gpu/device-close` already ended on some path to this transition",
+           "suggestion": "Stop using the handle after it is released or closed, or rebind the field from a fresh creation first",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-gpu-a-submit-before-the-release-is-clean",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "gpu/buffer-create": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "gpu/buffer-create",
+          "@entity.device",
+          "storage",
+          {
+           "emit": {
+            "success": "BUF_OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ],
+       "gpu/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[1]",
+         "node": [
+          "gpu/submit",
+          "@entity.device",
+          [
+           {
+            "read": {
+             "buffer": "@entity.buf"
             }
-           ],
-           "transitions": [
-            {
-             "from": "idle",
-             "to": "idle",
-             "event": "INIT"
-            },
-            {
-             "from": "idle",
-             "to": "creating",
-             "event": "GO",
-             "effects": [
-              [
-               "gpu/buffer-create",
-               "@entity.device",
-               "storage",
-               {
-                "emit": {
-                 "success": "BUF_OK",
-                 "failure": "FAILED"
-                }
-               }
-              ]
-             ]
-            },
-            {
-             "from": "creating",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "creating",
-             "to": "reading",
-             "event": "BUF_OK",
-             "effects": [
-              [
-               "set",
-               "@entity.buf",
-               "@payload.buffer"
-              ],
-              [
-               "gpu/submit",
-               "@entity.device",
+           }
+          ],
+          {
+           "emit": {
+            "success": "READ_OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ],
+       "gpu/release": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[5].effects[0]",
+         "node": [
+          "gpu/release",
+          "@entity.buf",
+          {
+           "emit": {
+            "success": "RELEASED",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "gpu",
+       "orbitals": [
+        {
+         "name": "GpuOrbital",
+         "traits": [
+          {
+           "name": "GpuUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "creating"
+             },
+             {
+              "name": "reading"
+             },
+             {
+              "name": "releasing"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "creating",
+              "event": "GO",
+              "effects": [
                [
+                "gpu/buffer-create",
+                "@entity.device",
+                "storage",
                 {
-                 "read": {
-                  "buffer": "@entity.buf"
+                 "emit": {
+                  "success": "BUF_OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "creating",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "creating",
+              "to": "reading",
+              "event": "BUF_OK",
+              "effects": [
+               [
+                "set",
+                "@entity.buf",
+                "@payload.buffer"
+               ],
+               [
+                "gpu/submit",
+                "@entity.device",
+                [
+                 {
+                  "read": {
+                   "buffer": "@entity.buf"
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "READ_OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "reading",
+              "to": "idle",
+              "event": "FAILED"
+             },
+             {
+              "from": "reading",
+              "to": "releasing",
+              "event": "READ_OK",
+              "effects": [
+               [
+                "gpu/release",
+                "@entity.buf",
+                {
+                 "emit": {
+                  "success": "RELEASED",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "releasing",
+              "to": "idle",
+              "event": "RELEASED"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mem-submit-a-freeze-of-a-block-freed-earlier-in-the-list-is-a-use-after-free",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "mem/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "mem/submit",
+          [
+           {
+            "arena-new": {
+             "kind": "bump",
+             "capacity": 4096
+            }
+           },
+           {
+            "alloc": {
+             "arena": {
+              "ref": 0
+             },
+             "length": 256,
+             "align": 8
+            }
+           },
+           {
+            "borrow": {
+             "block": {
+              "ref": 1
+             },
+             "mode": "exclusive"
+            }
+           },
+           {
+            "write": {
+             "borrow": {
+              "ref": 2
+             },
+             "offset": 0,
+             "data": "x"
+            }
+           },
+           {
+            "release": {
+             "borrow": {
+              "ref": 2
+             }
+            }
+           },
+           {
+            "free": {
+             "block": {
+              "ref": 1
+             }
+            }
+           },
+           {
+            "freeze": {
+             "block": {
+              "ref": 1
+             }
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "mem/submit",
+                [
+                 {
+                  "arena-new": {
+                   "kind": "bump",
+                   "capacity": 4096
+                  }
+                 },
+                 {
+                  "alloc": {
+                   "arena": {
+                    "ref": 0
+                   },
+                   "length": 256,
+                   "align": 8
+                  }
+                 },
+                 {
+                  "borrow": {
+                   "block": {
+                    "ref": 1
+                   },
+                   "mode": "exclusive"
+                  }
+                 },
+                 {
+                  "write": {
+                   "borrow": {
+                    "ref": 2
+                   },
+                   "offset": 0,
+                   "data": "x"
+                  }
+                 },
+                 {
+                  "release": {
+                   "borrow": {
+                    "ref": 2
+                   }
+                  }
+                 },
+                 {
+                  "free": {
+                   "block": {
+                    "ref": 1
+                   }
+                  }
+                 },
+                 {
+                  "freeze": {
+                   "block": {
+                    "ref": 1
+                   }
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_MEM_USE_AFTER_FREE",
+           "path": "orbitals[0 (MemOrbital)].traits[0 (MemUser)].stateMachine.transitions[1]",
+           "message": "`(mem/freeze ...)` command `freeze.block` names `{ ref: 1 }`, a handle that `mem/free`, `mem/arena-drop` or `mem/release` already ended on some path to this transition",
+           "suggestion": "Stop using the handle after it is freed, dropped or released, or rebind the field from a fresh allocation first",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mem-submit-the-same-list-in-correct-order-is-clean",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "mem/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "mem/submit",
+          [
+           {
+            "arena-new": {
+             "kind": "bump",
+             "capacity": 4096
+            }
+           },
+           {
+            "alloc": {
+             "arena": {
+              "ref": 0
+             },
+             "length": 256,
+             "align": 8
+            }
+           },
+           {
+            "borrow": {
+             "block": {
+              "ref": 1
+             },
+             "mode": "exclusive"
+            }
+           },
+           {
+            "write": {
+             "borrow": {
+              "ref": 2
+             },
+             "offset": 0,
+             "data": "x"
+            }
+           },
+           {
+            "release": {
+             "borrow": {
+              "ref": 2
+             }
+            }
+           },
+           {
+            "free": {
+             "block": {
+              "ref": 1
+             }
+            }
+           },
+           {
+            "arena-drop": {
+             "arena": {
+              "ref": 0
+             }
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "mem/submit",
+                [
+                 {
+                  "arena-new": {
+                   "kind": "bump",
+                   "capacity": 4096
+                  }
+                 },
+                 {
+                  "alloc": {
+                   "arena": {
+                    "ref": 0
+                   },
+                   "length": 256,
+                   "align": 8
+                  }
+                 },
+                 {
+                  "borrow": {
+                   "block": {
+                    "ref": 1
+                   },
+                   "mode": "exclusive"
+                  }
+                 },
+                 {
+                  "write": {
+                   "borrow": {
+                    "ref": 2
+                   },
+                   "offset": 0,
+                   "data": "x"
+                  }
+                 },
+                 {
+                  "release": {
+                   "borrow": {
+                    "ref": 2
+                   }
+                  }
+                 },
+                 {
+                  "free": {
+                   "block": {
+                    "ref": 1
+                   }
+                  }
+                 },
+                 {
+                  "arena-drop": {
+                   "arena": {
+                    "ref": 0
+                   }
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mem-submit-a-ref-to-a-later-index-is-a-submit-ref-finding",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "mem/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "mem/submit",
+          [
+           {
+            "alloc": {
+             "arena": {
+              "ref": 1
+             },
+             "length": 8,
+             "align": 8
+            }
+           },
+           {
+            "arena-new": {
+             "kind": "bump",
+             "capacity": 64
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "mem/submit",
+                [
+                 {
+                  "alloc": {
+                   "arena": {
+                    "ref": 1
+                   },
+                   "length": 8,
+                   "align": 8
+                  }
+                 },
+                 {
+                  "arena-new": {
+                   "kind": "bump",
+                   "capacity": 64
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_MEM_SUBMIT_REF",
+           "path": "orbitals[0 (MemOrbital)].traits[0 (MemUser)].stateMachine.transitions[1]",
+           "message": "`(mem/alloc ...)` command 0 (`alloc.arena`) names `{ ref: 1 }`, but no earlier command of the list made a handle at that index",
+           "suggestion": "A `{ ref: N }` names the handle command N made, and N must be an index below the command that uses it",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mem-submit-a-single-step-free-then-a-submit-borrow-of-the-same-field-is-a-use-after-free",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "mem/free": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "mem/free",
+          "@entity.blk",
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ],
+       "mem/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[1]",
+         "node": [
+          "mem/submit",
+          [
+           {
+            "borrow": {
+             "block": "@entity.blk",
+             "mode": "exclusive"
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "mem/free",
+                "@entity.blk",
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
                  }
                 }
                ],
-               {
-                "emit": {
-                 "success": "READ_OK",
-                 "failure": "FAILED"
+               [
+                "mem/submit",
+                [
+                 {
+                  "borrow": {
+                   "block": "@entity.blk",
+                   "mode": "exclusive"
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
                 }
-               }
+               ]
               ]
-             ]
-            },
-            {
-             "from": "reading",
-             "to": "idle",
-             "event": "FAILED"
-            },
-            {
-             "from": "reading",
-             "to": "releasing",
-             "event": "READ_OK",
-             "effects": [
-              [
-               "gpu/release",
-               "@entity.buf",
-               {
-                "emit": {
-                 "success": "RELEASED",
-                 "failure": "FAILED"
-                }
-               }
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
               ]
-             ]
-            },
-            {
-             "from": "releasing",
-             "to": "idle",
-             "event": "RELEASED"
-            }
-           ]
+             }
+            ]
+           }
           }
-         }
-        ]
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
        }
       ]
-     },
-     "scope": ""
+     }
     },
-    "expect": {
-     "fired": true,
-     "state": "ready",
-     "emits": [
-      {
-       "event": "LINT_FINISH",
-       "payload": {}
-      }
-     ]
-    }
-   },
-   {
-    "event": "LINT_FINISH",
-    "payload": {},
-    "expect": {
-     "emits": [
-      {
-       "event": "LINT_FOUND",
-       "payload": {
-        "rule": "mem-handles",
-        "scope": "",
-        "findings": []
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_MEM_USE_AFTER_FREE",
+           "path": "orbitals[0 (MemOrbital)].traits[0 (MemUser)].stateMachine.transitions[1]",
+           "message": "`(mem/borrow ...)` command `borrow.block` names `@entity.blk`, a handle that `mem/free`, `mem/arena-drop` or `mem/release` already ended on some path to this transition",
+           "suggestion": "Stop using the handle after it is freed, dropped or released, or rebind the field from a fresh allocation first",
+           "severity": "error"
+          }
+         ]
+        }
        }
-      }
-     ]
+      ]
+     }
     }
-   }
-  ]
- }
+   ]
+  },
+  {
+   "id": "control-mem-submit-a-submit-borrow-before-the-single-step-free-is-clean",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "mem/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "mem/submit",
+          [
+           {
+            "borrow": {
+             "block": "@entity.blk",
+             "mode": "exclusive"
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ],
+       "mem/free": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[1]",
+         "node": [
+          "mem/free",
+          "@entity.blk",
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "mem/submit",
+                [
+                 {
+                  "borrow": {
+                   "block": "@entity.blk",
+                   "mode": "exclusive"
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ],
+               [
+                "mem/free",
+                "@entity.blk",
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "kernel-submit-a-restore-after-drop-snapshot-of-the-same-snapshot-is-a-finding",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "kernel/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "kernel/submit",
+          "self",
+          [
+           {
+            "snapshot": {
+             "guest": "self"
+            }
+           },
+           {
+            "drop-snapshot": {
+             "snapshot": {
+              "ref": 0
+             }
+            }
+           },
+           {
+            "restore": {
+             "snapshot": {
+              "ref": 0
+             }
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "kernel/submit",
+                "self",
+                [
+                 {
+                  "snapshot": {
+                   "guest": "self"
+                  }
+                 },
+                 {
+                  "drop-snapshot": {
+                   "snapshot": {
+                    "ref": 0
+                   }
+                  }
+                 },
+                 {
+                  "restore": {
+                   "snapshot": {
+                    "ref": 0
+                   }
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_KERNEL_SNAPSHOT_USE_AFTER_DROP",
+           "path": "orbitals[0 (MemOrbital)].traits[0 (MemUser)].stateMachine.transitions[1]",
+           "message": "`(kernel/restore ...)` command `restore.snapshot` names `{ ref: 0 }`, a handle that `kernel/drop-snapshot` already ended on some path to this transition",
+           "suggestion": "Stop using the handle after it is dropped, or rebind the field from a fresh snapshot first",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-kernel-submit-a-restore-before-drop-snapshot-is-clean",
+   "steps": [
+    {
+     "event": "SITES_HEARD",
+     "from": "ready",
+     "payload": {
+      "scope": "",
+      "guardHeads": {},
+      "guardRoots": {},
+      "calls": {
+       "kernel/submit": [
+        {
+         "path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]",
+         "node": [
+          "kernel/submit",
+          "self",
+          [
+           {
+            "snapshot": {
+             "guest": "self"
+            }
+           },
+           {
+            "restore": {
+             "snapshot": {
+              "ref": 0
+             }
+            }
+           },
+           {
+            "drop-snapshot": {
+             "snapshot": {
+              "ref": 0
+             }
+            }
+           }
+          ],
+          {
+           "emit": {
+            "success": "OK",
+            "failure": "FAILED"
+           }
+          }
+         ],
+         "at": 0
+        }
+       ]
+      },
+      "trait": [],
+      "entity": []
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "m",
+       "orbitals": [
+        {
+         "name": "MemOrbital",
+         "traits": [
+          {
+           "name": "MemUser",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             },
+             {
+              "name": "done"
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT"
+             },
+             {
+              "from": "idle",
+              "to": "done",
+              "event": "GO",
+              "effects": [
+               [
+                "kernel/submit",
+                "self",
+                [
+                 {
+                  "snapshot": {
+                   "guest": "self"
+                  }
+                 },
+                 {
+                  "restore": {
+                   "snapshot": {
+                    "ref": 0
+                   }
+                  }
+                 },
+                 {
+                  "drop-snapshot": {
+                   "snapshot": {
+                    "ref": 0
+                   }
+                  }
+                 }
+                ],
+                {
+                 "emit": {
+                  "success": "OK",
+                  "failure": "FAILED"
+                 }
+                }
+               ]
+              ]
+             },
+             {
+              "from": "done",
+              "to": "idle",
+              "event": "BACK",
+              "effects": [
+               [
+                "set",
+                "@entity.blk",
+                "@payload.other"
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "mem-handles",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
  ]
 }

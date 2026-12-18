@@ -7,7 +7,7 @@ uses PageTrace from "std/behaviors/std-page-trace"
 uses TraceCost from "std/behaviors/std-trace-cost"
 
 type PerfHostRow = { name : string!, count : number!, totalMs : number!, p50Ms : number!, p95Ms : number!, maxMs : number! }
-type PerfStepCost = { startNs : number!, ns : number!, allocs : number!, allocBytes : number! }
+type PerfStepCost = { startNs : number!, ns : number!, allocs : number!, allocBytes : number!, notices : [string]? }
 type PerfTracedOutcome = { trait : string!, from : string!, to : string!, event : string?, executed : boolean!, cost : PerfStepCost? }
 type PerfTracedDispatch = { seq : number!, outcomes : [PerfTracedOutcome]! }
 type PerfFoldOutcome = { trait : string!, event : string?, cost : PerfStepCost? }
@@ -128,7 +128,7 @@ orbital PerfReportOrbital {
         (log (str/concat "perf.report " (json/stringify { window: ?window, windowMs: ?windowMs, host: ?host, steps: ?steps, unmeasured: ?unmeasured })) info)
       PERF_SAVED -> ready
       PERF_SAVE_FAILED -> ready
-        (log (str/concat "perf.report not kept: " ?error) warn)
+        (log (str/concat "perf.report not kept: PerfWindow persist failed: " ?error) error)
         (emit PERF_NOT_KEPT { error: ?error })
     }
 

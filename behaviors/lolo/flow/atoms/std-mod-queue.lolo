@@ -1,8 +1,12 @@
 app std-mod-queue [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-mod-queue — moderation queue for content review, split into a model and a web view. Owns a ModQueueItem entity (one row per flagged target). ModQueueItemModel loads pending items, auto-escalates, persists the reviewer verdict back to the row and announces every change as MOD_QUEUE_SCENE { scene }; ModQueueItemReview draws that scene as the data-grid with Approve / Reject / Escalate actions and hands the presses back to the model."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type ModQueueRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string] }
 orbital ModQueueItemOrbital {
     uses Spinner from "std/behaviors/ui-spinner"
     uses Typography from "std/behaviors/ui-typography"
@@ -95,6 +99,13 @@ orbital ModQueueItemOrbital {
       message: @entity.scene.error
       variant: error
     }
+  }
+
+  entity ModQueueRasmView [runtime] {
+    id : string!
+    queueRows : [ModQueueItem] @description "The rows the Rasm view last drew, which a row action hands back whole." = []
+    queuePage : number @description "The page the Rasm view last drew." = 1
+    queuePageCount : number @description "The pages the queue fills, as the Rasm view last drew them." = 1
   }
 
   trait ModQueueItemModel -> ModQueueItem {
@@ -558,5 +569,165 @@ orbital ModQueueItemOrbital {
     }
   }
 
-  page "/modqueueitems/review" as ModQueueItemReviewPage -> ModQueueItemModel, ModQueueItemReview
+  trait ModQueueItemRasm -> ModQueueRasmView [client] {
+    @description "The Rasm view of std-mod-queue: draws the scene ModQueueItemModel announces into a std-rasm-list (title = target type, subtitle = reason, mark = status, trailing = flag count) and a std-rasm-state block, each row carrying the Approve / Reject / Escalate buttons the viewer's role allows; a press is handed back to the model as APPROVE, REJECT or ESCALATE { id, row }. It asks the model to open the queue when the page loads."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (emit MOD_QUEUE_OPEN_REQUESTED {})
+      MOD_QUEUE_SCENE -> shown when (= ?scene.phase "loading")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      MOD_QUEUE_SCENE -> shown when (= ?scene.phase "failed")
+        (set @entity.queueRows [])
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: ?scene.error })
+      MOD_QUEUE_SCENE -> shown when (= ?scene.phase "reviewing")
+        (set @entity.queueRows ?scene.rows)
+        (set @entity.queuePage ?scene.page)
+        (set @entity.queuePageCount (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize))))
+        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
+        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?scene.page (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
+        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?scene.page " / " (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: (default (as @r.targetType string) ""), subtitle: (default (as @r.reason string) ""), mark: (default (as @r.status string) ""), trailing: (str/concat "" (default @r.flagCount 0)), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?scene.rows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+      QUEUE_PREV -> shown when (> @entity.queuePage 1)
+        (emit REFETCH_PAGE { page: (- @entity.queuePage 1) })
+      QUEUE_PREV -> shown when (<= @entity.queuePage 1)
+      QUEUE_NEXT -> shown when (< @entity.queuePage @entity.queuePageCount)
+        (emit REFETCH_PAGE { page: (+ @entity.queuePage 1) })
+      QUEUE_NEXT -> shown when (>= @entity.queuePage @entity.queuePageCount)
+      QUEUE_ROW_ACTION -> shown when (= ?action "approve")
+        (emit APPROVE { id: ?id, row: (array/find @entity.queueRows (fn r (= @r.id ?id))) })
+      QUEUE_ROW_ACTION -> shown when (= ?action "reject")
+        (emit REJECT { id: ?id, row: (array/find @entity.queueRows (fn r (= @r.id ?id))) })
+      QUEUE_ROW_ACTION -> shown when (= ?action "escalate")
+        (emit ESCALATE { id: ?id, row: (array/find @entity.queueRows (fn r (= @r.id ?id))) })
+    }
+
+    emits {
+      MOD_QUEUE_OPEN_REQUESTED -> external {
+      }
+        @description "The Rasm page loaded; the model opens the queue."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "The flagged items as list rows, each with its role-allowed actions."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+        titleKey : MessageKey
+      }
+        @description "The state block: loading, empty, hidden once loaded, or the load error."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disables the previous and next buttons when there is no page that way."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "The page counter, as page / pages."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The person asked for the previous or next page."
+        @tier "domain"
+      APPROVE {
+        id : string!
+        row : ModQueueItem?
+      }
+        @description "Signals that a moderation item has been approved."
+        @tier "domain"
+      REJECT {
+        id : string!
+        row : ModQueueItem?
+      }
+        @description "Signals that a moderation item has been rejected."
+        @tier "domain"
+      ESCALATE {
+        id : string!
+        row : ModQueueItem?
+      }
+        @description "Signals a flagged item requires further review."
+        @tier "presentation"
+    }
+
+    listens {
+      ModQueueItemModel.MOD_QUEUE_SCENE -> MOD_QUEUE_SCENE
+      MOD_QUEUE_SCENE {
+        scene : ModQueueSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      QUEUE_PREV {
+      }
+        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @tier "presentation"
+      QUEUE_NEXT {
+      }
+        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @tier "presentation"
+      QUEUE_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "One of a row's actions was pressed; the composing Rasm page routes the std-rasm-list's rowAction here."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "modQueueList"
+        @label "List id"
+        @description "The id of the std-rasm-list that paints the flagged items."
+        @tier "presentation"
+      stateId : string = "modQueueState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      prevId : string = "modQueuePrev"
+        @label "Previous id"
+        @description "The id of the previous-page std-rasm-pressable."
+        @tier "presentation"
+      nextId : string = "modQueueNext"
+        @label "Next id"
+        @description "The id of the next-page std-rasm-pressable."
+        @tier "presentation"
+      pagerId : string = "modQueuePager"
+        @label "Page counter id"
+        @description "The id of the std-rasm-text that paints the page counter."
+        @tier "presentation"
+      pageSize : number = 50
+        @label "Page size"
+        @description "Rows the model fetches per page; the page count is the total over it."
+        @tier "presentation"
+      emptyKey : MessageKey = "emptyTitle"
+        @label "Empty title key"
+        @description "The catalog key the state block shows when the queue is empty."
+        @tier "presentation"
+      failedKey : MessageKey = "loadListFailed"
+        @label "Load failed key"
+        @description "The catalog key the state block shows when the queue failed to load."
+        @tier "presentation"
+      itemActions : [ModQueueRasmAction] = [{ action: "approve", labelKey: "approve", intent: "primary", roles: [] }, { action: "reject", labelKey: "reject", intent: "danger", roles: [] }, { action: "escalate", labelKey: "escalate", intent: "secondary", roles: [] }]
+        @label "Row actions"
+        @description "The buttons each row shows: action is the name (approve, reject or escalate) the row press is routed by, labelKey a catalog key, roles who sees it (none = everyone)."
+        @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The signed-in viewer's role that each action's `roles` is checked against. Bind it explicitly at the call site."
+        @tier "policy"
+    }
+  }
+
+  page "/modqueueitems/review" as ModQueueItemReviewPage -> ModQueueItemModel, ModQueueItemReview, ModQueueItemRasm
 }

@@ -16,7 +16,7 @@
             "state": "opening",
             "effects": [
               {
-                "type": "mem/arena-new"
+                "type": "mem/submit"
               }
             ]
           }
@@ -37,10 +37,7 @@
             "state": "opening",
             "emits": [
               {
-                "event": "BUFFER_ARENA"
-              },
-              {
-                "event": "BUFFER_BLOCK"
+                "event": "BUFFER_DONE"
               },
               {
                 "event": "BUFFER_OPENED"
@@ -59,13 +56,10 @@
           },
           "expect": {
             "fired": true,
-            "state": "writeBorrowing",
+            "state": "writing",
             "emits": [
               {
-                "event": "BUFFER_WRITTEN"
-              },
-              {
-                "event": "BUFFER_RELEASED"
+                "event": "BUFFER_DONE"
               }
             ],
             "neverEmits": [
@@ -103,10 +97,10 @@
             "state": "freeing",
             "emits": [
               {
-                "event": "BUFFER_FREED"
+                "event": "BUFFER_DONE"
               },
               {
-                "event": "BUFFER_DROPPED"
+                "event": "BUFFER_DONE"
               },
               {
                 "event": "BUFFER_CLOSED"
@@ -131,10 +125,10 @@
           },
           "expect": {
             "fired": true,
-            "state": "writeBorrowing",
+            "state": "writing",
             "effects": [
               {
-                "type": "mem/borrow"
+                "type": "mem/submit"
               }
             ]
           },
@@ -151,18 +145,33 @@
       ]
     },
     {
-      "id": "a write beyond capacity reports invalid and releases the borrow",
+      "id": "a write beyond capacity reports invalid and the kernel releases the borrow",
       "steps": [
         {
           "from": "writing",
-          "event": "BUFFER_FAILED",
+          "event": "BUFFER_DONE",
           "payload": {
-            "error": "out of bounds",
-            "kind": "invalid"
+            "value": {
+              "results": [
+                {
+                  "ok": null
+                },
+                {
+                  "error": {
+                    "kind": "invalid",
+                    "message": "out of bounds"
+                  }
+                },
+                {
+                  "skipped": 1
+                }
+              ],
+              "failed": 1
+            }
           },
           "expect": {
             "fired": true,
-            "state": "releasingFailed",
+            "state": "ready",
             "emits": [
               {
                 "event": "BUFFER_ERROR",
@@ -170,11 +179,6 @@
                   "error": "out of bounds",
                   "kind": "invalid"
                 }
-              }
-            ],
-            "effects": [
-              {
-                "type": "mem/release"
               }
             ]
           },
@@ -184,11 +188,6 @@
               "id": 1,
               "arena": 1,
               "length": 64
-            },
-            "borrow": {
-              "id": 1,
-              "block": 1,
-              "mode": "exclusive"
             },
             "capacity": 64
           }
@@ -246,11 +245,34 @@
       ]
     },
     {
-      "id": "a written block releases its exclusive borrow",
+      "id": "a write that ran to the end returns to ready",
       "steps": [
         {
           "from": "writing",
-          "event": "BUFFER_WRITTEN",
+          "event": "BUFFER_DONE",
+          "payload": {
+            "value": {
+              "results": [
+                {
+                  "ok": null
+                },
+                {
+                  "ok": null
+                },
+                {
+                  "ok": null
+                }
+              ],
+              "failed": null
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "BUFFER_ERROR"
+            ]
+          },
           "entity": {
             "id": "b",
             "block": {
@@ -258,24 +280,7 @@
               "arena": 1,
               "length": 64
             },
-            "borrow": {
-              "id": 1,
-              "block": 1,
-              "mode": "exclusive"
-            },
             "capacity": 64
-          },
-          "payload": {
-            "value": {}
-          },
-          "expect": {
-            "fired": true,
-            "state": "releasing",
-            "effects": [
-              {
-                "type": "mem/release"
-              }
-            ]
           }
         }
       ]
@@ -301,7 +306,7 @@
             "state": "freeing",
             "effects": [
               {
-                "type": "mem/free"
+                "type": "mem/submit"
               }
             ]
           }
@@ -313,7 +318,7 @@
       "steps": [
         {
           "from": "freeing",
-          "event": "BUFFER_FREED",
+          "event": "BUFFER_DONE",
           "entity": {
             "id": "b",
             "arena": {
@@ -329,16 +334,110 @@
             "capacity": 64
           },
           "payload": {
-            "value": {}
+            "value": {
+              "results": [
+                {
+                  "ok": null
+                }
+              ],
+              "failed": null
+            }
           },
           "expect": {
             "fired": true,
             "state": "dropping",
             "effects": [
               {
-                "type": "mem/arena-drop"
+                "type": "mem/submit"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an open the kernel refuses at the arena reports denied",
+      "steps": [
+        {
+          "from": "opening",
+          "event": "BUFFER_DONE",
+          "payload": {
+            "value": {
+              "results": [
+                {
+                  "error": {
+                    "kind": "denied",
+                    "message": "beyond the grant"
+                  }
+                },
+                {
+                  "skipped": 0
+                }
+              ],
+              "failed": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BUFFER_ERROR",
+                "payload": {
+                  "error": "beyond the grant",
+                  "kind": "denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a free the kernel refuses leaves the buffer broken",
+      "steps": [
+        {
+          "from": "freeing",
+          "event": "BUFFER_DONE",
+          "payload": {
+            "value": {
+              "results": [
+                {
+                  "error": {
+                    "kind": "closed",
+                    "message": "already freed"
+                  }
+                }
+              ],
+              "failed": 0
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "broken",
+            "emits": [
+              {
+                "event": "BUFFER_ERROR",
+                "payload": {
+                  "error": "already freed",
+                  "kind": "closed"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "b",
+            "block": {
+              "id": 1,
+              "arena": 1,
+              "length": 64
+            },
+            "capacity": 64,
+            "arena": {
+              "id": 1,
+              "kind": "bump",
+              "capacity": 64
+            }
           }
         }
       ]

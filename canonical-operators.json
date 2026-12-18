@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-14T09:34:41.902Z",
+  "generated": "2026-12-18T10:46:36.827Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -13724,219 +13724,80 @@
       ],
       "docsSource": "generated"
     },
-    "kernel/commit": {
-      "category": "std-kernel",
-      "minArity": 2,
-      "maxArity": 3,
-      "returnType": "void",
-      "description": "Fire one transition of a kernel and keep it (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the request is kernel/step's, and the success route carries its answer as { step } (a step's own key, the per key a keyed delivery names, is not the call's key). Nothing is restored after the step, as a .lolo kernel running that kernel needs. The kernel is a hosted guest (the handle program/open answered), whose host runs the step with its I/O, or \"self\", the kernel this step runs on, whose .lolo kernel steps its own traits inside the client dispatch it runs (from absent: the trait's current state), each outcome joining that dispatch. A request naming leg (the handle program/dispatch { lolo: \"begin\" } answered for a hosted split guest's server leg) runs in that leg's session, origin and locale, from the trait's current state when from is absent and on the guest's own frame, and its outcome joins the leg for program/dispatch { lolo: \"finish\" } to answer as the host answers a leg it ran itself. A request naming session (a client session id) on a guest with no host runs in that client session, as program/dispatch { session } does (EXEC-DIST-9): a session trait's instance in that session moves, and the program session's does not; absent, the program session as before. With session, request true makes the step part of that client's request (EXEC-DIST-18): it runs with the payload the host's request runs with (the params of route, which the step records as the page the session opened, or, naming none, those of the page the session opened; a key the payload carries wins). Failure kind invalid, with the reason: every refusal kernel/step answers as data, a guest with no host (its steps are only dry runs), a leg on a guest with no host or a leg that is not open, a session that is not non-empty text or named on a hosted guest, \"self\" or kernel/step, request without a session, or route without request.",
+    "kernel/frame": {
+      "category": "std-kernel-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "trait": "string",
+          "state": "string",
+          "event": "string",
+          "entityId": "string"
+        }
+      },
+      "description": "The frame of the running step: the trait, its current state, the event being handled and the entity id (grant kernel: { \"introspect\": [read] }).",
       "module": "kernel",
       "visual": {
-        "form": "actuator"
+        "form": "block"
       },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "step": {
+      "grant": [
+        {
+          "kind": "kernel",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(kernel/frame) // => { trait, state, event, entityId }"
+      ],
+      "docsSource": "generated"
+    },
+    "kernel/guards": {
+      "category": "std-kernel-read",
+      "minArity": 2,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "arm": {
+            "kind": "union",
+            "of": [
+              "int",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          },
+          "guards": {
+            "kind": "array",
+            "of": {
               "kind": "object",
               "fields": {
-                "fired": "boolean",
-                "from": "string",
-                "to": "string",
-                "arm": {
-                  "kind": "union",
-                  "of": [
-                    "int",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "before": {
-                  "kind": "sexpr"
-                },
-                "entity": {
-                  "kind": "sexpr"
-                },
-                "emits": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "object",
-                    "fields": {
-                      "event": "string",
-                      "payload": {
-                        "kind": "sexpr"
-                      },
-                      "completion": "boolean",
-                      "seen": {
-                        "kind": "sexpr"
-                      }
-                    }
-                  }
-                },
-                "effects": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "sexpr"
-                  }
-                },
-                "guards": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "object",
-                    "fields": {
-                      "arm": "int",
-                      "passed": "boolean"
-                    }
-                  }
-                },
-                "failure": {
-                  "kind": "union",
-                  "of": [
-                    "string",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "refused": {
-                  "kind": "union",
-                  "of": [
-                    {
-                      "kind": "literal",
-                      "value": "io"
-                    },
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "asks": {
-                  "kind": "array",
-                  "of": "string"
-                },
-                "delivered": "boolean",
-                "key": {
-                  "kind": "union",
-                  "of": [
-                    "string",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "keyRefused": {
-                  "kind": "union",
-                  "of": [
-                    "string",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "keyRequired": "boolean",
-                "rejected": {
-                  "kind": "union",
-                  "of": [
-                    "string",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "deliveryRejected": {
-                  "kind": "sexpr"
-                },
-                "quiet": "boolean",
-                "rendered": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "sexpr"
-                  }
-                },
-                "navigations": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "object",
-                    "fields": {
-                      "trait": "string",
-                      "path": "string"
-                    }
-                  }
-                },
-                "queue": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "object",
-                    "fields": {
-                      "event": "string",
-                      "front": "boolean"
-                    }
-                  }
-                },
-                "repaints": {
-                  "kind": "array",
-                  "of": {
-                    "kind": "object",
-                    "fields": {
-                      "trait": "string",
-                      "event": "string",
-                      "from": "string",
-                      "to": "string",
-                      "fired": "boolean",
-                      "callsite": {
-                        "kind": "sexpr"
-                      }
-                    }
-                  }
-                },
-                "owesHost": "boolean",
-                "entryBefore": {
-                  "kind": "sexpr"
-                },
-                "payload": {
-                  "kind": "sexpr"
-                },
-                "trait": "string",
-                "event": "string",
-                "emitter": {
-                  "kind": "union",
-                  "of": [
-                    "string",
-                    {
-                      "kind": "literal",
-                      "value": null
-                    }
-                  ]
-                },
-                "viewerGuarded": "boolean"
-              },
-              "optional": [
-                "owesHost",
-                "entryBefore",
-                "payload",
-                "trait",
-                "event",
-                "emitter",
-                "viewerGuarded"
-              ]
-            },
-            "key": "string"
+                "arm": "int",
+                "passed": "boolean"
+              }
+            }
           },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
+          "failure": {
+            "kind": "union",
+            "of": [
+              "string",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "description": "Which arm of a transition would fire, answered as data and run nowhere (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the same arguments as kernel/step, and the arm selection kernel/step makes with no effect run, nothing kept and the guest left as it was. The answer: arm (the arm that would fire, null when none), guards ({ arm, passed } of each guarded arm tried, as kernel/step answers them) and failure (the reason the guards could not be read, or null). A step kernel/step would refuse answers the same failure; a request naming tick, or a guest with a host, is refused, as a tick has no arms and a host runs its guest's steps. `want` is kernel/step's and is refused here.",
+      "module": "kernel",
+      "visual": {
+        "form": "block"
       },
       "grant": [
         {
@@ -13944,13 +13805,13 @@
           "access": "step"
         }
       ],
-      "runsOn": "any",
       "host": "kernel",
+      "evaluation": "strict",
       "params": [
         {
           "name": "guest",
           "type": "string",
-          "description": "The guest handle program/open answered, or \"self\""
+          "description": "The guest handle program/open answered"
         },
         {
           "name": "request",
@@ -13988,11 +13849,138 @@
               "emitter": "string",
               "tick": "string",
               "facts": "boolean",
-              "leg": "string",
-              "run": "string",
-              "session": "string",
-              "request": "boolean",
-              "route": "string"
+              "want": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "fired"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "from"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "to"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "arm"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "before"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "entity"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "emits"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "effects"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "guards"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "failure"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "refused"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "asks"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "delivered"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "key"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "keyRefused"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "keyRequired"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "rejected"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "deliveryRejected"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "quiet"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "rendered"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "navigations"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "queue"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "repaints"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "owesHost"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "entryBefore"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "payload"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "trait"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "event"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "emitter"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "viewerGuarded"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "refusal"
+                    }
+                  ]
+                }
+              }
             },
             "optional": [
               "from",
@@ -14007,218 +13995,14 @@
               "emitter",
               "tick",
               "facts",
-              "leg",
-              "run",
-              "session",
-              "request",
-              "route"
+              "want"
             ]
           },
-          "description": "kernel/step's request, optionally naming the open server leg the step joins (with run, a held completion program/dispatch { lolo: \"settle\" } handed that leg) or the client session it runs in"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
+          "description": "kernel/step's request: { trait, from, event, payload?, entity?, entityId?, now? } or a delivery through one of the trait's listens"
         }
       ],
       "examples": [
-        "(kernel/commit @entity.guest {\"trait\":\"Src\",\"from\":\"idle\",\"event\":\"GO\",\"payload\":{\"v\":4}} {\"emit\":{\"success\":\"STEPPED\",\"failure\":\"STEP_REFUSED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "kernel/frame": {
-      "category": "std-kernel-read",
-      "minArity": 0,
-      "maxArity": 0,
-      "returnType": {
-        "kind": "object",
-        "fields": {
-          "trait": "string",
-          "state": "string",
-          "event": "string",
-          "entityId": "string"
-        }
-      },
-      "description": "The frame of the running step: the trait, its current state, the event being handled and the entity id (grant kernel: { \"introspect\": [read] }).",
-      "module": "kernel",
-      "visual": {
-        "form": "block"
-      },
-      "grant": [
-        {
-          "kind": "kernel",
-          "access": "read"
-        }
-      ],
-      "host": "kernel",
-      "evaluation": "strict",
-      "examples": [
-        "(kernel/frame) // => { trait, state, event, entityId }"
-      ],
-      "docsSource": "generated"
-    },
-    "kernel/queue-back": {
-      "category": "std-kernel",
-      "minArity": 1,
-      "maxArity": 2,
-      "returnType": "void",
-      "description": "Move every pending worklist item whose event name equals the literal event to the back of the queue, keeping their relative order (grant kernel: { \"queue\": [reorder] }). The reorder applies where this step's own emits and listeners are queued, never mid-step (EXEC-METAL-5). event must be a string literal. Success payload: {}. Failure kind: invalid (event is not a string literal), denied (no grant).",
-      "module": "kernel",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "kernel",
-          "access": "reorder"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "event",
-          "type": "string",
-          "description": "The event name to move; a string literal"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(kernel/queue-back \"BACKGROUND\" {\"emit\":{\"failure\":\"KERNEL_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "kernel/queue-front": {
-      "category": "std-kernel",
-      "minArity": 1,
-      "maxArity": 2,
-      "returnType": "void",
-      "description": "Move every pending worklist item whose event name equals the literal event to the front of the queue, keeping their relative order (grant kernel: { \"queue\": [reorder] }). The reorder applies where this step's own emits and listeners are queued, never mid-step (EXEC-METAL-5). event must be a string literal. Success payload: {}. Failure kind: invalid (event is not a string literal), denied (no grant).",
-      "module": "kernel",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "kernel",
-          "access": "reorder"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "event",
-          "type": "string",
-          "description": "The event name to move; a string literal"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(kernel/queue-front \"URGENT\" {\"emit\":{\"failure\":\"KERNEL_FAILED\"}})"
+        "(kernel/guards @entity.guest {\"trait\":\"Src\",\"from\":\"idle\",\"event\":\"GO\",\"payload\":{\"v\":4}}) // => { arm, guards, failure }"
       ],
       "docsSource": "generated"
     },
@@ -14447,7 +14231,7 @@
           "viewerGuarded"
         ]
       },
-      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion, seen } in order; seen is what a host may see of the payload, each field the emit declares as a sealed type answered as { sealed: <type> } (EXEC-IDENTITY-1), for the caller to publish, while payload is what the next step reads; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks, and queue ({ event, front } for each kernel/queue-front or kernel/queue-back the step ran, in written order: a reorder is a directive for whoever holds the worklist, EXEC-METAL-5, so the kernel stepping the guest applies it to its own queue). A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. It also carries repaints ({ trait, event, from, to, fired, callsite } for each call-site child the step's render-ui composed that reads @callsitePayload or passes through to one that does: that child's lifecycle arm run under the composing payload, callsite, in the order a native dispatch runs them, right after the step and before anything the step queued, EXEC-RENDER-8; a repaint only renders, so its paints are in rendered and it queues nothing). A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused, and on a keyed row also quiet (whether the row is now quiet, EXEC-STEP-1b, as a native dispatch checks it after a blocked delivery). A guard that fails answers delivered false; a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. kernel/step is a dry run and never keeps a step: kernel/commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only kernel/commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
+      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion, seen } in order; seen is what a host may see of the payload, each field the emit declares as a sealed type answered as { sealed: <type> } (EXEC-IDENTITY-1), for the caller to publish, while payload is what the next step reads; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks, and queue ({ event, front } for each queue-front or queue-back the step ran, in written order: a reorder is a directive for whoever holds the worklist, EXEC-METAL-5, so the kernel stepping the guest applies it to its own queue). A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. It also carries repaints ({ trait, event, from, to, fired, callsite } for each call-site child the step's render-ui composed that reads @callsitePayload or passes through to one that does: that child's lifecycle arm run under the composing payload, callsite, in the order a native dispatch runs them, right after the step and before anything the step queued, EXEC-RENDER-8; a repaint only renders, so its paints are in rendered and it queues nothing). A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused, and on a keyed row also quiet (whether the row is now quiet, EXEC-STEP-1b, as a native dispatch checks it after a blocked delivery). A guard that fails answers delivered false; a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. `want` (a list of answer field names, such as [\"entity\", \"emits\"]) answers only those fields, an unknown name being refused as any refused step is; without it every field is answered. kernel/step is a dry run and never keeps a step: a kernel/submit commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only a kernel/submit commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
       "module": "kernel",
       "visual": {
         "form": "block"
@@ -14501,7 +14285,139 @@
               },
               "emitter": "string",
               "tick": "string",
-              "facts": "boolean"
+              "facts": "boolean",
+              "want": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "fired"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "from"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "to"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "arm"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "before"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "entity"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "emits"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "effects"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "guards"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "failure"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "refused"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "asks"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "delivered"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "key"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "keyRefused"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "keyRequired"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "rejected"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "deliveryRejected"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "quiet"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "rendered"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "navigations"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "queue"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "repaints"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "owesHost"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "entryBefore"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "payload"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "trait"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "event"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "emitter"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "viewerGuarded"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "refusal"
+                    }
+                  ]
+                }
+              }
             },
             "optional": [
               "from",
@@ -14515,7 +14431,8 @@
               "mount",
               "emitter",
               "tick",
-              "facts"
+              "facts",
+              "want"
             ]
           },
           "description": "The transition to fire: { trait, from, event, payload?, entity?, entityId?, now?, facts? } (facts true: the answer also carries what a client's leg planner decides from: owesHost, entryBefore, payload, trait, event, emitter, viewerGuarded, and each effect's outcome), or a delivery through one of the trait's listens: { trait, from, delivery: { at }, payload } with the raw source payload"
@@ -14523,6 +14440,214 @@
       ],
       "examples": [
         "(kernel/step @entity.guest {\"trait\":\"Src\",\"from\":\"idle\",\"event\":\"GO\",\"payload\":{\"v\":4}}) // => { fired, from, to, arm, entity, emits, effects, guards, failure, refused, asks }"
+      ],
+      "docsSource": "generated"
+    },
+    "kernel/submit": {
+      "category": "std-kernel",
+      "minArity": 2,
+      "maxArity": 3,
+      "returnType": "void",
+      "description": "Run a list of kernel commands in order as one ask, one completion and one journal entry (grant kernel: { \"guest\": [step], \"queue\": [reorder] }). commands is a list of records each with exactly one key: commit { the commit request } steps the guest and keeps it, as a kernel/submit commit does; queue-front and queue-back with an event name reorder the worklist, as queue-front and queue-back do. snapshot {} seals a deep copy of the named guest's in-memory rows and of every trait instance's state and frame and answers { snapshot: <handle> }; restore { snapshot } puts the guest back exactly as that handle sealed it, so a later kernel/step reads the restored rows and frames (the handle stays valid); drop-snapshot { snapshot } frees it. Handles live in a table the guest owns, end with the guest, count in the bytes it holds (EXEC-COST-2), and are refused after a drop or on another guest. A guest whose rows live in its host's store refuses snapshot as invalid. snapshot, restore and drop-snapshot need step, and answer { snapshot } or {}. The guest is the handle program/open answered, or \"self\"; a list of queue commands alone ignores it. The grant is derived from a literal list: a commit, snapshot, restore and drop-snapshot need step, a queue command needs reorder; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order (a commit's is { step }, a queue command's is {}); a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed. A queue command that follows a commit in a call whose answer arrives after the step ended reorders nothing and is refused.",
+      "module": "kernel",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "answers": {
+              "kind": "array",
+              "of": {
+                "kind": "sexpr"
+              }
+            },
+            "failed": {
+              "kind": "union",
+              "of": [
+                "int",
+                {
+                  "kind": "literal",
+                  "value": null
+                }
+              ]
+            },
+            "key": "string"
+          },
+          "optional": [
+            "key"
+          ]
+        },
+        "failure": "os"
+      },
+      "grant": [
+        {
+          "kind": "kernel",
+          "access": "step",
+          "commands": 1
+        }
+      ],
+      "runsOn": "any",
+      "host": "kernel",
+      "params": [
+        {
+          "name": "guest",
+          "type": "string",
+          "description": "The guest handle program/open answered, or \"self\""
+        },
+        {
+          "name": "commands",
+          "type": {
+            "kind": "array",
+            "of": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "object",
+                  "fields": {
+                    "commit": {
+                      "kind": "object",
+                      "fields": {
+                        "trait": "string",
+                        "from": "string",
+                        "event": "string",
+                        "payload": {
+                          "kind": "sexpr"
+                        },
+                        "entity": {
+                          "kind": "sexpr"
+                        },
+                        "entityId": "string",
+                        "now": "number",
+                        "entry": "boolean",
+                        "delivery": {
+                          "kind": "object",
+                          "fields": {
+                            "at": "number"
+                          }
+                        },
+                        "mount": {
+                          "kind": "object",
+                          "fields": {
+                            "route": "string",
+                            "crumb": "string"
+                          },
+                          "optional": [
+                            "crumb"
+                          ]
+                        },
+                        "emitter": "string",
+                        "tick": "string",
+                        "facts": "boolean",
+                        "leg": "string",
+                        "run": "string",
+                        "session": "string",
+                        "request": "boolean",
+                        "route": "string"
+                      },
+                      "optional": [
+                        "from",
+                        "event",
+                        "payload",
+                        "entity",
+                        "entityId",
+                        "now",
+                        "entry",
+                        "delivery",
+                        "mount",
+                        "emitter",
+                        "tick",
+                        "facts",
+                        "leg",
+                        "run",
+                        "session",
+                        "request",
+                        "route"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "queue-front": "string"
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "queue-back": "string"
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "snapshot": {
+                      "kind": "literal",
+                      "value": true
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "restore": {
+                      "kind": "object",
+                      "fields": {
+                        "snapshot": "string"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "drop-snapshot": {
+                      "kind": "object",
+                      "fields": {
+                        "snapshot": "string"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The commands, each a record with exactly one of commit, snapshot, restore, drop-snapshot, queue-front, queue-back"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(kernel/submit @entity.guest [{\"commit\":{\"trait\":\"Src\",\"from\":\"idle\",\"event\":\"GO\"}},{\"queue-front\":\"URGENT\"}] {\"emit\":{\"success\":\"SUBMITTED\",\"failure\":\"SUBMIT_REFUSED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -16333,793 +16458,6 @@
       ],
       "docsSource": "generated"
     },
-    "mem/alloc": {
-      "category": "std-mem",
-      "minArity": 3,
-      "maxArity": 4,
-      "returnType": "void",
-      "description": "Allocate length bytes aligned to align inside an arena. The block is zero-filled and belongs to the arena until freed or the arena drops (EXEC-METAL-2). Success payload: { block } (a sealed Block handle). Failure kind: closed (the arena is not live), invalid (non-positive length, align not a power of two, no room left in the arena).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "block": "Block",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "arena",
-          "type": "Arena",
-          "description": "The arena to allocate from"
-        },
-        {
-          "name": "length",
-          "type": "int",
-          "description": "Block size in bytes; positive"
-        },
-        {
-          "name": "align",
-          "type": "int",
-          "description": "Alignment in bytes; a power of two"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/alloc @entity.arena 256 8 {\"emit\":{\"success\":\"BLOCK_READY\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/arena-drop": {
-      "category": "std-mem",
-      "minArity": 1,
-      "maxArity": 2,
-      "returnType": "void",
-      "description": "Drop an arena and every block in it (grant mem: { \"arena:<maxBytes>\": [free] }). Success payload: {}. Failure kind: closed (the arena is not live), borrowed (a block of the arena still has a live borrow), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "free"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "arena",
-          "type": "Arena",
-          "description": "The arena handle to drop"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/arena-drop @entity.arena {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/arena-new": {
-      "category": "std-mem",
-      "minArity": 2,
-      "maxArity": 3,
-      "returnType": "void",
-      "description": "Create an arena of capacity bytes (grant mem: { \"arena:<maxBytes>\": [create] }; capacity must not exceed the granted maxBytes). kind is \"bump\" (blocks are freed only with the arena), \"stack\" (the newest block is freed first) or \"shared\" (blocks can be frozen and read by other kernels, and hold atomic cells; needs a grant target \"shared:<maxBytes>\" with [create] for the arena and [atomic] for the atomic ops). The kernel owns the arena and answers without asking a host (EXEC-METAL-1). Success payload: { arena } (a sealed Arena handle). A shared arena handed to a guest through program/dispatch arrives in the guest as an Arena whose optional blocks field lists the committed blocks of the owner, in the order the owner made them; the guest reaches them only as frozen blocks or through mem/atomic-* (EXEC-CONC-7). Failure kind: invalid (kind is not \"bump\", \"stack\" or \"shared\", non-positive capacity), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "arena": "Arena",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "create",
-          "capacity": 1,
-          "arenaKind": 0
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "kind",
-          "type": {
-            "kind": "union",
-            "of": [
-              {
-                "kind": "literal",
-                "value": "bump"
-              },
-              {
-                "kind": "literal",
-                "value": "stack"
-              },
-              {
-                "kind": "literal",
-                "value": "shared"
-              }
-            ]
-          },
-          "description": "Arena discipline: \"bump\", \"stack\" or \"shared\""
-        },
-        {
-          "name": "capacity",
-          "type": "int",
-          "description": "Arena size in bytes; positive and within the granted maxBytes"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/arena-new \"bump\" 4096 {\"emit\":{\"success\":\"ARENA_READY\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/atomic-add": {
-      "category": "std-mem",
-      "minArity": 3,
-      "maxArity": 4,
-      "returnType": "void",
-      "description": "Atomically add delta to the 8-byte aligned signed integer cell at offset of a shared-arena block and answer the new value (grant mem: { \"shared:<maxBytes>\": [atomic] }). Journaled. Success payload: { value } (the new value). Failure kind: closed (the block is not live), invalid (the block is not in a shared arena, offset not 8-byte aligned or outside the block, the block is frozen), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "value": "int",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "atomic"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "A block of a shared arena"
-        },
-        {
-          "name": "offset",
-          "type": "int",
-          "description": "Byte offset of the cell; a multiple of 8"
-        },
-        {
-          "name": "delta",
-          "type": "int",
-          "description": "The amount to add; may be negative"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/atomic-add @entity.block 0 1 {\"emit\":{\"success\":\"ADDED\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/atomic-cas": {
-      "category": "std-mem",
-      "minArity": 4,
-      "maxArity": 5,
-      "returnType": "void",
-      "description": "Atomic compare-and-swap on the 8-byte aligned signed integer cell at offset of a shared-arena block: when the cell equals expected it becomes new (grant mem: { \"shared:<maxBytes>\": [atomic] }). Journaled. Success payload: { value, swapped } (value is the cell content after the call, swapped says whether it changed). Failure kind: closed (the block is not live), invalid (the block is not in a shared arena, offset not 8-byte aligned or outside the block, the block is frozen), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "value": "int",
-            "swapped": "boolean",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "atomic"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "A block of a shared arena"
-        },
-        {
-          "name": "offset",
-          "type": "int",
-          "description": "Byte offset of the cell; a multiple of 8"
-        },
-        {
-          "name": "expected",
-          "type": "int",
-          "description": "The value the cell must hold for the swap to happen"
-        },
-        {
-          "name": "new",
-          "type": "int",
-          "description": "The value to store when the cell equals expected"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/atomic-cas @entity.block 0 0 1 {\"emit\":{\"success\":\"CAS_DONE\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/atomic-load": {
-      "category": "std-mem",
-      "minArity": 2,
-      "maxArity": 3,
-      "returnType": "void",
-      "description": "Atomically load the 8-byte aligned signed integer cell at offset of a shared-arena block (grant mem: { \"shared:<maxBytes>\": [atomic] }). The answer is journaled, so replay returns the recorded value and never re-executes. Success payload: { value }. Failure kind: closed (the block is not live), invalid (the block is not in a shared arena, offset not 8-byte aligned or outside the block), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "value": "int",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "atomic"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "A block of a shared arena"
-        },
-        {
-          "name": "offset",
-          "type": "int",
-          "description": "Byte offset of the cell; a multiple of 8"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/atomic-load @entity.block 0 {\"emit\":{\"success\":\"LOADED\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/atomic-store": {
-      "category": "std-mem",
-      "minArity": 3,
-      "maxArity": 4,
-      "returnType": "void",
-      "description": "Atomically store value into the 8-byte aligned signed integer cell at offset of a shared-arena block (grant mem: { \"shared:<maxBytes>\": [atomic] }). Journaled. Success payload: {}. Failure kind: closed (the block is not live), invalid (the block is not in a shared arena, offset not 8-byte aligned or outside the block, the block is frozen), denied (no grant).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [
-        {
-          "kind": "mem",
-          "access": "atomic"
-        }
-      ],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "A block of a shared arena"
-        },
-        {
-          "name": "offset",
-          "type": "int",
-          "description": "Byte offset of the cell; a multiple of 8"
-        },
-        {
-          "name": "value",
-          "type": "int",
-          "description": "The value to store"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/atomic-store @entity.block 0 1 {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/borrow": {
-      "category": "std-mem",
-      "minArity": 2,
-      "maxArity": 3,
-      "returnType": "void",
-      "description": "Borrow a block, \"shared\" (any number, read only) or \"exclusive\" (one, read and write); the kernel refuses a conflicting borrow instead of aliasing (EXEC-METAL-3). Success payload: { borrow } (a sealed Borrow handle). Failure kind: closed (the block is not live), borrowed (a conflicting borrow is live), invalid (mode is neither \"shared\" nor \"exclusive\").",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "borrow": "Borrow",
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "The block handle to borrow"
-        },
-        {
-          "name": "mode",
-          "type": {
-            "kind": "union",
-            "of": [
-              {
-                "kind": "literal",
-                "value": "shared"
-              },
-              {
-                "kind": "literal",
-                "value": "exclusive"
-              }
-            ]
-          },
-          "description": "Borrow mode: \"shared\" or \"exclusive\""
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/borrow @entity.block \"exclusive\" {\"emit\":{\"success\":\"BORROWED\",\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/free": {
-      "category": "std-mem",
-      "minArity": 1,
-      "maxArity": 2,
-      "returnType": "void",
-      "description": "Free a block. In a stack arena only the newest live block may be freed; in a bump arena the space returns with the arena. Success payload: {}. Failure kind: closed (the block is not live), borrowed (the block has a live borrow), invalid (a stack arena block that is not the newest).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "The block handle to free"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/free @entity.block {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/freeze": {
-      "category": "std-mem",
-      "minArity": 1,
-      "maxArity": 2,
-      "returnType": "void",
-      "description": "Freeze a block of a shared arena: it becomes read-only and may then be read by other kernels (a block must be frozen before a guest kernel can read it). Needs no grant beyond holding the handle. Success payload: {}. Failure kind: closed (the block is not live), borrowed (the block has a live borrow), invalid (the block is not in a shared arena).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "block",
-          "type": "Block",
-          "description": "The block handle to freeze"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/freeze @entity.block {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
     "mem/length": {
       "category": "std-mem-read",
       "minArity": 1,
@@ -17322,12 +16660,12 @@
       ],
       "docsSource": "generated"
     },
-    "mem/release": {
+    "mem/submit": {
       "category": "std-mem",
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Release a borrow so the block can be borrowed differently or freed. Success payload: {}. Failure kind: closed (the borrow is not live or already released).",
+      "description": "Run a command list over the mem/ ops as one ask: one completion after the last command and one journal entry. commands is a list of records, each with exactly one key naming a single-step op and carrying its arguments by name: arena-new { kind, capacity }, arena-drop { arena }, alloc { arena, length, align }, free { block }, borrow { block, mode }, release { borrow }, write { borrow, offset, data }, freeze { block }, atomic-load { block, offset }, atomic-store { block, offset, value }, atomic-add { block, offset, delta }, atomic-cas { block, offset, expected, new }. Each command runs the code path of its single-step op. A handle an earlier command of the list made is named by that command's index, { ref: 0 }. The grant is derived from a literal list: an arena-new entry needs create (its kind and capacity written out), an arena-drop entry free, an atomic entry atomic, other entries nothing; a list that is not literal is checked at run time. A failing command stops the list: the borrows the list took and still holds are released, the commands after it answer { skipped: <failing index> }, and failed names the failing index; what the earlier commands did stays. Success payload: { results, failed } (results holds, in list order, { ok: <that op's payload> }, { error: { kind, message } } or { skipped }; failed is null when every command ran). Failure kind: invalid (commands is not a list), denied is reported per command inside results.",
       "module": "mem",
       "visual": {
         "form": "actuator"
@@ -17338,6 +16676,92 @@
         "produces": {
           "kind": "object",
           "fields": {
+            "results": {
+              "kind": "array",
+              "of": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "object",
+                    "fields": {
+                      "ok": {
+                        "kind": "union",
+                        "of": [
+                          {
+                            "kind": "union",
+                            "of": [
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "arena": "Arena"
+                                }
+                              },
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "block": "Block"
+                                }
+                              },
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "borrow": "Borrow"
+                                }
+                              },
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "value": "int",
+                                  "swapped": "boolean"
+                                }
+                              },
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "value": "int"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "literal",
+                            "value": null
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "kind": "object",
+                    "fields": {
+                      "error": {
+                        "kind": "object",
+                        "fields": {
+                          "kind": "string",
+                          "message": "string"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "kind": "object",
+                    "fields": {
+                      "skipped": "int"
+                    }
+                  }
+                ]
+              }
+            },
+            "failed": {
+              "kind": "union",
+              "of": [
+                "int",
+                {
+                  "kind": "literal",
+                  "value": null
+                }
+              ]
+            },
             "key": "string"
           },
           "optional": [
@@ -17346,14 +16770,322 @@
         },
         "failure": "os"
       },
-      "grant": [],
+      "grant": [
+        {
+          "kind": "mem",
+          "access": "create",
+          "commands": 0
+        }
+      ],
       "runsOn": "any",
       "host": "kernel",
       "params": [
         {
-          "name": "borrow",
-          "type": "Borrow",
-          "description": "The borrow handle to release"
+          "name": "commands",
+          "type": {
+            "kind": "array",
+            "of": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "object",
+                  "fields": {
+                    "arena-new": {
+                      "kind": "object",
+                      "fields": {
+                        "kind": {
+                          "kind": "union",
+                          "of": [
+                            {
+                              "kind": "literal",
+                              "value": "bump"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "stack"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "shared"
+                            }
+                          ]
+                        },
+                        "capacity": "int"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "arena-drop": {
+                      "kind": "object",
+                      "fields": {
+                        "arena": {
+                          "kind": "union",
+                          "of": [
+                            "Arena",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "alloc": {
+                      "kind": "object",
+                      "fields": {
+                        "arena": {
+                          "kind": "union",
+                          "of": [
+                            "Arena",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "length": "int",
+                        "align": "int"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "free": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "borrow": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "kind": "union",
+                          "of": [
+                            {
+                              "kind": "literal",
+                              "value": "shared"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "exclusive"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "release": {
+                      "kind": "object",
+                      "fields": {
+                        "borrow": {
+                          "kind": "union",
+                          "of": [
+                            "Borrow",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "write": {
+                      "kind": "object",
+                      "fields": {
+                        "borrow": {
+                          "kind": "union",
+                          "of": [
+                            "Borrow",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "offset": "int",
+                        "data": "bytes"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "freeze": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "atomic-load": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "offset": "int"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "atomic-store": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "offset": "int",
+                        "value": "int"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "atomic-add": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "offset": "int",
+                        "delta": "int"
+                      }
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "atomic-cas": {
+                      "kind": "object",
+                      "fields": {
+                        "block": {
+                          "kind": "union",
+                          "of": [
+                            "Block",
+                            {
+                              "kind": "object",
+                              "fields": {
+                                "ref": "int"
+                              }
+                            }
+                          ]
+                        },
+                        "offset": "int",
+                        "expected": "int",
+                        "new": "int"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The commands, each a record with exactly one key naming a mem op"
         },
         {
           "name": "options",
@@ -17384,83 +17116,7 @@
         }
       ],
       "examples": [
-        "(mem/release @entity.borrow {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
-      ],
-      "docsSource": "generated"
-    },
-    "mem/write": {
-      "category": "std-mem",
-      "minArity": 3,
-      "maxArity": 4,
-      "returnType": "void",
-      "description": "Write data into the borrowed block at offset. Needs an exclusive borrow; the write must lie wholly inside the block. Success payload: {}. Failure kind: closed (the borrow is not live), borrowed (the borrow is shared), invalid (offset below zero or the write runs past the block).",
-      "module": "mem",
-      "visual": {
-        "form": "actuator"
-      },
-      "hasSideEffects": true,
-      "effect": {
-        "kind": "custom",
-        "produces": {
-          "kind": "object",
-          "fields": {
-            "key": "string"
-          },
-          "optional": [
-            "key"
-          ]
-        },
-        "failure": "os"
-      },
-      "grant": [],
-      "runsOn": "any",
-      "host": "kernel",
-      "params": [
-        {
-          "name": "borrow",
-          "type": "Borrow",
-          "description": "An exclusive borrow of the block"
-        },
-        {
-          "name": "offset",
-          "type": "int",
-          "description": "Byte offset inside the block"
-        },
-        {
-          "name": "data",
-          "type": "bytes",
-          "description": "Bytes to write"
-        },
-        {
-          "name": "options",
-          "type": {
-            "kind": "object",
-            "fields": {
-              "key": "string",
-              "emit": {
-                "kind": "object",
-                "fields": {
-                  "success": {
-                    "kind": "eventKey"
-                  },
-                  "failure": {
-                    "kind": "eventKey"
-                  },
-                  "cancelled": {
-                    "kind": "eventKey"
-                  }
-                },
-                "open": true
-              }
-            },
-            "open": true
-          },
-          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
-          "optional": true
-        }
-      ],
-      "examples": [
-        "(mem/write @entity.borrow 0 @payload.data {\"emit\":{\"failure\":\"MEM_FAILED\"}})"
+        "(mem/submit [{\"arena-new\":{\"kind\":\"bump\",\"capacity\":4096}},{\"alloc\":{\"arena\":{\"ref\":0},\"length\":256,\"align\":8}},{\"borrow\":{\"block\":{\"ref\":1},\"mode\":\"exclusive\"}},{\"write\":{\"borrow\":{\"ref\":2},\"offset\":0,\"data\":\"@payload.data\"}},{\"release\":{\"borrow\":{\"ref\":2}}}] {\"emit\":{\"success\":\"SUBMITTED\",\"failure\":\"MEM_FAILED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -30767,7 +30423,7 @@
           }
         ]
       },
-      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document; with anchors:true as well, only `{ program, sourceMap, lazy }` and the encodings, without the imports, definitions, composition or the models built from the program. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. With `text: false`, no output and `owners: true`, the answer also carries `owners`, the root program's owners fact in the shape `program/inputs { owners: true }` answers (`{ traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }`, EXEC-CONC-10), read from a kernel the program is only registered in: no `INIT`, `$MOUNT`, tick or seed runs and nothing is asked of a host; `owners` with text or output is refused. With `text: false`, no output and `placements: true`, the answer also carries `placements`: where the kernel runs each call of the program and its lazy programs that the operator table puts on the server but the kernel places elsewhere, keyed by the call's key; `placements` with text or output is refused. With `text: false`, no output and `loadCheck: true`, the answer also carries `loadCheck`: the kernel's check at load of the root program and each lazy program, `[{ program, findings: [{ code, path, message }] }]`, run on the resolved programs without registering them; `loadCheck` with text or output is refused. With `text: false`, no output and `origin: true`, the answer also carries `origin`, the root program's client origin table `{ entries: [{ trait, event, origin }] }`: every (trait, event) a client may send and why (a step the browser runs or a declared external input, G-CROSS-959), sorted by trait and event, read from a kernel the program is only registered in, the same table the kernel's gate reads; `origin` with text or output is refused. With `text: false`, no output and `hosts: true`, the answer also carries `hosts`, the root program's hosts fact `{ declared, targets, unanswered: [{ op, hosts }], unpainted: [{ pattern, hosts }] }` (G-CROSS-805): `declared` is true when the header names `hosts: [...]`, `targets` the hosts it targets (every host when it names none), `unanswered` each host ask the program calls that a target host's shell does not answer, `unpainted` each pattern it paints that a target's renderer does not, read from the shells' generated tables; `hosts` with text or output is refused. With `text: false`, no output and `guests: true`, the answer also carries `guests`, `[{ spec, grants, missing }]`: each behavior the program names as a literal `(behavior/ref \"<spec>\")` (a guest it may open, as the compiler resolved the spec, in order of first appearance), the `env`, `net` and `fs` the guest's program declares (`grants`, the app header and every orbital's own), and `missing`, the entries of those that the opening program's own grants do not cover (the check `program/open` makes when it opens the guest as declared; empty when covered); `guests` with text or output is refused. With `text: false`, no output and `guestPaths: [path]` (absolute paths of programs, a `.lolo` or a resolved `.orb` such as an app's current release), `guests` also carries one row per path, in order, with the path as `spec`, checked the same way against the opening program's grants and `found: false` (nothing declared or missing) when no file is at the path, so a host whose grants change can name the programs it would refuse before it runs (G-CROSS-1096); a file there that does not read fails the call, naming it; every row carries `found` (true for a named behavior); `guestPaths` with text or output is refused. With findings:true, the `.lolo` source facts the lowered program cannot carry, as `[{ code, path, message, suggestion, severity }]`. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference. With loaded:true and the absolute path, `{ files }`: the sorted paths of every file resolving the text read, the program's own (as given) and each file it reaches through `uses` at any depth, each once (the imports inspect answers, without the models inspect builds from them).",
+      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document; with anchors:true as well, only `{ program, sourceMap, lazy }` and the encodings, without the imports, definitions, composition or the models built from the program. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. With `text: false`, no output and `owners: true`, the answer also carries `owners`, the root program's owners fact in the shape `program/inputs { owners: true }` answers (`{ traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }`, EXEC-CONC-10), read from a kernel the program is only registered in: no `INIT`, `$MOUNT`, tick or seed runs and nothing is asked of a host; `owners` with text or output is refused. With `text: false`, no output and `placements: true`, the answer also carries `placements`: where the kernel runs each call of the program and its lazy programs that the operator table puts on the server but the kernel places elsewhere, keyed by the call's key; `placements` with text or output is refused. With `text: false`, no output and `loadCheck: true`, the answer also carries `loadCheck`: the kernel's check at load of the root program and each lazy program, `[{ program, findings: [{ code, path, message }] }]`, run on the resolved programs without registering them; `loadCheck` with text or output is refused. With `text: false`, no output and `origin: true`, the answer also carries `origin`, the root program's client origin table `{ entries: [{ trait, event, origin }] }`: every (trait, event) a client may send and why (a step the browser runs or a declared external input, G-CROSS-959), sorted by trait and event, read from a kernel the program is only registered in, the same table the kernel's gate reads; `origin` with text or output is refused. With `text: false`, no output and `hosts: true`, the answer also carries `hosts`, the root program's hosts fact `{ declared, targets, unanswered: [{ op, hosts }], unpainted: [{ pattern, hosts }] }` (G-CROSS-805): `declared` is true when the header names `hosts: [...]`, `targets` the hosts it targets (every host when it names none), `unanswered` each host ask the program calls that a target host's shell does not answer, `unpainted` each pattern it paints that a target's renderer does not, read from the shells' generated tables; `hosts` with text or output is refused. With `text: false`, no output and `guests: true`, the answer also carries `guests`, `[{ spec, grants, missing }]`: each behavior the program names as a literal `(behavior/ref \"<spec>\")` (a guest it may open, as the compiler resolved the spec, in order of first appearance), the `env`, `net` and `fs` the guest's program declares (`grants`, the app header and every orbital's own), and `missing`, the entries of those that the opening program's own grants do not cover (the check `program/open` makes when it opens the guest as declared; empty when covered); `guests` with text or output is refused. With `text: false`, no output and `guestPaths: [path]` (absolute paths of programs, a `.lolo` or a resolved `.orb` such as an app's current release), `guests` also carries one row per path, in order, with the path as `spec`, checked the same way against the opening program's grants and `found: false` (nothing declared or missing) when no file is at the path, so a host whose grants change can name the programs it would refuse before it runs (G-CROSS-1096); a file there that does not read fails the call, naming it; every row carries `found` (true for a named behavior); `guestPaths` with text or output is refused. With `text: false`, no output and `clientDropped: true`, the answer also carries `clientDropped`, `[{ page, orbital, trait }]`: each trait a page of the resolved program lists that the client program (`runs_on::client_program`) drops with its orbital, so the client build would fail with `InvalidReference` (empty when none); `clientDropped` with text or output is refused. With findings:true, the `.lolo` source facts the lowered program cannot carry, as `[{ code, path, message, suggestion, severity }]`. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference. With loaded:true and the absolute path, `{ files }`: the sorted paths of every file resolving the text read, the program's own (as given) and each file it reaches through `uses` at any depth, each once (the imports inspect answers, without the models inspect builds from them).",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -30809,7 +30465,8 @@
               "guestPaths": {
                 "kind": "array",
                 "of": "string"
-              }
+              },
+              "clientDropped": "boolean"
             },
             "optional": [
               "inspect",
@@ -30832,7 +30489,8 @@
               "origin",
               "hosts",
               "guests",
-              "guestPaths"
+              "guestPaths",
+              "clientDropped"
             ]
           },
           "description": "Optional inspection (inspect, path, version, anchors), loaded-file listing (loaded, path), embed listing (embeds), source findings (findings), resolution (resolve, path, output, text, owners, placements, loadCheck, origin), stamping (stamp, path, prior, imports, output) or reference pairing (references, path) request",

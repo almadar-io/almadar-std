@@ -22,10 +22,14 @@ type ReviewPinAction = { id : string!, label : string!, icon : string, roles : [
 type ReviewPinState = { pin : string!, status : string!, label : string!, detail : string, actions : [string]! }
 
 orbital ReviewPinsOrbital {
+  expects entity Viewer [identity] {
+    id : string!
+  }
+
   entity ReviewPin [persistent: review_pins] {
-    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (!= @user.role "anonymous")
+    @update none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @read server "Pins are read only by server steps that resolved a link's token or by the client desk's server trait; no visitor lists them."
     @delete none "No viewer removes these rows: only the program's own steps do (EXEC-FIELD-6)."
     id : string!
     subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
@@ -514,6 +518,7 @@ orbital ReviewPinsOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       pinLimit : number = 1000
         @label "Most pins read"
         @description "The most pins and replies of one subject the board reads."
@@ -896,6 +901,7 @@ orbital ReviewPinsOrbital {
     }
 
     config {
+      stepOwner : "viewer" | "program" | "row" = program
       pinLimit : number = 500
         @label "Pins read"
         @description "The most pins one read returns."

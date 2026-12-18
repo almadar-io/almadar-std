@@ -10,7 +10,7 @@ uses Spec from "almadar-std/lint-literal-default"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type LiteralValue = string | number | boolean | [LiteralValue] | Map string LiteralValue
 type LiteralField = { name : string, values : [string], default : LiteralValue }
-type LiteralEntity = { name : string, fields : [LiteralField] }
+type LiteralEntity = { name : string, fields : [LiteralField], instances : [Map string LiteralValue] }
 type LiteralOrbital = { entity : LiteralEntity }
 type LiteralProgram = { orbitals : [LiteralOrbital] }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
@@ -41,12 +41,21 @@ orbital OrbLintLiteralDefaultOrbital {
                 (if (validate/object @ent) (let ((fields (object/get @ent "fields" [])))
                   (array/flatten (array/map (array/range 0 (array/len @fields)) (fn fi
                     (let ((fld (array/nth @fields @fi)))
-                      (let ((vals (object/get @fld "values" [])) (dv (object/get @fld "default" "")))
-                        (if (or (= (array/len @vals) 0) (not (object/has @fld "default")) (not (validate/string @dv)) (array/includes @vals @dv))
+                      (let ((vals (object/get @fld "values" [])) (dv (object/get @fld "default" "")) (label (object/get @fld "name" (str/concat "[index " @fi "]"))) (insts (object/get @ent "instances" [])))
+                        (if (= (array/len @vals) 0)
                           []
-                          (let ((label (object/get @fld "name" (str/concat "[index " @fi "]"))))
-                            (let ((joined (str/join @vals ", ")) (fnd : [OrbFinding] [{ code: @config.codes.eLiteralUnionDefaultMismatch.code, path: (str/concat "orbitals[" @oi "].entity(" (object/get @ent "name" "") ").fields[" @fi "](" @label ")"), message: (str/concat "Field '" @label "' default '" @dv "' is not one of the declared values [" @joined "]"), suggestion: (str/concat "Pick a default from [" @joined "] or add '" @dv "' to the values list"), severity: "error" }]))
-                              @fnd))))))))) []))))))))
+                          (let ((joined (str/join @vals ", ")))
+                            (array/concat
+                              (if (or (not (object/has @fld "default")) (not (validate/string @dv)) (array/includes @vals @dv))
+                                []
+                                (let ((fnd : [OrbFinding] [{ code: @config.codes.eLiteralUnionDefaultMismatch.code, path: (str/concat "orbitals[" @oi "].entity(" (object/get @ent "name" "") ").fields[" @fi "](" @label ")"), message: (str/concat "Field '" @label "' default '" @dv "' is not one of the declared values [" @joined "]"), suggestion: (str/concat "Pick a default from [" @joined "] or add '" @dv "' to the values list"), severity: "error" }]))
+                                  @fnd))
+                              (array/flatten (array/map (array/range 0 (array/len @insts)) (fn ii
+                                (let ((iv (object/get (array/nth @insts @ii) @label "")))
+                                  (if (or (not (validate/string @iv)) (array/includes @vals @iv))
+                                    []
+                                    (let ((ifnd : [OrbFinding] [{ code: @config.codes.eLiteralUnionDefaultMismatch.code, path: (str/concat "orbitals[" @oi "].entity(" (object/get @ent "name" "") ").instances[" @ii "](" @label ")"), message: (str/concat "Field '" @label "' instance value '" @iv "' is not one of the declared values [" @joined "]"), suggestion: (str/concat "Pick a value from [" @joined "] or add '" @iv "' to the values list"), severity: "error" }]))
+                                      @ifnd))))))))))))))) []))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "literal-default", scope: @entity.scope, findings: @entity.findings })

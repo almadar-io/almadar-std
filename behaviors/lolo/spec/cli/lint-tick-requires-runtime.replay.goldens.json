@@ -5277,6 +5277,385 @@
      }
     }
    ]
+  },
+  {
+   "id": "background-tick-unkeyed-persistent",
+   "steps": [
+    {
+     "event": "LINT_OPERATOR_SEMANTICS",
+     "from": "ready",
+     "payload": {
+      "categories": {
+       "std-llm": [
+        "llm/call-tools",
+        "llm/compact",
+        "llm/embed",
+        "llm/generate",
+        "llm/switch",
+        "llm/token-count"
+       ],
+       "array": [
+        "array/map"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready"
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "Poller",
+           "ticks": [
+            {
+             "name": "Poll",
+             "interval": "*/5 * * * *",
+             "background": true,
+             "effects": []
+            }
+           ],
+           "linkedEntity": "PollRecord"
+          }
+         ],
+         "entity": {
+          "name": "PollRecord",
+          "persistence": "persistent"
+         }
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "tick-requires-runtime",
+         "findings": [
+          {
+           "code": "ORB_TICK_BACKGROUND_UNKEYED_PERSISTENT",
+           "path": "orbitals[0 (A)].traits[0 (Poller)].ticks",
+           "message": "trait \"Poller\" has a [background] tick against persistent entity \"PollRecord\" and declares no per-row key, so the tick runs once, program-wide, against no row",
+           "suggestion": "Key the trait's listens with `per <field>` or state `stepOwner: row` so each row of \"PollRecord\" keeps its own clock",
+           "severity": "warning"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-background-tick-keyed-by-listen-per",
+   "steps": [
+    {
+     "event": "LINT_OPERATOR_SEMANTICS",
+     "from": "ready",
+     "payload": {
+      "categories": {
+       "std-llm": [
+        "llm/call-tools",
+        "llm/compact",
+        "llm/embed",
+        "llm/generate",
+        "llm/switch",
+        "llm/token-count"
+       ],
+       "array": [
+        "array/map"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready"
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "Poller",
+           "ticks": [
+            {
+             "name": "Poll",
+             "interval": "*/5 * * * *",
+             "background": true,
+             "effects": []
+            }
+           ],
+           "linkedEntity": "PollRecord",
+           "listens": [
+            {
+             "event": "GO",
+             "key": "@payload.key"
+            }
+           ]
+          }
+         ],
+         "entity": {
+          "name": "PollRecord",
+          "persistence": "persistent"
+         }
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "tick-requires-runtime",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-background-tick-step-owner-row",
+   "steps": [
+    {
+     "event": "LINT_OPERATOR_SEMANTICS",
+     "from": "ready",
+     "payload": {
+      "categories": {
+       "std-llm": [
+        "llm/call-tools",
+        "llm/compact",
+        "llm/embed",
+        "llm/generate",
+        "llm/switch",
+        "llm/token-count"
+       ],
+       "array": [
+        "array/map"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready"
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "Poller",
+           "ticks": [
+            {
+             "name": "Poll",
+             "interval": "*/5 * * * *",
+             "background": true,
+             "effects": []
+            }
+           ],
+           "linkedEntity": "PollRecord",
+           "config": {
+            "stepOwner": {
+             "default": "row"
+            }
+           }
+          }
+         ],
+         "entity": {
+          "name": "PollRecord",
+          "persistence": "persistent"
+         }
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "tick-requires-runtime",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-background-tick-unkeyed-runtime-entity",
+   "steps": [
+    {
+     "event": "LINT_OPERATOR_SEMANTICS",
+     "from": "ready",
+     "payload": {
+      "categories": {
+       "std-llm": [
+        "llm/call-tools",
+        "llm/compact",
+        "llm/embed",
+        "llm/generate",
+        "llm/switch",
+        "llm/token-count"
+       ],
+       "array": [
+        "array/map"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready"
+     }
+    },
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "Poller",
+           "ticks": [
+            {
+             "name": "Poll",
+             "interval": "*/5 * * * *",
+             "background": true,
+             "effects": []
+            }
+           ],
+           "linkedEntity": "PollRecord"
+          }
+         ],
+         "entity": {
+          "name": "PollRecord",
+          "persistence": "runtime"
+         }
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "tick-requires-runtime",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ],
  "note": " Added cases copy entity_mutation.rs tick_async_effect_warns, tick_async_effect_exempt_on_cron (a '1s' string interval is non-cron, a 5-field expression is cron), tick_requires_runtime_warns_on_persistent_non_cron with the Rust fixture's string interval '100ms', and follow find_async_operator_call (any depth, std-llm category operators) and is_valid_cron_expression. The real-program-shape cases feed a lowered std atom to the rule: the rule must reach LINT_FINISH (a runtime type error in the findings expression leaves the transition without it)."

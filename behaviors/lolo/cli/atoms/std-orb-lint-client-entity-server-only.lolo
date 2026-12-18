@@ -15,8 +15,9 @@ type ServerOnlyTrait = { name : string, linkedEntity : string, dispatch : string
 type ServerOnlyOrbital = { name : string, entity : ServerOnlyEntity, auxiliaryEntities : [ServerOnlyEntity], pages : [ServerOnlyPage], traits : [ServerOnlyTrait] }
 type ClientEntityServerOnlyProgram = { orbitals : [ServerOnlyOrbital] }
 
+type ClientDroppedTrait = { page : string!, orbital : string!, trait : string! }
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintClientEntityServerOnlyCodes = { clientEntityServerOnly : LintCodeDecl }
+type LintClientEntityServerOnlyCodes = { clientEntityServerOnly : LintCodeDecl, traitDroppedByClientSplit : LintCodeDecl }
 
 orbital OrbLintClientEntityServerOnlyOrbital {
   uses Input from "std/behaviors/std-orb-lint-input"
@@ -25,6 +26,7 @@ orbital OrbLintClientEntityServerOnlyOrbital {
     id : string!
     scope : string = ""
     findings : [OrbFinding] = []
+    clientDropped : [ClientDroppedTrait] = []
   }
 
   trait OrbLintClientEntityServerOnly -> OrbLintClientEntityServerOnlyRun {
@@ -34,7 +36,7 @@ orbital OrbLintClientEntityServerOnlyOrbital {
       INIT -> ready
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (let ((orbitals : [ServerOnlyOrbital] (default @payload.program.orbitals [])))
+        (set @entity.findings (array/concat (array/map @entity.clientDropped (fn d { code: @config.codes.traitDroppedByClientSplit.code, path: (str/concat "orbitals." @d.orbital ".pages." @d.page), message: (str/concat "Page '" @d.page "' lists trait '" @d.trait "' of orbital '" @d.orbital "', whose every page is a protocol endpoint once the orbital-ref's `omit {}` removed its route pages: the client program drops that orbital's traits, so the client build fails with InvalidReference"), suggestion: "Keep a route page of the orbital, or stop listing its trait on the page", severity: "error" })) (let ((orbitals : [ServerOnlyOrbital] (default @payload.program.orbitals [])))
           (let ((carriedNames : [string] (array/flatten (array/map (array/filter @orbitals (fn orb (not (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))) (not (array/some (default @orb.traits []) (fn t (= (default @t.dispatch "") "client"))))))))) (fn orb (array/map (array/concat (if (= @orb.entity null) [] [@orb.entity]) (default @orb.auxiliaryEntities [])) (fn e (default @e.name "")))))))
                 (owners (array/flatten (array/map (array/filter @orbitals (fn orb (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))) (not (array/some (default @orb.traits []) (fn t (= (default @t.dispatch "") "client")))))))) (fn orb
                   (array/map (default @orb.auxiliaryEntities []) (fn e
@@ -44,8 +46,11 @@ orbital OrbLintClientEntityServerOnlyOrbital {
                 (let ((owner (array/find @owners (fn o (and (!= @t.linkedEntity null) (= @o.entity @t.linkedEntity) (not (array/includes @carriedNames @t.linkedEntity)))))))
                   (if (= @owner null)
                     []
-                    [{ code: @config.codes.clientEntityServerOnly.code, path: (str/concat "orbitals." (default @orb.name "") ".traits." (default @t.name "")), message: (str/concat "Trait '" (default @t.name "") "' reads `" @owner.entity "`, an auxiliary entity of '" @owner.orbital "', whose every page is a protocol endpoint: that orbital is the server's, and the client program keeps only its own entity, so it carries this trait without the entity it reads (EXEC-ENDPOINT-5)"), suggestion: (str/concat "Bind the trait to an orbital's own entity, or declare the entity in an orbital the client program carries"), severity: "error" }])))))))))))
+                    [{ code: @config.codes.clientEntityServerOnly.code, path: (str/concat "orbitals." (default @orb.name "") ".traits." (default @t.name "")), message: (str/concat "Trait '" (default @t.name "") "' reads `" @owner.entity "`, an auxiliary entity of '" @owner.orbital "', whose every page is a protocol endpoint: that orbital is the server's, and the client program keeps only its own entity, so it carries this trait without the entity it reads (EXEC-ENDPOINT-5)"), suggestion: (str/concat "Bind the trait to an orbital's own entity, or declare the entity in an orbital the client program carries"), severity: "error" }]))))))))))))
+        (set @entity.clientDropped [])
         (emit LINT_FINISH { })
+      CLIENT_DROPPED_HEARD -> ready
+        (set @entity.clientDropped @payload.entries)
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "client-entity-server-only", scope: @entity.scope, findings: @entity.findings })
     }
@@ -63,9 +68,12 @@ orbital OrbLintClientEntityServerOnlyOrbital {
       LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : ClientEntityServerOnlyProgram!  scope : string! }
         @description "The lint input: the file read, its language decided and the program resolved."
       OrbLintInput.LINT_INPUT -> LINT_INPUT
+      CLIENT_DROPPED_HEARD { scope : string!  entries : [ClientDroppedTrait]! }
+        @description "std-orb-lint-input's LINT_CLIENT_DROPPED: each trait a page lists that the client program drops."
+      OrbLintInput.LINT_CLIENT_DROPPED -> CLIENT_DROPPED_HEARD
     }
     config {
-      codes : LintClientEntityServerOnlyCodes = { clientEntityServerOnly: { code: "ORB_CLIENT_ENTITY_SERVER_ONLY", category: "orbital", description: "A client trait is linked to the entity of an orbital whose every page is a protocol endpoint, which the client program leaves out" } }
+      codes : LintClientEntityServerOnlyCodes = { traitDroppedByClientSplit: { code: "ORB_P_TRAIT_DROPPED_BY_CLIENT_SPLIT", category: "orbital", description: "A page lists a trait of an orbital the client program drops, because an orbital-ref's omit removed every route page and only protocol pages remain" }, clientEntityServerOnly: { code: "ORB_CLIENT_ENTITY_SERVER_ONLY", category: "orbital", description: "A client trait is linked to the entity of an orbital whose every page is a protocol endpoint, which the client program leaves out" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }

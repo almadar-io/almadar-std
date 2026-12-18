@@ -23,7 +23,7 @@ orbital MemBufferOrbital {
       INIT -> idle
       BUFFER_OPEN -> opening
         (set @entity.capacity @payload.capacity)
-        (mem/arena-new "bump" @config.arenaBytes { emit: { success: BUFFER_ARENA, failure: BUFFER_FAILED } })
+        (mem/submit [{ "arena-new": { kind: "bump", capacity: @config.arenaBytes } }, { alloc: { arena: { ref: 0 }, length: @payload.capacity, align: 1 } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_WRITE -> idle
         (emit BUFFER_ERROR { error: "the buffer is closed", kind: "closed" })
       BUFFER_READ -> idle
@@ -33,104 +33,92 @@ orbital MemBufferOrbital {
 
     state opening {
       INIT -> opening
-      BUFFER_ARENA -> allocating
-        (set @entity.arena @payload.value.arena)
-        (mem/alloc @payload.value.arena @entity.capacity 1 { emit: { success: BUFFER_BLOCK, failure: BUFFER_FAILED } })
+      BUFFER_DONE -> ready when (= @payload.value.failed null)
+        (set @entity.arena (object/get @payload.value "results.0.ok.arena"))
+        (set @entity.block (object/get @payload.value "results.1.ok.block"))
+        (emit BUFFER_OPENED {})
+      BUFFER_DONE -> idle when (= @payload.value.failed 0)
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
+      BUFFER_DONE -> dropping when (= @payload.value.failed 1)
+        (set @entity.arena (object/get @payload.value "results.0.ok.arena"))
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.1.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.1.error.kind") "invalid") })
+        (mem/submit [{ "arena-drop": { arena: (object/get @payload.value "results.0.ok.arena") } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_FAILED -> idle
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-    }
-
-    state allocating {
-      INIT -> allocating
-      BUFFER_BLOCK -> ready
-        (set @entity.block @payload.value.block)
-        (emit BUFFER_OPENED {})
-      BUFFER_FAILED -> dropping when (not (= @entity.arena null))
-        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-        (mem/arena-drop @entity.arena { emit: { success: BUFFER_DROPPED, failure: BUFFER_FAILED } })
     }
 
     state ready {
       INIT -> ready
       BUFFER_OPEN -> ready
         (emit BUFFER_ERROR { error: "the buffer is already open", kind: "invalid" })
-      BUFFER_WRITE -> writeBorrowing when (not (= @entity.block null))
-        (set @entity.pendingOffset @payload.offset)
-        (set @entity.pendingData @payload.data)
-        (mem/borrow @entity.block "exclusive" { emit: { success: BUFFER_WRITE_BORROWED, failure: BUFFER_FAILED } })
+      BUFFER_WRITE -> writing when (not (= @entity.block null))
+        (mem/submit [{ borrow: { block: @entity.block, mode: "exclusive" } }, { write: { borrow: { ref: 0 }, offset: @payload.offset, data: @payload.data } }, { release: { borrow: { ref: 0 } } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_READ -> readBorrowing when (not (= @entity.block null))
         (set @entity.pendingOffset @payload.offset)
         (set @entity.pendingLength @payload.length)
-        (mem/borrow @entity.block "shared" { emit: { success: BUFFER_READ_BORROWED, failure: BUFFER_FAILED } })
+        (mem/submit [{ borrow: { block: @entity.block, mode: "shared" } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_CLOSE -> freeing when (not (= @entity.block null))
-        (mem/free @entity.block { emit: { success: BUFFER_FREED, failure: BUFFER_FAILED } })
+        (mem/submit [{ free: { block: @entity.block } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_CLOSE -> broken when (= @entity.block null)
         (emit BUFFER_ERROR { error: "the buffer holds no block", kind: "closed" })
     }
 
-    state writeBorrowing {
-      INIT -> writeBorrowing
-      BUFFER_WRITE_BORROWED -> writing
-        (set @entity.borrow @payload.value.borrow)
-        (mem/write @payload.value.borrow @entity.pendingOffset @entity.pendingData { emit: { success: BUFFER_WRITTEN, failure: BUFFER_FAILED } })
-      BUFFER_FAILED -> ready
-        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-    }
-
     state writing {
       INIT -> writing
-      BUFFER_WRITTEN -> releasing when (not (= @entity.borrow null))
-        (mem/release @entity.borrow { emit: { success: BUFFER_RELEASED, failure: BUFFER_FAILED } })
-      BUFFER_WRITTEN -> broken when (= @entity.borrow null)
-        (emit BUFFER_ERROR { error: "the write held no borrow", kind: "closed" })
-      BUFFER_FAILED -> releasingFailed when (not (= @entity.borrow null))
-        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-        (mem/release @entity.borrow { emit: { success: BUFFER_RELEASED_AFTER_FAILURE, failure: BUFFER_FAILED } })
-      BUFFER_FAILED -> broken when (= @entity.borrow null)
-        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-    }
-
-    state releasing {
-      INIT -> releasing
-      BUFFER_RELEASED -> ready
-        (set @entity.borrow null)
-      BUFFER_FAILED -> broken
-        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
-    }
-
-    state releasingFailed {
-      INIT -> releasingFailed
-      BUFFER_RELEASED_AFTER_FAILURE -> ready
-        (set @entity.borrow null)
-      BUFFER_FAILED -> broken
+      BUFFER_DONE -> ready when (= @payload.value.failed null)
+      BUFFER_DONE -> ready when (not (= @payload.value.failed null))
+        (let ((entry (default (array/nth @payload.value.results @payload.value.failed) { error: { kind: "invalid", message: "the write failed" } })))
+          (emit BUFFER_ERROR { error: (default (object/get @entry "error.message") "the memory call failed"), kind: (default (object/get @entry "error.kind") "invalid") }))
+      BUFFER_FAILED -> ready
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
 
     state readBorrowing {
       INIT -> readBorrowing
-      BUFFER_READ_BORROWED -> releasing
-        (emit BUFFER_DATA { data: (mem/read @payload.value.borrow @entity.pendingOffset @entity.pendingLength) })
-        (set @entity.borrow @payload.value.borrow)
-        (mem/release @payload.value.borrow { emit: { success: BUFFER_RELEASED, failure: BUFFER_FAILED } })
+      BUFFER_DONE -> releasing when (= @payload.value.failed null)
+        (let ((held (object/get @payload.value "results.0.ok.borrow")))
+          (when (not (= @held null))
+            (do
+              (set @entity.borrow @held)
+              (emit BUFFER_DATA { data: (mem/read @held @entity.pendingOffset @entity.pendingLength) })
+              (mem/submit [{ release: { borrow: @held } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } }))))
+      BUFFER_DONE -> ready when (not (= @payload.value.failed null))
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
       BUFFER_FAILED -> ready
+        (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
+    }
+
+    state releasing {
+      INIT -> releasing
+      BUFFER_DONE -> ready when (= @payload.value.failed null)
+        (set @entity.borrow null)
+      BUFFER_DONE -> broken when (not (= @payload.value.failed null))
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
+      BUFFER_FAILED -> broken
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
 
     state freeing {
       INIT -> freeing
-      BUFFER_FREED -> dropping when (not (= @entity.arena null))
+      BUFFER_DONE -> dropping when (and (= @payload.value.failed null) (not (= @entity.arena null)))
         (set @entity.block null)
-        (mem/arena-drop @entity.arena { emit: { success: BUFFER_DROPPED, failure: BUFFER_FAILED } })
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
+      BUFFER_DONE -> broken when (not (= @payload.value.failed null))
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
       BUFFER_FAILED -> broken
         (emit BUFFER_ERROR { error: @payload.error, kind: @payload.kind })
     }
 
     state dropping {
       INIT -> dropping
-      BUFFER_DROPPED -> idle
+      BUFFER_DONE -> idle when (= @payload.value.failed null)
         (set @entity.arena null)
         (set @entity.block null)
         (emit BUFFER_CLOSED {})
+      BUFFER_DONE -> idle when (not (= @payload.value.failed null))
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit BUFFER_ERROR { error: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
       BUFFER_FAILED -> idle
         (set @entity.arena null)
         (set @entity.block null)
@@ -140,7 +128,7 @@ orbital MemBufferOrbital {
     state broken {
       INIT -> broken
       BUFFER_CLOSE -> dropping when (not (= @entity.arena null))
-        (mem/arena-drop @entity.arena { emit: { success: BUFFER_DROPPED, failure: BUFFER_FAILED } })
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: BUFFER_DONE, failure: BUFFER_FAILED } })
       BUFFER_WRITE -> broken
         (emit BUFFER_ERROR { error: "the buffer failed; close it", kind: "invalid" })
       BUFFER_READ -> broken
@@ -156,35 +144,11 @@ orbital MemBufferOrbital {
         @description "The bytes a BUFFER_READ asked for."
       BUFFER_ERROR -> external { error : string! kind : string! }
         @description "A buffer call failed; kind is the kernel's answer (denied, invalid, closed, borrowed)."
-      BUFFER_ARENA { value : { arena : Arena! }! }
-        @description "Internal: the arena was created."
-        @tier "internal"
-      BUFFER_BLOCK { value : { block : Block! }! }
-        @description "Internal: the block was allocated."
-        @tier "internal"
-      BUFFER_WRITE_BORROWED { value : { borrow : Borrow! }! }
-        @description "Internal: the block is exclusively borrowed for a write."
-        @tier "internal"
-      BUFFER_READ_BORROWED { value : { borrow : Borrow! }! }
-        @description "Internal: the block is shared-borrowed for a read."
-        @tier "internal"
-      BUFFER_WRITTEN {}
-        @description "Internal: the bytes were written."
-        @tier "internal"
-      BUFFER_RELEASED {}
-        @description "Internal: the borrow was released."
-        @tier "internal"
-      BUFFER_RELEASED_AFTER_FAILURE {}
-        @description "Internal: the borrow of a failed write was released."
-        @tier "internal"
-      BUFFER_FREED {}
-        @description "Internal: the block was freed."
-        @tier "internal"
-      BUFFER_DROPPED {}
-        @description "Internal: the arena was dropped."
+      BUFFER_DONE { value : { results : [{ ok : { arena : Arena? block : Block? borrow : Borrow? }? error : { kind : string! message : string! }? skipped : int? }]! failed : int? }! }
+        @description "Internal: a command list ran; failed names the first failing command, null when all ran."
         @tier "internal"
       BUFFER_FAILED { error : string! kind : string! }
-        @description "Internal: a memory call failed."
+        @description "Internal: the command list itself was refused."
         @tier "internal"
     }
 
@@ -197,15 +161,7 @@ orbital MemBufferOrbital {
         @description "Read length bytes from the offset; answers BUFFER_DATA."
       BUFFER_CLOSE {}
         @description "Free the block and drop the arena."
-      BUFFER_ARENA { value : { arena : Arena! }! }
-      BUFFER_BLOCK { value : { block : Block! }! }
-      BUFFER_WRITE_BORROWED { value : { borrow : Borrow! }! }
-      BUFFER_READ_BORROWED { value : { borrow : Borrow! }! }
-      BUFFER_WRITTEN {}
-      BUFFER_RELEASED {}
-      BUFFER_RELEASED_AFTER_FAILURE {}
-      BUFFER_FREED {}
-      BUFFER_DROPPED {}
+      BUFFER_DONE { value : { results : [{ ok : { arena : Arena? block : Block? borrow : Borrow? }? error : { kind : string! message : string! }? skipped : int? }]! failed : int? }! }
       BUFFER_FAILED { error : string! kind : string! }
     }
 

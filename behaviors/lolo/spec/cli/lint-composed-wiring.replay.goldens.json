@@ -1090,6 +1090,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -1255,6 +1260,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -1597,6 +1607,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -2117,6 +2132,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -2280,6 +2300,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -2445,6 +2470,11 @@
             },
             "byEffect": {
               "T": []
+            },
+            "guardOff": {
+              "T": [
+                "t1"
+              ]
             }
           },
           "expect": {
@@ -6812,6 +6842,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t3"
+              ]
             }
           },
           "expect": {
@@ -7122,6 +7157,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -7437,6 +7477,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -7591,6 +7636,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -7767,6 +7817,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -7923,6 +7978,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -8077,6 +8137,11 @@
             },
             "byEffect": {
               "Flow": []
+            },
+            "guardOff": {
+              "Flow": [
+                "t0"
+              ]
             }
           },
           "expect": {
@@ -11548,6 +11613,509 @@
                   "rule": "composed-wiring",
                   "scope": "",
                   "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "silent-when-the-awaited-event-is-emitted-only-under-a-branch-the-config-folds-off",
+      "steps": [
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT",
+              "LOAD"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          },
+                          {
+                            "name": "a"
+                          },
+                          {
+                            "name": "b"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "a",
+                            "event": "GO"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "sourceBehavior": {
+                        "behavior": "std-x",
+                        "alias": "X",
+                        "originalName": "T"
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "T": []
+            },
+            "byEffect": {
+              "T": []
+            },
+            "deadByConfig": {
+              "T": [
+                "GO"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "composed-wiring",
+                  "scope": "",
+                  "findings": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-config-dead-emit-of-another-event-leaves-the-wait-reported",
+      "steps": [
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT",
+              "LOAD"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          },
+                          {
+                            "name": "a"
+                          },
+                          {
+                            "name": "b"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "a",
+                            "event": "GO"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "sourceBehavior": {
+                        "behavior": "std-x",
+                        "alias": "X",
+                        "originalName": "T"
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "T": []
+            },
+            "byEffect": {
+              "T": []
+            },
+            "deadByConfig": {
+              "T": [
+                "OTHER"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "composed-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_COMPOSED_STATE_UNREACHABLE",
+                      "path": "orbitals[0].traits[0]",
+                      "message": "'T' can never enter 'a' — it is entered only on GO, which nothing in the program sends: no listens route, no control or effect fires it, and it is not a declared input",
+                      "suggestion": "route a control's event to it: `listens { <Trait>.<EVENT> -> GO }` on 'T'",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-emit-under-a-branch-no-knob-folds-off-is-still-reported",
+      "steps": [
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT",
+              "LOAD"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          },
+                          {
+                            "name": "a"
+                          },
+                          {
+                            "name": "b"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "a",
+                            "event": "GO"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "sourceBehavior": {
+                        "behavior": "std-x",
+                        "alias": "X",
+                        "originalName": "T"
+                      }
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "T"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "T": []
+            },
+            "byEffect": {
+              "T": []
+            },
+            "deadByConfig": {
+              "T": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintComposedWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "composed-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_COMPOSED_STATE_UNREACHABLE",
+                      "path": "orbitals[0].traits[0]",
+                      "message": "'T' can never enter 'a' — it is entered only on GO, which nothing in the program sends: no listens route, no control or effect fires it, and it is not a declared input",
+                      "suggestion": "route a control's event to it: `listens { <Trait>.<EVENT> -> GO }` on 'T'",
+                      "severity": "error"
+                    }
+                  ]
                 }
               }
             ]

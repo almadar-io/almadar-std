@@ -4,7 +4,7 @@ app std-orb-lint-composed-wiring [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-composed-wiring - the `orb lint composed-wiring <file>` command, the port of ORB_COMPOSED_STATE_UNREACHABLE and ORB_COMPOSED_TRANSITION_UNREACHABLE (composition/composed_wiring.rs validate_composed_wiring). For every composed trait (one with sourceBehavior) with a state machine it follows the transitions from the initial state (the first isInitial state, else the first state) over the events the program can produce: std-orb-fired-events' control and effect events of every trait, the strings of every event-typed config default, the bus-excluded events, the trait's listens triggers, its events declared input and, when a transition paints a non-self-overlaying pattern into an overlay slot, the shell dismiss events. A transition whose guard folds statically false with the trait's literal config knobs substituted is off. ORB_COMPOSED_STATE_UNREACHABLE reports the states no event leads to that a live transition on an unproduced event enters; ORB_COMPOSED_TRANSITION_UNREACHABLE reports the unproduced, undeclared events a live transition from a reached state into a reached state waits on; a listened or declared-input event whose route a call-site `listens` restatement dropped (the trait's droppedListens) from a trait or orbital in the program no longer counts as declared or as an input (G-STD-503). The overlay, self-overlay and shell dismiss vocabularies are the rule's knobs. Each finding carries the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint composed-wiring: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-composed-wiring - the `orb lint composed-wiring <file>` command, the port of ORB_COMPOSED_STATE_UNREACHABLE and ORB_COMPOSED_TRANSITION_UNREACHABLE (composition/composed_wiring.rs validate_composed_wiring). For every composed trait (one with sourceBehavior) with a state machine it follows the transitions from the initial state (the first isInitial state, else the first state) over the events the program can produce: std-orb-fired-events' control and effect events of every trait, the strings of every event-typed config default, the bus-excluded events, the trait's listens triggers, its events declared input and, when a transition paints a non-self-overlaying pattern into an overlay slot, the shell dismiss events. A transition whose guard std-orb-fired-events folds statically false with the trait's config knobs (its guardOff, the one fold every rule reads) is off, and an event emitted only under a branch that fold turns off (its deadByConfig) counts as produced, so config-dead code is never reported to the app. ORB_COMPOSED_STATE_UNREACHABLE reports the states no event leads to that a live transition on an unproduced event enters; ORB_COMPOSED_TRANSITION_UNREACHABLE reports the unproduced, undeclared events a live transition from a reached state into a reached state waits on; a listened or declared-input event whose route a call-site `listens` restatement dropped (the trait's droppedListens) from a trait or orbital in the program no longer counts as declared or as an input (G-STD-503). The overlay, self-overlay and shell dismiss vocabularies are the rule's knobs. Each finding carries the Rust path, message and suggestion (status 500, exit 1). Clean answers `lint composed-wiring: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-composed-wiring"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -26,7 +26,6 @@ type CwEmit = { event : string, payloadSchema : [CwFld] }
 type CwTrait = { name : string, sourceBehavior : CwSb?, stateMachine : CwMachine, emits : [CwEmit], listens : [CwListen], droppedListens : [CwDrop], config : Map string CwField? }
 type CwOrbital = { name : string, traits : [CwTrait] }
 type CwProgram = { orbitals : [CwOrbital]! }
-type CwG = { f : boolean!, t : boolean!, lit : boolean!, v : string! }
 type CwS = { s : [string]!, b : boolean! }
 type CwP = { s : [string]!, r : [string]! }
 type CwHt = { e : string!, s : [string]!, r : [string]! }
@@ -42,6 +41,7 @@ type LintCodeDecl = { code : string!, category : string!, description : string! 
 type LintComposedWiringCodes = { composedStateUnreachable : LintCodeDecl , composedTransitionUnreachable : LintCodeDecl , stateTrapped : LintCodeDecl , initArmNeverFires : LintCodeDecl , composedSharedAnswer : LintCodeDecl }
 
 type WalkSlot = { kind : string!, args : [number] }
+type WiringEvents = Map string [string]
 orbital OrbLintComposedWiringOrbital {
   uses Input from "std/behaviors/std-orb-lint-input"
   uses Fired from "std/behaviors/std-orb-fired-events"
@@ -54,6 +54,8 @@ orbital OrbLintComposedWiringOrbital {
     firedScope : string = "<f>"
     byControl : Map string [string] = {}
     byEffect : Map string [string] = {}
+    deadByConfig : Map string [string] = {}
+    guardOff : Map string [string] = {}
     busExcluded : [string] = []
     haveBus : boolean = false
     findings : [OrbFinding] = []
@@ -72,6 +74,8 @@ orbital OrbLintComposedWiringOrbital {
       FIRED_HEARD -> ready
         (set @entity.byControl @payload.byControl)
         (set @entity.byEffect @payload.byEffect)
+        (set @entity.deadByConfig (default (as @payload.deadByConfig WiringEvents) {}))
+        (set @entity.guardOff (default (as @payload.guardOff WiringEvents) {}))
         (set @entity.firedScope @payload.scope)
         (emit LINT_TRY { })
       SEMANTICS_HEARD -> ready
@@ -89,7 +93,6 @@ orbital OrbLintComposedWiringOrbital {
                 (nodrop : [CwDrop] [])
                 (noem : [CwEmit] [])
                 (nofld : [CwFld] [])
-                (ng : CwG { f: false, t: false, lit: false, v: "" })
                 (ns : CwS { s: @nos, b: false })
                 (np : CwP { s: @nos, r: @nos })
                 (nky : CwKy { p: false, k: false })
@@ -97,7 +100,7 @@ orbital OrbLintComposedWiringOrbital {
                 (prodList : [string] (array/concat
                     (array/flatten (object/values @entity.byControl))
                     (array/concat
-                      (array/flatten (object/values @entity.byEffect))
+                      (array/concat (array/flatten (object/values @entity.byEffect)) (array/flatten (object/values @entity.deadByConfig)))
                       (array/flatten (array/map @orbitals (fn o (array/flatten (array/map (object/get @o "traits" @notd) (fn t
                         (array/flatten (array/map (object/values (object/get @t "config" {})) (fn f
                           (if (= (object/get (default @f {}) "type" "") "event")
@@ -160,36 +163,14 @@ orbital OrbLintComposedWiringOrbital {
                         (trs : [CwTransition] (object/get @t "stateMachine.transitions" @notr))
                         (cfg (object/get @t "config" {})))
                     (let ((fst (array/first @sts))) (if (= @fst null) @nof
-                      (let ((kn (default (object/fromEntries (array/map (array/filter (object/keys @cfg) (fn key (and (not (str/includes @key ".")) (let ((d (object/get (default (object/get @cfg @key null) {}) "default" null))) (or (validate/string @d) (validate/number @d) (validate/boolean @d)))))) (fn key [@key, (json/stringify (object/get (object/get @cfg @key) "default"))]))) {}))
-                            (initRow (array/find @sts (fn s (= (object/get @s "isInitial" false) true)))))
+                      (let ((initRow (array/find @sts (fn s (= (object/get @s "isInitial" false) true)))))
                         (let ((initial (if (= @initRow null) (object/get @fst "name" "") (object/get @initRow "name" "")))
                               (tl : [CwTr] (array/map @trs (fn x
                                 (let ((fr (object/get @x "from" "")) (g (object/get @x "guard" null)))
                                   { f: (if (validate/string @fr) (array/append @nos @fr) @fr),
                                     e: (object/get @x "event" ""),
                                     to: (object/get @x "to" ""),
-                                    live: (if (= @g null) true (not (object/get (let ((q (tree/fold @g (fn (n k)
-  (if (validate/boolean @n) { f: (not @n), t: @n, lit: true, v: (json/stringify @n) }
-  (if (= @n null) { f: true, t: false, lit: true, v: "null" }
-  (if (validate/number @n) { f: (= @n 0), t: (!= @n 0), lit: true, v: (json/stringify @n) }
-  (if (validate/string @n)
-    (if (and (str/startsWith @n (quote "@config.")) (object/has @kn (str/slice @n 8)))
-      (let ((tx (object/get @kn (str/slice @n 8)))) (if (str/startsWith @tx "\"") { f: (= @tx "\"\""), t: (and (!= @tx "\"\"") (not (str/startsWith @tx "\"@"))), lit: (not (str/startsWith @tx "\"@")), v: @tx } (if (or (= @tx "true") (= @tx "false")) { f: (= @tx "false"), t: (= @tx "true"), lit: true, v: @tx } { f: (= (str/to-number @tx) 0), t: (!= (str/to-number @tx) 0), lit: true, v: @tx })))
-      { f: (= @n ""), t: (and (!= @n "") (not (str/startsWith @n (quote "@")))), lit: (not (str/startsWith @n (quote "@"))), v: (json/stringify @n) })
-  (if (validate/object @n) { f: (= (array/len (object/keys @n)) 0), t: (> (array/len (object/keys @n)) 0), lit: false, v: "" }
-  (if (validate/array @n)
-    (let ((len (array/len @n)) (hd (array/nth @n 0)))
-      (if (not (validate/string @hd)) { f: (= @len 0), t: (> @len 0), lit: false, v: "" }
-        (let ((rs (array/map (array/range 1 @len) (fn i (let ((r (array/nth @k @i))) (if (= @r null) @ng @r))))))
-          (if (= @hd "and") { f: (array/some @rs (fn r (object/get @r "f"))), t: (and (> (array/len @rs) 0) (array/every @rs (fn r (object/get @r "t")))), lit: false, v: "" }
-          (if (= @hd "or") { f: (and (> (array/len @rs) 0) (array/every @rs (fn r (object/get @r "f")))), t: (array/some @rs (fn r (object/get @r "t"))), lit: false, v: "" }
-          (if (= @hd "not") { f: (and (= (array/len @rs) 1) (let ((r0 (array/nth @rs 0))) (if (= @r0 null) false (object/get @r0 "t")))), t: (and (= (array/len @rs) 1) (let ((r0 (array/nth @rs 0))) (if (= @r0 null) false (object/get @r0 "f")))), lit: false, v: "" }
-          (if (or (= @hd "=") (= @hd "==") (= @hd "!="))
-            (if (and (= (array/len @rs) 2) (let ((r0 (array/nth @rs 0))) (if (= @r0 null) false (object/get @r0 "lit"))) (let ((r1 (array/nth @rs 1))) (if (= @r1 null) false (object/get @r1 "lit"))))
-              (let ((r0 (array/nth @rs 0)) (r1 (array/nth @rs 1))) (if (or (= @r0 null) (= @r1 null)) { f: false, t: false, lit: false, v: "" } (let ((eq (= (object/get @r0 "v") (object/get @r1 "v")))) { f: (= @eq (= @hd "!=")), t: (= @eq (!= @hd "!=")), lit: false, v: "" })))
-              { f: false, t: false, lit: false, v: "" })
-            { f: false, t: false, lit: false, v: "" })))))))
-    { f: false, t: false, lit: false, v: "" }))))))) "CwNode"))) (if (= @q null) @ng @q)) "f"))) }))))
+                                    live: (if (= @g null) true (not (array/includes (object/get @entity.guardOff (object/get @t "name" "") @nos) (str/concat "t" (array/indexOf @trs @x))))) }))))
                               (shell (array/some @trs (fn x (object/get (let ((q (tree/fold (object/get @x "effects" []) (fn (n k) (if (validate/array @n) (let ((kr (array/map @k (fn q (if (= @q null) @ns @q)))) (h0 (if (> (array/len @n) 0) (array/nth @n 0) null)) (h1 (if (> (array/len @n) 1) (array/nth @n 1) null))) (if (and (>= (array/len @n) 3) (validate/string @h0) (= @h0 "render-ui") (validate/string @h1) (array/includes @config.overlaySlots @h1)) (let ((p (array/nth @n 2))) { s: @nos, b: (and (!= @p null) (not (validate/string @p)) (not (and (validate/object @p) (let ((tv (object/get @p "type" null))) (if (validate/string @tv) (array/includes @config.selfOverlayPatterns @tv) false))))) }) { s: @nos, b: (array/some @kr (fn q (object/get @q "b"))) })) { s: @nos, b: false })) "CwNode"))) (if (= @q null) @ns @q)) "b")))))
                           (let ((dropAll (array/map (array/filter (object/get @t "droppedListens" @nodrop) (fn d (let ((sk (object/get @d "source.kind" "")) (st (object/get @d "source.trait" "")) (so (object/get @d "source.orbital" ""))) (if (= @sk "trait") (array/some (object/get @o "traits" @notd) (fn x (= (object/get @x "name" "") @st))) (if (= @sk "orbital") (array/some @orbitals (fn ob (and (= (object/get @ob "name" "") @so) (array/some (object/get @ob "traits" @notd) (fn x (= (object/get @x "name" "") @st)))))) false))))) (fn d (object/get @d "triggers" (object/get @d "event" "")))))) (let ((locIn (array/concat (array/concat (array/concat @entity.busExcluded (array/map (object/get @t "listens" @nolis) (fn l (object/get @l "triggers" (object/get @l "event" ""))))) (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "input" false) true) (not (array/includes @dropAll (object/get @e "key" "")))))) (fn e (object/get @e "key" "")))) (if @shell @config.shellDismissEvents @nos)))
                                 (declared (let ((dropTrig @dropAll))
@@ -249,7 +230,7 @@ orbital OrbLintComposedWiringOrbital {
       LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : CwProgram!  scope : string! }
         @description "The lint input: the file read, its language decided and the program lowered."
       OrbLintInput.LINT_INPUT -> LINT_INPUT
-      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]! }
+      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]!  deadByConfig : Map string [string]?  guardOff : Map string [string]? }
         @description "std-orb-fired-events' FIRED_EVENTS: the events each trait's controls and effects fire."
       SEMANTICS_HEARD { busExcluded : [string]! }
         @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the events the bus never delivers."
