@@ -29,6 +29,8 @@ export { OS_OPERATORS } from './os.js';
 export { KV_OPERATORS } from './kv.js';
 export { MEM_OPERATORS } from './mem.js';
 export { KERNEL_OPERATORS } from './kernel.js';
+export { PROC_OPERATORS } from './proc.js';
+export { SCHED_OPERATORS } from './sched.js';
 export { FFI_OPERATORS } from './ffi.js';
 
 // Bytes module (pure binary operators)

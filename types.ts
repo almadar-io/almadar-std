@@ -40,6 +40,8 @@ export const OPERATOR_CATEGORIES = [
   'std-signal',
   'std-kernel',
   'std-kernel-read',
+  'std-proc-read',
+  'std-sched-read',
   'std-ffi',
   'std-gpu',
   'std-browser',
@@ -177,6 +179,10 @@ export type OsGrantNeed =
   /** An arena grant: `create` needs the capacity argument (at `capacity`) within the granted maxBytes; `free` needs a target listing free; `commands` is the argument index of a command list whose literal entries derive the requirements (`arena-new` create, `arena-drop` free, an atomic entry atomic). */
   | { kind: 'mem'; access: 'create' | 'free' | 'atomic'; capacity?: number; arenaKind?: number; commands?: number }
   /** A kernel grant: `call` needs the operator name argument (at `operator`) covered by an `apply:<pattern>` target; `reorder` the `queue` target; `read` the `introspect` target; `spawn` and `step` the `guest` target; `commands` is the argument index of a command list whose literal entries derive the requirement (kernel/submit). */
+  /** A proc grant: `read` needs the `introspect` target, `create` and `drop` the `lifecycle` target, the other kinds the `mailbox` target; `commands` is the argument index of a command list whose literal entries derive the requirements (proc/submit). */
+  | { kind: 'proc'; access: 'read' | 'create' | 'drop' | 'post' | 'take' | 'hold' | 'release' | 'monitor'; commands?: number }
+  /** A sched grant: `read` needs the `introspect` target, the other kinds the `queue` target; `commands` is the argument index of a command list whose literal entries derive the requirements (sched/submit). */
+  | { kind: 'sched'; access: 'read' | 'push' | 'take' | 'steal' | 'park' | 'unpark'; commands?: number }
   | { kind: 'kernel'; access: 'call' | 'reorder' | 'read' | 'spawn' | 'step'; operator?: number; commands?: number }
   /** An ffi grant: the library (argument index) and symbol (argument index) must be a granted `ffi` pair. */
   | { kind: 'ffi'; library: number; symbol: number }
@@ -273,6 +279,8 @@ export const STD_MODULES = [
   'mem',
   'signal',
   'kernel',
+  'proc',
+  'sched',
   'ffi',
   'gpu',
   'browser',
@@ -339,6 +347,8 @@ export const STD_OPERATOR_CATEGORIES = [
   'std-signal',
   'std-kernel',
   'std-kernel-read',
+  'std-proc-read',
+  'std-sched-read',
   'std-ffi',
   'std-gpu',
   'std-browser',

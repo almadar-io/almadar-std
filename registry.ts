@@ -32,6 +32,8 @@ import { KV_OPERATORS } from './modules/kv.js';
 import { MEM_OPERATORS } from './modules/mem.js';
 import { SIGNAL_OPERATORS } from './modules/signal.js';
 import { KERNEL_OPERATORS } from './modules/kernel.js';
+import { PROC_OPERATORS } from './modules/proc.js';
+import { SCHED_OPERATORS } from './modules/sched.js';
 import { FFI_OPERATORS } from './modules/ffi.js';
 import { GPU_OPERATORS } from './modules/gpu.js';
 import { BROWSER_OPERATORS } from './modules/browser.js';
@@ -83,6 +85,8 @@ export const STD_OPERATORS: Record<string, StdOperatorMeta> = {
   ...MEM_OPERATORS,
   ...SIGNAL_OPERATORS,
   ...KERNEL_OPERATORS,
+  ...PROC_OPERATORS,
+  ...SCHED_OPERATORS,
   ...FFI_OPERATORS,
   ...GPU_OPERATORS,
   ...BROWSER_OPERATORS,
@@ -150,6 +154,8 @@ export const STD_OPERATORS_BY_MODULE: Record<string, Record<string, StdOperatorM
   mem: MEM_OPERATORS,
   signal: SIGNAL_OPERATORS,
   kernel: KERNEL_OPERATORS,
+  proc: PROC_OPERATORS,
+  sched: SCHED_OPERATORS,
   ffi: FFI_OPERATORS,
   gpu: GPU_OPERATORS,
   browser: BROWSER_OPERATORS,

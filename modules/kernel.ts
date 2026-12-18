@@ -47,7 +47,12 @@ const STEP_FIELDS = { trait: STRING, from: STRING, event: STRING, payload: SEXPR
 const STEP_OPTIONAL = ['from', 'event', 'payload', 'entity', 'entityId', 'now', 'entry', 'delivery', 'mount', 'emitter', 'tick', 'facts'];
 const STEP_ANSWER_FIELD = union(lit('fired'), lit('from'), lit('to'), lit('arm'), lit('before'), lit('entity'), lit('emits'), lit('effects'), lit('guards'), lit('failure'), lit('refused'), lit('asks'), lit('delivered'), lit('key'), lit('keyRefused'), lit('keyRequired'), lit('rejected'), lit('deliveryRejected'), lit('quiet'), lit('rendered'), lit('navigations'), lit('queue'), lit('repaints'), lit('owesHost'), lit('entryBefore'), lit('payload'), lit('trait'), lit('event'), lit('emitter'), lit('viewerGuarded'), lit('refusal'));
 const STEP_REQUEST = shape({ ...STEP_FIELDS, want: list(STEP_ANSWER_FIELD) }, [...STEP_OPTIONAL, 'want']);
-const INDEX_FIELD = union(lit('orbitals'), lit('initial'), lit('shares'));
+const INDEX_SLOT = shape({ name: STRING, type: STRING, required: BOOLEAN, values: list(STRING), entity: STRING }, ['values', 'entity']);
+const INDEX_ROW = shape({ orbital: STRING, trait: STRING, from: STRING, event: STRING, to: STRING, guarded: BOOLEAN, payload: list(INDEX_SLOT) });
+const INDEX_ROUTE = shape({ orbital: STRING, trait: STRING, at: INT, trigger: STRING, event: STRING, sourceKind: union(lit('any'), lit('trait'), lit('orbital')), sourceOrbital: STRING, sourceTrait: STRING, keyed: BOOLEAN, guarded: BOOLEAN, mapped: BOOLEAN });
+const INDEX_MOUNT = shape({ orbital: STRING, page: STRING, path: STRING, protocol: STRING, listed: list(STRING), embedded: list(STRING) });
+const INDEX_HOST = shape({ trait: STRING, chain: list(STRING) });
+const INDEX_FIELD = union(lit('orbitals'), lit('initial'), lit('shares'), lit('transitions'), lit('routes'), lit('mounts'), lit('hosts'));
 const COMMIT_REQUEST = shape({ ...STEP_FIELDS, leg: STRING, run: STRING, session: STRING, request: BOOLEAN, route: STRING }, [...STEP_OPTIONAL, 'leg', 'run', 'session', 'request', 'route']);
 
 const SUBMIT_COMMAND = union(
@@ -143,12 +148,12 @@ export const KERNEL_OPERATORS: Record<string, StdOperatorMeta> = {
     example: '["kernel/guards", "@entity.guest", { "trait": "Src", "from": "idle", "event": "GO", "payload": { "v": 4 } }] // => { arm, guards, failure }',
   }),
   'kernel/index': kernelPure({
-    description: 'The program tables an open guest\'s loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { "guest": [step] }, the guest the handle program/open answered, or "self"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, "" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is "$shared::<Entity>" and intrinsic the entity\'s @intrinsic field names). The options\' want (a list of orbitals, initial, shares) answers only those fields, an unknown name being refused; without it every field is answered. A pure read: nothing is stepped and the guest is left as it was.',
+    description: 'The program tables an open guest\'s loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { "guest": [step] }, the guest the handle program/open answered, or "self"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, "" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is "$shared::<Entity>" and intrinsic the entity\'s @intrinsic field names). transitions (one row per transition arm of every trait, orbital by orbital: { orbital, trait, from, event, to, guarded, payload } with the event\'s payload slots), routes (one per listens entry: { orbital, trait, at, trigger, event, sourceKind, sourceOrbital, sourceTrait, keyed, guarded, mapped }), mounts (one per page: { orbital, page, path, protocol, listed, embedded }) and hosts (each embedded trait with its chain of embedding traits, innermost first: { trait, chain }) are answered only when asked for. The options\' want (a list of orbitals, initial, shares, transitions, routes, mounts, hosts) answers only those fields, an unknown name being refused; without it orbitals, initial and shares are answered. A pure read: nothing is stepped and the guest is left as it was.',
     params: [
       arg('guest', STRING, 'The guest handle program/open answered, or "self"'),
       arg('options', shape({ want: list(INDEX_FIELD) }, ['want']), 'Optional: { want } projecting the answer\'s fields', true),
     ],
-    returnType: shape({ orbitals: mapOf(STRING, STRING), initial: mapOf(STRING, STRING), shares: mapOf(STRING, shape({ key: STRING, intrinsic: list(STRING) })) }, ['orbitals', 'initial', 'shares']),
+    returnType: shape({ orbitals: mapOf(STRING, STRING), initial: mapOf(STRING, STRING), shares: mapOf(STRING, shape({ key: STRING, intrinsic: list(STRING) })), transitions: list(INDEX_ROW), routes: list(INDEX_ROUTE), mounts: list(INDEX_MOUNT), hosts: list(INDEX_HOST) }, ['orbitals', 'initial', 'shares', 'transitions', 'routes', 'mounts', 'hosts']),
     grant: STEP,
     minArity: 1,
     example: '["kernel/index", "@entity.guest", { "want": ["initial"] }] // => { initial }',

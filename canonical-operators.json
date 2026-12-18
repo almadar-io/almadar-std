@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-18T13:02:52.259Z",
+  "generated": "2026-12-18T15:02:40.983Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -169,6 +169,18 @@
       "description": "Granted GPU device, resource, submit and readback asks (host-answered)",
       "target": [
         "ts"
+      ]
+    },
+    "std-proc-read": {
+      "description": "Pure reads of the processes the kernel holds (EXEC-METAL-8)",
+      "target": [
+        "rust"
+      ]
+    },
+    "std-sched-read": {
+      "description": "Pure reads of the scheduler the kernel runs on (EXEC-METAL-8)",
+      "target": [
+        "rust"
       ]
     },
     "std-kernel-read": {
@@ -14036,15 +14048,121 @@
                 }
               }
             }
+          },
+          "transitions": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "orbital": "string",
+                "trait": "string",
+                "from": "string",
+                "event": "string",
+                "to": "string",
+                "guarded": "boolean",
+                "payload": {
+                  "kind": "array",
+                  "of": {
+                    "kind": "object",
+                    "fields": {
+                      "name": "string",
+                      "type": "string",
+                      "required": "boolean",
+                      "values": {
+                        "kind": "array",
+                        "of": "string"
+                      },
+                      "entity": "string"
+                    },
+                    "optional": [
+                      "values",
+                      "entity"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "routes": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "orbital": "string",
+                "trait": "string",
+                "at": "int",
+                "trigger": "string",
+                "event": "string",
+                "sourceKind": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "any"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "trait"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "orbital"
+                    }
+                  ]
+                },
+                "sourceOrbital": "string",
+                "sourceTrait": "string",
+                "keyed": "boolean",
+                "guarded": "boolean",
+                "mapped": "boolean"
+              }
+            }
+          },
+          "mounts": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "orbital": "string",
+                "page": "string",
+                "path": "string",
+                "protocol": "string",
+                "listed": {
+                  "kind": "array",
+                  "of": "string"
+                },
+                "embedded": {
+                  "kind": "array",
+                  "of": "string"
+                }
+              }
+            }
+          },
+          "hosts": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "trait": "string",
+                "chain": {
+                  "kind": "array",
+                  "of": "string"
+                }
+              }
+            }
           }
         },
         "optional": [
           "orbitals",
           "initial",
-          "shares"
+          "shares",
+          "transitions",
+          "routes",
+          "mounts",
+          "hosts"
         ]
       },
-      "description": "The program tables an open guest's loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { \"guest\": [step] }, the guest the handle program/open answered, or \"self\"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, \"\" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is \"$shared::<Entity>\" and intrinsic the entity's @intrinsic field names). The options' want (a list of orbitals, initial, shares) answers only those fields, an unknown name being refused; without it every field is answered. A pure read: nothing is stepped and the guest is left as it was.",
+      "description": "The program tables an open guest's loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { \"guest\": [step] }, the guest the handle program/open answered, or \"self\"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, \"\" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is \"$shared::<Entity>\" and intrinsic the entity's @intrinsic field names). transitions (one row per transition arm of every trait, orbital by orbital: { orbital, trait, from, event, to, guarded, payload } with the event's payload slots), routes (one per listens entry: { orbital, trait, at, trigger, event, sourceKind, sourceOrbital, sourceTrait, keyed, guarded, mapped }), mounts (one per page: { orbital, page, path, protocol, listed, embedded }) and hosts (each embedded trait with its chain of embedding traits, innermost first: { trait, chain }) are answered only when asked for. The options' want (a list of orbitals, initial, shares, transitions, routes, mounts, hosts) answers only those fields, an unknown name being refused; without it orbitals, initial and shares are answered. A pure read: nothing is stepped and the guest is left as it was.",
       "module": "kernel",
       "visual": {
         "form": "block"
@@ -14084,6 +14202,22 @@
                     {
                       "kind": "literal",
                       "value": "shares"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "transitions"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "routes"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "mounts"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "hosts"
                     }
                   ]
                 }
@@ -28352,6 +28486,397 @@
       ],
       "docsSource": "reference-docs"
     },
+    "proc/self": {
+      "category": "std-proc-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "id": "string",
+          "kind": {
+            "kind": "union",
+            "of": [
+              {
+                "kind": "literal",
+                "value": "program"
+              },
+              {
+                "kind": "literal",
+                "value": "session"
+              },
+              {
+                "kind": "literal",
+                "value": "row"
+              },
+              {
+                "kind": "literal",
+                "value": "store-call"
+              }
+            ]
+          },
+          "mailbox": "int",
+          "held": "boolean",
+          "asking": "boolean"
+        }
+      },
+      "description": "The process the running step belongs to (grant proc: { \"introspect\": [read] }): id (program, session:<id>, <trait>#<row> or store-call:<key>), kind, mailbox (messages waiting), held (a turn of it is parked on a call) and asking (a turn of it waits on a host ask).",
+      "module": "proc",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "proc",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(proc/self) // => { id, kind, mailbox, held, asking }"
+      ],
+      "docsSource": "generated"
+    },
+    "proc/submit": {
+      "category": "std-kernel",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": "void",
+      "description": "Run a list of process commands in order as one ask, one completion and one journal entry (grant proc: { \"lifecycle\": [create, drop], \"mailbox\": [post, take, hold, release, monitor] }; EXEC-METAL-8). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"; absent: the asking kernel, and a guest's own processes never reach the opener's, EXEC-CONC-7). create { kind: \"row\" | \"session\" | \"store-call\", key } makes the process record the kernel makes when that process first runs, answers { id } and refuses a kind it cannot make; drop { id } removes a process the kernel holds, as the end of a session or the deletion of a row does; post { id, message: { event, payload? } } puts the message last in that process's mailbox (FIFO per sender and receiver, refused as mailbox-full when the mailbox holds its bound, EXEC-CONC-11); take { id, kind? } answers the first message of the process's mail that the asker may receive (kind \"call\" or \"resume\" names the kernel's own rank-0 messages and is refused) as { from, event, payload }, or null when there is none; hold { id } and release { id } take and give back one hold on the process, as a turn parked on a call does (a release with no hold of the list's kind is invalid); monitor { id } registers the asking process to be told when that process ends or crashes. A grant is derived from a literal list: create and drop need lifecycle, every other command needs mailbox; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
+      "module": "proc",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "answers": {
+              "kind": "array",
+              "of": {
+                "kind": "sexpr"
+              }
+            },
+            "failed": {
+              "kind": "union",
+              "of": [
+                "int",
+                {
+                  "kind": "literal",
+                  "value": null
+                }
+              ]
+            },
+            "key": "string"
+          },
+          "optional": [
+            "key"
+          ]
+        },
+        "failure": "os"
+      },
+      "grant": [
+        {
+          "kind": "proc",
+          "access": "post",
+          "commands": 0
+        }
+      ],
+      "runsOn": "any",
+      "host": "kernel",
+      "params": [
+        {
+          "name": "commands",
+          "type": {
+            "kind": "array",
+            "of": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "object",
+                  "fields": {
+                    "create": {
+                      "kind": "object",
+                      "fields": {
+                        "kind": {
+                          "kind": "union",
+                          "of": [
+                            {
+                              "kind": "literal",
+                              "value": "row"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "session"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "store-call"
+                            }
+                          ]
+                        },
+                        "key": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "drop": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "post": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "message": {
+                          "kind": "object",
+                          "fields": {
+                            "event": "string",
+                            "payload": {
+                              "kind": "sexpr"
+                            }
+                          },
+                          "optional": [
+                            "payload"
+                          ]
+                        },
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "take": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "kind": {
+                          "kind": "union",
+                          "of": [
+                            {
+                              "kind": "literal",
+                              "value": "call"
+                            },
+                            {
+                              "kind": "literal",
+                              "value": "resume"
+                            }
+                          ]
+                        },
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "kind",
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "hold": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "release": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "monitor": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The commands, each a record with exactly one of create, drop, post, take, hold, release, monitor"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(proc/submit [{\"post\":{\"id\":\"Line#r1\",\"message\":{\"event\":\"WORK\"}}}] {\"emit\":{\"success\":\"SUBMITTED\",\"failure\":\"SUBMIT_REFUSED\"}})"
+      ],
+      "docsSource": "generated"
+    },
+    "proc/table": {
+      "category": "std-proc-read",
+      "minArity": 0,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "id": "string",
+            "kind": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "literal",
+                  "value": "program"
+                },
+                {
+                  "kind": "literal",
+                  "value": "session"
+                },
+                {
+                  "kind": "literal",
+                  "value": "row"
+                },
+                {
+                  "kind": "literal",
+                  "value": "store-call"
+                }
+              ]
+            },
+            "mailbox": "int",
+            "held": "boolean",
+            "asking": "boolean"
+          }
+        }
+      },
+      "description": "Every process the asking kernel holds, sorted by id, each as proc/self answers it (grant proc: { \"introspect\": [read] }). The options' guest (the handle program/open answered, or \"self\") answers that guest's own table, which never lists the opener's processes (EXEC-CONC-7); kinds keeps only the named kinds.",
+      "module": "proc",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "proc",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string",
+              "kinds": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "program"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "session"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "row"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "store-call"
+                    }
+                  ]
+                }
+              }
+            },
+            "optional": [
+              "guest",
+              "kinds"
+            ]
+          },
+          "description": "Optional: { guest?, kinds? }",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(proc/table {\"kinds\":[\"row\"]}) // => [{ id, kind, mailbox, held, asking }]"
+      ],
+      "docsSource": "generated"
+    },
     "program/close": {
       "category": "std-program",
       "minArity": 1,
@@ -32476,6 +33001,355 @@
       ],
       "examples": [
         "(rsa/verify \"<n>\" \"AQAB\" \"header.payload\" \"<signature>\") // => \"valid\""
+      ],
+      "docsSource": "generated"
+    },
+    "sched/queues": {
+      "category": "std-sched-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "queue": "string",
+            "entries": {
+              "kind": "array",
+              "of": {
+                "kind": "object",
+                "fields": {
+                  "process": "string",
+                  "rank": "int",
+                  "arrival": "int"
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "The run queues the asking kernel can see (grant sched: { \"introspect\": [read] }): \"here\" (the calling-thread scheduler of a kernel no host drives) and \"slot:<n>\" for each scheduler slot, each with its entries in the order the one pick rule takes them (lowest rank, then earliest arrival, EXEC-CONC-2): process (the process the runnable runs, \"\" when it names none), rank (0 for a call or a resume, 1 otherwise) and arrival (the process-wide arrival number).",
+      "module": "sched",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "sched",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(sched/queues) // => [{ queue: \"here\", entries: [{ process: \"Line#r1\", rank: 1, arrival: 7 }] }]"
+      ],
+      "docsSource": "generated"
+    },
+    "sched/recorded": {
+      "category": "std-sched-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "process": "string",
+            "message": "string",
+            "trait": "string",
+            "event": "string",
+            "tick": "string",
+            "key": "string",
+            "route": "string",
+            "units": "int",
+            "parked": "boolean"
+          },
+          "optional": [
+            "trait",
+            "event",
+            "tick",
+            "key",
+            "route",
+            "units",
+            "parked"
+          ]
+        }
+      },
+      "description": "The schedule the kernel followed, as data (grant sched: { \"introspect\": [read] }): each message a process started, in the order the turns ended, as { process, message, trait?, event?, tick?, key?, route?, units?, parked? } (the recordedEntry of twin.schema.json). Empty while the kernel follows no schedule. The native side takes the same records as its schedule input (Schedule::allow_recorded).",
+      "module": "sched",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "sched",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(sched/recorded) // => [{ process: \"Line#r1\", message: \"deliver\", trait: \"Line\", event: \"WORK\", units: 1, parked: false }]"
+      ],
+      "docsSource": "generated"
+    },
+    "sched/slots": {
+      "category": "std-sched-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "slot": "int",
+            "queued": "int",
+            "sleeping": "boolean"
+          }
+        }
+      },
+      "description": "The scheduler slots of the process (grant sched: { \"introspect\": [read] }): slot (index), queued (entries on its run queue) and sleeping (its thread waits for work). Empty before a mailbox first had mail on scheduler threads.",
+      "module": "sched",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "sched",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(sched/slots) // => [{ slot: 0, queued: 0, sleeping: true }]"
+      ],
+      "docsSource": "generated"
+    },
+    "sched/submit": {
+      "category": "std-kernel",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": "void",
+      "description": "Run a list of scheduler commands in order as one ask, one completion and one journal entry (grant sched: { \"queue\": [push, take, run, steal, park, unpark] }; EXEC-METAL-8). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"). push { id } puts the process's mailbox on a run queue when it holds mail and is on none (a mailbox held by a parked turn stays idle until released) and answers { pushed } (false when it was already queued or holds no mail). take { queue: \"here\" | \"slot:<n>\", process } removes the process's runnable from that queue without running it and answers { process, rank, arrival } (not-found when the queue holds none of it); run { process } runs one turn of a runnable that was taken, under the turn's unit budget (EXEC-CONC-9), and answers { process, more } (more: it holds more mail and went back on the here queue); steal { from, to, process } moves the runnable between two queues, keeping its rank and arrival, and answers { process, rank, arrival }; park { process } and unpark { process } are proc/submit hold and release on that process (one hold counter): a parked process runs none of its mail until unparked. Taking the pick rule's choice is the program's: read sched/queues, which lists each queue in pick order, and take the first. A grant is derived from a literal list: every command needs queue; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
+      "module": "sched",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "answers": {
+              "kind": "array",
+              "of": {
+                "kind": "sexpr"
+              }
+            },
+            "failed": {
+              "kind": "union",
+              "of": [
+                "int",
+                {
+                  "kind": "literal",
+                  "value": null
+                }
+              ]
+            },
+            "key": "string"
+          },
+          "optional": [
+            "key"
+          ]
+        },
+        "failure": "os"
+      },
+      "grant": [
+        {
+          "kind": "sched",
+          "access": "push",
+          "commands": 0
+        }
+      ],
+      "runsOn": "any",
+      "host": "kernel",
+      "params": [
+        {
+          "name": "commands",
+          "type": {
+            "kind": "array",
+            "of": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "object",
+                  "fields": {
+                    "push": {
+                      "kind": "object",
+                      "fields": {
+                        "id": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "take": {
+                      "kind": "object",
+                      "fields": {
+                        "queue": "string",
+                        "process": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "run": {
+                      "kind": "object",
+                      "fields": {
+                        "process": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "steal": {
+                      "kind": "object",
+                      "fields": {
+                        "from": "string",
+                        "to": "string",
+                        "process": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "park": {
+                      "kind": "object",
+                      "fields": {
+                        "process": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "unpark": {
+                      "kind": "object",
+                      "fields": {
+                        "process": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The commands, each a record with exactly one of push, take, run, steal, park, unpark"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(sched/submit [{\"push\":{\"id\":\"Line#r1\"}}] {\"emit\":{\"success\":\"SUBMITTED\",\"failure\":\"SUBMIT_REFUSED\"}})"
+      ],
+      "docsSource": "generated"
+    },
+    "sched/units": {
+      "category": "std-sched-read",
+      "minArity": 0,
+      "maxArity": 0,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "perTurn": "int",
+          "left": {
+            "kind": "union",
+            "of": [
+              "int",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "description": "The unit counter of the running turn (grant sched: { \"introspect\": [read] }): perTurn (UNITS_PER_TURN, EXEC-CONC-9) and left (units the turn may still run before its cascade yields; null when no turn is armed).",
+      "module": "sched",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "sched",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "examples": [
+        "(sched/units) // => { perTurn: 64, left: 63 }"
       ],
       "docsSource": "generated"
     },
