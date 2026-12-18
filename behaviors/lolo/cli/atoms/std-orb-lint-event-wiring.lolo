@@ -34,7 +34,7 @@ type EwP = { p : [string]! }
 type PatternEventProp = { pattern : string!, prop : string!, field : string! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintEventWiringCodes = { xOrphanListener : LintCodeDecl , xBareListenUnrouted : LintCodeDecl , xUnusedEmission : LintCodeDecl , emitUnroutedToHandler : LintCodeDecl }
+type LintEventWiringCodes = { xOrphanListener : LintCodeDecl , xBareListenUnrouted : LintCodeDecl , xUnusedEmission : LintCodeDecl , emitUnroutedToHandler : LintCodeDecl , procDownUnkeyed : LintCodeDecl }
 
 type WalkSlot = { kind : string!, args : [number] }
 orbital OrbLintEventWiringOrbital {
@@ -97,7 +97,7 @@ orbital OrbLintEventWiringOrbital {
         (set @entity.haveBus true)
         (emit LINT_TRY { })
       LINT_TRY -> ready when (and (= @entity.progScope @entity.firedScope) (= @entity.firedScope @entity.producedScope) @entity.haveNames @entity.haveBus)
-        (set @entity.findings (let ((nos : [string] []) (sev : "warning" | "error" "error")
+        (set @entity.findings (array/concat (let ((nos : [string] []) (sev : "warning" | "error" "error")
                 (nof : [OrbFinding] [])
                 (notd : [EwTrait] [])
                 (noem : [EwEmit] [])
@@ -277,7 +277,7 @@ orbital OrbLintEventWiringOrbital {
                                                         (and (or @aud @selfFed (array/some (object/get @h "ls") (fn l (or (= (object/get @l "kind") "trait") (= (object/get @l "kind") "orbital")))))
                                                              (array/some @gs (fn t2 (and (!= (object/get @t2 "n") @en)
                                                                (array/some (object/get @t2 "ls") (fn l (and (= (object/get @l "event") @ev) (array/includes (object/get @t2 "te") (object/get @l "trig")) (or (= (object/get @l "kind") "") (= (object/get @l "kind") "any") (and (= (object/get @l "kind") "trait") (= (object/get @l "st") @en)) (and (= (object/get @l "kind") "orbital") (= (object/get @l "so") @on) (= (object/get @l "st") @en))))))))))) []
-                                                  [{ code: @config.codes.emitUnroutedToHandler.code, path: (str/concat "orbitals." @on ".traits." @en), message: (str/concat "Trait '" @en "' emits '" @ev "' and trait '" @hn "' has an arm for it, but no declared route delivers it — events reach another trait only through `listens`"), suggestion: (str/concat "Add `listens { " @en "." @ev " -> " @ev " }` on '" @hn "'"), severity: @sev }])))))))))))))))))))))))))))))
+                                                  [{ code: @config.codes.emitUnroutedToHandler.code, path: (str/concat "orbitals." @on ".traits." @en), message: (str/concat "Trait '" @en "' emits '" @ev "' and trait '" @hn "' has an arm for it, but no declared route delivers it — events reach another trait only through `listens`"), suggestion: (str/concat "Add `listens { " @en "." @ev " -> " @ev " }` on '" @hn "'"), severity: @sev }])))))))))))))))))))))))))))) (array/flatten (array/map (object/get @entity.program "orbitals" []) (fn po (array/flatten (array/map (object/get @po "traits" []) (fn pt (if (= (object/get (object/get (object/get @pt "config" {}) "stepOwner" {}) "default" "") "program") [] (array/flatten (array/map (array/filter (object/get @pt "listens" []) (fn pl (and (= (object/get @pl "event" "") "$PROC_DOWN") (not (object/has @pl "key"))))) (fn pl (let ((pf : OrbFinding { code: @config.codes.procDownUnkeyed.code, path: (str/concat "orbitals." (object/get @po "name" "") ".traits." (object/get @pt "name" "") ".listens"), message: (str/concat "Trait '" (object/get @pt "name" "") "' listens for $PROC_DOWN without a `per` key, and it is not program-wide: the kernel refuses a monitor from the row of an unkeyed trait"), suggestion: (str/concat "Key the listen (`$PROC_DOWN -> " (object/get @pl "triggers" "<EVENT>") " per <expr>`) or declare `stepOwner: program` for '" (object/get @pt "name" "") "'"), severity: "error" })) [@pf])))))))))))))
         (emit LINT_FINISH { })
       LINT_TRY -> ready when (not (and (= @entity.progScope @entity.firedScope) (= @entity.firedScope @entity.producedScope) @entity.haveNames @entity.haveBus))
       LINT_FINISH -> ready
@@ -315,7 +315,7 @@ orbital OrbLintEventWiringOrbital {
 
     }
     config {
-      codes : LintEventWiringCodes = { xBareListenUnrouted: { code: "ORB_X_BARE_LISTEN_UNROUTED", category: "cross", description: "A trait declares a bare listens contract for an event another orbital emits to the embedder, and no route joins them" }, xOrphanListener: { code: "ORB_X_ORPHAN_LISTENER", category: "cross", description: "A trait listens for an event that no trait emits" }, xUnusedEmission: { code: "ORB_X_UNUSED_EMISSION", category: "cross", description: "A trait emits an event that no trait listens for" }, emitUnroutedToHandler: { code: "ORB_EMIT_UNROUTED_TO_HANDLER", category: "trait_event", description: "A trait emits an event another trait has an arm for, but no declared listens route delivers it" } }
+      codes : LintEventWiringCodes = { xBareListenUnrouted: { code: "ORB_X_BARE_LISTEN_UNROUTED", category: "cross", description: "A trait declares a bare listens contract for an event another orbital emits to the embedder, and no route joins them" }, xOrphanListener: { code: "ORB_X_ORPHAN_LISTENER", category: "cross", description: "A trait listens for an event that no trait emits" }, xUnusedEmission: { code: "ORB_X_UNUSED_EMISSION", category: "cross", description: "A trait emits an event that no trait listens for" }, emitUnroutedToHandler: { code: "ORB_EMIT_UNROUTED_TO_HANDLER", category: "trait_event", description: "A trait emits an event another trait has an arm for, but no declared listens route delivers it" }, procDownUnkeyed: { code: "ORB_X_PROC_DOWN_UNKEYED", category: "cross", description: "A trait that is not program-wide listens for $PROC_DOWN without a key, and the kernel refuses a monitor from the row of an unkeyed trait" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }

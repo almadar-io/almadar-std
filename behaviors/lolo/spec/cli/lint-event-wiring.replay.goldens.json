@@ -15790,9 +15790,794 @@
                           "source": {
                             "kind": "trait",
                             "trait": "P"
+                          },
+                          "key": "@payload.id"
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "P"
+                        },
+                        {
+                          "ref": "C"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [
+                "PING"
+              ],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'GO2' but no trait listens for it (nothing in this composition fires it, so this is a stale declaration rather than a dead control)",
+                      "suggestion": "Consume it where it fires: add a transition arm `GO2 -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    },
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'PING' but no trait listens for it — this composition broadcasts it programmatically, and the collector for it was not composed here",
+                      "suggestion": "Consume it where it fires: add a transition arm `PING -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "proc-down-listen-without-a-key-on-a-viewer-trait",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ],
+            "kernelProduced": [
+              "$PROC_DOWN"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "P",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "PING",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "PING"
+                        },
+                        {
+                          "event": "GO2"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "C",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "NEXT"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "listens": [
+                        {
+                          "event": "$PROC_DOWN",
+                          "triggers": "NEXT",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "P"
                           }
                         }
                       ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "P"
+                        },
+                        {
+                          "ref": "C"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [
+                "PING"
+              ],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'GO2' but no trait listens for it (nothing in this composition fires it, so this is a stale declaration rather than a dead control)",
+                      "suggestion": "Consume it where it fires: add a transition arm `GO2 -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    },
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'PING' but no trait listens for it — this composition broadcasts it programmatically, and the collector for it was not composed here",
+                      "suggestion": "Consume it where it fires: add a transition arm `PING -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    },
+                    {
+                      "code": "ORB_X_PROC_DOWN_UNKEYED",
+                      "path": "orbitals.O.traits.C.listens",
+                      "message": "Trait 'C' listens for $PROC_DOWN without a `per` key, and it is not program-wide: the kernel refuses a monitor from the row of an unkeyed trait",
+                      "suggestion": "Key the listen (`$PROC_DOWN -> NEXT per <expr>`) or declare `stepOwner: program` for 'C'",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "proc-down-listen-with-a-key-is-clean-control",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ],
+            "kernelProduced": [
+              "$PROC_DOWN"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "P",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "PING",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "PING"
+                        },
+                        {
+                          "event": "GO2"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "C",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "NEXT"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "listens": [
+                        {
+                          "event": "$PROC_DOWN",
+                          "triggers": "NEXT",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "P"
+                          },
+                          "key": "@payload.id"
+                        }
+                      ]
+                    }
+                  ],
+                  "pages": [
+                    {
+                      "name": "OStart",
+                      "path": "",
+                      "protocol": "boot",
+                      "traits": [
+                        {
+                          "ref": "P"
+                        },
+                        {
+                          "ref": "C"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "schemaVersion": 1
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "FIRED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [
+                "PING"
+              ],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PRODUCED_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "byControl": {
+              "P": [],
+              "C": []
+            },
+            "byEffect": {
+              "P": [],
+              "C": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LINT_TRY",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_TRY",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "event-wiring",
+                  "scope": "",
+                  "findings": [
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'GO2' but no trait listens for it (nothing in this composition fires it, so this is a stale declaration rather than a dead control)",
+                      "suggestion": "Consume it where it fires: add a transition arm `GO2 -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    },
+                    {
+                      "code": "ORB_X_UNUSED_EMISSION",
+                      "path": "traits.P",
+                      "message": "Trait 'P' emits event 'PING' but no trait listens for it — this composition broadcasts it programmatically, and the collector for it was not composed here",
+                      "suggestion": "Consume it where it fires: add a transition arm `PING -> <state>` in the emitting trait (the usual pattern for persist/fetch success|failure events), declare the event `-> external` if a SIBLING orbital consumes it, or remove it from the emit config",
+                      "severity": "error"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "proc-down-listen-without-a-key-on-a-program-wide-trait-control",
+      "steps": [
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "PROPS_HEARD",
+          "from": "ready",
+          "payload": {
+            "names": [
+              "action",
+              "event",
+              "submitEvent",
+              "cancelEvent",
+              "dismissEvent"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "SEMANTICS_HEARD",
+          "from": "ready",
+          "payload": {
+            "busExcluded": [
+              "INIT"
+            ],
+            "kernelProduced": [
+              "$PROC_DOWN"
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "OrbLintEventWiring",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.orb",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "Fx",
+              "version": "1.0.0",
+              "orbitals": [
+                {
+                  "name": "O",
+                  "entity": {
+                    "name": "Task",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true,
+                        "nullable": false
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "P",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "GO",
+                            "effects": [
+                              [
+                                "emit",
+                                "PING",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "PING"
+                        },
+                        {
+                          "event": "GO2"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "C",
+                      "linkedEntity": "Task",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT"
+                          },
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "NEXT"
+                          }
+                        ]
+                      },
+                      "dispatch": "client",
+                      "listens": [
+                        {
+                          "event": "$PROC_DOWN",
+                          "triggers": "NEXT",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "P"
+                          }
+                        }
+                      ],
+                      "config": {
+                        "stepOwner": {
+                          "default": "program"
+                        }
+                      }
                     }
                   ],
                   "pages": [
