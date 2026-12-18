@@ -15,7 +15,7 @@ type GoldenExpect = { fired : boolean, state : string, emits : [GoldenEmit], nev
 type GoldenIdentity = Map string GoldenValue?
 type GoldenAnswerError = { kind : string!, message : string! }
 type GoldenAnswer = { operator : string!, ok : GoldenValue?, error : GoldenAnswerError }
-type GoldenStep = { answers : [GoldenAnswer], keep : string, keepField : string, now : number | string, identity : GoldenPayload?, session : string, entity : GoldenPayload, trait : string, orbital : string, from : string, event : string!, payload : GoldenPayload, options : GoldenPayload, expect : GoldenExpect }
+type GoldenStep = { answers : [GoldenAnswer], keep : string, keepField : string, now : number | string, identity : GoldenPayload?, session : string, entity : GoldenPayload, trait : string, orbital : string, from : string, event : string, tick : string, payload : GoldenPayload, options : GoldenPayload, expect : GoldenExpect }
 type GoldenCase = { note : string, golden : string, skip : string, entity : GoldenPayload, held : GoldenPayload, config : GoldenPayload, credentials : Map string string, defaults : [string], now : number | string, id : string!, steps : [GoldenStep]! }
 type GoldenGrants = Map string [GoldenValue?]
 type GoldenGrantList = [GoldenValue?]
@@ -305,7 +305,7 @@ orbital GoldensOrbital {
           (array/map (array/filter (object/keys @cc) (fn k (not (array/includes ["skip", "entity", "held", "config", "credentials", "defaults", "now", "id", "steps", "note", "golden"] @k)))) (fn k (str/concat "unknown case key: " @k)))
           (array/flatten (array/reduce (object/get @cc "steps") [] (fn acc s
             (array/append @acc (array/concat
-              (array/map (array/filter (object/keys @s) (fn k (not (array/includes ["answers", "keep", "keepField", "now", "identity", "session", "entity", "trait", "orbital", "from", "event", "payload", "options", "expect"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown step key: " @k)))
+              (array/map (array/filter (object/keys @s) (fn k (not (array/includes ["answers", "keep", "keepField", "now", "identity", "session", "entity", "trait", "orbital", "from", "event", "tick", "payload", "options", "expect"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown step key: " @k)))
               (array/map (array/filter (object/keys (object/get @s "expect" {})) (fn k (not (array/includes ["fired", "state", "emits", "neverEmits", "neverEffects", "exactEmits", "emitCounts", "effects", "rendered", "entity", "refuses"] @k)))) (fn k (str/concat "step " (array/len @acc) ": unknown expect key: " @k)))
               (array/map (array/filter (array/concat (default (as (object/get (object/get @s "expect" {}) "emits" []) GoldenGrantList) []) (default (as (object/get (object/get @s "expect" {}) "exactEmits" []) GoldenGrantList) [])) (fn e (not (validate/object @e)))) (fn e (str/concat "step " (array/len @acc) ": an emits entry must be { event, payload }, got " (json/stringify @e))))
               (if (object/has @s "options")
@@ -333,12 +333,12 @@ orbital GoldensOrbital {
               { orbital: (object/get @s "orbital" (object/get @gf "orbital" (let ((fo (array/find (object/get @pr "orbitals") (fn o (array/some (object/get @o "traits" []) (fn t (= (object/get @t "name") (object/get @s "trait" (object/get @gf "trait"))))))))) (if (= @fo null) "" (object/get @fo "name"))))),
                 trait: (object/get @s "trait" (object/get @gf "trait")),
                 from: (object/get @s "from" ""),
-                event: (object/get @s "event"),
                 payload: (array/reduce (object/keys (object/get @s "payload" {})) (object/get @s "payload" {}) (fn pl k
                   (let ((pv (object/get (object/get @s "payload" {}) @k)))
                     (if (and (validate/string @pv) (str/startsWith @pv "$"))
                       (object/set @pl @k (object/get @entity.vars (str/slice @pv 1 (str/len @pv))))
                       @pl)))) }
+              (if (object/has @s "tick") { tick: (object/get @s "tick") } { event: (object/get @s "event") })
               (let ((seed (object/merge (if (= (array/len @acc) 0) (object/get @cc "entity" {}) {}) (object/get @s "entity" {}))))
                 (if (or (= @seed null) (= (array/len (object/keys @seed)) 0)) {} { entity: @seed }))
               (if (and (= (array/len @acc) 0) (object/has @cc "held")) { held: (object/get @cc "held") } {})

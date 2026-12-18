@@ -64,6 +64,9 @@ orbital SystemStatsOrbital {
         (emit STATS_SAMPLE {})
       STATS_WATCH -> ready when (not (and @entity.active (not @entity.sampling)))
         (set @entity.pids ?pids)
+      STATS_WATCH_CHECK -> ready when (and (!= @entity.lastWatch null) (> (time/diff @now @entity.lastWatch "ms") @config.watchTimeoutMs))
+        (set @entity.active false)
+      STATS_WATCH_CHECK -> ready when (not (and (!= @entity.lastWatch null) (> (time/diff @now @entity.lastWatch "ms") @config.watchTimeoutMs)))
       STATS_SAMPLE -> ready when (not @entity.sampling)
         (set @entity.sampling true)
         (set @entity.unavailable [])
@@ -140,8 +143,8 @@ orbital SystemStatsOrbital {
         when (and @entity.active (not @entity.sampling) (or (== @entity.dueAt null) (>= (time/diff @now @entity.dueAt "ms") 0)))
         (emit STATS_SAMPLE {})
       watchExpired every 1s [background]
-        when (and (> @config.watchTimeoutMs 0) @entity.active (!= @entity.lastWatch null) (> (time/diff @now @entity.lastWatch "ms") @config.watchTimeoutMs))
-        (set @entity.active false)
+        when (and (> @config.watchTimeoutMs 0) @entity.active)
+        (emit STATS_WATCH_CHECK {})
     }
 
     emits {
@@ -172,6 +175,9 @@ orbital SystemStatsOrbital {
         @tier "domain"
       STATS_SAMPLE { }
         @description "Internal: take a sample."
+        @tier "internal"
+      STATS_WATCH_CHECK { }
+        @description "Internal: check whether the watch window has passed since the last heartbeat."
         @tier "internal"
       STATS_PROCESSES { }
         @description "Internal: read the watched processes."
@@ -266,6 +272,8 @@ orbital SystemStatsOrbital {
         @description "std-process-sample's failure."
       STATS_SAMPLE { }
         @description "Self: take a sample."
+      STATS_WATCH_CHECK { }
+        @description "Self: stop sampling when no STATS_WATCHED heartbeat came within the watch timeout."
       STATS_PROCESSES { }
         @description "Self: read the watched processes."
       STATS_FINISH { }

@@ -57,7 +57,73 @@
      },
      "payload": {
       "status": 200,
-      "body": "{\"success\":true,\"personas\":[{\"id\":\"ada\",\"name\":\"Ada\"}],\"source\":\"identity-entity\"}"
+      "body": "{\"success\":true,\"personas\":[{\"id\":\"ada\",\"name\":\"Ada\"}],\"source\":\"identity-entity\"}",
+      "reply": {
+       "success": true,
+       "personas": [
+        {
+         "id": "ada",
+         "name": "Ada"
+        }
+       ],
+       "source": "identity-entity"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "listing",
+      "emits": [
+       {
+        "event": "LIST_READ",
+        "payload": {
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "LIST_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-list-is-read-from-the-typed-reply-not-the-wire-body",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPicker",
+     "from": "listing",
+     "event": "LIST_ANSWERED",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {
+      "status": 200,
+      "body": "wire text, not read in process",
+      "reply": {
+       "success": true,
+       "personas": [
+        {
+         "id": "ada",
+         "name": "Ada"
+        }
+       ],
+       "source": "identity-entity"
+      }
      },
      "expect": {
       "fired": true,
@@ -103,7 +169,12 @@
      },
      "payload": {
       "status": 200,
-      "body": "{\"success\":true,\"personas\":[],\"source\":\"none\"}"
+      "body": "{\"success\":true,\"personas\":[],\"source\":\"none\"}",
+      "reply": {
+       "success": true,
+       "personas": [],
+       "source": "none"
+      }
      },
      "expect": {
       "fired": true,
@@ -141,7 +212,11 @@
      },
      "payload": {
       "status": 404,
-      "body": "{\"success\":false,\"error\":\"no dev personas: no development issuer is configured\"}"
+      "body": "{\"success\":false,\"error\":\"no dev personas: no development issuer is configured\"}",
+      "reply": {
+       "success": false,
+       "error": "no dev personas: no development issuer is configured"
+      }
      },
      "expect": {
       "fired": true,
@@ -392,7 +467,14 @@
      },
      "payload": {
       "status": 200,
-      "body": "{\"success\":true,\"idToken\":\"aaa.bbb.ccc\",\"refreshToken\":\"rt\",\"expiresIn\":3600,\"issuer\":\"http://auth-dev.localhost:8088\"}"
+      "body": "{\"success\":true,\"idToken\":\"aaa.bbb.ccc\",\"refreshToken\":\"rt\",\"expiresIn\":3600,\"issuer\":\"http://auth-dev.localhost:8088\"}",
+      "reply": {
+       "success": true,
+       "idToken": "aaa.bbb.ccc",
+       "refreshToken": "rt",
+       "expiresIn": 3600,
+       "issuer": "http://auth-dev.localhost:8088"
+      }
      },
      "expect": {
       "fired": true,
@@ -430,7 +512,10 @@
      },
      "payload": {
       "status": 200,
-      "body": "{\"success\":true}"
+      "body": "{\"success\":true}",
+      "reply": {
+       "success": true
+      }
      },
      "expect": {
       "fired": true,
@@ -463,7 +548,11 @@
      },
      "payload": {
       "status": 404,
-      "body": "{\"success\":false,\"error\":\"no persona with that id\"}"
+      "body": "{\"success\":false,\"error\":\"no persona with that id\"}",
+      "reply": {
+       "success": false,
+       "error": "no persona with that id"
+      }
      },
      "expect": {
       "fired": true,
@@ -651,10 +740,66 @@
      },
      "payload": {
       "status": 200,
-      "body": "{\"success\":true,\"personas\":[{\"id\":\"ada\",\"name\":\"Ada\"}],\"source\":\"identity-entity\"}"
+      "body": "{\"success\":true,\"personas\":[{\"id\":\"ada\",\"name\":\"Ada\"}],\"source\":\"identity-entity\"}",
+      "reply": {
+       "success": true,
+       "personas": [
+        {
+         "id": "ada",
+         "name": "Ada"
+        }
+       ],
+       "source": "identity-entity"
+      }
      },
      "expect": {
       "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-sign-in-reads-the-typed-reply-not-the-wire-body",
+   "note": "the token goes straight into the host ask; it is stored nowhere",
+   "steps": [
+    {
+     "session": "tab",
+     "trait": "PersonaPicker",
+     "from": "signing",
+     "event": "SIGN_IN_ANSWERED",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {
+      "status": 200,
+      "body": "wire text, not read in process",
+      "reply": {
+       "success": true,
+       "idToken": "aaa.bbb.ccc",
+       "refreshToken": "rt",
+       "expiresIn": 3600,
+       "issuer": "http://auth-dev.localhost:8088"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "signing",
+      "emits": [
+       {
+        "event": "TOKEN_SIGN_IN_REQUESTED",
+        "payload": {
+         "token": "aaa.bbb.ccc"
+        }
+       }
+      ]
      }
     }
    ]

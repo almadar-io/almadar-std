@@ -16,6 +16,7 @@ uses Credit from "std/behaviors/std-verify-credit"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type TestOutcome = { status : string!, traitName : string!, test : string!, detail : string, reason : string }
+type TestReport = { passed : number!, failed : number!, skipped : number!, outcomes : [TestOutcome]! }
 
 orbital OrbTestOrbital {
   entity TestRun [runtime] {
@@ -90,7 +91,7 @@ orbital OrbTestOrbital {
     state ready {
       INIT -> ready
       TEST_DONE -> ready
-        (emit TEST_ANSWERED { status: @payload.status, body: @payload.body })
+        (emit TEST_ANSWERED { status: @payload.status, body: @payload.body, reply: @payload.reply })
       TEST_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
         (emit TEST_ANSWERED { status: 500, body: "Error: the call's arguments could not be read" })
       TEST_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
@@ -110,6 +111,7 @@ orbital OrbTestOrbital {
       TEST_ANSWERED -> internal {
         status : number!
         body : string!
+        reply : TestReport?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
@@ -147,7 +149,7 @@ orbital OrbTestOrbital {
         @description "std-args's ARGS_PARSED."
       ArgsCli.ARGS_PARSED -> TEST_ARGS_DONE
       TestEngine.TEST_ANSWERED -> TEST_DONE
-      TEST_DONE { status : number!  body : string! }
+      TEST_DONE { status : number!  body : string!  reply : TestReport? }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
@@ -180,7 +182,7 @@ orbital OrbTestOrbital {
         (set @entity.skipped (array/len (array/filter @entity.outcomes (fn o (= (object/get @o "status") "skipped")))))
         (set @entity.traits (array/unique (array/map @entity.outcomes (fn o (object/get @o "traitName")))))
         (log (str/join (array/concat [(str/concat "orb test " @entity.file ": " @entity.passed " passed, " @entity.skipped " skipped")] (array/map (array/filter @entity.outcomes (fn o (!= (object/get @o "status") "failed"))) (fn o (if (= (object/get @o "status") "passed") (str/concat "  ✓ " (object/get @o "test")) (str/concat "  ⊘ " (object/get @o "test") " (" (object/get @o "reason" "") ")"))))) "\n"))
-        (emit TEST_ANSWERED { status: (if (and (> (array/len @entity.outcomes) 0) (> @entity.failed 0)) 500 (if (and (= (array/len @entity.outcomes) 0) (= @payload.status 500) (= @entity.traitFilter "")) 500 200)), body: (if (and (= (array/len @entity.outcomes) 0) (= @payload.status 500) (= @entity.traitFilter "")) (str/concat "orb test: " @payload.body)
+        (emit TEST_ANSWERED { reply: (if (and (> (array/len @entity.outcomes) 0) (= @entity.report "json")) { passed: @entity.passed, failed: @entity.failed, skipped: @entity.skipped, outcomes: @entity.outcomes } null), status: (if (and (> (array/len @entity.outcomes) 0) (> @entity.failed 0)) 500 (if (and (= (array/len @entity.outcomes) 0) (= @payload.status 500) (= @entity.traitFilter "")) 500 200)), body: (if (and (= (array/len @entity.outcomes) 0) (= @payload.status 500) (= @entity.traitFilter "")) (str/concat "orb test: " @payload.body)
           (if (= (array/len @entity.outcomes) 0) "No traits found matching the filter criteria."
             (if (= @entity.report "json") (json/stringify { passed: @entity.passed, failed: @entity.failed, skipped: @entity.skipped, outcomes: @entity.outcomes })
               (str/join (array/concat [(str/concat "Loading schema: " @entity.file)]
@@ -194,6 +196,7 @@ orbital OrbTestOrbital {
       TEST_ANSWERED -> external {
         status : number!
         body : string!
+        reply : TestReport?
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"

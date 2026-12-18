@@ -71,9 +71,11 @@ orbital HostReportOrbital {
   trait HostReportMeter = Stats.traits.SystemStatsMeter {
     config {
       intervalMs: 10000
+      watchTimeoutMs: 120000
     }
     listens {
       HostReport.HOST_REPORT_START -> STATS_START
+      HostReport.HOST_REPORT_WATCHED -> STATS_WATCHED
     }
   }
 
@@ -276,8 +278,10 @@ orbital HostReportOrbital {
       REPORT_ASKED -> ready when (not (default ?verified false))
         (emit REPORT_ANSWERED { status: 401, body: (json/stringify { error: "the x-fleet-key header does not match" }) })
       REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null) (not (default ?body.turns false)))
+        (emit HOST_REPORT_WATCHED {})
         (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, containers: @entity.containers, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems }) })
       REPORT_ASKED -> ready when (and (default ?verified false) (= (default ?body.log null) null) (default ?body.turns false))
+        (emit HOST_REPORT_WATCHED {})
         (set @entity.turns [])
         (set @entity.steps [])
         (set @entity.tables [])
@@ -303,6 +307,7 @@ orbital HostReportOrbital {
       REPORT_TURNS_NEXT -> ready when (>= ?index (array/len @entity.apps))
         (emit REPORT_ANSWERED { status: 200, body: (json/stringify { sampledAt: @entity.sampledAt, machine: @entity.machine, disks: @entity.disks, processes: @entity.processes, containers: @entity.containers, host: @entity.host, apps: @entity.apps, logs: @entity.logs, problems: @entity.problems, turns: @entity.turns, steps: @entity.steps, tables: @entity.tables, appTurns: @entity.appTurns }) })
       REPORT_ASKED -> ready when (and (default ?verified false) (!= (default ?body.log null) null))
+        (emit HOST_REPORT_WATCHED {})
         (let ((ask (default ?body.log { level: "", day: "" })))
           (let ((listed (array/find @entity.logs (fn l (and (= @l.level @ask.level) (= @l.day @ask.day)))))
                 (held (array/find @entity.logTexts (fn t (and (= @t.level @ask.level) (= @t.day @ask.day))))))
@@ -323,6 +328,8 @@ orbital HostReportOrbital {
     emits {
       HOST_REPORT_START -> internal { }
         @description "Start sampling."
+      HOST_REPORT_WATCHED -> internal { }
+        @description "A verified operator ask: the meter keeps sampling while these arrive."
       APPS_LIST -> external { key : string! }
         @description "Ask the composer's program host for the hosted apps; answered as APPS_LISTED under the key."
       REPORT_ANSWERED -> internal { status : number!  body : string! }

@@ -3,6 +3,10 @@ app dev-personas-spec [
   description: "Design contract for signing in as a development persona: the app's identity rows listed at the inbound hook personas, and one of them signed in at persona-sign-in through the development issuer (a std-auth-issuer with personas on), whose session (idToken, refreshToken) for uid = the row id is the answer. Both hooks answer 404 unless ALMADAR_DEV_ISSUER names the development issuer, so a deployment never lists or signs in personas. With the autoSignIn knob set (a persona id or role) and ALMADAR_DEV_ISSUER naming the issuer, a new session signs in as that persona at its start: the issuer's idToken goes through std-bearer-verify (ES256 against the issuer's keys) and identity/sign-in. TOKEN_SIGN_IN_REQUESTED { token } signs a session in with an idToken a persona sign-in answered, the path the dev persona picker uses; both answer PERSONA_SIGNED_IN { subject } or PERSONA_SIGN_IN_REFUSED { error, kind }."
 ]
 
+type PersonaListed = { id : string!, name : string, email : string, role : string }
+type PersonasReply = { success : boolean, personas : [PersonaListed], source : string, error : string }
+type PersonaSignInReply = { success : boolean, idToken : string, refreshToken : string, expiresIn : number, issuer : string, error : string }
+
 orbital DevPersonasSpec {
   expects entity DevPersona {
     id : string!
@@ -18,8 +22,8 @@ orbital DevPersonasSpec {
       ISSUER_REPLIED -> ready
     }
     emits {
-      PERSONAS_ANSWERED { status : number!  body : string! }
-      PERSONA_SIGN_IN_ANSWERED { status : number!  body : string! }
+      PERSONAS_ANSWERED { status : number!  body : string!  reply : PersonasReply? }
+      PERSONA_SIGN_IN_ANSWERED { status : number!  body : string!  reply : PersonaSignInReply? }
       PERSONA_SIGNED_IN { subject : string }
       PERSONA_SIGN_IN_REFUSED { error : string  kind : string }
       SIGN_IN_ROW_MISSED { error : string!  code : string }

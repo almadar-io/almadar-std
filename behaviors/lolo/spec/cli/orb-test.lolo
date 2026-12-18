@@ -5,19 +5,20 @@ app orb-test-spec [
 ]
 
 type TestOutcome = { status : string!, traitName : string!, test : string!, detail : string, reason : string }
+type TestReport = { passed : number!, failed : number!, skipped : number!, outcomes : [TestOutcome]! }
 
 orbital OrbTestSpec {
   expects trait OrbTest {
     state ready
     state parsing
     emits {
-      TEST_ANSWERED { status : number!  body : string! }
+      TEST_ANSWERED { status : number!  body : string!  reply : TestReport? }
     }
   }
   expects trait TestEngine {
     state walking
     emits {
-      TEST_ANSWERED { status : number!  body : string! }
+      TEST_ANSWERED { status : number!  body : string!  reply : TestReport? }
     }
   }
   expects page boot -> OrbTest

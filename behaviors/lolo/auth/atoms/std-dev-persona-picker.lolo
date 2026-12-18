@@ -148,12 +148,12 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
         (render-ui main @config.loadingContent)
-      LIST_ANSWERED -> listing when (and (= @payload.status 200) (!= (json/parse @payload.body PersonaListReply) null))
-        (emit LIST_READ { personas: (default (object/get (default (json/parse @payload.body PersonaListReply) {}) "personas") []) })
-      LIST_ANSWERED -> listing when (and (= @payload.status 200) (= (json/parse @payload.body PersonaListReply) null))
+      LIST_ANSWERED -> listing when (and (= @payload.status 200) (!= @payload.reply null))
+        (emit LIST_READ { personas: (default (object/get (default @payload.reply {}) "personas") []) })
+      LIST_ANSWERED -> listing when (and (= @payload.status 200) (= @payload.reply null))
         (emit LIST_REFUSED { message: @config.unreadableText })
       LIST_ANSWERED -> listing when (!= @payload.status 200)
-        (emit LIST_REFUSED { message: (default (object/get (default (json/parse @payload.body PersonaListReply) {}) "error") @config.refusedText) })
+        (emit LIST_REFUSED { message: (default (object/get (default @payload.reply {}) "error") @config.refusedText) })
       LIST_READ -> ready when (> (array/len @payload.personas) 0)
         (set @entity.personas @payload.personas)
         (render-ui main @config.listContent)
@@ -181,10 +181,10 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
         (render-ui main @config.loadingContent)
-      SIGN_IN_ANSWERED -> signing when (and (= @payload.status 200) (!= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") ""))
-        (emit TOKEN_SIGN_IN_REQUESTED { token: (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") })
-      SIGN_IN_ANSWERED -> failed when (or (!= @payload.status 200) (= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") ""))
-        (set @entity.message (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "error") @config.refusedText))
+      SIGN_IN_ANSWERED -> signing when (and (= @payload.status 200) (!= (default (object/get (default @payload.reply {}) "idToken") "") ""))
+        (emit TOKEN_SIGN_IN_REQUESTED { token: (default (object/get (default @payload.reply {}) "idToken") "") })
+      SIGN_IN_ANSWERED -> failed when (or (!= @payload.status 200) (= (default (object/get (default @payload.reply {}) "idToken") "") ""))
+        (set @entity.message (default (object/get (default @payload.reply {}) "error") @config.refusedText))
         (render-ui main @config.failedContent)
       SIGNED_IN -> signedIn
         (render-ui main @config.signedInContent)
@@ -253,12 +253,14 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
       LIST_ANSWERED {
         status : number!
         body : string!
+        reply : PersonaListReply?
       }
         @description "Internal: the personas answer of std-dev-personas."
       PersonaEvents.PERSONAS_ANSWERED -> LIST_ANSWERED
       SIGN_IN_ANSWERED {
         status : number!
         body : string!
+        reply : PersonaTokenReply?
       }
         @description "Internal: the persona sign-in answer of std-dev-personas."
       PersonaEvents.PERSONA_SIGN_IN_ANSWERED -> SIGN_IN_ANSWERED

@@ -1439,6 +1439,264 @@
         }
       ],
       "now": 1760531445678
+    },
+    {
+      "id": "watch-check-past-the-timeout-stops-sampling",
+      "note": "the watchExpired tick emits STATS_WATCH_CHECK; no heartbeat for watchTimeoutMs stops the meter",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "event": "STATS_WATCH_CHECK",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": true,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": "2025-10-15T12:30:14.678Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "watch-check-inside-the-window-keeps-sampling",
+      "note": "control: a heartbeat inside the window keeps the meter running",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "event": "STATS_WATCH_CHECK",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": true,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": "2025-10-15T12:30:35.678Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "watch-expired-tick-past-the-timeout-stops-sampling",
+      "note": "the watchExpired tick itself fires, emits STATS_WATCH_CHECK and the stale heartbeat stops the meter",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "tick": "watchExpired",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": true,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": "2025-10-15T12:30:14.678Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "watch-expired-tick-inside-the-window-keeps-sampling",
+      "note": "control: the tick fired with a recent heartbeat leaves the meter active",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "tick": "watchExpired",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": true,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": "2025-10-15T12:30:35.678Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "watch-check-with-no-heartbeat-yet-keeps-sampling",
+      "note": "a meter never watched has no lastWatch and is not expired",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "event": "STATS_WATCH_CHECK",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": true,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": null
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-heartbeat-after-expiry-restarts-sampling",
+      "config": {
+        "watchTimeoutMs": 30000
+      },
+      "now": 1760531445678,
+      "steps": [
+        {
+          "trait": "SystemStatsMeter",
+          "event": "STATS_WATCHED",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "active": false,
+            "sampling": false,
+            "dueAt": 0,
+            "pids": [],
+            "memoryTotal": 0,
+            "memoryUsed": 0,
+            "memoryAvailable": 0,
+            "memoryPercent": 0,
+            "cpuPercent": 0,
+            "load1": 0,
+            "load5": 0,
+            "load15": 0,
+            "uptimeSeconds": 0,
+            "processes": [],
+            "missing": [],
+            "unavailable": [],
+            "unmeasured": [],
+            "lastWatch": "2025-10-15T12:29:15.678Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "active": true,
+              "lastWatch": "2025-10-15T12:30:45.678Z"
+            }
+          }
+        }
+      ]
     }
   ]
 }
