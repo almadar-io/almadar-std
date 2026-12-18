@@ -70,6 +70,8 @@ orbital MapInteractionOrbital {
     lasso : MapLasso = { on: false, x0: 0, y0: 0, x1: 0, y1: 0 }
     motions : [MapMotion] @description "Cues waiting for the next scene; announced once, then cleared." = []
     dirty : boolean @description "A change is waiting for the next paint, so the changes of one dispatch paint once." = false
+    viewOnly : boolean @description "Every change waiting for the next paint moved only the viewport (a pan or a zoom), so the paint announces the last scene again with the new viewport instead of rebuilding it." = false
+    scene : MapScene? @description "The last scene announced, null until the first paint." = null
     cues : [MapMotion] @description "Every cue the view may still be playing, kept for cueMs and then dropped by the sweep tick." = []
     glides : Map string MapGlide @description "Where each moved node was and when it started to move, kept for glideMs: the scene carries it as from and at." = {}
     ghosts : [MapGhost] @description "Nodes that left the map (removed, archived, merged away or folded into a closed group), still in the scene as leaving for leaveMs." = []
@@ -187,10 +189,17 @@ orbital MapInteractionOrbital {
             (when @dropped (emit MAP_DIRTY {}))))
 
       MAP_DIRTY -> ready
+        (set @entity.viewOnly false)
         (set @entity.dirty true)
+
+      MAP_PAINT -> ready when (and @entity.viewOnly (!= @entity.scene null))
+        (set @entity.dirty false)
+        (set @entity.viewOnly false)
+        (emit MAP_SCENE { scene: (object/merge @entity.scene { viewport: @entity.viewport }) })
 
       MAP_PAINT -> ready
         (set @entity.dirty false)
+        (set @entity.viewOnly false)
         (let (
             (menuIds (if (= @entity.menu.id "") [] (if (array/includes @entity.selection @entity.menu.id) @entity.selection [@entity.menu.id])))
             (shownIds (array/map @entity.shown (fn n @n.id)))
@@ -264,7 +273,10 @@ orbital MapInteractionOrbital {
             peek: (if (or (= @entity.peek.id "") (= @peekNode null)) null { id: @entity.peek.id, detail: (default @peekNode.detail []) })
             viewport: @entity.viewport
             motions: @entity.motions }))
-          (emit MAP_SCENE { scene: (if (= (array/len @entity.cues) 0) @scn (object/merge @scn { playing: @entity.cues })) }))))
+          (let ((out (if (= (array/len @entity.cues) 0) @scn (object/merge @scn { playing: @entity.cues }))))
+            (do
+              (set @entity.scene @out)
+              (emit MAP_SCENE { scene: @out }))))))
         (set @entity.motions [])
 
       MAP_POINTER -> ready when (and (= ?phase "down") (!= ?target.type "ground"))
@@ -319,7 +331,8 @@ orbital MapInteractionOrbital {
         (set @entity.press { type: "ground", id: "", x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
         (set @entity.touched true)
         (set @entity.viewport { x: (+ @entity.viewport.x (- @entity.press.x ?x)), y: (+ @entity.viewport.y (- @entity.press.y ?y)), zoom: @entity.viewport.zoom })
-        (emit MAP_DIRTY {})
+        (when (not @entity.dirty) (set @entity.viewOnly true))
+        (set @entity.dirty true)
 
       MAP_POINTER -> ready when (and (= ?phase "move") (or (= @entity.press.type "node") (= @entity.press.type "group"))
           (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
@@ -510,12 +523,14 @@ orbital MapInteractionOrbital {
             (z (math/clamp (* @entity.viewport.zoom ?factor) @config.zoomMin @config.zoomMax))
           )
           (set @entity.viewport { x: (- ?x (* (- ?x @entity.viewport.x) (default (/ @entity.viewport.zoom @z) 1))), y: (- ?y (* (- ?y @entity.viewport.y) (default (/ @entity.viewport.zoom @z) 1))), zoom: @z }))
-        (emit MAP_DIRTY {})
+        (when (not @entity.dirty) (set @entity.viewOnly true))
+        (set @entity.dirty true)
 
       MAP_PAN -> ready
         (set @entity.touched true)
         (set @entity.viewport { x: (+ @entity.viewport.x ?dx), y: (+ @entity.viewport.y ?dy), zoom: @entity.viewport.zoom })
-        (emit MAP_DIRTY {})
+        (when (not @entity.dirty) (set @entity.viewOnly true))
+        (set @entity.dirty true)
 
       MAP_KEY -> ready when (and (= ?key "Escape") (or (!= @entity.menu.id "") (!= @entity.peek.id "")))
         (set @entity.menu { id: "", x: 0, y: 0, action: "" })
