@@ -9,7 +9,7 @@ type LoaderKnob = { name : string!, type : string!, label : string, description 
 type LoaderTraitName = { trait : string! }
 type LoaderOrbitalTraits = { traits : [LoaderTraitName]! }
 type LoaderDescription = { behavior : string!, knobs : [LoaderKnob]!, orbitals : [LoaderOrbitalTraits]! }
-type LazySource = { behavior : string! }
+type LazySource = { behavior : string!, splitPages : boolean? }
 type LoaderProgram = { name : string, orbitals : [orbital], lazySource : LazySource? }
 
 orbital BehaviorLoaderOrbital {
@@ -25,6 +25,8 @@ orbital BehaviorLoaderOrbital {
   trait BehaviorLoader -> BehaviorLoad {
     config {
       stepOwner : "viewer" | "program" | "row" = viewer
+      splitPages : boolean = false
+        @description "Resolve each opened behavior with every page after its entry as a lazy part (the launchpad hosted open); off resolves it whole."
     }
 
     initial: idle
@@ -37,7 +39,7 @@ orbital BehaviorLoaderOrbital {
         (set @entity.knobs [])
         (set @entity.traits [])
         (set @entity.waiting 2)
-        (behavior/resolve ?value { emit: { success: RESOLVED, failure: LOAD_FAILED } })
+        (behavior/resolve ?value { splitPages: @config.splitPages } { emit: { success: RESOLVED, failure: LOAD_FAILED } })
         (behavior/describe { behavior: ?behavior } { detail: "summary", emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
     }
 
@@ -47,7 +49,7 @@ orbital BehaviorLoaderOrbital {
         (set @entity.behavior ?behavior)
         (set @entity.traits [])
         (set @entity.waiting 2)
-        (behavior/resolve ?value { emit: { success: RESOLVED, failure: LOAD_FAILED } })
+        (behavior/resolve ?value { splitPages: @config.splitPages } { emit: { success: RESOLVED, failure: LOAD_FAILED } })
         (behavior/describe { behavior: ?behavior } { detail: "summary", emit: { success: DESCRIBED, failure: DESCRIBE_FAILED } })
       RESOLVED -> loading
         (set @entity.program ?value)

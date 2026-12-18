@@ -1390,13 +1390,91 @@
      "expect": {
       "fired": true,
       "state": "serving",
+      "emits": [
+       {
+        "event": "ENV_TEXT_PARSE",
+        "payload": {
+         "requestId": "a"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "EnvCli",
+     "event": "ENV_TEXT_PARSE",
+     "from": "idle",
+     "payload": {
+      "requestId": "a",
+      "text": "A=1\n# a comment\n\n B = x=y \r\n"
+     },
+     "entity": {
+      "id": "e"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ENV_TEXT_PARSED",
+        "payload": {
+         "requestId": "a",
+         "env": {
+          "A": "1",
+          "B": "x=y"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ENV_PARSED",
+     "from": "serving",
+     "payload": {
+      "requestId": "a",
+      "env": {
+       "A": "1",
+       "B": "x=y"
+      }
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
       "effects": [
        {
-        "type": "let"
+        "type": "set"
+       },
+       {
+        "type": "program/open"
        }
       ]
      }
     }
+   ],
+   "defaults": [
+    "EnvCli"
    ]
   },
   {
@@ -1439,9 +1517,84 @@
      "expect": {
       "fired": true,
       "state": "serving",
+      "emits": [
+       {
+        "event": "ENV_TEXT_PARSE",
+        "payload": {
+         "requestId": "a"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "EnvCli",
+     "event": "ENV_TEXT_PARSE",
+     "from": "idle",
+     "payload": {
+      "requestId": "a",
+      "text": "KEY=\"-----BEGIN-----\\nAAA\\n-----END-----\\n\"\nPLAIN=a=b\n"
+     },
+     "entity": {
+      "id": "e"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ENV_TEXT_PARSED",
+        "payload": {
+         "requestId": "a",
+         "env": {
+          "KEY": "-----BEGIN-----\nAAA\n-----END-----\n",
+          "PLAIN": "a=b"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ENV_PARSED",
+     "from": "serving",
+     "payload": {
+      "requestId": "a",
+      "env": {
+       "KEY": "-----BEGIN-----\nAAA\n-----END-----\n",
+       "PLAIN": "a=b"
+      }
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
       "effects": [
        {
-        "type": "let"
+        "type": "set"
+       },
+       {
+        "type": "program/open"
        }
       ],
       "emits": [
@@ -1455,6 +1608,9 @@
       ]
      }
     }
+   ],
+   "defaults": [
+    "EnvCli"
    ]
   },
   {
@@ -1499,6 +1655,72 @@
       "state": "serving",
       "emits": [
        {
+        "event": "ENV_TEXT_PARSE",
+        "payload": {
+         "requestId": "a"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "EnvCli",
+     "event": "ENV_TEXT_PARSE",
+     "from": "idle",
+     "payload": {
+      "requestId": "a",
+      "text": "KEY=\"broken\nPLAIN=a\n"
+     },
+     "entity": {
+      "id": "e"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ENV_TEXT_REFUSED",
+        "payload": {
+         "requestId": "a",
+         "reason": "app.env holds a quoted value that is not a JSON string"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ENV_REFUSED",
+     "from": "serving",
+     "payload": {
+      "requestId": "a",
+      "reason": "app.env holds a quoted value that is not a JSON string"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "lastSweepMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "state": "serving",
+      "emits": [
+       {
         "event": "APP_LOAD_FAILED",
         "payload": {
          "key": "a",
@@ -1508,6 +1730,9 @@
       ]
      }
     }
+   ],
+   "defaults": [
+    "EnvCli"
    ]
   },
   {

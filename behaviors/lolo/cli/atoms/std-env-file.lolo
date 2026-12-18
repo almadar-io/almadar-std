@@ -1,0 +1,40 @@
+app std-env-file [
+  version: "1.0.0",
+  description: "std-env-file — the one parser of env-file text (NAME=value lines, as app.env holds them). ENV_TEXT_PARSE { requestId, text } answers ENV_TEXT_PARSED { requestId, env } (name -> value) or ENV_TEXT_REFUSED { requestId, reason } when a quoted value is not a JSON string. Lines are trimmed; empty lines, # lines and lines without = are dropped; the name is the trimmed text before the first =, the value the trimmed rest; a value starting with a double quote is a JSON string (a multi-line secret arrives whole). The caller reads the file under its own grant."
+]
+
+orbital EnvFileOrbital {
+  entity EnvFileRun [runtime] {
+    id : string!
+  }
+
+  trait EnvFile -> EnvFileRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ENV_TEXT_PARSE -> idle
+        (let ((entries (array/map (array/filter (array/map (str/split @payload.text "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
+          (if (array/some @entries (fn e (= (array/nth @e 1) null)))
+            (emit ENV_TEXT_REFUSED { requestId: @payload.requestId, reason: "app.env holds a quoted value that is not a JSON string" })
+            (emit ENV_TEXT_PARSED { requestId: @payload.requestId, env: (object/fromEntries @entries) })))
+    }
+
+    emits {
+      ENV_TEXT_PARSED -> external { requestId : string!  env : Map string string! }
+        @description "The env text parsed: its name -> value pairs."
+        @tier "primary"
+      ENV_TEXT_REFUSED -> external { requestId : string!  reason : string! }
+        @description "A quoted value in the env text is not a JSON string; reason is the message."
+        @tier "primary"
+    }
+
+    listens {
+      ENV_TEXT_PARSE { requestId : string!  text : string! }
+        @description "Parse env-file text into name -> value pairs."
+        @synonyms "app.env, dotenv, environment file, NAME=value"
+    }
+  }
+
+  page boot as EnvFileOrbitalStart -> EnvFile
+}

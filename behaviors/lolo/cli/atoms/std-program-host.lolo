@@ -34,6 +34,7 @@ type HostGrants = { fs : [HostFsGrant]?, exec : [string]?, net : [HostNetGrant]?
 
 orbital ProgramHostOrbital {
   uses Args from "std/behaviors/std-args"
+  uses Env from "std/behaviors/std-env-file"
   uses Restart from "std/behaviors/std-restart-intensity"
 
   config {
@@ -86,6 +87,12 @@ orbital ProgramHostOrbital {
   trait ArgsCli = Args.traits.ArgsParser {
     listens {
       ProgramHost.HOST_ARGS_PARSE -> ARGS_PARSE
+    }
+  }
+
+  trait EnvCli = Env.traits.EnvFile {
+    listens {
+      ProgramApps.ENV_TEXT_PARSE -> ENV_TEXT_PARSE
     }
   }
 
@@ -355,13 +362,12 @@ orbital ProgramHostOrbital {
       APP_LINK_UNREAD -> serving when (!= (default @payload.kind "") "invalid")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "the app's current release could not be read: " (default @payload.error "")) })
       APP_ENV_READ -> serving
-        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string @payload.value.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
-          (if (array/some @entries (fn e (= (array/nth @e 1) null)))
-            (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: "app.env holds a quoted value that is not a JSON string" })
-            (do
-              (let ((env (object/fromEntries @entries)))
-                (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name (default @payload.key "")) @x.loading) (object/set @x "env" @env) @x)))))
-              (program/open null { path: (str/concat @config.appsDir "/" (default @payload.key "") "/" (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") "/app.orb"), split: true, client: false, log: { app: (default @payload.key ""), release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") }, declared: true, program: "declared", withhold: ["listen", "self-signal"], env: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "env") {}) } { key: (default @payload.key "") emit: { success: APP_OPENED, failure: APP_LOAD_FAILED } }))))
+        (emit ENV_TEXT_PARSE { requestId: (default @payload.key ""), text: (default (bytes/to-string @payload.value.data) "") })
+      ENV_PARSED -> serving
+        (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.requestId) @x.loading) (object/set @x "env" @payload.env) @x))))
+        (program/open null { path: (str/concat @config.appsDir "/" @payload.requestId "/" (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.requestId) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") "/app.orb"), split: true, client: false, log: { app: @payload.requestId, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.requestId) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") }, declared: true, program: "declared", withhold: ["listen", "self-signal"], env: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.requestId) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "env") {}) } { key: @payload.requestId emit: { success: APP_OPENED, failure: APP_LOAD_FAILED } })
+      ENV_REFUSED -> serving
+        (emit APP_LOAD_FAILED { key: @payload.requestId, error: @payload.reason })
       APP_ENV_UNREAD -> serving when (= (default @payload.kind "") "not-found")
         (program/open null { path: (str/concat @config.appsDir "/" (default @payload.key "") "/" (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") "/app.orb"), split: true, client: false, log: { app: (default @payload.key ""), release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") }, declared: true, program: "declared", withhold: ["listen", "self-signal"], env: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "env") {}) } { key: (default @payload.key "") emit: { success: APP_OPENED, failure: APP_LOAD_FAILED } })
       APP_ENV_UNREAD -> serving when (!= (default @payload.kind "") "not-found")
@@ -525,6 +531,9 @@ orbital ProgramHostOrbital {
       APP_SLOT_LISTED { key : string!, app : string!, apps : [AppListed]! }
         @description "Internal: this app's guests, answering the app index's APP_SLOT_LIST under the listing's key."
         @tier "internal"
+      ENV_TEXT_PARSE { requestId : string!, text : string! }
+        @description "Internal: an app's app.env text, asked of std-env-file."
+        @tier "internal"
       APP_SLOT_UP { app : string! }
         @description "Internal: this app's row started loading it; the app index adds the name it lists."
         @tier "internal"
@@ -597,6 +606,14 @@ orbital ProgramHostOrbital {
     }
 
     listens {
+      ENV_PARSED { requestId : string!, env : Map string string! }
+        @description "std-env-file's ENV_TEXT_PARSED: an app's app.env, parsed."
+        @tier "internal"
+      EnvCli.ENV_TEXT_PARSED -> ENV_PARSED
+      ENV_REFUSED { requestId : string!, reason : string! }
+        @description "std-env-file's ENV_TEXT_REFUSED: an app's app.env holds a quoted value that is not a JSON string."
+        @tier "internal"
+      EnvCli.ENV_TEXT_REFUSED -> ENV_REFUSED
       APP_PINS_ENDED { value : AppPinsRead! }
         @description "program/inputs { guest, ended }'s answer: those of an app's pinned viewers whose sessions its guest has freed."
         @tier "internal"
@@ -757,5 +774,5 @@ orbital ProgramHostOrbital {
     }
   }
 
-  page boot as ProgramHostOrbitalStart -> ProgramHost, ArgsCli, ProgramApps, DispatchRow, CrashWindow, AppsIndex
+  page boot as ProgramHostOrbitalStart -> ProgramHost, ArgsCli, EnvCli, ProgramApps, DispatchRow, CrashWindow, AppsIndex
 }
