@@ -204,18 +204,20 @@ orbital KernelDispatchOrbital {
       INIT -> reading
       KERNEL_READ -> reading
         (set @entity.got 0)
-        (set @entity.orbitals (object/fromEntries (array/flatten (array/map (object/get (default (as ?result.program KProgram) { orbitals: [] }) "orbitals") (fn o
-          (array/map (object/get @o "traits" []) (fn t [(object/get @t "name") (object/get @o "name")])))))))
-        (let ((st : Map string string (object/fromEntries (array/flatten (array/map (object/get (default (as ?result.program KProgram) { orbitals: [] }) "orbitals") (fn o
-          (array/map (object/get @o "traits" []) (fn t
-            [(object/get @t "name") (object/get (default (array/find (object/get (object/get @t "stateMachine" { states: [] }) "states" []) (fn s (object/get @s "isInitial" false))) { name: "", isInitial: false }) "name")]))))))))
-          (do (set @entity.states @st) (set @entity.initial @st)))
-        (set @entity.shares (object/fromEntries (array/flatten (array/map (object/get (default (as ?result.program KProgram) { orbitals: [] }) "orbitals") (fn o
-          (let ((ents : [KEntity] (array/concat (if (= (object/get @o "entity" null) null) [] [(default (as (object/get @o "entity") KEntity) { name: "" })]) (object/get @o "auxiliaryEntities" []))))
-            (array/flatten (array/map (object/get @o "traits" []) (fn t
-              (let ((e : KEntity (default (array/find @ents (fn x (and (= @x.name (object/get @t "linkedEntity" "")) (default @x.shared false)))) { name: "" })))
-                (if (= @e.name "") []
-                  [[(object/get @t "name") { key: (str/concat "$shared::" @e.name), intrinsic: (array/map (array/filter (default @e.fields []) (fn f (default @f.intrinsic false))) (fn f @f.name)) }]])))))))))))
+        (let ((orbs (object/get (default (as ?result.program KProgram) { orbitals: [] }) "orbitals")))
+          (do
+          (set @entity.orbitals (object/fromEntries (array/flatten (array/map @orbs (fn o
+            (array/map (object/get @o "traits" []) (fn t [(object/get @t "name") (object/get @o "name")])))))))
+          (let ((st : Map string string (object/fromEntries (array/flatten (array/map @orbs (fn o
+            (array/map (object/get @o "traits" []) (fn t
+              [(object/get @t "name") (object/get (default (array/find (object/get (object/get @t "stateMachine" { states: [] }) "states" []) (fn s (object/get @s "isInitial" false))) { name: "", isInitial: false }) "name")]))))))))
+            (do (set @entity.states @st) (set @entity.initial @st)))
+          (set @entity.shares (object/fromEntries (array/flatten (array/map @orbs (fn o
+            (let ((ents : [KEntity] (array/concat (if (= (object/get @o "entity" null) null) [] [(default (as (object/get @o "entity") KEntity) { name: "" })]) (object/get @o "auxiliaryEntities" []))))
+              (array/flatten (array/map (object/get @o "traits" []) (fn t
+                (let ((e : KEntity (default (array/find @ents (fn x (and (= @x.name (object/get @t "linkedEntity" "")) (default @x.shared false)))) { name: "" })))
+                  (if (= @e.name "") []
+                    [[(object/get @t "name") { key: (str/concat "$shared::" @e.name), intrinsic: (array/map (array/filter (default @e.fields []) (fn f (default @f.intrinsic false))) (fn f @f.name)) }]])))))))))))))
         (emit KERNEL_MACHINE_READ { program: ?result.program })
         (emit KERNEL_FACTS_READ { program: ?result.program })
         (if (= (default ?result.guest "") "")

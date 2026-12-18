@@ -310,6 +310,228 @@
      }
     }
    ]
+  },
+  {
+   "id": "lookup-reads-the-lookup-entity-first",
+   "config": {
+    "field": "",
+    "kind": "lookup",
+    "lookup": {
+     "entity": "ClientAccount",
+     "matchField": "name",
+     "sourceField": "clientRef",
+     "targetField": "clientId"
+    }
+   },
+   "entity": {
+    "id": "m"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MIGRATE",
+     "payload": {},
+     "expect": {
+      "state": "targets",
+      "effects": [
+       {
+        "type": "store/sample"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "lookup-with-one-exact-match-reaches-the-write",
+   "config": {
+    "field": "",
+    "kind": "lookup",
+    "lookup": {
+     "entity": "ClientAccount",
+     "matchField": "name",
+     "sourceField": "clientRef",
+     "targetField": "clientId"
+    }
+   },
+   "entity": {
+    "id": "m",
+    "lookupTargets": [
+     {
+      "id": "c1",
+      "key": "Aria Hotels"
+     },
+     {
+      "id": "c2",
+      "key": "Bled Tours"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "matching",
+     "event": "ROWS_SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p1"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Aria Hotels"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": null
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "effects": [
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-row-with-no-matching-client-stays-unchanged-and-is-counted",
+   "config": {
+    "field": "",
+    "kind": "lookup",
+    "lookup": {
+     "entity": "ClientAccount",
+     "matchField": "name",
+     "sourceField": "clientRef",
+     "targetField": "clientId"
+    }
+   },
+   "entity": {
+    "id": "m",
+    "lookupTargets": [
+     {
+      "id": "c1",
+      "key": "Aria Hotels"
+     },
+     {
+      "id": "c2",
+      "key": "Bled Tours"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "matching",
+     "event": "ROWS_SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p2"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Nobody Ltd"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": null
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0,
+         "unmatched": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-row-already-carrying-a-client-is-left-alone",
+   "config": {
+    "field": "",
+    "kind": "lookup",
+    "lookup": {
+     "entity": "ClientAccount",
+     "matchField": "name",
+     "sourceField": "clientRef",
+     "targetField": "clientId"
+    }
+   },
+   "entity": {
+    "id": "m",
+    "lookupTargets": [
+     {
+      "id": "c1",
+      "key": "Aria Hotels"
+     },
+     {
+      "id": "c2",
+      "key": "Bled Tours"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "matching",
+     "event": "ROWS_SAMPLED",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p3"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Aria Hotels"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": "c2"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0,
+         "unmatched": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

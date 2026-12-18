@@ -1,6 +1,6 @@
 app std-store-migration [
   version: "0.1.0",
-  description: "std-store-migration — one declared conversion of the stored rows of one entity, for a release that changes a stored field (P-070, G-CROSS-850). An app composes it once per changed field, bound to that entity (`trait LeaveStartMigration = Migration.traits.StoreMigration -> LeaveRequestRecord { config { field: \"startDate\", kind: date } }`) on a boot page. MIGRATE reads the rows raw with `store/sample` (a program-session-only read that returns a row the new declaration no longer fits instead of refusing it), converts the cells it must change and writes them with one `persist batch` of updates on the bound entity. `map` replaces each stored value listed in `values` with its new value, `date` keeps the date of a stored datetime text (`2026-11-23T07:00:00.000Z` becomes `2026-11-23`), and `rename` copies the field into `renameTo` and clears it. A cell that is neither already converted nor convertible (a map value not listed, a date that is no datetime text) is not guessed: the migration fails and names the rows. Nothing to change writes nothing, so running it again is harmless. A table holding `limit` rows or more is refused, never half converted. Outcomes are announced: MIGRATED { changed } or MIGRATION_FAILED { error, ids }."
+  description: "std-store-migration — one declared conversion of the stored rows of one entity, for a release that changes a stored field (P-070, G-CROSS-850). An app composes it once per changed field, bound to that entity (`trait LeaveStartMigration = Migration.traits.StoreMigration -> LeaveRequestRecord { config { field: \"startDate\", kind: date } }`) on a boot page. MIGRATE reads the rows raw with `store/sample` (a program-session-only read that returns a row the new declaration no longer fits instead of refusing it), converts the cells it must change and writes them with one `persist batch` of updates on the bound entity. `map` replaces each stored value listed in `values` with its new value, `date` keeps the date of a stored datetime text (`2026-11-23T07:00:00.000Z` becomes `2026-11-23`), `rename` copies the field into `renameTo` and clears it, and `lookup` sets a field to the id of the row of another entity whose field equals this row's field (one read of that entity, exact equality, a row already set or without a single match is left alone and counted unmatched). A cell that is neither already converted nor convertible (a map value not listed, a date that is no datetime text) is not guessed: the migration fails and names the rows. Nothing to change writes nothing, so running it again is harmless. A table holding `limit` rows or more is refused, never half converted. Outcomes are announced: MIGRATED { changed } or MIGRATION_FAILED { error, ids }."
 ]
 ;; @capabilities "migrate stored rows when a field's type changes, convert stored values, rename a stored field, data migration on deploy"
 
@@ -9,6 +9,9 @@ type StoreMigrationPair = { from : StoreCell?, to : StoreCell? }
 type StoreSampleCell = { entity : string!, field : string!, value : StoreCell? }
 type StoreSampleAnswer = { cells : [StoreSampleCell]! }
 type StoreMigrationRowCells = { id : string!, old : StoreCell? }
+type StoreLookupSpec = { entity : string, matchField : string, sourceField : string, targetField : string }
+type StoreLookupTarget = { id : string!, key : StoreCell? }
+type StoreLookupRow = { id : string!, source : StoreCell?, target : StoreCell?, hits : [StoreLookupTarget]! }
 
 orbital StoreMigrationOrbital {
   entity StoreMigrationRow [persistent: store_migration_rows] {
@@ -17,6 +20,8 @@ orbital StoreMigrationOrbital {
     @update none "The composer's entity states who may update its rows; the migration's own steps run in the program session."
     @delete none "The migration never deletes a row."
     id : string!
+    lookupTargets : [StoreLookupTarget] @intrinsic = []
+    unmatchedCount : number @intrinsic = 0
   }
 
   trait StoreMigration -> @rebindable StoreMigrationRow {
@@ -26,11 +31,41 @@ orbital StoreMigrationOrbital {
       INIT -> ready
         (when @config.runOnBoot (emit MIGRATE { }))
       WRITTEN -> ready
-        (emit MIGRATED { changed: (default @payload.completedCount 0) })
+        (emit MIGRATED { changed: (default @payload.completedCount 0), unmatched: @entity.unmatchedCount })
       WRITE_FAILED -> ready
         (emit MIGRATION_FAILED { error: (str/concat "the converted rows could not be written: " (default @payload.error "")), ids: [] })
-      MIGRATE -> sampling
+      MIGRATE -> sampling when (!= @config.kind "lookup")
         (store/sample { entity: "StoreMigrationRow", fields: ["id", @config.field], limit: @config.limit } { emit: { success: SAMPLED, failure: SAMPLE_REFUSED } })
+      MIGRATE -> targets when (= @config.kind "lookup")
+        (store/sample { entity: @config.lookup.entity, fields: ["id", @config.lookup.matchField], limit: @config.limit } { emit: { success: TARGETS_SAMPLED, failure: SAMPLE_REFUSED } })
+    }
+
+    state targets {
+      INIT -> targets
+      TARGETS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 2) @config.limit)
+        (emit MIGRATION_FAILED { error: (str/concat "the " @config.lookup.entity " table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
+      TARGETS_SAMPLED -> matching when (< (/ (array/len @payload.value.cells) 2) @config.limit)
+        (set @entity.lookupTargets (array/map (array/range 0 (/ (array/len @payload.value.cells) 2)) (fn r { id: (str/concat "" (default (object/get (default (array/nth @payload.value.cells (* @r 2)) { entity: "", field: "" }) "value") "")), key: (object/get (default (array/nth @payload.value.cells (+ (* @r 2) 1)) { entity: "", field: "" }) "value") })))
+        (store/sample { entity: "StoreMigrationRow", fields: ["id", @config.lookup.sourceField, @config.lookup.targetField], limit: @config.limit } { emit: { success: ROWS_SAMPLED, failure: SAMPLE_REFUSED } })
+      SAMPLE_REFUSED -> ready
+        (emit MIGRATION_FAILED { error: (str/concat "the rows could not be read: " (default @payload.error "")), ids: [] })
+    }
+
+    state matching {
+      INIT -> matching
+      ROWS_SAMPLED -> ready when (>= (/ (array/len @payload.value.cells) 3) @config.limit)
+        (emit MIGRATION_FAILED { error: (str/concat "the table holds " @config.limit " rows or more, the most one migration reads; raise `limit`"), ids: [] })
+      ROWS_SAMPLED -> ready when (< (/ (array/len @payload.value.cells) 3) @config.limit)
+        (let ((open : [StoreLookupRow] (array/filter (array/map (array/range 0 (/ (array/len @payload.value.cells) 3)) (fn r { id: (str/concat "" (default (object/get (default (array/nth @payload.value.cells (* @r 3)) { entity: "", field: "" }) "value") "")), source: (object/get (default (array/nth @payload.value.cells (+ (* @r 3) 1)) { entity: "", field: "" }) "value"), target: (object/get (default (array/nth @payload.value.cells (+ (* @r 3) 2)) { entity: "", field: "" }) "value"), hits: [] })) (fn w (or (= @w.target null) (= @w.target "")))))
+              (found : [StoreLookupRow] (array/map @open (fn w { id: @w.id, source: @w.source, target: @w.target, hits: (array/filter @entity.lookupTargets (fn t (and (!= @w.source null) (= @t.key @w.source)))) }))))
+          (let ((todo : [StoreLookupRow] (array/filter @found (fn w (= (array/len @w.hits) 1)))))
+            (do (set @entity.unmatchedCount (- (array/len @found) (array/len @todo)))
+            (if (= (array/len @todo) 0)
+              (emit MIGRATED { changed: 0, unmatched: @entity.unmatchedCount })
+              (persist batch (array/map @todo (fn w ["update" "StoreMigrationRow" @w.id (object/fromEntries [[@config.lookup.targetField, (default (object/get (default (array/nth @w.hits 0) { id: "" }) "id") "")]])]))
+                { emit: { success: WRITTEN, failure: WRITE_FAILED } })))))
+      SAMPLE_REFUSED -> ready
+        (emit MIGRATION_FAILED { error: (str/concat "the rows could not be read: " (default @payload.error "")), ids: [] })
     }
 
     state sampling {
@@ -50,7 +85,7 @@ orbital StoreMigrationOrbital {
             (if (> (array/len @bad) 0)
               (emit MIGRATION_FAILED { error: (str/concat (array/len @bad) " stored " @config.field " values cannot be converted by this step; fix the step or the rows"), ids: (array/map @bad (fn w @w.id)) })
               (if (= (array/len @todo) 0)
-                (emit MIGRATED { changed: 0 })
+                (emit MIGRATED { changed: 0, unmatched: 0 })
                 (persist batch (array/map @todo (fn w ["update" "StoreMigrationRow" @w.id
                     (if (= @config.kind "rename") (object/fromEntries [[@config.renameTo, @w.old], [@config.field, null]])
                       (if (= @config.kind "date") (object/fromEntries [[@config.field, (str/slice (str/concat "" (default @w.old "")) 0 10)]])
@@ -64,8 +99,8 @@ orbital StoreMigrationOrbital {
       MIGRATE { }
         @description "Internal: runOnBoot starts the conversion when the boot page opens."
         @tier "internal"
-      MIGRATED -> external { changed : number! }
-        @description "The conversion ran; `changed` is how many rows it wrote."
+      MIGRATED -> external { changed : number!  unmatched : number! }
+        @description "The conversion ran; `changed` is how many rows it wrote; `unmatched` is how many lookup rows found no single exact match and stayed unchanged (0 for the other kinds)."
       MIGRATION_FAILED -> external { error : string!  ids : [string]! }
         @description "Nothing was written: the read or write failed, the table is too big, or the named rows hold values the step cannot convert."
     }
@@ -78,6 +113,10 @@ orbital StoreMigrationOrbital {
         @description "Internal: store/sample's answer."
       SAMPLE_REFUSED { error : string }
         @description "Internal: store/sample refused the read."
+      TARGETS_SAMPLED { value : StoreSampleAnswer! }
+        @description "Internal: store/sample's answer for the lookup entity."
+      ROWS_SAMPLED { value : StoreSampleAnswer! }
+        @description "Internal: store/sample's answer for the migrated rows of a lookup."
       WRITTEN { completedCount : number }
         @description "Internal: the persist batch wrote the rows."
       WRITE_FAILED { error : string }
@@ -88,15 +127,18 @@ orbital StoreMigrationOrbital {
       field : string = ""
         @label "Field"
         @description "The stored field this migration converts."
-      kind : "map" | "date" | "rename" = map
+      kind : "map" | "date" | "rename" | "lookup" = map
         @label "Conversion"
-        @description "map: replace listed values; date: keep the date of a datetime text; rename: copy into `renameTo` and clear the field."
+        @description "map: replace listed values; date: keep the date of a datetime text; rename: copy into `renameTo` and clear the field; lookup: set `lookup.targetField` to the id of the `lookup.entity` row whose `lookup.matchField` equals the row's `lookup.sourceField`."
       values : [StoreMigrationPair] = []
         @label "Value map"
         @description "For map: each stored value and what it becomes."
       renameTo : string = ""
         @label "Rename to"
         @description "For rename: the field the value moves to."
+      lookup : StoreLookupSpec = { entity: "", matchField: "", sourceField: "", targetField: "" }
+        @label "Lookup"
+        @description "For lookup: the entity to read, the field of it that must equal the row's source field, and the row field to set to its id. Exact equality only; a row already holding a target, or with no single match, is left alone and counted unmatched."
       runOnBoot : boolean = false
         @label "Run on boot"
         @description "On: the conversion runs when the program's boot page opens, before any request is served; off: something sends MIGRATE."

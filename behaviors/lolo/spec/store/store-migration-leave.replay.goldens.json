@@ -372,6 +372,531 @@
      }
     }
    ]
+  },
+  {
+   "id": "the-lookup-migration-sets-the-client-id-on-a-matching-project",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupClient",
+          "instances": [
+           {
+            "id": "k1",
+            "name": "Aria Hotels"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupProject",
+          "instances": [
+           {
+            "id": "p1",
+            "clientRef": "Aria Hotels",
+            "clientId": null
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 2,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "targets",
+     "entity": {
+      "id": "m"
+     },
+     "event": "TARGETS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "k1"
+        },
+        {
+         "entity": "E",
+         "field": "name",
+         "value": "Aria Hotels"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "matching"
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "matching",
+     "entity": {
+      "id": "m"
+     },
+     "event": "ROWS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p1"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Aria Hotels"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": null
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 1,
+         "unmatched": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ProjectReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "PROJECT_ROW_STORED",
+        "payload": {
+         "clientId": "k1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-project-with-no-matching-client-stays-unset-and-is-counted",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupClient",
+          "instances": [
+           {
+            "id": "k1",
+            "name": "Aria Hotels"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupProject",
+          "instances": [
+           {
+            "id": "p1",
+            "clientRef": "Nobody Ltd",
+            "clientId": null
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 2,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "targets",
+     "entity": {
+      "id": "m"
+     },
+     "event": "TARGETS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "k1"
+        },
+        {
+         "entity": "E",
+         "field": "name",
+         "value": "Aria Hotels"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "matching"
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "matching",
+     "entity": {
+      "id": "m"
+     },
+     "event": "ROWS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p1"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Nobody Ltd"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": null
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0,
+         "unmatched": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ProjectReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "PROJECT_ROW_STORED",
+        "payload": {
+         "clientId": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-project-already-carrying-a-client-is-left-alone",
+   "steps": [
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupClient",
+          "instances": [
+           {
+            "id": "k1",
+            "name": "Aria Hotels"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 1,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "FixtureSeed",
+     "from": "reading",
+     "entity": {
+      "id": "seed"
+     },
+     "event": "SeedProgramRead",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "LookupProject",
+          "instances": [
+           {
+            "id": "p1",
+            "clientRef": "Aria Hotels",
+            "clientId": "k9"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "InstancesSeeded",
+        "payload": {
+         "written": 2,
+         "skipped": 0,
+         "failed": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "targets",
+     "entity": {
+      "id": "m"
+     },
+     "event": "TARGETS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "k1"
+        },
+        {
+         "entity": "E",
+         "field": "name",
+         "value": "Aria Hotels"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "matching"
+     }
+    },
+    {
+     "trait": "ProjectClientMigration",
+     "from": "matching",
+     "entity": {
+      "id": "m"
+     },
+     "event": "ROWS_SAMPLED",
+     "session": "s1",
+     "payload": {
+      "value": {
+       "cells": [
+        {
+         "entity": "E",
+         "field": "id",
+         "value": "p1"
+        },
+        {
+         "entity": "E",
+         "field": "clientRef",
+         "value": "Aria Hotels"
+        },
+        {
+         "entity": "E",
+         "field": "clientId",
+         "value": "k9"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MIGRATED",
+        "payload": {
+         "changed": 0,
+         "unmatched": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ProjectReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "PROJECT_ROW_STORED",
+        "payload": {
+         "clientId": "k9"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

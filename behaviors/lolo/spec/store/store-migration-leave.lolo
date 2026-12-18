@@ -41,6 +41,29 @@ orbital LeaveMigrations {
     instances [{ id: "k1" }]
   }
 
+  type ProjectRowsRead = Event { data : [LookupProject] } "The project rows read back after the lookup migration."
+
+  entity LookupClient [persistent: lookup_clients] {
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    name : string?
+    instances [{ id: "k1" }]
+  }
+
+  entity LookupProject [persistent: lookup_projects] {
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @create (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.program true) (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    clientRef : string?
+    clientId : string?
+    instances [{ id: "p1" }]
+  }
+
   trait LeaveStartMigration = Migration.traits.StoreMigration -> LeaveRequestRecord {
     config {
       field: "startDate"
@@ -64,6 +87,28 @@ orbital LeaveMigrations {
       kind: rename
       renameTo: "expirationDate"
       runOnBoot: true
+    }
+  }
+
+  trait ProjectClientMigration = Migration.traits.StoreMigration -> LookupProject {
+    config {
+      kind: lookup
+      lookup: { entity: "LookupClient", matchField: "name", sourceField: "clientRef", targetField: "clientId" }
+      runOnBoot: true
+    }
+  }
+
+  trait ProjectReadBack -> LookupProject {
+    state idle {
+      INIT -> idle
+      READ_BACK -> idle
+        (fetch LookupProject { limit: 1, emit: { success: ProjectRowsRead, failure: ReadBackFailed } })
+      ProjectRowsRead -> idle
+        (let ((row (array/nth (default ?data []) 0))) (emit PROJECT_ROW_STORED { clientId: @row.clientId }))
+      ReadBackFailed -> idle
+    }
+    emits {
+      PROJECT_ROW_STORED -> external { clientId : string? }
     }
   }
 
@@ -111,5 +156,5 @@ orbital LeaveMigrations {
 
   trait FixtureSeed = Seed.traits.SeedInstances {}
 
-  page boot as LeaveMigrationBoot -> FixtureSeed, LeaveReadBack, ChurnReadBack, ContractReadBack, LeaveStartMigration, ChurnReasonMigration, ContractEndsMigration
+  page boot as LeaveMigrationBoot -> FixtureSeed, LeaveReadBack, ChurnReadBack, ContractReadBack, ProjectReadBack, ProjectClientMigration, LeaveStartMigration, ChurnReasonMigration, ContractEndsMigration
 }
