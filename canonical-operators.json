@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-18T15:25:36.267Z",
+  "generated": "2026-12-18T17:07:11.353Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -179,6 +179,12 @@
     },
     "std-sched-read": {
       "description": "Pure reads of the scheduler the kernel runs on (EXEC-METAL-8)",
+      "target": [
+        "rust"
+      ]
+    },
+    "std-clock-read": {
+      "description": "Pure reads of the kernel clock: its armed deadlines and next wake (EXEC-METAL-9)",
       "target": [
         "rust"
       ]
@@ -8329,6 +8335,247 @@
       ],
       "examples": [
         "(cancel-call @entity.id)"
+      ],
+      "docsSource": "generated"
+    },
+    "clock/next": {
+      "category": "std-clock-read",
+      "minArity": 0,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "at": {
+            "kind": "union",
+            "of": [
+              "int",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          },
+          "key": {
+            "kind": "union",
+            "of": [
+              "string",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          }
+        }
+      },
+      "description": "The next instant the kernel will ask its host to wake it (the options' guest, the handle program/open answered or \"self\", names the kernel asked; grant clock: { \"introspect\": [read] }): at (epoch milliseconds) and key (the row's key), both null while nothing is armed or due. It is the first row of clock/table.",
+      "module": "clock",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "clock",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
+          },
+          "description": "Optional: { guest? }",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(clock/next) // => { at: 1767225600000, key: \"Beat.tick\" }"
+      ],
+      "docsSource": "generated"
+    },
+    "clock/submit": {
+      "category": "std-kernel",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": "void",
+      "description": "Run a list of clock commands in order as one ask, one completion and one journal entry (grant clock: { \"deadline\": [arm, cancel] }; EXEC-METAL-9). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"). arm { key, at, trait, event } puts one row on the kernel's one deadline table (EXEC-TICK-9: no second timer): at the epoch millisecond `at`, the kernel delivers `event` to `trait` as an ordinary dispatch in the session that armed it, once; the host still wakes only at the instant the kernel names (clock/next). A key armed again moves its row. It answers { armed, replaced }. cancel { key } takes the key's row off the table and answers { cancelled }; a key that is not armed is not-found. A grant is derived from a literal list: every command needs deadline; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
+      "module": "clock",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "answers": {
+              "kind": "array",
+              "of": {
+                "kind": "sexpr"
+              }
+            },
+            "failed": {
+              "kind": "union",
+              "of": [
+                "int",
+                {
+                  "kind": "literal",
+                  "value": null
+                }
+              ]
+            },
+            "key": "string"
+          },
+          "optional": [
+            "key"
+          ]
+        },
+        "failure": "os"
+      },
+      "grant": [
+        {
+          "kind": "clock",
+          "access": "arm",
+          "commands": 0
+        }
+      ],
+      "runsOn": "any",
+      "host": "kernel",
+      "params": [
+        {
+          "name": "commands",
+          "type": {
+            "kind": "array",
+            "of": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "object",
+                  "fields": {
+                    "arm": {
+                      "kind": "object",
+                      "fields": {
+                        "key": "string",
+                        "at": "number",
+                        "trait": "string",
+                        "event": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "cancel": {
+                      "kind": "object",
+                      "fields": {
+                        "key": "string",
+                        "guest": "string"
+                      },
+                      "optional": [
+                        "guest"
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "The commands, each a record with exactly one of arm, cancel"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional trailing options: { emit: { success, failure, key? } } routes the success payload and the { error, kind } failure; kind is one of denied, not-found, exists, invalid, io, timeout, unsupported, closed, borrowed",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(clock/submit [{\"arm\":{\"key\":\"nudge\",\"at\":1767225600000,\"trait\":\"Line\",\"event\":\"WORK\"}}] {\"emit\":{\"success\":\"SUBMITTED\",\"failure\":\"SUBMIT_REFUSED\"}})"
+      ],
+      "docsSource": "generated"
+    },
+    "clock/table": {
+      "category": "std-clock-read",
+      "minArity": 0,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "key": "string",
+            "at": "int",
+            "trait": "string",
+            "kind": "string"
+          }
+        }
+      },
+      "description": "Every row the kernel's one clock will fire, sorted by instant (the options' guest names the kernel asked; grant clock: { \"introspect\": [read] }): key (the row's key), at (epoch milliseconds), trait and kind: \"interval\" or \"cron\" for a declared tick, \"tick\" for an armed row of a declared deadline tick (EXEC-TICK-9), \"deadline\" for an event armed by clock/submit.",
+      "module": "clock",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "clock",
+          "access": "read"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
+          },
+          "description": "Optional: { guest? }",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(clock/table) // => [{ key: \"Beat.tick\", at: 1767225600000, trait: \"Beat\", kind: \"interval\" }]"
       ],
       "docsSource": "generated"
     },

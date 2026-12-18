@@ -31,6 +31,7 @@ export { MEM_OPERATORS } from './mem.js';
 export { KERNEL_OPERATORS } from './kernel.js';
 export { PROC_OPERATORS } from './proc.js';
 export { SCHED_OPERATORS } from './sched.js';
+export { CLOCK_OPERATORS } from './clock.js';
 export { FFI_OPERATORS } from './ffi.js';
 
 // Bytes module (pure binary operators)

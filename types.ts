@@ -42,6 +42,7 @@ export const OPERATOR_CATEGORIES = [
   'std-kernel-read',
   'std-proc-read',
   'std-sched-read',
+  'std-clock-read',
   'std-ffi',
   'std-gpu',
   'std-browser',
@@ -183,6 +184,8 @@ export type OsGrantNeed =
   | { kind: 'proc'; access: 'read' | 'create' | 'drop' | 'post' | 'take' | 'hold' | 'release' | 'monitor'; commands?: number }
   /** A sched grant: `read` needs the `introspect` target, the other kinds the `queue` target; `commands` is the argument index of a command list whose literal entries derive the requirements (sched/submit). */
   | { kind: 'sched'; access: 'read' | 'push' | 'take' | 'steal' | 'park' | 'unpark'; commands?: number }
+  /** A clock grant: `read` needs the `introspect` target, `arm` and `cancel` the `deadline` target; `commands` is the argument index of a command list whose literal entries derive the requirements (clock/submit). */
+  | { kind: 'clock'; access: 'read' | 'arm' | 'cancel'; commands?: number }
   | { kind: 'kernel'; access: 'call' | 'reorder' | 'read' | 'spawn' | 'step'; operator?: number; commands?: number }
   /** An ffi grant: the library (argument index) and symbol (argument index) must be a granted `ffi` pair. */
   | { kind: 'ffi'; library: number; symbol: number }
@@ -283,6 +286,7 @@ export const STD_MODULES = [
   'kernel',
   'proc',
   'sched',
+  'clock',
   'ffi',
   'gpu',
   'browser',
@@ -351,6 +355,7 @@ export const STD_OPERATOR_CATEGORIES = [
   'std-kernel-read',
   'std-proc-read',
   'std-sched-read',
+  'std-clock-read',
   'std-ffi',
   'std-gpu',
   'std-browser',

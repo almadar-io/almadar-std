@@ -9,7 +9,7 @@ import type { CanonicalOperatorEntry } from './canonical-table.js';
 
 export const OPERATOR_OPTIONS_RUST_PATH = 'orbital-rust/crates/orbital-core/crates/base/src/generated/operator_options.rs';
 
-const SCOPE = /^(program|kernel|behavior)\/|^(proc|sched)\/submit$/;
+const SCOPE = /^(program|kernel|behavior)\/|^(proc|sched|clock)\/submit$/;
 /** The fields the step takes off an effect's options record before the operator reads it (load_check `effect_options`). */
 const TAKEN_OFF = ['key', 'emit'];
 

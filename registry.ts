@@ -34,6 +34,7 @@ import { SIGNAL_OPERATORS } from './modules/signal.js';
 import { KERNEL_OPERATORS } from './modules/kernel.js';
 import { PROC_OPERATORS } from './modules/proc.js';
 import { SCHED_OPERATORS } from './modules/sched.js';
+import { CLOCK_OPERATORS } from './modules/clock.js';
 import { FFI_OPERATORS } from './modules/ffi.js';
 import { GPU_OPERATORS } from './modules/gpu.js';
 import { BROWSER_OPERATORS } from './modules/browser.js';
@@ -87,6 +88,7 @@ export const STD_OPERATORS: Record<string, StdOperatorMeta> = {
   ...KERNEL_OPERATORS,
   ...PROC_OPERATORS,
   ...SCHED_OPERATORS,
+  ...CLOCK_OPERATORS,
   ...FFI_OPERATORS,
   ...GPU_OPERATORS,
   ...BROWSER_OPERATORS,
@@ -156,6 +158,7 @@ export const STD_OPERATORS_BY_MODULE: Record<string, Record<string, StdOperatorM
   kernel: KERNEL_OPERATORS,
   proc: PROC_OPERATORS,
   sched: SCHED_OPERATORS,
+  clock: CLOCK_OPERATORS,
   ffi: FFI_OPERATORS,
   gpu: GPU_OPERATORS,
   browser: BROWSER_OPERATORS,
