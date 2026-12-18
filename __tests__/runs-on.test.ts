@@ -24,7 +24,7 @@ const OS_CLIENT = ['os/audio-in', 'os/video-decode', 'os/video-feed'];
 
 const MEM_EFFECTS = ['mem/submit'];
 const KERNEL_EFFECTS = ['kernel/submit'];
-const KERNEL_PURE = ['kernel/apply', 'kernel/frame', 'kernel/guards', 'kernel/stamp', 'kernel/step', 'kernel/worklist'];
+const KERNEL_PURE = ['kernel/apply', 'kernel/frame', 'kernel/guards', 'kernel/index', 'kernel/stamp', 'kernel/step', 'kernel/worklist'];
 const FFI_EFFECTS = ['ffi/call'];
 const GPU_EFFECTS = ['gpu/bind-group-create', 'gpu/buffer-create', 'gpu/device-close', 'gpu/device-open', 'gpu/pipeline-create', 'gpu/query-create', 'gpu/release', 'gpu/sampler-create', 'gpu/shader-create', 'gpu/submit', 'gpu/texture-create'];
 const MEM_PURE = ['mem/length', 'mem/read', 'mem/read-int', 'mem/read-uint'];

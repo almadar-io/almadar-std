@@ -8,7 +8,7 @@
 
 import type { OperatorTypeRef, OsGrantNeed, StdOperatorMeta } from '../types.js';
 import { arg, osEffect } from './os-common.js';
-import { BOOLEAN, INT, NUMBER, SEXPR, STRING, list, lit, nullable, shape, tv, union } from '../signature.js';
+import { BOOLEAN, INT, NUMBER, SEXPR, STRING, list, lit, mapOf, nullable, shape, tv, union } from '../signature.js';
 
 type KernelParam = NonNullable<StdOperatorMeta['params']>[number];
 
@@ -22,12 +22,12 @@ function kernelEffect(def: { grant: OsGrantNeed[]; description: string; params: 
   };
 }
 
-function kernelPure(def: { description: string; params: KernelParam[]; returnType: OperatorTypeRef; returnSemantics?: StdOperatorMeta['returnSemantics']; grant: OsGrantNeed[]; example: string }): StdOperatorMeta {
+function kernelPure(def: { description: string; params: KernelParam[]; returnType: OperatorTypeRef; returnSemantics?: StdOperatorMeta['returnSemantics']; grant: OsGrantNeed[]; example: string; minArity?: number }): StdOperatorMeta {
   return {
     module: 'kernel',
     category: 'std-kernel-read',
     evaluation: 'strict',
-    minArity: def.params.length,
+    minArity: def.minArity ?? def.params.length,
     maxArity: def.params.length,
     description: def.description,
     hasSideEffects: false,
@@ -47,6 +47,7 @@ const STEP_FIELDS = { trait: STRING, from: STRING, event: STRING, payload: SEXPR
 const STEP_OPTIONAL = ['from', 'event', 'payload', 'entity', 'entityId', 'now', 'entry', 'delivery', 'mount', 'emitter', 'tick', 'facts'];
 const STEP_ANSWER_FIELD = union(lit('fired'), lit('from'), lit('to'), lit('arm'), lit('before'), lit('entity'), lit('emits'), lit('effects'), lit('guards'), lit('failure'), lit('refused'), lit('asks'), lit('delivered'), lit('key'), lit('keyRefused'), lit('keyRequired'), lit('rejected'), lit('deliveryRejected'), lit('quiet'), lit('rendered'), lit('navigations'), lit('queue'), lit('repaints'), lit('owesHost'), lit('entryBefore'), lit('payload'), lit('trait'), lit('event'), lit('emitter'), lit('viewerGuarded'), lit('refusal'));
 const STEP_REQUEST = shape({ ...STEP_FIELDS, want: list(STEP_ANSWER_FIELD) }, [...STEP_OPTIONAL, 'want']);
+const INDEX_FIELD = union(lit('orbitals'), lit('initial'), lit('shares'));
 const COMMIT_REQUEST = shape({ ...STEP_FIELDS, leg: STRING, run: STRING, session: STRING, request: BOOLEAN, route: STRING }, [...STEP_OPTIONAL, 'leg', 'run', 'session', 'request', 'route']);
 
 const SUBMIT_COMMAND = union(
@@ -140,6 +141,17 @@ export const KERNEL_OPERATORS: Record<string, StdOperatorMeta> = {
     returnType: shape({ arm: nullable(INT), guards: list(shape({ arm: INT, passed: BOOLEAN })), failure: nullable(STRING) }),
     grant: STEP,
     example: '["kernel/guards", "@entity.guest", { "trait": "Src", "from": "idle", "event": "GO", "payload": { "v": 4 } }] // => { arm, guards, failure }',
+  }),
+  'kernel/index': kernelPure({
+    description: 'The program tables an open guest\'s loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { "guest": [step] }, the guest the handle program/open answered, or "self"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, "" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is "$shared::<Entity>" and intrinsic the entity\'s @intrinsic field names). The options\' want (a list of orbitals, initial, shares) answers only those fields, an unknown name being refused; without it every field is answered. A pure read: nothing is stepped and the guest is left as it was.',
+    params: [
+      arg('guest', STRING, 'The guest handle program/open answered, or "self"'),
+      arg('options', shape({ want: list(INDEX_FIELD) }, ['want']), 'Optional: { want } projecting the answer\'s fields', true),
+    ],
+    returnType: shape({ orbitals: mapOf(STRING, STRING), initial: mapOf(STRING, STRING), shares: mapOf(STRING, shape({ key: STRING, intrinsic: list(STRING) })) }, ['orbitals', 'initial', 'shares']),
+    grant: STEP,
+    minArity: 1,
+    example: '["kernel/index", "@entity.guest", { "want": ["initial"] }] // => { initial }',
   }),
   'kernel/submit': kernelEffect({
     grant: [{ kind: 'kernel', access: 'step', commands: 1 }],

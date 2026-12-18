@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-18T10:46:36.827Z",
+  "generated": "2026-12-18T13:02:52.259Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -14003,6 +14003,102 @@
       ],
       "examples": [
         "(kernel/guards @entity.guest {\"trait\":\"Src\",\"from\":\"idle\",\"event\":\"GO\",\"payload\":{\"v\":4}}) // => { arm, guards, failure }"
+      ],
+      "docsSource": "generated"
+    },
+    "kernel/index": {
+      "category": "std-kernel-read",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "orbitals": {
+            "kind": "map",
+            "key": "string",
+            "value": "string"
+          },
+          "initial": {
+            "kind": "map",
+            "key": "string",
+            "value": "string"
+          },
+          "shares": {
+            "kind": "map",
+            "key": "string",
+            "value": {
+              "kind": "object",
+              "fields": {
+                "key": "string",
+                "intrinsic": {
+                  "kind": "array",
+                  "of": "string"
+                }
+              }
+            }
+          }
+        },
+        "optional": [
+          "orbitals",
+          "initial",
+          "shares"
+        ]
+      },
+      "description": "The program tables an open guest's loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { \"guest\": [step] }, the guest the handle program/open answered, or \"self\"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, \"\" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is \"$shared::<Entity>\" and intrinsic the entity's @intrinsic field names). The options' want (a list of orbitals, initial, shares) answers only those fields, an unknown name being refused; without it every field is answered. A pure read: nothing is stepped and the guest is left as it was.",
+      "module": "kernel",
+      "visual": {
+        "form": "block"
+      },
+      "grant": [
+        {
+          "kind": "kernel",
+          "access": "step"
+        }
+      ],
+      "host": "kernel",
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "guest",
+          "type": "string",
+          "description": "The guest handle program/open answered, or \"self\""
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "want": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "orbitals"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "initial"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "shares"
+                    }
+                  ]
+                }
+              }
+            },
+            "optional": [
+              "want"
+            ]
+          },
+          "description": "Optional: { want } projecting the answer's fields",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(kernel/index @entity.guest {\"want\":[\"initial\"]}) // => { initial }"
       ],
       "docsSource": "generated"
     },
