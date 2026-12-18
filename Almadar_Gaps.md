@@ -193,7 +193,12 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-732** [mechanical] — line-up-flat (P-092 proof game) reports a draw as GAME_RESULT lost (score 0) because the shared game menu has no draw screen; the std game menu/result atom needs a draw outcome. Owner: almadar-std game result atom. Reproduce: play line-up-flat to a full board. Prevention rung: none (non-structural).
   Severity: low. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-734`
+- **G-STD-734** [mechanical] — std-mod-queue has no Rasm view, so the forum Rasm organism cannot paint the moderation queue (a Rasm view is in progress, 2026-12-18). almadar-std. Reproduce: compose std-mod-queue in a forum Rasm organism and render on a Rasm host. Prevention rung: (3) the Rasm render probe.
+  Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
+- **G-STD-735** [mechanical] — (Moved from G-BEHAVIORS-367 on 2026-12-18; trait identity belongs to the std lint.) `ORB_EMIT_UNROUTED_TO_HANDLER` conflates two same-named traits in one orbital: friday-invoice's InvoicePaymentFormModel / InvoicePaymentForm pair sits beside std accounting's same-named pair (Accounting.InvoicesOrbital), and the lint reports the Model's MODAL_SCENE as unrouted to every modal view (8 findings). Friday renamed its pair (FridayInvoicePaymentForm*) as a workaround. Owner: almadar-std `std-orb-fired-events` / `std-orb-lint-composed-wiring` (trait identity is taken by name, not by orbital and name). Reproduce: compose two orbitals that each declare a trait pair with the same names and `orb validate`. Prevention rung: (2) `orb validate` (the rule itself).
+  Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: yes (orb validate rule).
+
+Next code: `G-STD-736`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
