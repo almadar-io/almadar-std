@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T7 gate: the .lolo kernel answers as the native kernel (P-044). Every std replay-goldens case is played on both kernels
-# (`orb goldens --parity`), and the cases where they differ are ratcheted against scripts/gates/known-failures/kernel-parity.txt.
+# (`orb goldens --parity`, each file bounded by T7_FILE_TIMEOUT seconds, default 300, a hang recorded as #TIMEOUT), and the cases where they differ are ratcheted against scripts/gates/known-failures/kernel-parity.txt.
 # A change to either kernel that makes a case differ fails here until the other kernel follows or the line is ledgered.
 set -u
 . "$(dirname "$0")/ratchet.sh"
@@ -18,9 +18,12 @@ if [ "$count" -eq 0 ]; then
   exit 2
 fi
 for f in $files; do
-  out=$($ORB goldens --parity "$f" 2>/dev/null)
+  out=$(timeout "${T7_FILE_TIMEOUT:-300}" $ORB goldens --parity "$f" 2>/dev/null)
+  code=$?
   printf '%s\n' "$out" | awk -v f="$f" '/^fail  /{ sub(/^fail  /, ""); print f "#" $0 }' >> "$obs"
-  if ! printf '%s\n' "$out" | grep -qE '^(pass|fail|skip)  '; then
+  if [ "$code" -eq 124 ]; then
+    echo "$f#TIMEOUT" >> "$obs"
+  elif ! printf '%s\n' "$out" | grep -qE '^(pass|fail|skip)  '; then
     echo "$f#FILE" >> "$obs"
   fi
 done
