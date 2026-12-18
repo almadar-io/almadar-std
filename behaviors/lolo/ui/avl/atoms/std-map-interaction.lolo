@@ -56,6 +56,8 @@ orbital MapInteractionOrbital {
     expanded : [string] = []
     viewport : MapViewport = { x: 0, y: 0, zoom: 1 }
     touched : boolean @description "The reader panned or zoomed, so a new layout keeps their view instead of fitting it." = false
+    focusGroup : string @description "A group just opened: the next accepted layout answer frames its region." = ""
+    refit : boolean @description "A group just closed: the next accepted layout answer fits the whole map again." = false
     width : number @description "The view's width in world units at zoom 1, from MAP_RESIZE." = 0
     height : number = 0
     hover : MapPeek = { id: "" }
@@ -145,7 +147,20 @@ orbital MapInteractionOrbital {
         (set @entity.extentH ?height)
         (set @entity.positions (array/reduce ?positions {} (fn acc p (object/set @acc @p.id { x: @p.x, y: @p.y }))))
         (set @entity.regions ?regions)
-        (when (and (not @entity.touched) (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0)) (emit MAP_FIT {}))
+        (let (
+            (fg (array/find ?regions (fn g (= @g.group @entity.focusGroup))))
+          )
+          (if (and (!= @entity.focusGroup "") (!= @fg null) (> @entity.width 0) (> @entity.height 0))
+            (let (
+                (z (math/clamp (math/min (/ (- @entity.width (* 2 @config.fitPadding)) (math/max 1 @fg.w)) (/ (- @entity.height (* 2 @config.fitPadding)) (math/max 1 @fg.h))) @config.zoomMin (math/min @config.zoomMax @config.fitZoomMax)))
+              )
+              (do (set @entity.viewport { x: (- (+ @fg.x (/ @fg.w 2)) (default (/ (/ @entity.width 2) @z) 0)), y: (- (+ @fg.y (/ @fg.h 2)) (default (/ (/ @entity.height 2) @z) 0)), zoom: @z })
+                  (set @entity.touched true)
+                  (set @entity.focusGroup "")))
+            (if @entity.refit
+              (do (set @entity.refit false)
+                  (when (and (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0)) (emit MAP_FIT {})))
+              (when (and (not @entity.touched) (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0)) (emit MAP_FIT {})))))
         (emit MAP_DIRTY {})
 
       MAP_MENU_ITEMS -> ready
@@ -195,7 +210,7 @@ orbital MapInteractionOrbital {
       MAP_PAINT -> ready when (and @entity.viewOnly (!= @entity.scene null))
         (set @entity.dirty false)
         (set @entity.viewOnly false)
-        (emit MAP_SCENE { scene: (object/merge @entity.scene { viewport: @entity.viewport }) })
+        (let ((out (object/merge @entity.scene { viewport: @entity.viewport }))) (do (set @entity.scene @out) (emit MAP_SCENE { scene: @out })))
 
       MAP_PAINT -> ready
         (set @entity.dirty false)
@@ -330,7 +345,7 @@ orbital MapInteractionOrbital {
           (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
         (set @entity.press { type: "ground", id: "", x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
         (set @entity.touched true)
-        (set @entity.viewport { x: (+ @entity.viewport.x (- @entity.press.x ?x)), y: (+ @entity.viewport.y (- @entity.press.y ?y)), zoom: @entity.viewport.zoom })
+        (set @entity.viewport { x: (+ ?view.x (- @entity.press.x ?x)), y: (+ ?view.y (- @entity.press.y ?y)), zoom: @entity.viewport.zoom })
         (when (not @entity.dirty) (set @entity.viewOnly true))
         (set @entity.dirty true)
 
@@ -488,6 +503,7 @@ orbital MapInteractionOrbital {
 
       MAP_TOGGLE -> ready when (not (array/includes @entity.expanded ?group))
         (set @entity.expanded (array/append @entity.expanded ?group))
+        (when @config.focusOnToggle (set @entity.focusGroup ?group))
         (set @entity.ghosts (array/filter @entity.ghosts (fn g (!= @g.group ?group))))
         (set @entity.ghostRegions (array/filter @entity.ghostRegions (fn g (!= @g.group ?group))))
         (set @entity.glides (let ((gp (object/get @entity.pinned ?group (object/get @entity.positions ?group { x: 0, y: 0 }))))
@@ -501,6 +517,7 @@ orbital MapInteractionOrbital {
 
       MAP_TOGGLE -> ready when (array/includes @entity.expanded ?group)
         (set @entity.expanded (array/removeItem @entity.expanded ?group))
+        (when @config.focusOnToggle (do (set @entity.refit true) (set @entity.focusGroup "")))
         (set @entity.ghosts (array/concat @entity.ghosts (array/map (array/filter @entity.shown (fn n (= @n.group ?group))) (fn n
           (let ((p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 }))))
             { id: @n.id, kind: @n.kind, group: @n.group, label: @n.label, tone: @n.tone, badges: @n.badges, icon: @n.icon, iconTone: @n.iconTone, x: @p.x, y: @p.y,
@@ -520,9 +537,12 @@ orbital MapInteractionOrbital {
       MAP_ZOOM -> ready
         (set @entity.touched true)
         (let (
-            (z (math/clamp (* @entity.viewport.zoom ?factor) @config.zoomMin @config.zoomMax))
+            (av ?view)
           )
-          (set @entity.viewport { x: (- ?x (* (- ?x @entity.viewport.x) (default (/ @entity.viewport.zoom @z) 1))), y: (- ?y (* (- ?y @entity.viewport.y) (default (/ @entity.viewport.zoom @z) 1))), zoom: @z }))
+          (let (
+              (z (math/clamp (* @av.zoom ?factor) @config.zoomMin @config.zoomMax))
+            )
+            (set @entity.viewport { x: (- ?x (* (- ?x @av.x) (default (/ @av.zoom @z) 1))), y: (- ?y (* (- ?y @av.y) (default (/ @av.zoom @z) 1))), zoom: @z })))
         (when (not @entity.dirty) (set @entity.viewOnly true))
         (set @entity.dirty true)
 
@@ -664,13 +684,14 @@ orbital MapInteractionOrbital {
         target : MapTarget!
         x : number!
         y : number!
+        view : MapViewport!
         shift : boolean
         alt : boolean
         ctrl : boolean
         meta : boolean
         touch : boolean
       }
-        @description "A pointer phase in world units with the target the view hit-tested under it. Down starts a press; moves past dragSlop drag a node, pull a thread from a handle, pan the ground or lasso (Shift on the ground, or hold then drag on touch); up finishes it; hold and context open the radial menu on a node; double expands a group or opens a node."
+        @description "A pointer phase in world units, converted with the viewport in view (the one the view drew) with the target the view hit-tested under it. Down starts a press; moves past dragSlop drag a node, pull a thread from a handle, pan the ground or lasso (Shift on the ground, or hold then drag on touch); up finishes it; hold and context open the radial menu on a node; double expands a group or opens a node."
         @tier "presentation"
       MAP_KEY {
         key : string!
@@ -685,8 +706,9 @@ orbital MapInteractionOrbital {
         factor : number!
         x : number!
         y : number!
+        view : MapViewport!
       }
-        @description "Wheel or pinch: the zoom multiplies by factor about the world point x, y, within zoomMin and zoomMax."
+        @description "Wheel or pinch: the zoom multiplies by factor about the world point x, y, converted with the viewport in view (the one the view drew), within zoomMin and zoomMax."
         @tier "presentation"
       MAP_PAN {
         dx : number!
@@ -883,6 +905,10 @@ orbital MapInteractionOrbital {
       fitPadding : number = 48
         @label "Fit padding"
         @description "World units kept free around the map when it is fitted."
+        @tier "presentation"
+      focusOnToggle : boolean = false
+        @label "Frame an opened group"
+        @description "On, opening a group frames its region after the next layout and closing one fits the whole map again; off, the view stays where the reader left it."
         @tier "presentation"
     }
   }

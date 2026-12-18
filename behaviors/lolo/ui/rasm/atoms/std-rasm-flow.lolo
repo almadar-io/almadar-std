@@ -210,15 +210,15 @@ orbital RasmFlowOrbital {
           (let ((n (array/find @sc.nodes (fn m (= @m.id @nid)))))
             (when (!= @n null)
               (do
-                (emit MAP_POINTER { phase: "down", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, shift: false, alt: false, ctrl: false, meta: false, touch: false })
-                (emit MAP_POINTER { phase: "up", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
+                (emit MAP_POINTER { phase: "down", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, view: @sc.viewport, shift: false, alt: false, ctrl: false, meta: false, touch: false })
+                (emit MAP_POINTER { phase: "up", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, view: @sc.viewport, shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
       RASM_ACTIVATE -> ready when (and (!= @entity.scene null) (str/startsWith ?id (str/concat @config.id ":region:")))
         (let ((sc (as @entity.scene MapScene)) (gid (str/slice ?id (+ (str/len @config.id) 8))))
           (let ((g (array/find @sc.regions (fn q (= @q.group @gid)))))
             (when (!= @g null)
               (do
-                (emit MAP_POINTER { phase: "down", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), shift: false, alt: false, ctrl: false, meta: false, touch: false })
-                (emit MAP_POINTER { phase: "up", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
+                (emit MAP_POINTER { phase: "down", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), view: @sc.viewport, shift: false, alt: false, ctrl: false, meta: false, touch: false })
+                (emit MAP_POINTER { phase: "up", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), view: @sc.viewport, shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
       RASM_ACTIVATE -> ready when (or (array/some @config.nodes (fn nd (= (str/concat @config.id ":n:" @nd.id) ?id))) (array/includes [(str/concat @config.id ":c:in") (str/concat @config.id ":c:out") (str/concat @config.id ":c:fit") (str/concat @config.id ":c:play") (str/concat @config.id ":c:pause")] ?id))
         (emit FLOW_PRESSED { id: ?id })
       RASM_ACTIVATE -> ready when (not (or (array/some @config.nodes (fn nd (= (str/concat @config.id ":n:" @nd.id) ?id))) (array/includes [(str/concat @config.id ":c:in") (str/concat @config.id ":c:out") (str/concat @config.id ":c:fit") (str/concat @config.id ":c:play") (str/concat @config.id ":c:pause")] ?id)))
@@ -266,7 +266,8 @@ orbital RasmFlowOrbital {
           (emit MAP_ZOOM {
             factor: (if (default ?zoom false) (math/clamp (math/pow 2 (/ (- 0 ?dy) @config.zoomWheelPx)) (/ 1 @config.zoomStep) @config.zoomStep) (if (< ?dy 0) @config.zoomStep (/ 1 @config.zoomStep))),
             x: (+ @sc.viewport.x (default (/ (- ?x @r.x) @sc.viewport.zoom) 0)),
-            y: (+ @sc.viewport.y (default (/ (- ?y @r.y) @sc.viewport.zoom) 0)) }))
+            y: (+ @sc.viewport.y (default (/ (- ?y @r.y) @sc.viewport.zoom) 0)),
+            view: @sc.viewport }))
       RASM_WHEEL -> ready when (and (!= ?dy 0) (or (= ?target (str/concat @config.id ":bg")) (and (default ?zoom false) (array/some @config.nodes (fn n (= ?target (str/concat @config.id ":n:" @n.id)))))))
         (emit FLOW_ZOOM { factor: (if (default ?zoom false) (math/clamp (math/pow 2 (/ (- 0 ?dy) @config.zoomWheelPx)) (/ 1 @config.zoomStep) @config.zoomStep) (if (< ?dy 0) @config.zoomStep (/ 1 @config.zoomStep))), x: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (- ?x @r.x)), y: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (- ?y @r.y)) })
       RASM_WHEEL -> ready when (not (and (!= ?dy 0) (or (= ?target (str/concat @config.id ":bg")) (and (default ?zoom false) (array/some @config.nodes (fn n (= ?target (str/concat @config.id ":n:" @n.id))))))))
@@ -572,6 +573,7 @@ orbital RasmFlowOrbital {
                 target: (default (as { type: (if (= @kn "node") (if (array/some @sc.nodes (fn n (and (= @n.id @tid) (= @n.kind "group")))) "group" "node") (if (= @kn "region") "group" @kn)), id: @tid } MapTarget) { type: "ground", id: "" }),
                 x: (+ @sc.viewport.x (default (/ (- ?x @r.x) @sc.viewport.zoom) 0)),
                 y: (+ @sc.viewport.y (default (/ (- ?y @r.y) @sc.viewport.zoom) 0)),
+                view: @sc.viewport,
                 shift: (default ?shift false),
                 alt: (default ?alt false),
                 ctrl: (default ?ctrl false),
@@ -590,7 +592,7 @@ orbital RasmFlowOrbital {
         (let ((sc (as @entity.scene MapScene)) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (a (array/nth ?touches 0)) (b (array/nth ?touches 1)))
           (let ((dist (math/sqrt (+ (* (- @b.x @a.x) (- @b.x @a.x)) (* (- @b.y @a.y) (- @b.y @a.y))))) (cx (/ (+ @a.x @b.x) 2)) (cy (/ (+ @a.y @b.y) 2)))
             (do
-              (emit MAP_ZOOM { factor: (default (/ @dist (math/max 1 @entity.pinchDist)) 1), x: (+ @sc.viewport.x (default (/ (- @cx @r.x) @sc.viewport.zoom) 0)), y: (+ @sc.viewport.y (default (/ (- @cy @r.y) @sc.viewport.zoom) 0)) })
+              (emit MAP_ZOOM { factor: (default (/ @dist (math/max 1 @entity.pinchDist)) 1), x: (+ @sc.viewport.x (default (/ (- @cx @r.x) @sc.viewport.zoom) 0)), y: (+ @sc.viewport.y (default (/ (- @cy @r.y) @sc.viewport.zoom) 0)), view: @sc.viewport })
               (emit MAP_PAN { dx: (default (/ (- @entity.pinchX @cx) @sc.viewport.zoom) 0), dy: (default (/ (- @entity.pinchY @cy) @sc.viewport.zoom) 0) })
               (set @entity.pinchDist @dist)
               (set @entity.pinchX @cx)
@@ -632,6 +634,7 @@ orbital RasmFlowOrbital {
         target : MapTarget!
         x : number!
         y : number!
+        view : MapViewport!
         shift : boolean
         alt : boolean
         ctrl : boolean
@@ -653,6 +656,7 @@ orbital RasmFlowOrbital {
         factor : number!
         x : number!
         y : number!
+        view : MapViewport!
       }
         @description "The wheel or a two-finger pinch: zoom by a factor about a world point."
         @tier "primary"
