@@ -1,0 +1,86 @@
+app std-gltf-read-probe [
+  version: "2.0.0",
+  stdio: [out],
+  sys: [self-signal],
+  fs: { cwd: ".orbital/**": [read] },
+  description: "std-gltf-read-probe — reads .orbital/retarget/ual.glb through std-gltf-read on INIT, prints `gltf <tag> nodes <n> skins <n> animations <n> accessors <n>`, decodes the input and output accessors of the first animation's first sampler and prints `gltf decoded <index> count <n> components <n> first <v> ...`, or `gltf failed <message>`, then ends its own process. Run it with `orb run`."
+]
+;; @capabilities "print the node, skin and animation counts and decoded accessor values of a .glb model"
+
+uses Gltf from "std/behaviors/std-gltf-read"
+
+type GltfNode = { name : string?, mesh : number?, skin : number?, children : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type GltfSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type GltfTarget = { node : number?, path : string! }
+type GltfChannel = { sampler : number!, target : GltfTarget! }
+type GltfSampler = { input : number!, output : number!, interpolation : string? }
+type GltfAnimation = { name : string?, channels : [GltfChannel]!, samplers : [GltfSampler]! }
+type GltfValues = { index : number!, count : number!, components : number!, values : [number]! }
+
+orbital GltfProbeOrbital {
+  entity GltfProbeRun [runtime] {
+    id : string!
+  }
+
+  trait GltfProbe -> GltfProbeRun {
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+        (emit PROBE_READ { tag: "ual", path: ".orbital/retarget/ual.glb" })
+      PROBE_DONE -> waiting
+        (os/stdout-write (bytes/from-string (str/concat "gltf " ?tag " nodes " (array/len ?nodes) " skins " (array/len ?skins) " animations " (array/len ?animations) " accessors " ?accessorCount "\n")))
+        (emit PROBE_DECODE { tag: ?tag, accessors: (list (default (object/get (default (array/first (default (object/get (default (array/first ?animations) { channels: [], samplers: [] }) "samplers") [])) { input: 0, output: 0 }) "input") 0) (default (object/get (default (array/first (default (object/get (default (array/first ?animations) { channels: [], samplers: [] }) "samplers") [])) { input: 0, output: 0 }) "output") 0)) })
+      PROBE_VALUES -> done
+        (os/stdout-write (bytes/from-string (str/concat "gltf decoded " (str/join (array/map ?accessors (fn a (str/concat @a.index " count " @a.count " components " @a.components " first " (str/join (array/slice @a.values 0 4) " ") " | "))) "") "\n")))
+        (os/pid { key: "self", emit: { success: PROBE_PID, failure: PROBE_END_FAILED } })
+      PROBE_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "gltf failed " ?message "\n")))
+        (os/pid { key: "self", emit: { success: PROBE_PID, failure: PROBE_END_FAILED } })
+    }
+
+    state done {
+      INIT -> done
+      PROBE_DONE -> done
+      PROBE_VALUES -> done
+      PROBE_FAILED -> done
+      PROBE_PID -> done
+        (os/kill ?pid "TERM" { key: "self", emit: { success: PROBE_ENDING, failure: PROBE_END_FAILED } })
+      PROBE_ENDING -> done
+      PROBE_END_FAILED -> done
+        (os/stdout-write (bytes/from-string (str/concat "gltf probe could not end its process: " ?error "\n")))
+    }
+
+    emits {
+      PROBE_READ -> internal { tag : string!, path : string! }
+      PROBE_DECODE -> internal { tag : string!, accessors : [number]! }
+    }
+
+    listens {
+      ProbeRead.GltfRead.GLTF_READ_DONE -> PROBE_DONE
+      PROBE_DONE {
+        tag : string!
+        nodes : [GltfNode]!
+        skins : [GltfSkin]!
+        animations : [GltfAnimation]!
+        accessorCount : number!
+      }
+      ProbeRead.GltfRead.GLTF_DECODE_DONE -> PROBE_VALUES
+      PROBE_VALUES { tag : string!, accessors : [GltfValues]! }
+      ProbeRead.GltfRead.GLTF_READ_FAILED -> PROBE_FAILED
+      PROBE_FAILED { tag : string!, message : string! }
+      PROBE_PID { pid : number!, key : string }
+      PROBE_ENDING { key : string }
+      PROBE_END_FAILED { error : string!, kind : string!, key : string }
+    }
+  }
+
+  page boot as GltfProbePage -> GltfProbe
+}
+
+orbital ProbeRead = Gltf.orbitals.GltfOrbital {
+  listens {
+    GltfProbeOrbital.GltfProbe.PROBE_READ -> GltfRead.GLTF_READ
+    GltfProbeOrbital.GltfProbe.PROBE_DECODE -> GltfRead.GLTF_DECODE
+  }
+}

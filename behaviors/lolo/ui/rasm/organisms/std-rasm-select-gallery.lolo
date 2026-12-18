@@ -1,0 +1,199 @@
+app std-rasm-select-gallery [
+  locales: [en, ar, sl],
+  version: "0.1.0",
+  description: "std-rasm-select — a dropdown on the Rasm canvas. A pressable trigger shows the current option's label; pressing it opens an anchored overlay below the trigger holding a list of the options with the current one marked selected. Choosing a row closes the overlay, updates the trigger label and emits RASM_SELECTED { id, value }; a press on the scrim or Escape closes it with no change. RASM_SELECT_SET { id, value } sets the value from outside. Options are { value, label } with literal labels."
+]
+
+uses ThemeAtom from "std/behaviors/std-rasm-theme"
+uses TrendAtom from "std/behaviors/std-rasm-trend"
+uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses FocusAtom from "std/behaviors/std-rasm-focus"
+uses AnchorAtom from "std/behaviors/std-rasm-anchor"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses ListAtom from "std/behaviors/std-rasm-list"
+uses SelectAtom from "std/behaviors/std-rasm-select"
+
+orbital RasmSelectDemo {
+  entity RasmSelectDemoView [runtime] {
+    id : string!
+  }
+
+  trait Select = SelectAtom.traits.RasmSelect {
+    config {
+      id: "select"
+      options: [{ value: "a", label: "Apple" }, { value: "b", label: "Banana" }, { value: "c", label: "Cherry" }]
+      value: "a"
+      triggerId: "select-trigger"
+      overlayId: "select-overlay"
+      listId: "select-list"
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Trigger.RASM_SELECT_OPEN_PRESSED -> RASM_SELECT_OPEN_PRESSED
+      Rows.RASM_SELECT_ROW_PICKED -> RASM_SELECT_ROW_PICKED
+      Overlay.RASM_OVERLAY_DISMISSED -> RASM_OVERLAY_DISMISSED
+    }
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_BOOT -> RASM_BOOT
+      Trend.RASM_TREND -> RASM_TREND
+    }
+  }
+
+  trait Trend = TrendAtom.traits.RasmTrend {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 360
+      height: 320
+      rootChild: "select-root"
+      rootRect: { x: 0, y: 0, w: 360, h: 320 }
+      fill: true
+      margin: 24
+      align: "center"
+    }
+    listens {
+      Root.RASM_PLACE -> RASM_PLACE
+      Root.RASM_ORIGIN -> RASM_ORIGIN
+      Root.RASM_EXTENT -> RASM_EXTENT
+      Anchor.RASM_PLACE -> RASM_PLACE
+      Overlay.RASM_PLACE -> RASM_PLACE
+      Theme.RASM_THEME -> RASM_THEME
+      Root.RASM_PAINT -> RASM_PAINT
+      Trigger.RASM_PAINT -> RASM_PAINT
+      Overlay.RASM_PAINT -> RASM_PAINT
+      Rows.RASM_PAINT -> RASM_PAINT
+      Rows.RASM_EXTENT -> RASM_EXTENT
+      Overlay.RASM_VISIBLE -> RASM_VISIBLE
+      Surface.RASM_RESIZE -> RASM_RESIZE
+    }
+  }
+
+  trait Root = StackAtom.traits.RasmStack {
+    config {
+      id: "select-root"
+      axis: "vertical"
+      gap: 0
+      padding: 24
+      look: ""
+      z: 1
+      children: [{ id: "select-trigger", size: "fixed", main: 44 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Rows.RASM_EXTENT -> RASM_EXTENT
+    }
+  }
+
+  trait Trigger = PressAtom.traits.RasmPressable {
+    config {
+      id: "select-trigger"
+      label: "select"
+      intent: "secondary"
+      action: RASM_SELECT_OPEN_PRESSED
+      order: 1
+      z: 2
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Root.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Select.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait Overlay = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "select-overlay"
+      placement: "anchor"
+      anchor: "select-trigger"
+      side: "below"
+      width: 280
+      height: 224
+      padding: 4
+      content: "select-list"
+      contents: ["select-list"]
+      surfaceWidth: 360
+      surfaceHeight: 320
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_KEYPRESS -> RASM_KEYPRESS
+      Select.RASM_OVERLAY_OPEN -> RASM_OVERLAY_OPEN
+      Select.RASM_OVERLAY_CLOSE -> RASM_OVERLAY_CLOSE
+      Anchor.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Rows = ListAtom.traits.RasmList {
+    config {
+      id: "select-list"
+      rowH: 44
+      padding: 12
+      z: 102
+      order: 2
+      action: RASM_SELECT_ROW_PICKED
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Overlay.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      Select.RASM_LIST_ROWS -> RASM_LIST_ROWS
+    }
+  }
+
+  trait Focus = FocusAtom.traits.RasmFocus {
+    config {
+      order: ["select-trigger"]
+    }
+    listens {
+      Surface.RASM_HIDDEN -> RASM_HIDDEN
+      Surface.RASM_KEY -> RASM_KEY
+      Surface.RASM_ACCESS -> RASM_ACCESS
+      Overlay.RASM_FOCUS_TRAP -> RASM_FOCUS_TRAP
+      Overlay.RASM_FOCUS_RELEASE -> RASM_FOCUS_RELEASE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait Anchor = AnchorAtom.traits.RasmAnchor {
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Root.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Overlay.RASM_ANCHOR -> RASM_ANCHOR
+    }
+  }
+
+  page "/rasm-select" as RasmSelectPage -> Theme, Trend, Surface, Root, Trigger, Overlay, Rows, Focus, Anchor, Select
+}

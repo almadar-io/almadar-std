@@ -44,6 +44,7 @@ orbital BrowseItemOrbital {
     browsePage : number @intrinsic @description "The page the list shows." = 1
     browseTotalCount : number @intrinsic @description "Rows the list's filter matches, across every page." = 0
     browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
+    columnHeaders : Map string string @intrinsic @description "The column headers the last SET_COLUMN_HEADERS carried, by column key; empty when none was sent, so each column keeps its configured header." = {}
     browseParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
 
@@ -90,6 +91,8 @@ orbital BrowseItemOrbital {
     initial: loading
 
     state loading {
+      SET_COLUMN_HEADERS -> loading
+        (set @entity.columnHeaders ?headers)
       INIT -> loading when (and (validate/required @config.parentField) (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "nothing"))
         (set @entity.browsePage 1)
         (set @entity.browseParentId "")
@@ -99,7 +102,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseParentId (default ?id @entity.browseParentId))
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -112,7 +115,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseParentId ?value)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -121,7 +124,7 @@ orbital BrowseItemOrbital {
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
         (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" @entity.browseParentId), rows: ?data }))
-        (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { phase: "loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoadFailed -> error
         (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: ?error })
     }
@@ -133,7 +136,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseParentId (default ?id @entity.browseParentId))
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -146,7 +149,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseParentId ?value)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -157,7 +160,7 @@ orbital BrowseItemOrbital {
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower ?searchTerm)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower ?searchTerm)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -174,7 +177,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage 1)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower @entity.browseTerm))) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (if (= @config.searchField null) false (str/includes (str/lower (default (object/get @entity @config.searchField) "")) (str/lower @entity.browseTerm))) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation)))))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -184,7 +187,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage 1)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?value "") (= (object/get @entity ?field) ?value)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= ?value "") (= (object/get @entity ?field) ?value)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -194,17 +197,27 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
           offset: (* (- ?page 1) @config.pageSize)
         })
+      SET_COLUMN_HEADERS -> browsing
+        (set @entity.columnHeaders ?headers)
+        (fetch BrowseItem {
+          emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
+          filter: (and (and (or (= @config.parentField null) (and (= @entity.browseParentId "") (= @config.whenUnscoped "everything")) (and (or (!= @entity.browseParentId "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) @entity.browseParentId))) (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          include: @config.include
+          limit: @config.pageSize
+          orderBy: @config.orderBy
+          offset: (* (- @entity.browsePage 1) @config.pageSize)
+        })
       BROWSE_RESHOW -> browsing
         (emit BROWSE_SCENE { phase: "reshown", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
+        (emit BROWSE_SCENE { phase: "loaded", columnHeaders: @entity.columnHeaders, data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       ;; A refetch keeps the populated body on screen; only the failure
       ;; itself has to reach the user.
       BrowseItemLoadFailed -> browsing
@@ -212,12 +225,14 @@ orbital BrowseItemOrbital {
     }
 
     state error {
+      SET_COLUMN_HEADERS -> error
+        (set @entity.columnHeaders ?headers)
       SET_SCOPE -> loading
         (set @entity.browsePage 1)
         (set @entity.browseParentId ?value)
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= ?value "") (= @config.whenUnscoped "everything")) (and (or (!= ?value "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) ?value))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -228,7 +243,7 @@ orbital BrowseItemOrbital {
         (set @entity.browseParentId (default ?id @entity.browseParentId))
         (fetch BrowseItem {
           emit: { failure: BrowseItemLoadFailed, success: BrowseItemLoaded }
-          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue)) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
+          filter: (and (and (or (= @config.parentField null) (and (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "everything")) (and (or (!= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "parentless")) (= (object/get @entity @config.parentField) (default ?id @entity.browseParentId)))) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.initialFilterField null) (= (object/get @entity @config.initialFilterField) @config.initialFilterValue)))) (or (= @config.matchField null) (= (object/get @entity @config.matchField) @config.matchValue)) (or (= @config.excludeMatchField null) (if (> (array/len @config.excludeMatchValues) 0) (not (array/includes @config.excludeMatchValues (object/get @entity @config.excludeMatchField))) (!= (object/get @entity @config.excludeMatchField) @config.excludeMatchValue))) (or (= @config.excludeOwnField null) (!= (object/get @entity @config.excludeOwnField) @user.id)))
           include: @config.include
           limit: @config.pageSize
           orderBy: @config.orderBy
@@ -269,6 +284,7 @@ orbital BrowseItemOrbital {
         kept : boolean!
         keptKey : string!
         error : string
+        columnHeaders : Map string string
       }
         @description "The list changed: opening (first load, draw the kept copy or a skeleton), reopening (a reload, keep the rows), loaded (the rows of this page, the filter total and the page count), failed (the first load failed, with the error) or reshown (the master-detail record closed); with the parent id, whether a kept copy is kept and its key."
         @tier "presentation"
@@ -312,6 +328,12 @@ orbital BrowseItemOrbital {
       }
         @description "Triggers a data grid page refresh."
         @synonyms "reload, refresh, update, paginate"
+        @tier "domain"
+      SET_COLUMN_HEADERS {
+        headers : Map string string!
+      }
+        @description "Renames table columns by key: each entry's value replaces the header of the configured column with that key, columns without an entry keep their configured header. The list redraws from the current page; the headers stay until the next SET_COLUMN_HEADERS."
+        @synonyms "rename columns, column labels, data-driven headers"
         @tier "domain"
       BROWSE_RESHOW {
       }
@@ -384,6 +406,11 @@ orbital BrowseItemOrbital {
         @label "What value leaves a row out?"
         @description "The value excludeMatchField must not equal. Ignored while excludeMatchField is blank."
         @synonyms "left out value, hidden kind"
+        @tier "policy"
+      excludeMatchValues : [string] = []
+        @label "Which values leave a row out?"
+        @description "Several values excludeMatchField must not equal: a row whose field holds any of them is left out on every fetch. When non-empty it is used instead of excludeMatchValue. Ignored while excludeMatchField is blank."
+        @synonyms "left out values, hidden kinds, not in, except any of"
         @tier "policy"
       excludeOwnField : field @entity
         @label "Leave out records the signed-in user raised?"
@@ -577,6 +604,7 @@ orbital BrowseItemOrbital {
         kept : boolean!
         keptKey : string!
         error : string
+        columnHeaders : Map string string
       }
         @description "The scene to draw."
         @tier "presentation"
@@ -912,7 +940,7 @@ orbital BrowseItemOrbital {
           type: stack
         }), {
           children: [{
-            columns: @config.columns
+            columns: (let ((hs : Map string string (default ?columnHeaders {}))) (array/map @config.columns (fn c (if (object/has @hs @c.key) (object/merge @c { header: (object/get @hs @c.key) }) @c))))
             mobileCard: (as @config.mobileCard MobileCardSpec)
             entity: (array/map ?data (fn row (array/reduce @config.columns @row (fn (acc col) (if (= (array/len (object/get @col keys [])) 0) @acc (object/set @acc (object/get @col key) (str/join (array/filter (array/map (object/get @col keys []) (fn k (default (as (object/get @row @k "") string) ""))) (fn v (!= @v ""))) (default (object/get @col separator) " › "))))))))
             itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))

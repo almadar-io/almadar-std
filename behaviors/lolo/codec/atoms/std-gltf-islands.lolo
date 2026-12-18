@@ -1,0 +1,142 @@
+app std-gltf-islands [
+  version: "1.0.0",
+  description: "std-gltf-islands — drops the small disconnected pieces of a binary glTF (.glb) mesh, in .lolo. GLTF_ISLANDS { tag, data } reads the index accessor (uint16 or uint32) and the POSITION accessor (float32 VEC3) of mesh 0, primitive 0, joins the vertices of every triangle in a union-find (label propagation with pointer jumping over sorted hook proposals), also joins vertices whose positions are equal when rounded to 1e-5 (meshes split vertices at UV seams), and keeps only the largest connected component by triangle count. Every triangle outside it is made degenerate in place (all three indices set to its first index), so the bytes are otherwise unchanged and nothing is laid out again. Answers GLTF_ISLANDS_DONE { tag, data, kept, dropped } (triangles) or GLTF_ISLANDS_FAILED { tag, message } for a bad header or chunk, a missing POSITION or index accessor, an index type other than uint16 or uint32, a mode other than triangles or an accessor running past the BIN chunk. Why: Hunyuan3D meshes carry stray ground-shadow fragments under the feet, and the SkinTokens rigger fails to name a humanoid skeleton when they are present (0 of 11 seeds succeeded with them; a seed succeeded once they were removed). Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+]
+;; @capabilities "remove small disconnected fragments from a .glb mesh, keep the largest connected piece"
+
+type GiAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, count : number!, type : string! }
+type GiBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number? }
+type GiPrim = { attributes : Map string number, indices : number?, mode : number? }
+type GiMesh = { primitives : [GiPrim]! }
+type GiDoc = { accessors : [GiAccessor]?, bufferViews : [GiBufferView]?, meshes : [GiMesh]? }
+type GiKey = { k : number! }
+type GiKeyed = { v : number!, k : string! }
+
+orbital GiOrbital {
+  entity GiRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    data : bytes @description "The whole .glb file." = ""
+    doc : GiDoc?
+    prim : GiPrim = { attributes: {} }
+    jsonLen : number = 0
+    binStart : number = 0
+    posAcc : GiAccessor = { componentType: 0, count: 0, type: "" }
+    idxAcc : GiAccessor = { componentType: 0, count: 0, type: "" }
+    posBv : GiBufferView = { buffer: 0, byteLength: 0 }
+    idxBv : GiBufferView = { buffer: 0, byteLength: 0 }
+    idxW : number = 0
+    idxBase : number = 0
+    idxCount : number = 0
+    posBase : number = 0
+    posStride : number = 12
+    vertCount : number = 0
+    triCount : number = 0
+    idx : [number] = []
+    pq : [number] = []
+    order : [GiKeyed] = []
+    hooks : [GiKey] = []
+    edges : [number] = []
+    lab : [number] = []
+    tl : [number] = []
+    best : number = -1
+    kept : number = 0
+    err : string = ""
+  }
+
+  trait GltfIslands -> @rebindable GiRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_ISLANDS -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.err "")
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.binStart (+ 28 @entity.jsonLen))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GiDoc))
+        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
+        (emit GI_CHECKED { })
+      GI_CHECKED -> idle when (!= @entity.err "")
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_CHECKED -> idle when (= @entity.err "")
+        (set @entity.prim (default (array/nth (default (object/get (default (array/nth (default @entity.doc.meshes []) 0) { primitives: [] }) "primitives") []) 0) { attributes: {} }))
+        (set @entity.posAcc (default (array/nth (default @entity.doc.accessors []) (default (object/get (default @entity.prim.attributes {}) "POSITION") -1)) { componentType: 0, count: 0, type: "" }))
+        (set @entity.idxAcc (default (array/nth (default @entity.doc.accessors []) (default @entity.prim.indices -1)) { componentType: 0, count: 0, type: "" }))
+        (set @entity.posBv (default (array/nth (default @entity.doc.bufferViews []) (default @entity.posAcc.bufferView -1)) { buffer: 0, byteLength: 0 }))
+        (set @entity.idxBv (default (array/nth (default @entity.doc.bufferViews []) (default @entity.idxAcc.bufferView -1)) { buffer: 0, byteLength: 0 }))
+        (set @entity.idxW (if (= @entity.idxAcc.componentType 5123) 2 (if (= @entity.idxAcc.componentType 5125) 4 0)))
+        (set @entity.idxCount @entity.idxAcc.count)
+        (set @entity.vertCount @entity.posAcc.count)
+        (set @entity.triCount (math/floor (/ @entity.idxCount 3)))
+        (set @entity.idxBase (+ @entity.binStart (default @entity.idxBv.byteOffset 0) (default @entity.idxAcc.byteOffset 0)))
+        (set @entity.posBase (+ @entity.binStart (default @entity.posBv.byteOffset 0) (default @entity.posAcc.byteOffset 0)))
+        (set @entity.posStride (default @entity.posBv.byteStride 12))
+        (set @entity.err (if (= (default (object/get (default @entity.prim.attributes {}) "POSITION") -1) -1) "glb: mesh 0 primitive 0 has no POSITION" (if (= (default @entity.prim.indices -1) -1) "glb: mesh 0 primitive 0 has no indices" (if (!= (default @entity.prim.mode 4) 4) "glb: primitive is not triangles" (if (!= @entity.posAcc.componentType 5126) "glb: POSITION is not float32" (if (!= @entity.posAcc.type "VEC3") "glb: POSITION is not VEC3" (if (= @entity.idxW 0) "glb: indices are not uint16 or uint32" (if (!= (math/mod @entity.idxCount 3) 0) "glb: index count is not a multiple of 3" (if (or (< @entity.vertCount 1) (>= @entity.vertCount 67108864)) "glb: vertex count is out of range" (if (or (= (default @entity.posAcc.bufferView -1) -1) (= (default @entity.idxAcc.bufferView -1) -1)) "glb: an accessor has no bufferView" (if (or (> (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12) (bytes/length @entity.data)) (> (+ @entity.idxBase (* @entity.idxCount @entity.idxW)) (bytes/length @entity.data))) "glb: an accessor runs past the BIN chunk" "")))))))))))
+        (emit GI_PLANNED { })
+      GI_PLANNED -> idle when (!= @entity.err "")
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_PLANNED -> idle when (= @entity.err "")
+        (set @entity.idx (let ((region (bytes/slice @entity.data @entity.idxBase (+ @entity.idxBase (* @entity.idxCount @entity.idxW))))) (array/map (array/range 0 @entity.idxCount) (fn i (default (bytes/read-uint @region (* @i @entity.idxW) @entity.idxW "le") 0)))))
+        (set @entity.err (if (array/some @entity.idx (fn i (>= @i @entity.vertCount))) "glb: an index is past the vertex count" ""))
+        (emit GI_READ { })
+      GI_READ -> idle when (!= @entity.err "")
+        (emit GLTF_ISLANDS_FAILED { tag: @entity.tag, message: @entity.err })
+      GI_READ -> idle when (= @entity.err "")
+        (set @entity.pq (let ((region (bytes/slice @entity.data @entity.posBase (+ @entity.posBase (* (- @entity.vertCount 1) @entity.posStride) 12)))) (array/map (array/range 0 (* 3 @entity.vertCount)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @entity.posStride) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (+ 0 (math/round (* 100000 (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))))))))))
+        (set @entity.order (array/sort (array/map (array/range 0 @entity.vertCount) (fn v { v: @v, k: (str/concat (default (array/nth @entity.pq (* 3 @v)) 0) "," (default (array/nth @entity.pq (+ 1 (* 3 @v))) 0) "," (default (array/nth @entity.pq (+ 2 (* 3 @v))) 0)) })) "k" "asc"))
+        (set @entity.edges (array/concat (array/flatten (array/map (array/range 0 @entity.triCount) (fn t (let ((a (default (array/nth @entity.idx (* 3 @t)) 0)) (b (default (array/nth @entity.idx (+ 1 (* 3 @t))) 0)) (c (default (array/nth @entity.idx (+ 2 (* 3 @t))) 0))) [(+ (* @a 67108864) @b) (+ (* @b 67108864) @c)])))) (array/map (array/filter (array/range 1 @entity.vertCount) (fn i (let ((o (default (array/nth @entity.order @i) { v: 0, k: "" })) (q (default (array/nth @entity.order (- @i 1)) { v: 0, k: "-" }))) (= @o.k @q.k)))) (fn i (let ((o (default (array/nth @entity.order @i) { v: 0, k: "" })) (q (default (array/nth @entity.order (- @i 1)) { v: 0, k: "" }))) (+ (* @q.v 67108864) @o.v))))))
+        (set @entity.lab (array/range 0 @entity.vertCount))
+        (emit GI_ROUND { })
+      GI_ROUND -> idle
+        (set @entity.edges (array/filter @entity.edges (fn e (!= (default (array/nth @entity.lab (math/floor (/ @e 67108864))) 0) (default (array/nth @entity.lab (math/mod @e 67108864)) 0)))))
+        (emit GI_ROUNDED { })
+      GI_ROUNDED -> idle when (> (array/len @entity.edges) 0)
+        (set @entity.hooks (array/sort (array/concat (array/map @entity.edges (fn e (let ((ra (default (array/nth @entity.lab (math/floor (/ @e 67108864))) 0)) (rb (default (array/nth @entity.lab (math/mod @e 67108864)) 0))) { k: (+ (* (math/max @ra @rb) 67108864) (math/min @ra @rb)) }))) (array/map (array/range 0 @entity.vertCount) (fn v { k: (+ (* @v 67108864) (default (array/nth @entity.lab @v) 0)) }))) "k" "asc"))
+        (set @entity.lab (let ((hooked (array/map (array/filter (array/range 0 (array/len @entity.hooks)) (fn i (let ((o (default (array/nth @entity.hooks @i) { k: 0 })) (q (default (array/nth @entity.hooks (math/max 0 (- @i 1))) { k: -1 }))) (or (= @i 0) (!= (math/floor (/ @o.k 67108864)) (math/floor (/ @q.k 67108864))))))) (fn i (let ((o (default (array/nth @entity.hooks @i) { k: 0 }))) (math/mod @o.k 67108864)))))) (array/map @hooked (fn p (default (array/nth @hooked @p) 0)))))
+        (emit GI_ROUND { })
+      GI_ROUNDED -> idle when (= (array/len @entity.edges) 0)
+        (set @entity.tl (array/map (array/range 0 @entity.triCount) (fn t (default (array/nth @entity.lab (default (array/nth @entity.idx (* 3 @t)) 0)) 0))))
+        (set @entity.best (array/reduce (array/unique @entity.tl) -1 (fn acc l (if (> (array/count @entity.tl (fn x (= @x @l))) (array/count @entity.tl (fn x (= @x @acc)))) @l @acc))))
+        (set @entity.kept (array/count @entity.tl (fn x (= @x @entity.best))))
+        (emit GI_RESOLVED { })
+      GI_RESOLVED -> idle
+        (emit GLTF_ISLANDS_DONE { tag: @entity.tag, data: (bytes/concat [(bytes/slice @entity.data 0 @entity.idxBase) (bytes/concat (array/map (array/range 0 @entity.triCount) (fn t (if (= (default (array/nth @entity.tl @t) 0) @entity.best) (bytes/slice @entity.data (+ @entity.idxBase (* 3 @t @entity.idxW)) (+ @entity.idxBase (* 3 (+ @t 1) @entity.idxW))) (let ((w (default (bytes/write-uint (default (array/nth @entity.idx (* 3 @t)) 0) @entity.idxW "le") (bytes/from-string "")))) (bytes/concat [@w @w @w])))))) (bytes/slice @entity.data (+ @entity.idxBase (* @entity.idxCount @entity.idxW)))]), kept: @entity.kept, dropped: (- @entity.triCount @entity.kept) })
+    }
+
+    emits {
+      GLTF_ISLANDS_DONE -> external {
+        tag : string!
+        data : bytes!
+        kept : number!
+        dropped : number!
+      }
+        @description "The glb with every triangle outside the largest connected piece made degenerate; kept and dropped count triangles."
+        @tier "primary"
+      GLTF_ISLANDS_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The file could not be read or its mesh is not an indexed float32 triangle mesh."
+        @tier "primary"
+      GI_CHECKED -> internal { }
+      GI_PLANNED -> internal { }
+      GI_READ -> internal { }
+      GI_ROUND -> internal { }
+      GI_ROUNDED -> internal { }
+      GI_RESOLVED -> internal { }
+    }
+
+    listens {
+      GLTF_ISLANDS {
+        tag : string!
+        data : bytes!
+      }
+        @description "Drop the small disconnected pieces of mesh 0 primitive 0 of this .glb."
+        @synonyms "remove floating fragments, keep largest connected component, mesh cleanup, stray geometry"
+    }
+  }
+
+  page boot as GltfIslandsPage -> GltfIslands
+}

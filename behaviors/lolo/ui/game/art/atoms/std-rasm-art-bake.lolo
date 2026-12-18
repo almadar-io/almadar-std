@@ -52,8 +52,8 @@ orbital RasmArtBakeOrbital {
         (let ((baked : [string] (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))
           (if (>= @entity.terrainAt (array/len @config.terrains))
             (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] })
-            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })))
-              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @sh.frames @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @sh.frames) (fn f { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @f @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), 1, 0, 0, @config.bleed, 0, 0, 0] } }))))))) }))))
+            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (nf : number (array/len @config.facings)) (cols : number (if (> @nf 0) (+ @nf 1) @sh.frames)))
+              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @cols @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @cols) (fn f (let ((fr : number (if (> @nf 0) (if (< @f @nf) 0 1) @f)) (face : number (if (> @nf 0) (if (< @f @nf) (default (array/nth @config.facings @f) 0) @config.walkFacing) 1))) { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @fr @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), @face, 0, 0, @config.bleed, 0, 0, 0] } })))))))) }))))
     }
 
     emits {
@@ -100,6 +100,14 @@ orbital RasmArtBakeOrbital {
       states : [string] = ["idle", "walk", "attack", "hit", "death", "jump"]
         @label "Board states"
         @description "The board's states knob, in its order: a row's state is drawn with its index here as px.a.x, as the board's actor does."
+        @tier "presentation"
+      facings : [number] = []
+        @label "Facings"
+        @description "Facing indexes, one cell each per state row, then one extra cell at walkFacing on frame 1, so a bake audit can compare how the kind turns; empty paints the kit sheet frames as before."
+        @tier "presentation"
+      walkFacing : number = 2
+        @label "Walk facing"
+        @description "The facing index of the extra walking-frame cell the facings layout ends each row with."
         @tier "presentation"
       bleed : number = 1.5
         @label "Art bleed"

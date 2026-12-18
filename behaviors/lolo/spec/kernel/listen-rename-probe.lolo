@@ -1,0 +1,58 @@
+app listen-rename-probe [
+  version: "1.0.0",
+  description: "A listen that renames a sibling trait's event and maps its payload (A.PICKED -> CHOSEN with { clip: ?value }) delivers it."
+]
+
+orbital ListenRenameOrbital {
+  entity Slot [runtime] {
+    id : string!
+    clip : string = ""
+  }
+
+  trait Picker -> Slot [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GO -> idle
+        (emit PICKED { id: "clip", value: @payload.value })
+    }
+
+    emits {
+      PICKED -> external {
+        id : string!
+        value : string!
+      }
+    }
+
+    listens {
+      GO {
+        value : string!
+      }
+    }
+  }
+
+  trait Board -> Slot [optimistic] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CHOSEN -> ready
+        (set @entity.clip @payload.clip)
+        (emit BUILT { clip: @entity.clip })
+    }
+
+    emits {
+      BUILT -> external {
+        clip : string!
+      }
+    }
+
+    listens {
+      Picker.PICKED -> CHOSEN with { clip: ?value }
+      CHOSEN {
+        clip : string!
+      }
+    }
+  }
+}

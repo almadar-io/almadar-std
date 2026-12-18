@@ -2155,6 +2155,71 @@
           }
         }
       ]
+    },
+    {
+      "id": "inv-01 a page with allowed roles shows loading, not denied, while the viewer's role is still unread",
+      "note": "INV-01 (Friday QA 2026-12-18): a slow identity read flashed the access-denied page on Settings for the owner",
+      "config": {
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": ""
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.type": "loading-state"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "inv-01 control a known role outside the allowed roles is still denied",
+      "note": "control: once the role is known, a viewer outside allowedRoles sees the denial",
+      "config": {
+        "allowedRoles": [
+          "owner"
+        ],
+        "viewerRole": "team_member"
+      },
+      "steps": [
+        {
+          "trait": "AppLayout",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.type": "empty-state",
+                  "children.0.children.0.children.0.icon": "lock"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
     }
   ]
 }

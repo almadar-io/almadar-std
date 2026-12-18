@@ -1,0 +1,127 @@
+app std-rasm-select [
+  version: "0.1.0",
+  description: "std-rasm-select — the state of a Rasm dropdown. It holds the chosen value and whether the options are open. Its trigger press (RASM_SELECT_OPEN_PRESSED) sends the options to the list `listId` as RASM_LIST_ROWS with the current value marked selected and opens the overlay `overlayId`; a row pick (RASM_SELECT_ROW_PICKED) closes it, sets the trigger `triggerId` label with RASM_PRESS_SET and emits RASM_SELECTED { id, value }; RASM_OVERLAY_DISMISSED closes it with no change. RASM_SELECT_SET { id, value } sets the value from outside. Options are { value, label } with literal labels."
+]
+
+type RasmSelectOption = { value : string!, label : string! }
+type RasmSelectRow = { id : string!, title : string!, selected : boolean }
+
+orbital RasmSelectOrbital {
+  entity RasmSelectRun [runtime] {
+    id : string!
+    value : string @description "The value of the chosen option." = ""
+  }
+
+  trait RasmSelect -> RasmSelectRun [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (set @entity.value @config.value)
+      RASM_BOOT -> closed
+        (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value @entity.value))) { value: "", label: "" }))) @cur.label) })
+      RASM_SELECT_OPEN_PRESSED -> open
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @config.options (fn opt { id: @opt.value, title: @opt.label, selected: (= @opt.value @entity.value) })) })
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+      RASM_SELECT_SET -> closed when (= ?id @config.id)
+        (set @entity.value ?value)
+        (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?value))) { value: "", label: "" }))) @cur.label) })
+      RASM_SELECT_SET -> closed when (!= ?id @config.id)
+    }
+
+    state open {
+      INIT -> open
+        (set @entity.value @config.value)
+      RASM_BOOT -> open
+      RASM_SELECT_ROW_PICKED -> closed
+        (set @entity.value ?id)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+        (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?id))) { value: "", label: "" }))) @cur.label) })
+        (emit RASM_SELECTED { id: @config.id, value: ?id })
+      RASM_OVERLAY_DISMISSED -> closed
+      RASM_SELECT_SET -> open when (= ?id @config.id)
+        (set @entity.value ?value)
+        (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?value))) { value: "", label: "" }))) @cur.label) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @config.options (fn opt { id: @opt.value, title: @opt.label, selected: (= @opt.value ?value) })) })
+      RASM_SELECT_SET -> open when (!= ?id @config.id)
+    }
+
+    emits {
+      RASM_PRESS_SET -> external {
+        id : string!
+        label : string
+      }
+        @description "Set the trigger's label to the chosen option's label."
+        @tier "domain"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmSelectRow]!
+      }
+        @description "The option rows for the list, the current value marked selected."
+        @tier "domain"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Open the options overlay."
+        @tier "domain"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Close the options overlay after a choice."
+        @tier "domain"
+      RASM_SELECTED -> external {
+        id : string!
+        value : string!
+      }
+        @description "An option was chosen: the select's id and the chosen value."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "The surface booted: paint the current option's label on the trigger."
+        @tier "domain"
+      RASM_SELECT_OPEN_PRESSED { }
+        @description "The trigger was pressed: open the options."
+        @tier "domain"
+      RASM_SELECT_ROW_PICKED { index : number!  id : string!  text : string }
+        @description "An option row was chosen."
+        @tier "domain"
+      RASM_OVERLAY_DISMISSED { id : string!  reason : "scrim" | "escape"! }
+        @description "The overlay closed itself on a scrim press or Escape: no change."
+        @tier "domain"
+      RASM_SELECT_SET { id : string!  value : string! }
+        @description "Set the value of the select with this id from outside."
+        @tier "primary"
+    }
+
+    config {
+      id : string = "select"
+        @label "Id"
+        @description "The select's id: RASM_SELECT_SET names it and RASM_SELECTED carries it."
+        @tier "domain"
+      options : [RasmSelectOption] = []
+        @label "Options"
+        @description "The options in order, each a value and its literal label."
+        @tier "domain"
+      value : string = ""
+        @label "Value"
+        @description "The initially selected value."
+        @tier "domain"
+      triggerId : string = "select-trigger"
+        @label "Trigger id"
+        @description "The id of the pressable whose label shows the chosen option."
+        @tier "domain"
+      overlayId : string = "select-overlay"
+        @label "Overlay id"
+        @description "The id of the overlay that holds the options."
+        @tier "domain"
+      listId : string = "select-list"
+        @label "List id"
+        @description "The id of the list that shows the option rows."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmSelectStart -> RasmSelect
+}

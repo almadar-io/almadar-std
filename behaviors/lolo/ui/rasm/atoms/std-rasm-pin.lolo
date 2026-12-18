@@ -15,6 +15,7 @@ orbital RasmPinOrbital {
     dir : "ltr" | "rtl" @description "The surface's reading direction." = "ltr"
     viewH : number @description "The surface height RASM_RESIZE reported, 0 before it did." = 0
     variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured size." = ""
+    measuredH : number @description "The height the measured child stack reported through RASM_EXTENT, 0 before it did." = 0
   }
 
   trait RasmPin -> RasmPinRun [client] {
@@ -37,10 +38,14 @@ orbital RasmPinOrbital {
         (set @entity.variant (default (array/find ?chain (fn n (object/has @config.variants @n))) ""))
         (emit PIN_PLACE { })
       RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
-      PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0)))
-        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin))) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @config.inset)))))
-          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if (= (= @entity.dir "rtl") (= @config.side "end")) (+ @r.x (+ @cm @config.inset)) (- (+ @r.x @r.w) (+ @w (+ @cm @config.inset)))), y: (if (= @config.edge "bottom") (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] }))))
-      PIN_PLACE -> ready when (not (and @config.enabled (!= @entity.rect null) (or (= @config.edge "top") (> @entity.viewH 0))))
+      RASM_EXTENT -> ready when (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH))
+        (set @entity.measuredH ?h)
+        (emit PIN_PLACE { })
+      RASM_EXTENT -> ready when (not (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH)))
+      PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (not (let ((c @config.corner)) (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom"))))) (> @entity.viewH 0)))
+        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch0 (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin)) (c @config.corner)) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @config.inset)))) (ch (if (and (!= @config.measureId "") (> @entity.measuredH 0)) @entity.measuredH @ch0)) (bot (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom")))) (isEnd (if (= @c "") (= @config.side "end") (or (= @c "tr") (= @c "br")))) (mid (or (= @c "top") (= @c "bottom"))))
+          (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if @mid (+ @r.x (/ (- @r.w @w) 2)) (if (= (= @entity.dir "rtl") @isEnd) (+ @r.x (+ @cm @config.inset)) (- (+ @r.x @r.w) (+ @w (+ @cm @config.inset))))), y: (if @bot (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: @w, h: @ch } }] }))))
+      PIN_PLACE -> ready when (not (and @config.enabled (!= @entity.rect null) (or (not (let ((c @config.corner)) (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom"))))) (> @entity.viewH 0))))
     }
 
     emits {
@@ -58,6 +63,8 @@ orbital RasmPinOrbital {
         @description "The surface's reading direction: the pinned corner follows the reading end."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the anchor's rect when it is placed and place the child."
+      RASM_EXTENT { id : string!  w : number!  h : number!  n : number }
+        @description "The child stack's reported extent: with measureId set, its height is the pinned child's height."
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the surface height: a bottom-edge child sits that far down from the anchor's top."
       RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
@@ -93,9 +100,17 @@ orbital RasmPinOrbital {
         @label "Side"
         @description "Which top corner: the reading end (right under ltr, left under rtl) or the reading start, for a logo that leads the page."
         @tier "presentation"
+      corner : "" | "tl" | "tr" | "bl" | "br" | "top" | "bottom" = ""
+        @label "Corner"
+        @description "Where the child sits in the anchor: tl and bl at the reading start, tr and br at the reading end (RTL mirrors them), top and bottom centred on the top or bottom edge of the view. Empty takes `edge` and `side`. The anchor rect stays `anchor`."
+        @tier "presentation"
+      measureId : string = ""
+        @label "Measure id"
+        @description "The id of the pinned child stack whose RASM_EXTENT height sizes the child; width and height stay the fallback until it reports."
+        @tier "presentation"
       margin : number = 12
         @label "Margin"
-        @description "The space in px between the anchor's top and end edges and the child."
+        @description "The safe-area inset in px between the anchor's edges and the child."
         @tier "presentation"
       inset : number = 0
         @label "Inset"

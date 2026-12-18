@@ -7,6 +7,7 @@ app std-art-bake-driver [
 
 type PageAxNode = { id : string!, parent : string?, role : string!, name : string!, ignored : boolean! }
 type PageRect = { x : number!, y : number!, width : number!, height : number! }
+type AuditRow = { kind : string!, state : string!, distinct : number!, empty : boolean! }
 type StorageKey = { key : string!, size : number!, lastModified : number! }
 
 orbital ArtBakeDriverOrbital {
@@ -20,6 +21,9 @@ orbital ArtBakeDriverOrbital {
     tappedAt : string @description "The page's tap count when the driver last tapped it; the page has moved once its status node shows another." = ""
     step : string @description "The step the bake stopped at, when it failed." = ""
     error : string @description "Why it failed; empty when it finished." = ""
+    auditAt : number @description "The audit shot in flight: cell index, the last one the blank." = 0
+    auditShots : [string] @description "The base64 of each audit shot of the sheet in flight." = []
+    auditRows : [AuditRow] @description "Every audited kind and state this run." = []
   }
 
   trait ArtBakeDriver -> ArtBakeDriverRun {
@@ -32,6 +36,7 @@ orbital ArtBakeDriverOrbital {
         (set @entity.waits 0)
         (set @entity.step "")
         (set @entity.error "")
+        (set @entity.auditRows [])
         (set @entity.stored [])
         (emit STORAGE_LIST { prefix: @config.keyPrefix, maxKeys: 1000, continuationToken: "" })
     }
@@ -53,7 +58,7 @@ orbital ArtBakeDriverOrbital {
     state starting {
       INIT -> starting
       CHROME_READY -> sizing
-        (emit PAGE_VIEWPORT { key: "bake", width: @config.width, height: @config.height, deviceScaleFactor: 1, mobile: false, textZoom: 1 })
+        (emit PAGE_VIEWPORT { key: "bake", width: @config.width, height: (if @config.audit (+ @config.height @config.cellH) @config.height), deviceScaleFactor: 1, mobile: false, textZoom: 1 })
       CHROME_FAILED -> reporting
         (set @entity.step "chrome")
         (set @entity.error ?message)
@@ -132,13 +137,36 @@ orbital ArtBakeDriverOrbital {
 
     state uploading {
       INIT -> uploading
-      STORAGE_UPLOADED -> tapping
+      STORAGE_UPLOADED -> tapping when (not @config.audit)
         (set @entity.baked (+ @entity.baked 1))
         (set @entity.stored (array/concat @entity.stored [?key]))
         (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      STORAGE_UPLOADED -> auditing when @config.audit
+        (set @entity.baked (+ @entity.baked 1))
+        (set @entity.stored (array/concat @entity.stored [?key]))
+        (set @entity.auditAt 0)
+        (set @entity.auditShots [])
+        (let ((c : PageRect { x: 0, y: 0, width: @config.cellW, height: @config.cellH })) (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
       STORAGE_FAILED -> reporting
         (set @entity.step "upload")
         (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
+    state auditing {
+      INIT -> auditing
+      PAGE_SCREENSHOT_TAKEN -> auditing when (< @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
+        (set @entity.auditShots (array/concat @entity.auditShots [(bytes/to-base64 ?png)]))
+        (set @entity.auditAt (+ @entity.auditAt 1))
+        (let ((n : number (+ @config.auditFacings 1)) (j : number (+ @entity.auditAt 0)) (c : PageRect (if (>= @j (* (array/len @config.auditStates) @n)) { x: 0, y: @config.height, width: @config.cellW, height: @config.cellH } { x: (* (- @j (* (math/floor (/ @j @n)) @n)) @config.cellW), y: (* (math/floor (/ @j @n)) @config.cellH), width: @config.cellW, height: @config.cellH })))
+          (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
+      PAGE_SCREENSHOT_TAKEN -> tapping when (>= @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
+        (let ((n : number (+ @config.auditFacings 1)) (all : [string] (array/concat @entity.auditShots [(bytes/to-base64 ?png)])) (kind : string (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label))))
+          (set @entity.auditRows (array/concat @entity.auditRows (array/map (array/range 0 (array/len @config.auditStates)) (fn r (let ((cells : [string] (array/slice @all (* @r @n) (* (+ @r 1) @n)))) { kind: @kind, state: (default (array/nth @config.auditStates @r) ""), distinct: (array/len (array/unique @cells)), empty: (array/some @cells (fn c (= @c (default (array/last @all) "")))) }))))))
+        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      PAGE_FAILED -> reporting
+        (set @entity.step "audit")
+        (set @entity.error ?error)
         (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
     }
 
@@ -154,12 +182,18 @@ orbital ArtBakeDriverOrbital {
 
     state reporting {
       INIT -> reporting
-      BAKE_DIR_READY -> reporting
-        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: (= @entity.error ""), baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
+      BAKE_DIR_READY -> reporting when (and @config.audit @config.auditFail (= @entity.error "") (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0))
+        (set @entity.step "audit")
+        (set @entity.error (str/concat "bake audit failed: " (str/join (array/map (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) (fn a (str/concat @a.kind "/" @a.state " distinct=" @a.distinct " empty=" @a.empty))) ", ")))
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: false, baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
+      BAKE_DIR_READY -> reporting when (not (and @config.audit @config.auditFail (= @entity.error "") (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0)))
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: (= @entity.error ""), baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
       BAKE_WRITTEN -> stopping when (= @entity.error "")
+        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
         (emit BAKE_DONE { baked: @entity.baked, skipped: @entity.skipped })
         (emit CHROME_STOP {})
       BAKE_WRITTEN -> stopping when (!= @entity.error "")
+        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
         (emit BAKE_FAILED { step: @entity.step, message: @entity.error })
         (emit CHROME_STOP {})
       BAKE_WRITE_FAILED -> stopping
@@ -202,6 +236,12 @@ orbital ArtBakeDriverOrbital {
       PAGE_ELEMENT_SHOT -> external { key : string!  selector : string!  margin : number!  format : string!  quality : number! }
         @description "Photograph the canvas."
         @tier "primary"
+      PAGE_SCREENSHOT -> external { key : string!  fullPage : boolean!  clip : PageRect? }
+        @description "Photograph one cell of the sheet, for the audit."
+        @tier "primary"
+      ART_BAKE_AUDIT -> external { rows : [AuditRow]!  failures : [AuditRow]! }
+        @description "Every kind and state of the bake with how many of its cells differ and whether any is blank; failures are rows with fewer distinct cells than facings plus the walking frame, or blank ones."
+        @tier "primary"
       PAGE_CLICK -> external { key : string!  selector : string!  at : { x : number!, y : number! }! }
         @description "Move the page to the next sheet."
         @tier "primary"
@@ -237,6 +277,8 @@ orbital ArtBakeDriverOrbital {
         @description "The page's accessibility tree."
       PAGE_ELEMENT_SHOT_TAKEN { key : string!  image : bytes! }
         @description "The canvas image."
+      PAGE_SCREENSHOT_TAKEN { key : string!  png : bytes! }
+        @description "One audit cell image."
       PAGE_CLICKED { key : string! }
         @description "The tap landed."
       PAGE_FAILED { key : string!  error : string! }
@@ -252,6 +294,30 @@ orbital ArtBakeDriverOrbital {
     }
 
     config {
+      audit : boolean = false
+        @label "Audit directions"
+        @description "After each uploaded sheet, photograph every cell and count the distinct facing cells per state row; needs the page's facings knob set to auditFacings entries."
+        @tier "infra"
+      auditFail : boolean = true
+        @label "Fail on audit"
+        @description "With audit on, any row with fewer than auditFacings plus one distinct cells, or a blank cell, ends the bake in BAKE_FAILED at step audit."
+        @tier "infra"
+      auditFacings : number = 8
+        @label "Audit facings"
+        @description "Facings per row; each row has one more cell, the walking frame."
+        @tier "infra"
+      auditStates : [string] = []
+        @label "Audit states"
+        @description "The sheet's state rows, in order."
+        @tier "infra"
+      cellW : number = 64
+        @label "Cell width"
+        @description "The kits' bakeCellW."
+        @tier "infra"
+      cellH : number = 64
+        @label "Cell height"
+        @description "The kits' bakeCellH; with audit the viewport is one cell taller than height so a blank cell can be photographed under the sheet."
+        @tier "infra"
       pageUrl : string = ""
         @label "Bake page"
         @description "The std-rasm-art-bake page the bake photographs."

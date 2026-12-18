@@ -1,0 +1,243 @@
+app std-tripo [
+  version: "1.0.0",
+  description: "std-tripo — a client of the Tripo3D async task API (v3): multiview-to-model, image-to-model, rig-check, rig and retarget. TRIPO_TASK { tag, path, body } POSTs the body (only its present fields) to the path under /v3 and reads the task id, then polls GET /v3/tasks/<id> every pollMs until the task status (data.status, not the envelope status) is terminal: success answers TRIPO_DONE { tag, taskId, type, modelUrl, imageUrl, cost, riggable, rigType }; failed, banned, expired, unknown, a non-zero code, a transport error, a non-2xx status, an unreadable reply or maxPolls polls without a terminal status answer TRIPO_FAILED { tag, taskId, step, message } with step create or poll. The bearer credential is a host-filled secret naming the env var on the TripoHttp credential knob. One task call is in flight at a time.",
+  net: { "openapi.tripo3d.ai:443": [tcp] }
+]
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses Timeout from "std/behaviors/std-timeout"
+uses Delay from "std/behaviors/std-delay"
+type HttpHeader = { name : string!, value : string! }
+type TripoView = { front : string?, back : string?, left : string?, right : string? }
+type TripoBody = { inputs : [TripoView]?, input : string?, model : string?, texture : boolean?, pbr : boolean?, smart_low_poly : boolean?, face_limit : number?, rig_type : string?, out_format : string?, animations : [string]?, animate_in_place : boolean? }
+type TripoOutput = { model_url : string, rendered_image_url : string, riggable : boolean, rig_type : string }
+type TripoData = { type : string, status : string, task_id : string, output : TripoOutput, cost_amount : string }
+type TripoReply = { code : number, message : string, data : TripoData }
+orbital TripoOrbital {
+
+  entity TripoCall [runtime] {
+    id : string!
+  }
+
+  trait TripoHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      TripoHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait TripoHttp = Http.traits.HttpClient {
+    events {
+      HTTP_REPLIED: TRIPO_HTTP_REPLIED
+      HTTP_FAILED: TRIPO_HTTP_FAILED
+      HTTP_CANCEL: TRIPO_HTTP_CANCEL
+    }
+    config {
+      host: "openapi.tripo3d.ai"
+      port: 443
+      tls: true
+      serverName: "openapi.tripo3d.ai"
+      credential: "TRIPO_AI_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+    }
+    listens {
+      TripoClient.TRIPO_SEND -> HTTP_SEND
+      TripoTimeout.TIMED_OUT -> TRIPO_HTTP_CANCEL with { key: ?key }
+      TripoHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      TripoHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      TripoHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait TripoTimeout = Timeout.traits.Timeout {
+    config {
+      timeoutMs: 120000
+      cancelOnDeadline: false
+    }
+    listens {
+      TripoClient.TRIPO_SEND -> START with { key: (as ?key CallKey) }
+      TripoHttp.TRIPO_HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
+      TripoHttp.TRIPO_HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait TripoDelay = Delay.traits.Delay {
+    listens {
+      TripoClient.TRIPO_DELAY_START -> START with { key: ?key, delayMs: ?delayMs }
+    }
+  }
+
+  trait TripoClient -> @rebindable TripoCall   [optimistic]{
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      TRIPO_TASK -> idle
+        (emit TRIPO_SEND {
+          key: (str/concat "c:" @payload.tag),
+          method: "POST",
+          target: (str/concat "/v3/" @payload.path),
+          headers: [{ name: "accept", value: "application/json" }, { name: "content-type", value: "application/json" }],
+          body: (bytes/from-string (json/stringify (let ((b @payload.body))
+            (object/filter {
+              inputs: (if (!= (object/get @b inputs null) null) (array/map (object/get @b inputs []) (fn (v) (object/filter @v (fn (k x) (!= @x null))))) null),
+              input: (object/get @b input null),
+              model: (object/get @b model null),
+              texture: (object/get @b texture null),
+              pbr: (object/get @b pbr null),
+              smart_low_poly: (object/get @b smart_low_poly null),
+              face_limit: (object/get @b face_limit null),
+              rig_type: (object/get @b rig_type null),
+              out_format: (object/get @b out_format null),
+              animations: (object/get @b animations null),
+              animate_in_place: (object/get @b animate_in_place null)
+            } (fn (k v) (!= @v null)))))),
+          stream: "none"
+        })
+
+      TRIPO_CREATE_FAILED -> idle
+        (emit TRIPO_FAILED { tag: @payload.key, taskId: "", step: "create", message: (str/concat "Tripo create request failed: " @payload.error) })
+
+      TRIPO_CREATE_OK -> idle
+        (let ((r (json/parse @payload.body TripoReply)))
+          (if (or (< @payload.status 200) (>= @payload.status 300))
+            (emit TRIPO_FAILED { tag: @payload.key, taskId: "", step: "create", message: (str/concat "Tripo returned " @payload.status ": " @payload.body) })
+            (if (= @r null)
+              (emit TRIPO_FAILED { tag: @payload.key, taskId: "", step: "create", message: (str/concat "Tripo returned an unreadable body: " @payload.body) })
+              (if (!= (object/get @r code 0) 0)
+                (emit TRIPO_FAILED { tag: @payload.key, taskId: "", step: "create", message: (str/concat "Tripo error " (object/get @r code 0) ": " (object/get @r message "")) })
+                (if (= (object/get (object/get @r data {}) task_id "") "")
+                  (emit TRIPO_FAILED { tag: @payload.key, taskId: "", step: "create", message: (str/concat "Tripo reply has no task_id: " @payload.body) })
+                  (emit TRIPO_DELAY_START {
+                    key: (str/concat "p:0:" (object/get (object/get @r data {}) task_id "") ":" @payload.key),
+                    delayMs: @config.pollMs
+                  }))))))
+
+      TRIPO_DELAY_ELAPSED -> idle
+        (let ((parts (str/split @payload.key ":")))
+          (emit TRIPO_SEND {
+            key: @payload.key,
+            method: "GET",
+            target: (str/concat "/v3/tasks/" (default (array/nth @parts 2) "")),
+            headers: [{ name: "accept", value: "application/json" }],
+            body: (bytes/from-string ""),
+            stream: "none"
+          }))
+
+      TRIPO_POLL_FAILED -> idle
+        (let ((parts (str/split @payload.key ":")))
+          (emit TRIPO_FAILED {
+            tag: (str/join (array/drop @parts 3) ":"),
+            taskId: (default (array/nth @parts 2) ""),
+            step: "poll",
+            message: (str/concat "Tripo poll request failed: " @payload.error)
+          }))
+
+      TRIPO_POLL_OK -> idle
+        (let ((parts (str/split @payload.key ":")))
+          (let ((n (default (str/to-number (default (array/nth @parts 1) "")) 0)) (id (default (array/nth @parts 2) "")) (tag (str/join (array/drop @parts 3) ":")) (r (json/parse @payload.body TripoReply)))
+            (if (or (< @payload.status 200) (>= @payload.status 300))
+              (emit TRIPO_FAILED { tag: @tag, taskId: @id, step: "poll", message: (str/concat "Tripo returned " @payload.status ": " @payload.body) })
+              (if (= @r null)
+                (emit TRIPO_FAILED { tag: @tag, taskId: @id, step: "poll", message: (str/concat "Tripo returned an unreadable body: " @payload.body) })
+                (if (!= (object/get @r code 0) 0)
+                  (emit TRIPO_FAILED { tag: @tag, taskId: @id, step: "poll", message: (str/concat "Tripo error " (object/get @r code 0) ": " (object/get @r message "")) })
+                  (let ((d (object/get @r data {})))
+                    (let ((st (object/get @d status "unknown")) (out (object/get @d output {})))
+                      (if (= @st "success")
+                        (emit TRIPO_DONE {
+                          tag: @tag, taskId: @id,
+                          type: (object/get @d type ""),
+                          modelUrl: (object/get @out model_url ""),
+                          imageUrl: (object/get @out rendered_image_url ""),
+                          cost: (default (str/to-number (object/get @d cost_amount "")) 0),
+                          riggable: (object/get @out riggable false),
+                          rigType: (object/get @out rig_type "")
+                        })
+                        (if (or (= @st "queued") (= @st "running"))
+                          (if (>= (+ @n 1) @config.maxPolls)
+                            (emit TRIPO_FAILED { tag: @tag, taskId: @id, step: "poll", message: (str/concat "Tripo task still " @st " after " @config.maxPolls " polls") })
+                            (emit TRIPO_DELAY_START { key: (str/concat "p:" (+ @n 1) ":" @id ":" @tag), delayMs: @config.pollMs }))
+                          (emit TRIPO_FAILED { tag: @tag, taskId: @id, step: "poll", message: (str/concat "Tripo task ended " @st) }))))))))))
+    }
+
+    emits {
+      TRIPO_DONE -> external {
+        tag : string!
+        taskId : string!
+        type : string!
+        modelUrl : string!
+        imageUrl : string!
+        cost : number!
+        riggable : boolean
+        rigType : string
+      }
+        @description "The Tripo task reached status success: its id and type, the output model url and rendered image url, the cost as a number, and whether the model is riggable with its rig type."
+        @synonyms "3d model ready, model generated, rig done, task finished"
+        @tier "primary"
+      TRIPO_FAILED -> external {
+        tag : string!
+        taskId : string!
+        step : string!
+        message : string!
+      }
+        @description "The task did not finish: step create (the request was refused or unreadable, the task id is empty) or poll (a failed, banned, expired or unknown task, a transport error or maxPolls reached)."
+        @synonyms "3d generation failed, tripo error"
+        @tier "primary"
+      TRIPO_SEND {
+        key : string!
+        method : string!
+        target : string!
+        headers : [HttpHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "Internal: the Tripo request, for its HTTP client; the key is c:<tag> for a create and p:<polls>:<taskId>:<tag> for a poll."
+        @tier "secondary"
+      TRIPO_DELAY_START {
+        key : string!
+        delayMs : number!
+      }
+        @description "Internal: wait pollMs before the next poll; the key names the poll."
+        @tier "secondary"
+    }
+
+    listens {
+      TRIPO_TASK -> input {
+        tag : string!
+        path : string!
+        body : TripoBody!
+      }
+        @description "Start a Tripo task: path is generation/multiview-to-model, generation/image-to-model, animations/rig-check, animations/rig or animations/retarget, body its typed fields (absent fields are not sent). The reply is TRIPO_DONE or TRIPO_FAILED carrying the same tag."
+        @synonyms "image to 3d, multiview to 3d model, rig a model, retarget animation, tripo task"
+      TRIPO_CREATE_OK { status : number!  headers : Map string string  body : string!  key : string! }
+      TRIPO_CREATE_FAILED { error : string!  kind : string!  key : string! }
+      TRIPO_POLL_OK { status : number!  headers : Map string string  body : string!  key : string! }
+      TRIPO_POLL_FAILED { error : string!  kind : string!  key : string! }
+      TRIPO_DELAY_ELAPSED { key : string!  waitedMs : number! }
+      TripoHttp.TRIPO_HTTP_REPLIED -> TRIPO_CREATE_OK with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: (str/slice ?key 2 (str/len ?key)) } when (str/startsWith ?key "c:")
+      TripoHttp.TRIPO_HTTP_FAILED -> TRIPO_CREATE_FAILED with { error: ?error, kind: ?kind, key: (str/slice ?key 2 (str/len ?key)) } when (str/startsWith ?key "c:")
+      TripoHttp.TRIPO_HTTP_REPLIED -> TRIPO_POLL_OK with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key } when (str/startsWith ?key "p:")
+      TripoHttp.TRIPO_HTTP_FAILED -> TRIPO_POLL_FAILED with { error: ?error, kind: ?kind, key: ?key } when (str/startsWith ?key "p:")
+      TripoTimeout.TIMED_OUT -> TRIPO_CREATE_FAILED with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: (str/slice ?key 2 (str/len ?key)) } when (str/startsWith ?key "c:")
+      TripoTimeout.TIMED_OUT -> TRIPO_POLL_FAILED with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key } when (str/startsWith ?key "p:")
+      TripoDelay.ELAPSED -> TRIPO_DELAY_ELAPSED with { key: ?key, waitedMs: ?waitedMs }
+    }
+
+    config {
+      pollMs : number = 6000
+        @label "Poll interval"
+        @description "Milliseconds between task status polls."
+        @synonyms "poll delay, polling period"
+        @tier "infra"
+      maxPolls : number = 200
+        @label "Maximum polls"
+        @description "Polls without a terminal task status before the task is reported failed."
+        @synonyms "poll cap, retry limit"
+        @tier "infra"
+    }
+  }
+
+  page boot as TripoPage -> TripoClient, TripoHttp, TripoHttpFrame, TripoTimeout, TripoDelay
+}

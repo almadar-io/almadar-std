@@ -40,6 +40,7 @@ uses AudioAtom from "std/behaviors/std-audio-cue"
 orbital RasmPage {
   entity RasmPageView [runtime] {
     id : string!
+    inputKind : string @description "touch after a touch pointer-down, pointer after any other pointer-down." = "pointer"
   }
 
   trait Theme = ThemeAtom.traits.RasmTheme {
@@ -133,6 +134,31 @@ orbital RasmPage {
       ThemeLabel.RASM_PAINT -> RASM_PAINT
       SoundToggle.RASM_PAINT -> RASM_PAINT
       ModeToggle.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  trait InputKind -> RasmPageView [client] {
+    initial: ready
+
+    state ready {
+      RASM_POINTER -> ready when (and (= ?kind "down") (!= ?touch null) (!= @entity.inputKind (if ?touch "touch" "pointer")))
+        (set @entity.inputKind (if ?touch "touch" "pointer"))
+        (emit RASM_INPUT_KIND { kind: (if ?touch "touch" "pointer") })
+      RASM_POINTER -> ready when (not (and (= ?kind "down") (!= ?touch null) (!= @entity.inputKind (if ?touch "touch" "pointer"))))
+    }
+
+    emits {
+      RASM_INPUT_KIND -> external {
+        kind : string!
+      }
+        @description "The page switched between touch and pointer input, from the last pointer-down."
+        @tier "primary"
+    }
+
+    listens {
+      Surface.RASM_POINTER -> RASM_POINTER
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold" | "context" | "double"!  id : string!  x : number!  y : number!  touch : boolean? }
+        @description "Take the input kind from a pointer-down's touch flag."
     }
   }
 
@@ -242,6 +268,7 @@ orbital RasmPage {
   trait ThemePrev = PressAtom.traits.RasmPressable {
     config {
       id: "themePrev"
+      iconName: (object/get @config.icons "themePrev" "")
       label: "theme.prev"
       intent: secondary
       icon: "M15 6 L9 12 L15 18"
@@ -265,6 +292,7 @@ orbital RasmPage {
   trait ThemeNext = PressAtom.traits.RasmPressable {
     config {
       id: "themeNext"
+      iconName: (object/get @config.icons "themeNext" "")
       label: "theme.next"
       intent: secondary
       icon: "M9 6 L15 12 L9 18"
@@ -322,6 +350,7 @@ orbital RasmPage {
   trait SoundToggle = PressAtom.traits.RasmPressable {
     config {
       id: "soundToggle"
+      iconName: (object/get @config.icons "soundToggle" "")
       label: "sound.toggle"
       intent: secondary
       icon: "M4 9 L8 9 L13 5 L13 19 L8 15 L4 15 Z M16 9 Q19 12 16 15 M18 6 Q23 12 18 18"
@@ -361,6 +390,7 @@ orbital RasmPage {
   trait ModeToggle = PressAtom.traits.RasmPressable {
     config {
       id: "modeToggle"
+      iconName: (object/get @config.icons "modeToggle" "")
       label: "mode.toggle"
       intent: secondary
       icon: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z M12 3v18"
@@ -462,6 +492,10 @@ orbital RasmPage {
       @label "Sound base"
       @description "The URL prefix of the system's sound files."
       @tier "presentation"
+    icons : Map string string = {}
+      @label "Control icons"
+      @description "Iconify set:name per control id, for the pressables a composing page draws; an id with no entry keeps the control's own icon."
+      @tier "presentation"
     controls : [string] = []
       @label "Page controls"
       @description "Control ids the composing page adds, in focus order, before the theme, sound and mode controls, so the keyboard and assistive technology reach them."
@@ -508,5 +542,5 @@ orbital RasmPage {
       @tier "presentation"
   }
 
-  page "/page" as RasmPageRoute -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle
+  page "/page" as RasmPageRoute -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle
 }

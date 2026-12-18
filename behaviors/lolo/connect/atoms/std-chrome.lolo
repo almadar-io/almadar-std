@@ -504,7 +504,7 @@ orbital ChromeOrbital {
       PAGE_SCREENSHOT -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "screenshot") (set @entity.callerKey @payload.key) (set @entity.stage "screenshot")
-        (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify { format: "png" captureBeyondViewport: @payload.fullPage }) })
+        (emit CDP_COMMAND { key: "screenshot" method: "Page.captureScreenshot" sessionId: @entity.sessionId paramsJson: (json/stringify (object/merge { format: "png" captureBeyondViewport: @payload.fullPage } (if (!= @payload.clip null) { clip: { x: @payload.clip.x y: @payload.clip.y width: @payload.clip.width height: @payload.clip.height scale: 1 } } {}))) })
       PAGE_AX_TREE -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "ax") (set @entity.callerKey @payload.key) (set @entity.stage "ax")
@@ -1348,8 +1348,9 @@ orbital ChromeOrbital {
       PAGE_SCREENSHOT {
         key : string!
         fullPage : boolean!
+        clip : PageRect?
       }
-        @description "Take a PNG of the viewport, or of the whole page; answers PAGE_SCREENSHOT_TAKEN."
+        @description "Take a PNG of the viewport, of the whole page, or of the optional clip rectangle in page coordinates (CSS pixels); answers PAGE_SCREENSHOT_TAKEN."
         @synonyms "screenshot, capture page"
       PAGE_AX_TREE {
         key : string!
