@@ -1,0 +1,120 @@
+app std-kernel-tick [
+  version: "0.1.0",
+  clock: { "introspect": [read], "deadline": [arm, cancel] },
+  description: "std-kernel-tick — ticks on the real floor (P-092 Phase 8), driven over the clock/ operators. TICK_READ reads the kernel's one clock table and TICK_PLAN answers TICK_NEXT { at, key } for the earliest row, or TICK_IDLE when nothing is armed. TICK_ENTERED { trait, state, at } arms the deadline of a bounded state from config (EXEC-TICK-9: the state is exited by its event after seconds) and answers TICK_ARMED { key, at }; a state with no bound arms nothing. TICK_LEFT { trait, state } cancels that key and answers TICK_CANCELLED { key }. A refused arm or cancel answers TICK_REFUSED { reason }, a missing key included, and the caller decides. Declared interval, cron and background ticks stay on the floor: this atom reads them and never re-arms them, so there is one timer.",
+]
+;; @capabilities "kernel clock table, next wake instant, bounded state deadlines"
+
+type TickRow = { key : string!, at : number!, trait : string!, kind : string! }
+type TickBound = { state : string!, seconds : number!, event : string! }
+type TickSubmitted = { answers : [SExpr]!, failed : number? }
+
+orbital TickOrbital {
+  entity TickRun [runtime] {
+    id : string!
+    guest : string! = ""
+    rows : [TickRow]! = []
+    key : string! = ""
+    trait : string! = ""
+    at : number! = 0
+    event : string! = ""
+    seconds : number! = 0
+  }
+
+  trait Tick -> TickRun [server] {
+    initial: idle
+
+    config {
+      guest : string = "self"
+        @label "Guest"
+        @description "The program whose clock is read and armed: the handle program/open answered, or self for the running kernel."
+        @tier "infra"
+      boundedStates : [TickBound] = []
+        @label "Bounded states"
+        @description "States exited after seconds by event (EXEC-TICK bounded states): entering one arms a deadline row keyed trait.state, leaving it cancels the row."
+        @tier "infra"
+    }
+
+    state idle {
+      INIT -> idle
+      TICK_READ -> idle
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.rows (clock/table { guest: @entity.guest }))
+        (emit TICK_PLAN {})
+      TICK_PLAN -> idle when (= (array/len @entity.rows) 0)
+        (emit TICK_IDLE {})
+      TICK_PLAN -> idle
+        (let ((first : TickRow (default (array/nth @entity.rows 0) { key: "", at: 0, trait: "", kind: "" })))
+          (emit TICK_NEXT { at: @first.at, key: @first.key }))
+      TICK_ENTERED -> idle
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.trait ?trait)
+        (set @entity.key (str/concat ?trait "." ?state))
+        (let ((b : TickBound (default (array/find @config.boundedStates (fn x (= @x.state ?state))) { state: "", seconds: 0, event: "" })))
+          (do (set @entity.event @b.event)
+              (set @entity.seconds @b.seconds)
+              (set @entity.at (+ ?at (* @b.seconds 1000)))))
+        (emit TICK_ARM_CHOOSE {})
+      TICK_ARM_CHOOSE -> idle when (= @entity.event "")
+      TICK_ARM_CHOOSE -> arming
+        (clock/submit [{ arm: { key: @entity.key, at: @entity.at, trait: @entity.trait, event: @entity.event, guest: @entity.guest } }] { emit: { success: TICK_ANSWER, failure: TICK_ASK_FAILED } })
+      TICK_LEFT -> cancelling
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.key (str/concat ?trait "." ?state))
+        (clock/submit [{ cancel: { key: @entity.key, guest: @entity.guest } }] { emit: { success: TICK_ANSWER, failure: TICK_ASK_FAILED } })
+    }
+
+    state arming {
+      INIT -> arming
+      TICK_ANSWER -> idle when (!= ?value.failed null)
+        (emit TICK_REFUSED { reason: "the arm was refused" })
+      TICK_ANSWER -> idle
+        (emit TICK_ARMED { key: @entity.key, at: @entity.at })
+      TICK_ASK_FAILED -> idle
+        (emit TICK_REFUSED { reason: (default ?error "the clock refused the ask") })
+    }
+
+    state cancelling {
+      INIT -> cancelling
+      TICK_ANSWER -> idle when (!= ?value.failed null)
+        (emit TICK_REFUSED { reason: "the cancel was refused" })
+      TICK_ANSWER -> idle
+        (emit TICK_CANCELLED { key: @entity.key })
+      TICK_ASK_FAILED -> idle
+        (emit TICK_REFUSED { reason: (default ?error "the clock refused the ask") })
+    }
+
+    emits {
+      TICK_PLAN -> internal { }
+        @description "Plan the earliest row from the table just read."
+      TICK_ARM_CHOOSE -> internal { }
+        @description "Arm the bounded state's deadline, or do nothing for an unbounded state."
+      TICK_NEXT -> external { at : number!, key : string! }
+        @description "The earliest row on the kernel's clock."
+      TICK_IDLE -> external { }
+        @description "Nothing is armed."
+      TICK_ARMED -> external { key : string!, at : number! }
+        @description "A bounded state's deadline row was armed."
+      TICK_CANCELLED -> external { key : string! }
+        @description "A bounded state's deadline row was cancelled."
+      TICK_REFUSED -> external { reason : string! }
+        @description "The clock refused the arm or the cancel; a missing key is a refusal."
+    }
+
+    listens {
+      TICK_READ -> input { guest : string? }
+        @description "Read the clock table and plan the earliest row."
+      TICK_ENTERED -> input { trait : string!, state : string!, at : number!, guest : string? }
+        @description "A trait entered a state at the instant at."
+      TICK_LEFT -> input { trait : string!, state : string!, guest : string? }
+        @description "A trait left a state."
+      TICK_ANSWER { value : TickSubmitted! }
+      TICK_ASK_FAILED {
+        error : string
+        kind : string
+      }
+    }
+  }
+
+  page boot as TickStart -> Tick
+}
