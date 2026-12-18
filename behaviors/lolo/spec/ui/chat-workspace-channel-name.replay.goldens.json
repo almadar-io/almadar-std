@@ -1,0 +1,33 @@
+{
+ "atom": "ui/core/atoms/std-chat-workspace.lolo",
+ "trait": "ChannelRail",
+ "note": "PF-MG-05.06: Ask in #aria-hotels opens the channel with that name (the channel rail resolves the name to its conversation id), not the last-read or default channel.",
+ "cases": [
+  {
+   "id": "PF-MG-05.06 opening a channel by name picks that channel",
+   "entity": { "id": "x", "channelRows": [ { "id": "c9", "channel": "c9", "channelName": "aria-hotels", "member": "u1", "isDirect": false } ] },
+   "steps": [
+    {
+     "from": "listing",
+     "event": "OPEN_CHANNEL_NAME",
+     "payload": { "name": "aria-hotels" },
+     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "owner" },
+     "expect": { "fired": true, "state": "listing", "emits": [ { "event": "CHANNEL_PICKED", "payload": { "channel": "c9", "name": "aria-hotels", "isDirect": false } } ] }
+    }
+   ]
+  },
+  {
+   "id": "PF-MG-05.06 control a name that is no channel picks nothing",
+   "entity": { "id": "x", "channelRows": [ { "id": "c9", "channel": "c9", "channelName": "aria-hotels", "member": "u1", "isDirect": false } ] },
+   "steps": [
+    {
+     "from": "listing",
+     "event": "OPEN_CHANNEL_NAME",
+     "payload": { "name": "no-such-channel" },
+     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "owner" },
+     "expect": { "fired": true, "state": "listing", "neverEmits": ["CHANNEL_PICKED"] }
+    }
+   ]
+  }
+ ]
+}

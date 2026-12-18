@@ -31,6 +31,7 @@ orbital CrossReferenceOrbital {
     leftId : string @description "Identifier for the related entity on the left side." @synonyms "sourceId, originId, parentId" = ""
     rightId : string @description "Identifier for the related entity on the right side." @synonyms "targetId, relatedId, counterpartId" = ""
     createdAt : string = ""
+    pendingDeleteId : string @intrinsic @description "Scratch: the junction row id UnlinkRequested resolved, read by the delete." = ""
     filteredLinks : [CrossRefRow] @description "A list of filtered link specifications." @synonyms "links, references, connections" = []
   }
 
@@ -43,8 +44,19 @@ orbital CrossReferenceOrbital {
           emit: { failure: LinkOpFailed, success: LinkCreated }
         })
       UnlinkRequested -> idle
-        (persist delete CrossRefLink ? {
-          emit: { failure: LinkOpFailed, success: LinkRemoved }
+        (let ((target (array/find (default @entity.filteredLinks []) (fn l (and (= (object/get @l leftId) ?leftId) (= (object/get @l rightId) ?rightId))))))
+          (if (validate/required @target)
+            (do
+              (set @entity.pendingDeleteId (object/get @target "id"))
+              (persist delete CrossRefLink @entity.pendingDeleteId {
+                emit: { failure: LinkOpFailed, success: LinkRemoved }
+              }))
+            (emit LinkOpFailed { error: "No link to remove", code: "not-found" })))
+      LinkRemoved -> idle
+        (fetch CrossRefLink {
+          filter: { leftId: @entity.leftId }
+          limit: @config.maxRows
+          emit: { failure: LinkOpFailed, success: LinksFetched }
         })
       LinkCreated -> idle
         (when (validate/required ?leftId) (set @entity.leftId ?leftId))

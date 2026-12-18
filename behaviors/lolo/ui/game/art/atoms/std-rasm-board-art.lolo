@@ -4,7 +4,9 @@ app std-rasm-board-art [
 ]
 ;; @capabilities "game art, vector sprites, terrain skin, character parts, board theme, switch terrain"
 
-type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
+type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
 type RasmArtKind = { kind : string!, parts : [string]!, shade : string! }
 
 orbital RasmBoardArtOrbital {
@@ -31,8 +33,9 @@ orbital RasmBoardArtOrbital {
         (emit BOARD_ART_SEND { n: @entity.sent, cast: ?cast })
       RASM_BOARD_CAST -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
       BOARD_ART_SEND -> ready
-        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter @k.parts (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: (str/concat (str/join @libs "\n") "\n" @src), params: [0, 1, 0, 0], live: true }]])))))))
-          (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground, lens: @config.lens }))
+        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter @k.parts (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (let ((wgsl : string (str/concat (str/join @libs "\n") "\n" @src))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: @wgsl, params: [0, 1, 0, 0], live: true, sheet: (if (= @config.bakedBase "") null (let ((fp (hash/sha 256 (str/concat @wgsl "\n// bake v" @config.bakeVersion " " @config.bakeFrames " " @config.bakeCellW " " @config.bakeCellH " " (str/join (array/map @config.bakeRows (fn r (str/concat @r.state ":" @r.periodMs ":" @r.loop))) ",")) "hex"))) (if (= @fp null) null { url: (str/concat @config.bakedBase "/" @fp ".webp"), frames: @config.bakeFrames, cellW: @config.bakeCellW, cellH: @config.bakeCellH, rows: @config.bakeRows }))) }]]))))))))
+          (do (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground, lens: @config.lens })
+          (when (!= @config.bakedBase "") (emit RASM_PRELOAD { id: @config.preloadId, urls: (array/reduce (object/values @art) [] (fn acc m (if (= @m.sheet null) @acc (array/append @acc @m.sheet.url)))) }))))
     }
 
     emits {
@@ -42,6 +45,9 @@ orbital RasmBoardArtOrbital {
       RASM_BOARD_ART -> external { id : string!  terrain : string!  art : Map string RasmMaterial!  ground : RasmMaterial?  lens : RasmMaterial? }
         @description "This terrain's shader per actor kind, and its ground shader: route it to the std-rasm-board's RASM_BOARD_ART."
         @tier "primary"
+      RASM_PRELOAD -> external { id : string!  urls : [string]! }
+        @description "With a baked base: every kind's sheet image, for a std-rasm-preload to load while a loading screen shows."
+        @tier "domain"
     }
 
     listens {
@@ -55,6 +61,10 @@ orbital RasmBoardArtOrbital {
     }
 
     config {
+      preloadId : string = "preload"
+        @label "Preload"
+        @description "The std-rasm-preload the sheet images go to when the kit has a baked base."
+        @tier "presentation"
       id : string = "board"
         @label "Board id"
         @description "The std-rasm-board this kit dresses."
@@ -116,6 +126,30 @@ orbital RasmBoardArtOrbital {
       lens : RasmMaterial? = null
         @label "Lens"
         @description "The terrain's full-scene shader, painted over the whole board above every actor: light, weather, glow and colour grading. It reads the painted scene as `px.behind` and the hero's place as `px.a.xy` (0..1 of the board, y down; `px.a.z` is 1 when a hero is on the board), and returns a premultiplied colour laid over the scene."
+        @tier "presentation"
+      bakedBase : string = ""
+        @label "Baked art base"
+        @description "Empty, each kind is drawn live by its shader. Otherwise the base URL of this kit's baked sprite sheets: each material gains a `sheet` whose url is this base, a slash, the SHA-256 (hex) of the kind's WGSL plus the bake layout, and `.webp`, so a changed shader or layout names a new sheet. A board draws a kind with a sheet as a sprite stepping through the cells of its state's row; the game's bake step makes the sheets."
+        @tier "presentation"
+      bakeVersion : number = 2
+        @label "Bake revision"
+        @description "The sheet rendition revision: part of every sheet's url, so a change in how the bake renders a cell (its canvas background, bleed or clamping) makes new sheets instead of serving the old ones."
+        @tier "presentation"
+      bakeFrames : number = 8
+        @label "Frames per state"
+        @description "Cells per row of a baked sheet: one state's animation sampled at this many evenly spaced instants of its period."
+        @tier "presentation"
+      bakeCellW : number = 128
+        @label "Baked cell width"
+        @description "The pixel width of one baked cell."
+        @tier "presentation"
+      bakeCellH : number = 128
+        @label "Baked cell height"
+        @description "The pixel height of one baked cell."
+        @tier "presentation"
+      bakeRows : [RasmSheetRow] = [{ state: "idle", periodMs: 2600, loop: true }, { state: "walk", periodMs: 785, loop: true }, { state: "attack", periodMs: 800, loop: true }, { state: "hit", periodMs: 300, loop: false }, { state: "death", periodMs: 2000, loop: false }, { state: "jump", periodMs: 1250, loop: true }]
+        @label "Baked rows"
+        @description "One row per state, top to bottom: the state, the period its cells sample (the shared pose loops: walk about 785 ms, attack 800 ms, jump 1250 ms, idle breath about 2600 ms; hit and death play once), and whether it loops."
         @tier "presentation"
     }
   }

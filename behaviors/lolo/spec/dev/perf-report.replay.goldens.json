@@ -22,7 +22,8 @@
                 "p95Ms": 12,
                 "maxMs": 12
               }
-            ]
+            ],
+            "steps": true
           },
           "expect": {
             "emits": [
@@ -72,7 +73,8 @@
                 "p95Ms": 12,
                 "maxMs": 12
               }
-            ]
+            ],
+            "steps": true
           },
           "expect": {
             "emits": [
@@ -295,6 +297,114 @@
             }
           }
         }
+      ]
+    },
+    {
+      "id": "a-host-window-without-steps-reports-the-host-rows-and-opens-no-trace",
+      "entity": {
+        "id": "perf"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "canvas.setScene",
+                "count": 3,
+                "totalMs": 30,
+                "p50Ms": 9,
+                "p95Ms": 12,
+                "maxMs": 12
+              }
+            ],
+            "steps": false
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_REPORTED",
+                "payload": {
+                  "window": 1,
+                  "windowMs": 5000,
+                  "host": [
+                    {
+                      "name": "canvas.setScene",
+                      "count": 3,
+                      "totalMs": 30,
+                      "p50Ms": 9,
+                      "p95Ms": 12,
+                      "maxMs": 12
+                    }
+                  ],
+                  "steps": [],
+                  "unmeasured": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERF_TRACE_OPEN",
+              "PERF_COST_ASK"
+            ],
+            "entity": {
+              "windows": 1
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "PerfReportPageTrace",
+        "PerfReportCost",
+        "PerfLog"
+      ]
+    },
+    {
+      "id": "control-a-host-window-with-steps-opens-the-trace-and-asks-the-table",
+      "entity": {
+        "id": "perf"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERF_HOST",
+          "payload": {
+            "windowMs": 5000,
+            "rows": [
+              {
+                "name": "canvas.setScene",
+                "count": 3,
+                "totalMs": 30,
+                "p50Ms": 9,
+                "p95Ms": 12,
+                "maxMs": 12
+              }
+            ],
+            "steps": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERF_TRACE_OPEN",
+                "payload": {
+                  "key": "perf"
+                }
+              },
+              {
+                "event": "PERF_COST_ASK",
+                "payload": {
+                  "key": "perf"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "PerfReportPageTrace",
+        "PerfReportCost",
+        "PerfLog"
       ]
     }
   ]
