@@ -1485,6 +1485,154 @@
      "now": 106000
     }
    ]
+  },
+  {
+   "id": "a monitored row that crashes is asked of the restart intensity, and an allowed restart re-creates it and counts it",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [],
+    "monitors": [
+     "Line#r9"
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "ROW_DOWN",
+     "payload": {
+      "id": "Line#r9",
+      "error": "boom"
+     },
+     "from": "running",
+     "entity": {
+      "id": "s",
+      "children": [],
+      "pids": [],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESTART_ASKED",
+        "payload": {
+         "key": "Line#r9"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "RESTART_ALLOWED",
+     "payload": {
+      "key": "Line#r9",
+      "restarts": 1
+     },
+     "from": "rowasking",
+     "entity": {
+      "id": "s",
+      "children": [],
+      "pids": [],
+      "restartLog": [],
+      "downId": "Line#r9"
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ROW_RESTARTING",
+        "payload": {
+         "id": "Line#r9",
+         "restarts": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a monitored row that crashes past maxRestarts inside the period escalates and is not re-created",
+   "now": 100000,
+   "defaults": [
+    "SupervisorRestarts"
+   ],
+   "config": {
+    "children": [],
+    "monitors": [
+     "Line#r9"
+    ],
+    "strategy": "one-for-one"
+   },
+   "steps": [
+    {
+     "event": "ROW_DOWN",
+     "payload": {
+      "id": "Line#r9",
+      "error": "boom"
+     },
+     "from": "running",
+     "entity": {
+      "id": "s",
+      "children": [],
+      "pids": [],
+      "restartLog": []
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESTART_ASKED",
+        "payload": {
+         "key": "Line#r9"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "RESTART_REFUSED",
+     "payload": {
+      "key": "Line#r9",
+      "restarts": 3
+     },
+     "from": "rowasking",
+     "entity": {
+      "id": "s",
+      "children": [],
+      "pids": [],
+      "restartLog": [],
+      "downId": "Line#r9"
+     },
+     "now": 100000,
+     "answers": [],
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SUPERVISOR_GAVE_UP",
+        "payload": {
+         "reason": "intensity",
+         "child": "Line#r9",
+         "restarts": 3
+        }
+       }
+      ],
+      "neverEmits": [
+       "ROW_RESTARTING"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

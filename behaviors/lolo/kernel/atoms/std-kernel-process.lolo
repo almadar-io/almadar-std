@@ -1,0 +1,111 @@
+app std-kernel-process [
+  version: "0.1.0",
+  kernel: { "guest": [step] },
+  proc: { "introspect": [read], "lifecycle": [create], "mailbox": [post, monitor] },
+  description: "std-kernel-process — process creation and mail on the real kernel floor (P-092 Phase 6), driven only through the proc/ operators. PROCESS_OPEN { guest } reads the opened guest's declarations (kernel/index owners) and keeps the traits declared keyed per row: those are the row processes, and a row is created only on its first post, never up front, so open creates nothing and answers PROCESS_OPENED { created: [], rows } with the declared row traits (the program process always exists). PROCESS_POST { id, event, payload, context } reads proc/table for that id's mailbox: a mailbox holding mailboxBound messages is refused as PROCESS_REFUSED { id, reason: mailbox-full } and nothing is posted (EXEC-CONC-11); a <trait>#<row> id of a declared row trait that the table does not hold is created and posted in one proc/submit list, any other id is posted. The message payload carries the context beside the payload (EXEC-CONC-15). Posts reach one proc/submit each, in the order they arrive, so mail from one sender to one process stays FIFO (EXEC-QUEUE-9). PROCESS_WATCH { id } registers the atom's process as monitor of id, and a $PROC_DOWN the kernel delivers is answered PROCESS_DOWN { id, reason }.",
+]
+;; @capabilities "process creation, process mail, mailbox bound, process monitor, row process first post"
+
+type POwner = { trait : string!, keyed : boolean! }
+type PIndex = { owners : [POwner]! }
+type PTableRow = { id : string!, kind : string!, mailbox : number!, held : boolean!, asking : boolean! }
+type PMail = { payload : SExpr, context : SExpr }
+type PCommand = { create : { kind : "row", key : string! }?, post : { id : string!, message : { event : string!, payload : PMail! }! }?, monitor : { id : string! }? }
+type PSubmitted = { answers : [SExpr]!, failed : number? }
+type PDown = { id : string!, reason : "ended" | "crashed", error : string? }
+
+orbital ProcessOrbital {
+  entity ProcessData [runtime] {
+    id : string!
+    guest : string! = "self"
+    rows : [string]! = []
+    owners : [POwner]! = []
+    table : [PTableRow]! = []
+    last : string! = ""
+  }
+
+  trait Process -> ProcessData [server] {
+    initial: ready
+
+    config {
+      mailboxBound : number = 1024
+        @label "Mailbox bound"
+        @description "The most messages one process's mailbox holds; a post to a full mailbox is refused as mailbox-full (EXEC-QUEUE-9, EXEC-CONC-11)."
+        @tier "infra"
+      guest : string = "self"
+        @label "Guest"
+        @description "The guest program whose processes this atom manages: the handle program/open answered, or self for the asking kernel."
+        @tier "infra"
+    }
+
+    state ready {
+      INIT -> ready
+        (set @entity.guest @config.guest)
+      PROCESS_OPEN -> ready
+        (set @entity.guest (default ?guest @config.guest))
+        (let ((index : PIndex (default (as (kernel/index @entity.guest { want: ["owners"] }) PIndex) { owners: [] }))) (set @entity.owners @index.owners))
+        (emit PROCESS_KEEP {})
+      PROCESS_KEEP -> ready
+        (set @entity.rows (array/unique (array/map (array/filter @entity.owners (fn r @r.keyed)) (fn r @r.trait))))
+        (emit PROCESS_OPENED { created: [], rows: @entity.rows })
+      PROCESS_POST -> ready
+        (set @entity.table (proc/table { guest: @entity.guest }))
+        (emit PROCESS_CHOOSE { id: ?id, event: ?event, payload: ?payload, context: ?context })
+      PROCESS_CHOOSE -> ready when (>= (array/sum (array/map (array/filter @entity.table (fn p (= @p.id ?id))) (fn p @p.mailbox))) @config.mailboxBound)
+        (emit PROCESS_REFUSED { id: ?id, reason: "mailbox-full" })
+      PROCESS_CHOOSE -> ready when (and (str/includes ?id "#") (array/includes @entity.rows (default (array/first (str/split ?id "#")) "")) (= (array/len (array/filter @entity.table (fn p (= @p.id ?id)))) 0))
+        (set @entity.last ?id)
+        (proc/submit [{ create: { kind: "row", key: ?id, guest: @entity.guest } }, { post: { id: ?id, message: { event: ?event, payload: { payload: ?payload, context: ?context } }, guest: @entity.guest } }] { emit: { success: PROCESS_SUBMITTED, failure: PROCESS_SUBMIT_FAILED } })
+      PROCESS_CHOOSE -> ready
+        (set @entity.last ?id)
+        (proc/submit [{ post: { id: ?id, message: { event: ?event, payload: { payload: ?payload, context: ?context } }, guest: @entity.guest } }] { emit: { success: PROCESS_SUBMITTED, failure: PROCESS_SUBMIT_FAILED } })
+      PROCESS_SUBMITTED -> ready when (!= ?value.failed null)
+        (emit PROCESS_REFUSED { id: @entity.last, reason: "submit-failed" })
+      PROCESS_SUBMITTED -> ready
+        (emit PROCESS_POSTED { id: @entity.last })
+      PROCESS_SUBMIT_FAILED -> ready
+        (emit PROCESS_REFUSED { id: @entity.last, reason: (default ?error "submit-failed") })
+      PROCESS_WATCH -> ready
+        (proc/submit [{ monitor: { id: ?id, guest: @entity.guest } }] { emit: { success: PROCESS_WATCHING, failure: PROCESS_SUBMIT_FAILED } })
+      PROCESS_WATCHING -> ready
+      PROCESS_DOWN_HEARD -> ready
+        (emit PROCESS_DOWN { id: ?id, reason: ?reason })
+    }
+
+    emits {
+      PROCESS_KEEP -> internal { }
+        @description "Keep the traits declared keyed per row, from the owners just read."
+      PROCESS_CHOOSE -> internal { id : string!, event : string!, payload : SExpr, context : SExpr }
+        @description "Choose refuse, create-and-post or post, from the table just read."
+      PROCESS_OPENED -> external { created : [string]!, rows : [string]! }
+        @description "The guest's declarations were read; created lists the processes made now (none: rows are made on first post)."
+      PROCESS_POSTED -> external { id : string! }
+        @description "The message is last in the process's mailbox."
+      PROCESS_REFUSED -> external { id : string!, reason : string! }
+        @description "The post was refused (mailbox-full) or the submit failed; nothing was posted."
+      PROCESS_DOWN -> external { id : string!, reason : string! }
+        @description "A watched process ended or crashed."
+    }
+
+    listens {
+      PROCESS_OPEN -> input { guest : string }
+        @description "Read the guest's declared row traits."
+      PROCESS_POST -> input { id : string!, event : string!, payload : SExpr, context : SExpr }
+        @description "Post one message to a process, making a declared row process on its first post."
+      PROCESS_WATCH -> input { id : string! }
+        @description "Be told when the process ends or crashes."
+      PROCESS_KEEP { }
+      PROCESS_CHOOSE { id : string!, event : string!, payload : SExpr, context : SExpr }
+      PROCESS_SUBMITTED { value : PSubmitted! }
+      PROCESS_WATCHING { value : PSubmitted! }
+      PROCESS_SUBMIT_FAILED {
+        error : string
+        kind : string
+      }
+      PROCESS_DOWN_HEARD { id : string!, reason : string! }
+      $PROC_DOWN -> PROCESS_DOWN_HEARD with { id: ?id, reason: ?reason }
+    }
+  }
+
+  page boot as ProcessOpen -> Process
+}

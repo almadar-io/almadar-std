@@ -105,7 +105,7 @@ type LintHR = { h : [string]!, r : [string]! }
 type LintStrs = [string]
 type LintPrefixHit = { path : string, node : LintValue?, at : number }
 type LintPrefixIndex = Map string [LintPrefixHit]
-type OperatorEntry = { category : string, valueSourceSlots : OpSlots, fieldProjection : OpProjection, returnType : OperatorReturnType, busExcluded : [string], targetOptions : [string], params : [OpParam] }
+type OperatorEntry = { category : string, valueSourceSlots : OpSlots, fieldProjection : OpProjection, returnType : OperatorReturnType, busExcluded : [string], kernelProduced : [string], targetOptions : [string], params : [OpParam] }
 type PatternEventProp = { pattern : string!, prop : string!, field : string! }
 type ControlProp = { pattern : string!, prop : string!, kind : string!, notification : boolean! }
 type OperatorTypeRef = string | OperatorTypeNode
@@ -490,9 +490,9 @@ orbital OrbLintInputOrbital {
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) "the installed @almadar/std package.json is not valid text" (let ((m (json/parse @text StdManifest))) (if (= @m null) "the installed @almadar/std package.json is not valid JSON" "the installed @almadar/std declares no orbLanguage.operators")))) })
       LINT_STD_MANIFEST -> reading when (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) false (let ((m (json/parse @text StdManifest))) (if (= @m null) false (!= (object/get (object/get @m "orbLanguage" {}) "operators" "") "")))))
         (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid text" }) (let ((m (json/parse @text StdManifest))) (if (= @m null) (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std package.json is not valid JSON" }) (os/read-file (str/concat "/" (os/path-relative "/" (os/path-join @entity.stdRoot (object/get (object/get @m "orbLanguage" {}) "operators" "")))) { key: "lint-input-operators" emit: { success: LINT_TABLE_READ, failure: LINT_FILE_UNREAD } })))))
-      LINT_TABLE_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text OperatorTable) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
+      LINT_TABLE_READ -> ready when (let ((text (bytes/to-string @payload.value.data))) (or (= @text null) (= (json/parse @text OperatorTable) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "kernelProduced" null) null) (= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: (if (= (bytes/to-string @payload.value.data) null) "the installed @almadar/std operator table is not valid text" (if (= (json/parse (bytes/to-string @payload.value.data) OperatorTable) null) "the installed @almadar/std operator table is not an operator table" "the installed @almadar/std operator table declares no emit.busExcluded or program/dispatch.targetOptions")) })
-      LINT_TABLE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text OperatorTable) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
+      LINT_TABLE_READ -> reading when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (json/parse @text OperatorTable) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "busExcluded" null) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "emit" {}) "kernelProduced" null) null) (!= (object/get (object/get (object/get (json/parse @text OperatorTable) "operators") "program/dispatch" {}) "targetOptions" null) null)))
         (let ((text (bytes/to-string @payload.value.data)))
           (if (= @text null)
             (emit LINT_INPUT_UNREAD { file: @entity.file, error: "the installed @almadar/std operator table is not valid text" })
@@ -525,6 +525,7 @@ orbital OrbLintInputOrbital {
               (emit LINT_OPERATOR_SEMANTICS {
                 categories: (let ((cats (array/unique (array/map (object/keys @ops) (fn n (object/get (object/get @ops @n) "category" "")))))) (object/fromEntries (array/map (array/filter @cats (fn c (!= @c ""))) (fn c [@c, (array/sort (array/filter (object/keys @ops) (fn n (= (object/get (object/get @ops @n) "category" "") @c))))])))),
                 busExcluded: @be,
+                kernelProduced: (object/get (default (object/get @ops "emit") {}) "kernelProduced" []),
                 targetOptions: @to,
                 functions: (array/sort (array/filter (object/keys @ops) (fn n (let ((rt (object/get (object/get @ops @n) "returnType" ""))) (and (validate/object @rt) (= (object/get @rt "kind" "") "fn")))))),
                 emitSlots: (array/sort (array/unique (array/flatten (array/map (object/keys @ops) (fn n (array/flatten (array/map (object/get (object/get @ops @n) "params" []) (fn p (let ((ty (object/get @p "type" null))) (if (validate/object @ty) (let ((em (object/get (object/get (default (as @ty OpShape) { kind: "", fields: {} }) "fields" {}) "emit" null))) (if (validate/object @em) (object/keys (object/get (default (as @em OpShape) { kind: "", fields: {} }) "fields" {})) [])) [])))))))))) }))))))))
@@ -726,7 +727,7 @@ orbital OrbLintInputOrbital {
       LINT_COMPONENTS -> external { names : [string]! }
         @description "The UI component names of the installed @almadar/core component mapping (an entity named like one collides in compiled output); sent before LINT_INPUT."
         @tier "internal"
-      LINT_OPERATOR_SEMANTICS -> external { functions : [string]!  busExcluded : [string]!  targetOptions : [string]!  emitSlots : [string]!  categories : Map string [string]! }
+      LINT_OPERATOR_SEMANTICS -> external { functions : [string]!  busExcluded : [string]!  kernelProduced : [string]!  targetOptions : [string]!  emitSlots : [string]!  categories : Map string [string]! }
         @description "The operators whose result is a function (a lambda form), the bus-excluded events, the dispatch target options and the emit option slots; sent before LINT_INPUT."
         @tier "internal"
       LINT_OPERATOR_WALK -> external { slots : Map string OpSlots!  projections : Map string OpProjection! }

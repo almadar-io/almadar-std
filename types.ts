@@ -229,6 +229,8 @@ export interface OperatorMeta {
   sign?: ResultSign;
   /** The event names the bus never delivers, so a control or emit naming one fires nothing (on `emit`). */
   busExcluded?: string[];
+  /** The event names the kernel itself emits and the bus delivers (on `emit`): a listen on one is produced, never orphaned. */
+  kernelProduced?: string[];
   /** A result selected by a literal option: `returnType` answers when the call states none, and each listed value of `option` (a key of the call's `options` parameter) answers its own type (on `program/step`). */
   resultByOption?: ResultByOptionMeta;
   /** The options that name a dispatch's target; a request naming none of them is addressed at the calling trait (on `program/dispatch`). */

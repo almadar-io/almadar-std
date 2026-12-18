@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-18T15:02:40.983Z",
+  "generated": "2026-12-18T15:25:36.267Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -9821,6 +9821,9 @@
         "LOAD",
         "$MOUNT"
       ],
+      "kernelProduced": [
+        "$PROC_DOWN"
+      ],
       "runsOn": "any",
       "title": "Emit",
       "params": [
@@ -14150,6 +14153,30 @@
                 }
               }
             }
+          },
+          "owners": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "orbital": "string",
+                "trait": "string",
+                "stepOwner": "string",
+                "per": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "sexpr"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": null
+                    }
+                  ]
+                },
+                "keyed": "boolean"
+              }
+            }
           }
         },
         "optional": [
@@ -14159,10 +14186,11 @@
           "transitions",
           "routes",
           "mounts",
-          "hosts"
+          "hosts",
+          "owners"
         ]
       },
-      "description": "The program tables an open guest's loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { \"guest\": [step] }, the guest the handle program/open answered, or \"self\"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, \"\" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is \"$shared::<Entity>\" and intrinsic the entity's @intrinsic field names). transitions (one row per transition arm of every trait, orbital by orbital: { orbital, trait, from, event, to, guarded, payload } with the event's payload slots), routes (one per listens entry: { orbital, trait, at, trigger, event, sourceKind, sourceOrbital, sourceTrait, keyed, guarded, mapped }), mounts (one per page: { orbital, page, path, protocol, listed, embedded }) and hosts (each embedded trait with its chain of embedding traits, innermost first: { trait, chain }) are answered only when asked for. The options' want (a list of orbitals, initial, shares, transitions, routes, mounts, hosts) answers only those fields, an unknown name being refused; without it orbitals, initial and shares are answered. A pure read: nothing is stepped and the guest is left as it was.",
+      "description": "The program tables an open guest's loader already holds, answered in one record (EXEC-METAL-7; grant kernel: { \"guest\": [step] }, the guest the handle program/open answered, or \"self\"): orbitals (trait name to the name of the orbital declaring it), initial (trait name to its initial state name, \"\" when it declares none) and shares (trait name to { key, intrinsic }, only for a trait whose linkedEntity is a [shared] entity: key is \"$shared::<Entity>\" and intrinsic the entity's @intrinsic field names). transitions (one row per transition arm of every trait, orbital by orbital: { orbital, trait, from, event, to, guarded, payload } with the event's payload slots), routes (one per listens entry: { orbital, trait, at, trigger, event, sourceKind, sourceOrbital, sourceTrait, keyed, guarded, mapped }), mounts (one per page: { orbital, page, path, protocol, listed, embedded }) and hosts (each embedded trait with its chain of embedding traits, innermost first: { trait, chain }) and owners (one per trait: { orbital, trait, stepOwner, per, keyed }: stepOwner is the trait's declared stepOwner knob, \"\" when it declares none; per is its first listens `per` key expression, null when none; keyed is true when any listens entry has one) are answered only when asked for. The options' want (a list of orbitals, initial, shares, transitions, routes, mounts, hosts, owners) answers only those fields, an unknown name being refused; without it orbitals, initial and shares are answered. A pure read: nothing is stepped and the guest is left as it was.",
       "module": "kernel",
       "visual": {
         "form": "block"
@@ -14218,6 +14246,10 @@
                     {
                       "kind": "literal",
                       "value": "hosts"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "owners"
                     }
                   ]
                 }
@@ -33007,7 +33039,7 @@
     "sched/queues": {
       "category": "std-sched-read",
       "minArity": 0,
-      "maxArity": 0,
+      "maxArity": 1,
       "returnType": {
         "kind": "array",
         "of": {
@@ -33028,7 +33060,7 @@
           }
         }
       },
-      "description": "The run queues the asking kernel can see (grant sched: { \"introspect\": [read] }): \"here\" (the calling-thread scheduler of a kernel no host drives) and \"slot:<n>\" for each scheduler slot, each with its entries in the order the one pick rule takes them (lowest rank, then earliest arrival, EXEC-CONC-2): process (the process the runnable runs, \"\" when it names none), rank (0 for a call or a resume, 1 otherwise) and arrival (the process-wide arrival number).",
+      "description": "The run queues the asking kernel can see (the options' guest, the handle program/open answered or \"self\", answers that guest's own queues; grant sched: { \"introspect\": [read] }): \"here\" (the calling-thread scheduler of a kernel no host drives) and \"slot:<n>\" for each scheduler slot, each with its entries in the order the one pick rule takes them (lowest rank, then earliest arrival, EXEC-CONC-2): process (the process the runnable runs, \"\" when it names none), rank (0 for a call or a resume, 1 otherwise) and arrival (the process-wide arrival number).",
       "module": "sched",
       "visual": {
         "form": "block"
@@ -33041,6 +33073,22 @@
       ],
       "host": "kernel",
       "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
+          },
+          "description": "Optional: { guest? }",
+          "optional": true
+        }
+      ],
       "examples": [
         "(sched/queues) // => [{ queue: \"here\", entries: [{ process: \"Line#r1\", rank: 1, arrival: 7 }] }]"
       ],
@@ -33097,7 +33145,7 @@
     "sched/slots": {
       "category": "std-sched-read",
       "minArity": 0,
-      "maxArity": 0,
+      "maxArity": 1,
       "returnType": {
         "kind": "array",
         "of": {
@@ -33109,7 +33157,7 @@
           }
         }
       },
-      "description": "The scheduler slots of the process (grant sched: { \"introspect\": [read] }): slot (index), queued (entries on its run queue) and sleeping (its thread waits for work). Empty before a mailbox first had mail on scheduler threads.",
+      "description": "The scheduler slots of the process (the options' guest, the handle program/open answered or \"self\", names the kernel asked; grant sched: { \"introspect\": [read] }): slot (index), queued (entries on its run queue) and sleeping (its thread waits for work). Empty before a mailbox first had mail on scheduler threads.",
       "module": "sched",
       "visual": {
         "form": "block"
@@ -33122,6 +33170,22 @@
       ],
       "host": "kernel",
       "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
+          },
+          "description": "Optional: { guest? }",
+          "optional": true
+        }
+      ],
       "examples": [
         "(sched/slots) // => [{ slot: 0, queued: 0, sleeping: true }]"
       ],
@@ -33318,7 +33382,7 @@
     "sched/units": {
       "category": "std-sched-read",
       "minArity": 0,
-      "maxArity": 0,
+      "maxArity": 1,
       "returnType": {
         "kind": "object",
         "fields": {
@@ -33335,7 +33399,7 @@
           }
         }
       },
-      "description": "The unit counter of the running turn (grant sched: { \"introspect\": [read] }): perTurn (UNITS_PER_TURN, EXEC-CONC-9) and left (units the turn may still run before its cascade yields; null when no turn is armed).",
+      "description": "The unit counter of the running turn (the options' guest names the kernel asked; grant sched: { \"introspect\": [read] }): perTurn (UNITS_PER_TURN, EXEC-CONC-9) and left (units the turn may still run before its cascade yields; null when no turn is armed).",
       "module": "sched",
       "visual": {
         "form": "block"
@@ -33348,6 +33412,22 @@
       ],
       "host": "kernel",
       "evaluation": "strict",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
+          },
+          "description": "Optional: { guest? }",
+          "optional": true
+        }
+      ],
       "examples": [
         "(sched/units) // => { perTurn: 64, left: 63 }"
       ],

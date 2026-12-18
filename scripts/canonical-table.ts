@@ -116,6 +116,7 @@ export interface CanonicalOperatorEntry {
     rejects?: RejectsMeta;
     sign?: ResultSign;
     busExcluded?: string[];
+    kernelProduced?: string[];
     targetOptions?: string[];
     resultByOption?: ResultByOptionMeta;
     closedCall?: ClosedCallMeta;
@@ -192,6 +193,7 @@ function toCanonicalEntry(
     if (meta.rejects) entry.rejects = meta.rejects;
     if (meta.sign) entry.sign = meta.sign;
     if (meta.busExcluded) entry.busExcluded = meta.busExcluded;
+    if (meta.kernelProduced) entry.kernelProduced = meta.kernelProduced;
     if (meta.targetOptions) entry.targetOptions = meta.targetOptions;
     if (meta.resultByOption) entry.resultByOption = meta.resultByOption;
     if (meta.closedCall) entry.closedCall = meta.closedCall;

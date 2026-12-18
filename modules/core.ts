@@ -575,6 +575,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     ],
     example: '["emit", "PLAYER_DIED", { "playerId": "p1" }]',
     busExcluded: ['INIT', 'LOAD', '$MOUNT'],
+    kernelProduced: ['$PROC_DOWN'],
     effect: {
       kind: 'emit',
       produces: {

@@ -42,12 +42,14 @@ const UNITS = shape({ perTurn: INT, left: nullable(INT) });
 
 const SCHED_READS: Record<string, StdOperatorMeta> = {
   'sched/slots': schedPure({
-    description: 'The scheduler slots of the process (grant sched: { "introspect": [read] }): slot (index), queued (entries on its run queue) and sleeping (its thread waits for work). Empty before a mailbox first had mail on scheduler threads.',
+    description: 'The scheduler slots of the process (the options\' guest, the handle program/open answered or "self", names the kernel asked; grant sched: { "introspect": [read] }): slot (index), queued (entries on its run queue) and sleeping (its thread waits for work). Empty before a mailbox first had mail on scheduler threads.',
+    params: [arg('options', shape({ guest: STRING }, ['guest']), 'Optional: { guest? }', true)],
     returnType: list(SLOT),
     example: '["sched/slots"] // => [{ slot: 0, queued: 0, sleeping: true }]',
   }),
   'sched/queues': schedPure({
-    description: 'The run queues the asking kernel can see (grant sched: { "introspect": [read] }): "here" (the calling-thread scheduler of a kernel no host drives) and "slot:<n>" for each scheduler slot, each with its entries in the order the one pick rule takes them (lowest rank, then earliest arrival, EXEC-CONC-2): process (the process the runnable runs, "" when it names none), rank (0 for a call or a resume, 1 otherwise) and arrival (the process-wide arrival number).',
+    description: 'The run queues the asking kernel can see (the options\' guest, the handle program/open answered or "self", answers that guest\'s own queues; grant sched: { "introspect": [read] }): "here" (the calling-thread scheduler of a kernel no host drives) and "slot:<n>" for each scheduler slot, each with its entries in the order the one pick rule takes them (lowest rank, then earliest arrival, EXEC-CONC-2): process (the process the runnable runs, "" when it names none), rank (0 for a call or a resume, 1 otherwise) and arrival (the process-wide arrival number).',
+    params: [arg('options', shape({ guest: STRING }, ['guest']), 'Optional: { guest? }', true)],
     returnType: list(QUEUE),
     example: '["sched/queues"] // => [{ queue: "here", entries: [{ process: "Line#r1", rank: 1, arrival: 7 }] }]',
   }),
@@ -57,7 +59,8 @@ const SCHED_READS: Record<string, StdOperatorMeta> = {
     example: '["sched/recorded"] // => [{ process: "Line#r1", message: "deliver", trait: "Line", event: "WORK", units: 1, parked: false }]',
   }),
   'sched/units': schedPure({
-    description: 'The unit counter of the running turn (grant sched: { "introspect": [read] }): perTurn (UNITS_PER_TURN, EXEC-CONC-9) and left (units the turn may still run before its cascade yields; null when no turn is armed).',
+    description: 'The unit counter of the running turn (the options\' guest names the kernel asked; grant sched: { "introspect": [read] }): perTurn (UNITS_PER_TURN, EXEC-CONC-9) and left (units the turn may still run before its cascade yields; null when no turn is armed).',
+    params: [arg('options', shape({ guest: STRING }, ['guest']), 'Optional: { guest? }', true)],
     returnType: UNITS,
     example: '["sched/units"] // => { perTurn: 64, left: 63 }',
   }),

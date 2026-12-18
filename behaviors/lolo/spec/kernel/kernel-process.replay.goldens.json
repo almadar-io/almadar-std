@@ -1,0 +1,445 @@
+{
+ "atom": "kernel/atoms/std-kernel-process.lolo",
+ "trait": "Process",
+ "note": "std-kernel-process over hand-fed kernel/index and proc/table results: the read steps (PROCESS_OPEN, PROCESS_POST) put their answers in entity fields and the KEEP and CHOOSE steps are replayed from them, as std-kernel-scheduler does.",
+ "cases": [
+  {
+   "id": "open-creates-nothing-and-keeps-the-declared-row-traits",
+   "note": "only keyed traits are row processes; created is empty, rows are made on first post.",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_KEEP",
+     "payload": {},
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [],
+      "owners": [
+       {
+        "trait": "Line",
+        "keyed": true
+       },
+       {
+        "trait": "Line",
+        "keyed": true
+       },
+       {
+        "trait": "Main",
+        "keyed": false
+       }
+      ],
+      "table": [],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "rows": [
+        "Line"
+       ]
+      },
+      "exactEmits": [
+       {
+        "event": "PROCESS_OPENED",
+        "payload": {
+         "created": [],
+         "rows": [
+          "Line"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mailbox-at-the-bound-is-refused",
+   "note": "a full mailbox posts nothing: no proc/submit, only the refusal.",
+   "config": {
+    "mailboxBound": 2
+   },
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r1",
+      "event": "WORK",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 2,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
+       {
+        "event": "PROCESS_REFUSED",
+        "payload": {
+         "id": "Line#r1",
+         "reason": "mailbox-full"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mailbox-under-the-bound-posts",
+   "config": {
+    "mailboxBound": 2
+   },
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r1",
+      "event": "WORK",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 1,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "Line#r1"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-row-absent-from-the-table-is-created-and-posted-in-one-list",
+   "note": "the create and the post are one proc/submit list.",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r9",
+      "event": "WORK",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 0,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "Line#r9"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-existing-row-is-only-posted",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r1",
+      "event": "WORK",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 0,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "Line#r1"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "two-posts-in-one-turn-reach-the-submit-in-order",
+   "note": "each post is its own submit, in arrival order.",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r1",
+      "event": "FIRST",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 0,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "Line#r1"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_CHOOSE",
+     "payload": {
+      "id": "Line#r1",
+      "event": "SECOND",
+      "payload": {
+       "n": 1
+      },
+      "context": {
+       "session": "s1"
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [
+       {
+        "id": "Line#r1",
+        "kind": "row",
+        "mailbox": 1,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "Line#r1"
+      },
+      "effects": [
+       {
+        "type": "set"
+       },
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "watch-submits-a-monitor",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_WATCH",
+     "payload": {
+      "id": "Line#r1"
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "last": "",
+      "owners": [],
+      "table": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "proc/submit"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "down-heard-is-answered",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_DOWN_HEARD",
+     "payload": {
+      "id": "Line#r1",
+      "reason": "crashed"
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "last": "",
+      "owners": [],
+      "table": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "emit"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

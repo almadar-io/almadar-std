@@ -1,0 +1,142 @@
+app std-kernel-scheduler [
+  version: "0.1.0",
+  sched: { "introspect": [read], "queue": [take, run, steal] },
+  description: "std-kernel-scheduler — the pick rule on the real floor (P-092 Phase 7), driven over the sched/ operators. SCHED_PICK { guest? } reads the run queues, chooses one runnable across all of them (lowest rank, then earliest arrival, EXEC-CONC-2), takes it and runs one turn of it in one sched/submit, then answers SCHED_RAN { process, more }; with nothing runnable it answers SCHED_IDLE, and a refused submit answers SCHED_REFUSED { reason }. SCHED_DRAIN repeats the pick until the queues are idle or messagesPerTurn picks ran, then answers SCHED_DRAINED { ran }. SCHED_BALANCE moves the last runnable of a slot queue holding two or more into an empty slot queue and answers SCHED_BALANCED { from, to, process }; with no slot queue (the calling-thread scheduler holds only here), or no empty slot beside a loaded one, it answers SCHED_IDLE. Each pick is one event round trip, never a loop inside one step (EXEC-CONC-9).",
+]
+;; @capabilities "scheduler pick rule, run queue drain, work stealing, slot balance"
+
+type SEntry = { process : string!, rank : number!, arrival : number! }
+type SQueue = { queue : string!, entries : [SEntry]! }
+type SRunnable = { queue : string!, process : string!, rank : number!, arrival : number! }
+type SRunAnswer = { process : string!, more : boolean! }
+type SSubmitted = { answers : [SExpr]!, failed : number? }
+
+orbital SchedulerOrbital {
+  entity SchedulerRun [runtime] {
+    id : string!
+    guest : string! = ""
+    runnable : [SRunnable]! = []
+    draining : boolean! = false
+    ran : number! = 0
+    from : string! = ""
+    to : string! = ""
+    process : string! = ""
+  }
+
+  trait Scheduler -> SchedulerRun [server] {
+    initial: idle
+
+    config {
+      messagesPerTurn : number = 64
+        @label "Messages per turn"
+        @description "The most picks one SCHED_DRAIN runs before it yields (UNITS_PER_TURN, EXEC-CONC-9)."
+        @tier "infra"
+      guest : string = "self"
+        @label "Guest"
+        @description "The program whose run queues are read: the handle program/open answered, or self for the running kernel."
+        @tier "infra"
+    }
+
+    state idle {
+      INIT -> idle
+      SCHED_PICK -> idle
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.runnable (array/filter (array/flatten (array/map (sched/queues) (fn q (array/map @q.entries (fn e { queue: @q.queue, process: @e.process, rank: @e.rank, arrival: @e.arrival }))))) (fn r (!= @r.process ""))))
+        (emit SCHED_CHOOSE {})
+      SCHED_DRAIN -> idle
+        (set @entity.draining true)
+        (set @entity.ran 0)
+        (emit SCHED_PICK { guest: ?guest })
+      SCHED_CHOOSE -> idle when (= (array/len @entity.runnable) 0)
+        (emit SCHED_IDLE {})
+        (when @entity.draining
+          (do (set @entity.draining false)
+              (emit SCHED_DRAINED { ran: @entity.ran })))
+      SCHED_CHOOSE -> running
+        (let ((top : number (default (array/min (array/map @entity.runnable (fn r @r.rank))) 0))
+              (firsts : [SRunnable] (array/filter @entity.runnable (fn r (= @r.rank @top))))
+              (soonest : number (default (array/min (array/map @firsts (fn r @r.arrival))) 0))
+              (pick : SRunnable (default (array/find @firsts (fn r (= @r.arrival @soonest))) { queue: "", process: "", rank: 0, arrival: 0 })))
+          (do (set @entity.process @pick.process)
+              (sched/submit [{ take: { queue: @pick.queue, process: @pick.process, guest: @entity.guest } }, { run: { process: @pick.process, guest: @entity.guest } }] { emit: { success: SCHED_ANSWER, failure: SCHED_ASK_FAILED } })))
+      SCHED_BALANCE -> idle
+        (set @entity.guest (default ?guest @config.guest))
+        (let ((slots : [SQueue] (array/filter (sched/queues) (fn q (!= @q.queue "here"))))
+              (empty : SQueue (default (array/find @slots (fn q (= (array/len @q.entries) 0))) { queue: "", entries: [] }))
+              (donor : SQueue (default (array/find @slots (fn q (>= (array/len @q.entries) 2))) { queue: "", entries: [] }))
+              (last : SEntry (default (array/last @donor.entries) { process: "", rank: 0, arrival: 0 })))
+          (do (set @entity.from @donor.queue)
+              (set @entity.to @empty.queue)
+              (set @entity.process @last.process)))
+        (emit SCHED_STEAL_CHOOSE {})
+      SCHED_STEAL_CHOOSE -> idle when (or (= @entity.from "") (= @entity.to "") (= @entity.process ""))
+        (emit SCHED_IDLE {})
+      SCHED_STEAL_CHOOSE -> stealing
+        (sched/submit [{ steal: { from: @entity.from, to: @entity.to, process: @entity.process, guest: @entity.guest } }] { emit: { success: SCHED_ANSWER, failure: SCHED_ASK_FAILED } })
+    }
+
+    state running {
+      INIT -> running
+      SCHED_ANSWER -> idle when (!= ?value.failed null)
+        (set @entity.draining false)
+        (emit SCHED_REFUSED { reason: "a command of the pick was refused" })
+      SCHED_ANSWER -> idle
+        (set @entity.ran (+ @entity.ran 1))
+        (let ((a : SRunAnswer (default (as (array/nth ?value.answers 1) SRunAnswer) { process: @entity.process, more: false })))
+          (do (emit SCHED_RAN { process: @a.process, more: @a.more })
+              (when (and @entity.draining (< @entity.ran @config.messagesPerTurn))
+                (emit SCHED_PICK { guest: @entity.guest }))
+              (when (and @entity.draining (>= @entity.ran @config.messagesPerTurn))
+                (do (set @entity.draining false)
+                    (emit SCHED_DRAINED { ran: @entity.ran })))))
+      SCHED_ASK_FAILED -> idle
+        (set @entity.draining false)
+        (emit SCHED_REFUSED { reason: (default ?error "the scheduler refused the ask") })
+    }
+
+    state stealing {
+      INIT -> stealing
+      SCHED_ANSWER -> idle when (!= ?value.failed null)
+        (emit SCHED_REFUSED { reason: "the steal was refused" })
+      SCHED_ANSWER -> idle
+        (emit SCHED_BALANCED { from: @entity.from, to: @entity.to, process: @entity.process })
+      SCHED_ASK_FAILED -> idle
+        (emit SCHED_REFUSED { reason: (default ?error "the scheduler refused the ask") })
+    }
+
+    emits {
+      SCHED_CHOOSE -> internal { }
+        @description "Choose the runnable to run from the queues just read."
+      SCHED_STEAL_CHOOSE -> internal { }
+        @description "Steal into the empty slot, or answer idle."
+      SCHED_PICK -> internal { guest : string? }
+        @description "Pick again during a drain."
+      SCHED_RAN -> external { process : string!, more : boolean! }
+        @description "One turn of the picked process ran; more says it holds more mail."
+      SCHED_IDLE -> external { }
+        @description "Nothing was runnable, or nothing could be stolen."
+      SCHED_DRAINED -> external { ran : number! }
+        @description "A drain ended: the queues went idle or messagesPerTurn picks ran."
+      SCHED_BALANCED -> external { from : string!, to : string!, process : string! }
+        @description "A runnable moved from a loaded slot queue into an empty one."
+      SCHED_REFUSED -> external { reason : string! }
+        @description "The scheduler refused a command of the pick or the steal."
+    }
+
+    listens {
+      SCHED_PICK -> input { guest : string? }
+        @description "Pick and run one runnable across the run queues."
+      SCHED_DRAIN -> input { guest : string? }
+        @description "Pick until the queues are idle or messagesPerTurn picks ran."
+      SCHED_BALANCE -> input { guest : string? }
+        @description "Steal a runnable into an empty slot queue."
+      SCHED_ANSWER { value : SSubmitted! }
+      SCHED_ASK_FAILED {
+        error : string
+        kind : string
+      }
+    }
+  }
+
+  page boot as SchedulerStart -> Scheduler
+}

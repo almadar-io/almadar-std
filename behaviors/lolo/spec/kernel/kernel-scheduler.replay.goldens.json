@@ -1,0 +1,530 @@
+{
+ "atom": "kernel/atoms/std-kernel-scheduler.lolo",
+ "trait": "Scheduler",
+ "note": "std-kernel-scheduler: the pick rule over hand-fed sched/queues reads (the runnable list the read step builds) and hand-fed sched/submit answers; a replay holds no scheduler.",
+ "cases": [
+  {
+   "id": "pick-takes-lowest-rank-then-runs-it",
+   "note": "rank beats arrival: the rank 0 runnable that arrived last is chosen over earlier rank 1 ones, across two queues.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [
+       {
+        "queue": "slot:0",
+        "process": "A",
+        "rank": 1,
+        "arrival": 3
+       },
+       {
+        "queue": "slot:1",
+        "process": "B",
+        "rank": 0,
+        "arrival": 9
+       },
+       {
+        "queue": "slot:0",
+        "process": "C",
+        "rank": 1,
+        "arrival": 1
+       }
+      ],
+      "draining": false,
+      "ran": 0,
+      "from": "",
+      "to": "",
+      "process": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "process": "B"
+      },
+      "effects": [
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-equal-rank-takes-the-earliest-arrival",
+   "note": "control: with equal ranks the earliest arrival is chosen.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [
+       {
+        "queue": "slot:0",
+        "process": "A",
+        "rank": 1,
+        "arrival": 7
+       },
+       {
+        "queue": "here",
+        "process": "B",
+        "rank": 1,
+        "arrival": 2
+       },
+       {
+        "queue": "slot:1",
+        "process": "C",
+        "rank": 1,
+        "arrival": 5
+       }
+      ],
+      "draining": false,
+      "ran": 0,
+      "from": "",
+      "to": "",
+      "process": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "process": "B"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty-queues-answer-idle",
+   "note": "nothing runnable: SCHED_IDLE and nothing else.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": false,
+      "ran": 0,
+      "from": "",
+      "to": "",
+      "process": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_IDLE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "drain-stops-at-messages-per-turn",
+   "note": "the 64th pick of a drain answers SCHED_RAN then SCHED_DRAINED and picks no more.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "running",
+     "event": "SCHED_ANSWER",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "process": "P",
+         "rank": 0,
+         "arrival": 1
+        },
+        {
+         "process": "P",
+         "more": true
+        }
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": true,
+      "ran": 63,
+      "from": "",
+      "to": "",
+      "process": "P"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_RAN",
+        "payload": {
+         "process": "P",
+         "more": true
+        }
+       },
+       {
+        "event": "SCHED_DRAINED",
+        "payload": {
+         "ran": 64
+        }
+       }
+      ],
+      "entity": {
+       "draining": false,
+       "ran": 64
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-drain-below-the-bound-picks-again",
+   "note": "control: below messagesPerTurn the drain emits SCHED_PICK again.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "running",
+     "event": "SCHED_ANSWER",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "process": "P",
+         "rank": 0,
+         "arrival": 1
+        },
+        {
+         "process": "P",
+         "more": true
+        }
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": true,
+      "ran": 2,
+      "from": "",
+      "to": "",
+      "process": "P"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_RAN",
+        "payload": {
+         "process": "P",
+         "more": true
+        }
+       },
+       {
+        "event": "SCHED_PICK",
+        "payload": {
+         "guest": "self"
+        }
+       }
+      ],
+      "entity": {
+       "draining": true,
+       "ran": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "drain-stops-at-idle",
+   "note": "a drain that finds the queues idle answers SCHED_IDLE then SCHED_DRAINED with the picks it ran.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": true,
+      "ran": 3,
+      "from": "",
+      "to": "",
+      "process": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_IDLE",
+        "payload": {}
+       },
+       {
+        "event": "SCHED_DRAINED",
+        "payload": {
+         "ran": 3
+        }
+       }
+      ],
+      "entity": {
+       "draining": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "balance-steals-into-the-empty-slot",
+   "note": "slot:1 holds two and slot:0 is empty: the last runnable of slot:1 is stolen, and the answer names it.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_STEAL_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": false,
+      "ran": 0,
+      "from": "slot:1",
+      "to": "slot:0",
+      "process": "B"
+     },
+     "expect": {
+      "fired": true,
+      "state": "stealing",
+      "effects": [
+       {
+        "type": "sched/submit"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "Scheduler",
+     "from": "stealing",
+     "event": "SCHED_ANSWER",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "process": "B",
+         "rank": 1,
+         "arrival": 4
+        }
+       ],
+       "failed": null
+      }
+     },
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": false,
+      "ran": 0,
+      "from": "slot:1",
+      "to": "slot:0",
+      "process": "B"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_BALANCED",
+        "payload": {
+         "from": "slot:1",
+         "to": "slot:0",
+         "process": "B"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "balance-with-only-here-is-idle",
+   "note": "calling-thread mode: no slot queue was found to steal between, so the balance answers SCHED_IDLE.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "idle",
+     "event": "SCHED_STEAL_CHOOSE",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": false,
+      "ran": 0,
+      "from": "",
+      "to": "",
+      "process": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_IDLE",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "refused-submit-answers-refused",
+   "note": "a failing command stops the list: the pick answers SCHED_REFUSED and ends a drain.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "running",
+     "event": "SCHED_ANSWER",
+     "payload": {
+      "value": {
+       "answers": [
+        {
+         "failure": "not-found"
+        },
+        "skipped"
+       ],
+       "failed": 0
+      }
+     },
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": true,
+      "ran": 1,
+      "from": "",
+      "to": "",
+      "process": "P"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_REFUSED",
+        "payload": {
+         "reason": "a command of the pick was refused"
+        }
+       }
+      ],
+      "entity": {
+       "draining": false,
+       "ran": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "refused-ask-answers-refused",
+   "note": "an ask the kernel refuses answers SCHED_REFUSED with its error.",
+   "config": {
+    "messagesPerTurn": 64,
+    "guest": "self"
+   },
+   "steps": [
+    {
+     "trait": "Scheduler",
+     "from": "running",
+     "event": "SCHED_ASK_FAILED",
+     "payload": {
+      "error": "denied",
+      "kind": "grant"
+     },
+     "entity": {
+      "id": "s",
+      "guest": "self",
+      "runnable": [],
+      "draining": false,
+      "ran": 0,
+      "from": "",
+      "to": "",
+      "process": "P"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "SCHED_REFUSED",
+        "payload": {
+         "reason": "denied"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

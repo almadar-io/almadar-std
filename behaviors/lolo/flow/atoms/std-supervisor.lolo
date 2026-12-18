@@ -2,7 +2,8 @@ app std-supervisor [
   version: "1.0.0",
   env: ["PATH", "HOME"],
   stdio: [out, err],
-  description: "std-supervisor — Erlang-style supervisor for OS child processes. START spawns every configured child (or the child specs it carries) in order (os/spawn) and watches each (os/wait). A child exit, or a DOWN event naming a child index, is judged by the child's restart policy (permanent always restarts, transient restarts on abnormal exit, temporary never). A restart stops siblings per strategy (os/kill: one-for-one none, one-for-all every other child, rest-for-one the children after it) and respawns them in order. RESTART { index } signals a running child with os/kill, waits for its exit and respawns it alone, never counted. Restarts are counted by the composed std-restart-intensity (SupervisorRestarts, one row, sliding periodMs window of @now stamps, the maxRestarts and periodMs knobs of the orbital); one more than maxRestarts stops the remaining children and emits SUPERVISOR_GAVE_UP. A composer of the Supervisor trait also composes SupervisorRestarts (or std-restart-intensity itself) and routes RESTART_ASKED, RESTART_COUNT and RESTART_RESET to it per @payload.key and its answers back. Needs the exec grant for every configured command."
+  proc: { "lifecycle": [create] },
+  description: "std-supervisor — Erlang-style supervisor for OS child processes. START spawns every configured child (or the child specs it carries) in order (os/spawn) and watches each (os/wait). A child exit, or a DOWN event naming a child index, is judged by the child's restart policy (permanent always restarts, transient restarts on abnormal exit, temporary never). A restart stops siblings per strategy (os/kill: one-for-one none, one-for-all every other child, rest-for-one the children after it) and respawns them in order. RESTART { index } signals a running child with os/kill, waits for its exit and respawns it alone, never counted. Restarts are counted by the composed std-restart-intensity (SupervisorRestarts, one row, sliding periodMs window of @now stamps, the maxRestarts and periodMs knobs of the orbital); one more than maxRestarts stops the remaining children and emits SUPERVISOR_GAVE_UP. A row or guest process named in the monitors knob is supervised too: its `$PROC_DOWN` with reason crashed (the kernel's monitor event, heard through listens) is counted per row id by the same window and re-created with proc/submit create; past the window it emits SUPERVISOR_GAVE_UP with reason intensity and the row's id as child. The composer asks proc/submit monitor for each row it names in monitors; a process that ended (reason ended) is not restarted. A composer of the Supervisor trait also composes SupervisorRestarts (or std-restart-intensity itself) and routes RESTART_ASKED, RESTART_COUNT and RESTART_RESET to it per @payload.key and its answers back. Needs the exec grant for every configured command."
 ]
 uses Restart from "std/behaviors/std-restart-intensity"
 
@@ -36,6 +37,7 @@ orbital SupervisorOrbital {
     exitFailed : boolean @description "True when the judged exit was abnormal (non-zero code, signal, wait failure or DOWN event)." = false
     exitRestartable : boolean @description "True when the judged child's policy asks for a restart." = false
     exitCode : number @description "Exit code of the judged child; -1 when it ended by signal or unknown." = -1
+    downId : string @description "Id of the monitored row whose crash is being judged." = ""
     requested : boolean @description "True while a RESTART request is waiting for its child to exit; the exit is then respawned without the policy and without counting toward maxRestarts." = false
   }
 
@@ -133,6 +135,12 @@ orbital SupervisorOrbital {
       RESTART -> running when (and (>= @payload.index 0) (< @payload.index (array/len @entity.pids)) (validate/required (array/nth @entity.pids @payload.index)) (!= (array/nth @entity.pids @payload.index) 0) (not @entity.requested))
         (set @entity.requested true)
         (os/kill (array/nth @entity.pids @payload.index) "TERM" { key: "restart", emit: { failure: CHILD_KILL_FAILED } })
+      ROW_DOWN -> rowasking
+        (set @entity.downId @payload.id)
+        (emit RESTART_ASKED { key: @payload.id })
+      ROW_RESTARTED -> running
+      ROW_RESTART_FAILED -> idle
+        (emit SUPERVISOR_GAVE_UP { reason: "row-restart-failed", child: @entity.downId, restarts: @entity.logged, error: @payload.error })
       CHILD_KILL_FAILED -> running
         (set @entity.requested false)
         (emit CHILD_KILL_ERROR { error: @payload.error })
@@ -203,6 +211,21 @@ orbital SupervisorOrbital {
         (set @entity.cursor 0)
         (set @entity.killTo (array/len @entity.pids))
         (emit KILL_STEP { at: 0 })
+    }
+
+    state rowasking {
+      INIT -> idle
+        (set @entity.pids [])
+        (set @entity.logged 0)
+        (emit RESTART_RESET { key: "supervisor" })
+        (set @entity.cursor 0)
+      RESTART_ALLOWED -> running when (== @payload.key @entity.downId)
+        (set @entity.logged @payload.restarts)
+        (proc/submit [{ create: { kind: "row", key: @entity.downId } }] { key: "row-restart", emit: { success: ROW_RESTARTED, failure: ROW_RESTART_FAILED } })
+        (emit ROW_RESTARTING { id: @entity.downId, restarts: @payload.restarts })
+      RESTART_REFUSED -> idle when (== @payload.key @entity.downId)
+        (set @entity.logged @payload.restarts)
+        (emit SUPERVISOR_GAVE_UP { reason: "intensity", child: @entity.downId, restarts: @payload.restarts })
     }
 
     state counting {
@@ -348,6 +371,13 @@ orbital SupervisorOrbital {
         @tier "internal"
       JUDGE -> internal { }
         @tier "internal"
+      ROW_RESTARTING -> external {
+        id : string!
+        restarts : number!
+      }
+        @description "A monitored row crashed inside the restart window and is being re-created; restarts counts this one."
+        @synonyms "row restart, respawn row"
+        @tier "domain"
     }
 
     listens {
@@ -415,6 +445,26 @@ orbital SupervisorOrbital {
       }
         @description "Internal: the restarts the window holds, answering a requested restart's read."
         @tier "internal"
+      ROW_DOWN {
+        id : string!
+        error : string
+      }
+        @description "Internal: a monitored row crashed ($PROC_DOWN reason crashed, listed in monitors)."
+        @tier "internal"
+      ROW_RESTARTED {
+        value : { answers : [SExpr]!, failed : number? }
+        key : string!
+      }
+        @description "Internal: proc/submit re-created the row."
+        @tier "internal"
+      ROW_RESTART_FAILED {
+        error : string
+        kind : string
+        key : string!
+      }
+        @description "Internal: proc/submit could not re-create the row."
+        @tier "internal"
+      $PROC_DOWN -> ROW_DOWN when (and (== ?reason "crashed") (array/includes @config.monitors ?id)) with { id: ?id, error: (default ?error "") }
       SupervisorRestarts.RESTART_ALLOWED -> RESTART_ALLOWED
       SupervisorRestarts.RESTART_REFUSED -> RESTART_REFUSED
       SupervisorRestarts.RESTART_COUNTED -> RESTART_COUNTED
@@ -430,6 +480,11 @@ orbital SupervisorOrbital {
         @label "Command"
         @description "When set, every child spawns this command (its own command field is then informational) and receives the host's PATH and HOME (grant env PATH and HOME). An os/spawn command must be a build-time literal to be checked against the exec grant, and a child list indexed at run time is not, so a program that supervises a run-time child list sets this knob and grants exactly this command."
         @synonyms "executable, binary, program"
+        @tier "domain"
+      monitors : [string] = []
+        @label "Monitored rows"
+        @description "Row or guest process ids (for example Line#r9) whose $PROC_DOWN crash is counted by the restart window and answered by re-creating the row."
+        @synonyms "supervised rows, watched processes"
         @tier "domain"
       children : [SupervisedChild] = []
         @label "Children"
