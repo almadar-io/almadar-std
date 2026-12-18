@@ -12,7 +12,6 @@ uses Spec from "almadar-std/behavior-stage"
 uses Marks from "std/behaviors/std-mock-seed-marks"
 uses Seed from "std/behaviors/std-mock-seed"
 uses Kernel from "std/behaviors/std-kernel-dispatch"
-uses Machine from "std/behaviors/std-machine"
 
 type GuestFsGrant = { glob : string!, modes : [string]! }
 type GuestNetGrant = { target : string!, kinds : [string]! }
@@ -242,20 +241,11 @@ orbital GuestSessionOrbital {
     }
   }
 
-  trait GuestKernelMachine = Machine.traits.Machine {
-    listens {
-      GuestKernel.KERNEL_MACHINE_READ -> MACHINE_READ
-      GuestKernel.KERNEL_FACTS_READ -> MACHINE_FACTS_READ
-    }
-  }
-
   trait GuestKernel = Kernel.traits.KernelDispatch {
     listens {
       GuestSession.GUEST_KERNEL_ATTACH -> KERNEL_ATTACH
       GuestSession.GUEST_KERNEL_LEG -> KERNEL_LEG
       GuestSession.GUEST_KERNEL_MOUNT_SEEDS -> KERNEL_MOUNT_SEEDS
-      GuestKernelMachine.MACHINE_ANSWERED -> KERNEL_ROWS
-      GuestKernelMachine.MACHINE_FACTS -> KERNEL_FACTS
       GuestKernelSettler.KERNEL_SETTLER_DONE -> KERNEL_SETTLED
       GuestKernelSettler.KERNEL_SETTLER_FAILED -> KERNEL_SETTLE_FAILED
     }
@@ -2457,6 +2447,6 @@ orbital GuestSessionOrbital {
     }
   }
 
-  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestMarks, GuestKernelMachine, GuestKernel, GuestKernelSettler, GuestStage, GuestLocal
+  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestMarks, GuestKernel, GuestKernelSettler, GuestStage, GuestLocal
   page boot as GuestPlanBoot -> GuestPlan, GuestPlanStream
 }
