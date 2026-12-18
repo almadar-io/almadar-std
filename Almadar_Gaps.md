@@ -201,8 +201,10 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: yes (orb validate rule).
 - **G-STD-736** [mechanical] — `spec/kernel/kernel-client.replay.goldens.json` cases `gate-setup-browser-draft-and-run-button-carries` and `-holds` fail (CLIENT_PARITY_ANSWERED never emitted after CLIENT_PARITY_NATIVE_OPENED), observed since 2026-12-15 (`.observed/goldens.txt`) and absent from `known-failures/goldens.txt`, so the goldens ratchet would flag them on its next run. Owner: almadar-std `std-kernel-client`. Reproduce: `orb goldens` on that file. Prevention rung: (3) the goldens ratchet (it ran before the regression).
   Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
+- **G-STD-739** [mechanical] — `orb goldens --parity` on `spec/ops/load-ramp.replay.goldens.json` grew to about 50 GB and was killed by the owner on 2026-12-19 (T7 run 4 records it as `#FILE`; run 3 on 12-18 hit the 300 s `#TIMEOUT`). Which kernel half grows, and on which case, is not yet traced; plain `orb goldens` on the file is not yet checked. Owner: almadar-std std-load-ramp under std-kernel-dispatch parity (or the native half). Reproduce: `orb goldens --parity behaviors/lolo/spec/ops/load-ramp.replay.goldens.json` while watching RSS. Prevention rung: (3) the goldens verifier, a per-file memory bound beside T7's time bound.
+  Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-739`
+Next code: `G-STD-740`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
