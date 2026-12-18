@@ -193,7 +193,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-732** [mechanical] — line-up-flat (P-092 proof game) reports a draw as GAME_RESULT lost (score 0) because the shared game menu has no draw screen; the std game menu/result atom needs a draw outcome. Owner: almadar-std game result atom. Reproduce: play line-up-flat to a full board. Prevention rung: none (non-structural).
   Severity: low. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-733`
+Next code: `G-STD-734`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
@@ -201,13 +201,11 @@ Next code: `G-STD-733`
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
 
-- **G-STD-714** [mechanical] — The launchpad's system-stats meter ticks every 3 s for the life of the server with no viewer: `LaunchpadHome` INIT emits `STATS_START` (dev/organisms/std-launchpad.lolo:784) and nothing emits `STATS_STOP`; each tick runs about 10 dispatches (SystemStatsMeter, OrbStatsReader, OrbProcessSample) plus their info log lines. Owner: almadar-std (std-launchpad, std-system-stats). Reproduce: idle :4795, count `SystemStatsMeter` lines in ~/.almadar/launchpad/launchpad-erlang.err.log. Prevention rung: verifiers (idle CPU of a served program).
-  Severity: medium.
+- **G-STD-733** [mechanical] — `orb goldens --parity` builds its native/.lolo-kernel script from each step's `event` only, so a golden step that fires a tick (`"tick": "<name>"`, G-ORB-713) is not carried into the parity run and its tick dynamics are not compared across the two kernels. Owner: almadar-std (std-orb-goldens parity script). Reproduce: `orb goldens --parity spec/ops/system-stats.replay.goldens.json` (the two watch-expired cases). Prevention rung: (3) the verifiers (the parity runner).
+  Severity: low.
   Root cause: one-off.
-  Evidence: observed.
+  Evidence: finding.
   Validate-preventable: no.
-
-  - 2026-12-17 (P-086 A5): fixed — `std-system-stats` gains `lastWatch`/`watchTimeoutMs` (default 0), `STATS_WATCHED`, a `watchExpired` tick; `std-launchpad` LaunchpadHome a `watch every 10s [visible]` heartbeat with `watchTimeoutMs: 30000`. validate 0/0, system-stats goldens 27/27 + launchpad goldens 35/35 (+orb 12, tabs 10, updates 15, store 12, recents 9); idle CPU after the timeout 0.25–0.28 s/30 s (was ~0.9–1.0 s). Open: a golden naming the expiry — the replay schema has no tick-time step yet. Independent review 2026-12-17: the fix covers the launchpad only — `std-host-report` `HostReportMeter` also starts on INIT with no stop and `almadar-central-orb` composes it (same class, a second occurrence).
 
 - **G-STD-715** [mechanical] — `orb profile launchpad` measures whatever the URL paints, so against a launchpad that needs sign-in it silently profiles the sign-in card for every catalog page (2026-12-17: an "about 1 s busy" baseline of three behavior pages was the login form); it has no sign-in step and no check that the page it measures is the behavior. Owner: std-orb-profile. Reproduce: `orb profile launchpad --base http://127.0.0.1:4795 --limit 1 --cpu` against the erlang launchpad, then screenshot the same URL. Prevention rung: verifiers (the profile asserts the measured page shows the behavior).
   Severity: medium.
