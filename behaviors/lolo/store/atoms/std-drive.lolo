@@ -42,6 +42,9 @@ orbital DriveOrbital {
   }
 
   trait DriveSaKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       DriveCall.DRIVE_SA_HTTP_SEND -> HTTP_SEND
       DriveSaKeyed.DELIVERY_REJECTED -> KEY_REFUSED
@@ -50,6 +53,7 @@ orbital DriveOrbital {
 
   trait DriveSaHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "www.googleapis.com"
       port: 443
       tls: true
@@ -65,6 +69,9 @@ orbital DriveOrbital {
   }
 
   trait DriveUserKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       DriveCall.DRIVE_USER_HTTP_SEND -> HTTP_SEND
       DriveUserKeyed.DELIVERY_REJECTED -> KEY_REFUSED
@@ -73,6 +80,7 @@ orbital DriveOrbital {
 
   trait DriveUserHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "www.googleapis.com"
       port: 443
       tls: true
@@ -90,6 +98,7 @@ orbital DriveOrbital {
   ;; list, meta and media reads retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the call stops them); 100 x 5^(n-1) capped at 1500 reproduces the schedule
   trait DriveRetry = Retry.traits.Retry {
     config {
+      stepOwner: program
       maxAttempts: 4
       baseDelayMs: 100
       multiplier: 5

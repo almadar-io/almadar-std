@@ -41,6 +41,9 @@ orbital GmailOrbital {
   }
 
   trait GmailKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       GmailCall.GMAIL_HTTP_SEND -> HTTP_SEND
       GmailKeyed.DELIVERY_REJECTED -> KEY_REFUSED
@@ -49,6 +52,7 @@ orbital GmailOrbital {
 
   trait GmailHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "gmail.googleapis.com"
       port: 443
       tls: true
@@ -66,6 +70,7 @@ orbital GmailOrbital {
   ;; inbox reads retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the call stops them); the draft POST is never retried so a draft is not created twice
   trait GmailRetry = Retry.traits.Retry {
     config {
+      stepOwner: program
       maxAttempts: 4
       baseDelayMs: 100
       multiplier: 5

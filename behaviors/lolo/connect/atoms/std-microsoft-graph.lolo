@@ -43,6 +43,9 @@ orbital GraphOrbital {
   }
 
   trait GraphKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       GraphCall.GRAPH_HTTP_SEND -> HTTP_SEND
       GraphKeyed.DELIVERY_REJECTED -> KEY_REFUSED
@@ -51,6 +54,7 @@ orbital GraphOrbital {
 
   trait GraphHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "graph.microsoft.com"
       port: 443
       tls: true
@@ -68,6 +72,7 @@ orbital GraphOrbital {
   ;; reads retry on 1xx, 408, 429, 5xx and on a timeout or transport failure; a write (draft, send, event) is never retried so it does not happen twice
   trait GraphRetry = Retry.traits.Retry {
     config {
+      stepOwner: program
       maxAttempts: 4
       baseDelayMs: 100
       multiplier: 5

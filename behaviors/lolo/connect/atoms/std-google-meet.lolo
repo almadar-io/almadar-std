@@ -43,6 +43,9 @@ orbital MeetOrbital {
   }
 
   trait MeetKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       MeetCall.MEET_HTTP_SEND -> HTTP_SEND
       MeetKeyed.DELIVERY_REJECTED -> KEY_REFUSED
@@ -51,6 +54,7 @@ orbital MeetOrbital {
 
   trait MeetHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "meet.googleapis.com"
       port: 443
       tls: true
@@ -68,6 +72,7 @@ orbital MeetOrbital {
   ;; every step retries on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries); 100 x 5^(n-1) capped at 1500 reproduces the schedule
   trait MeetRetry = Retry.traits.Retry {
     config {
+      stepOwner: program
       maxAttempts: 4
       baseDelayMs: 100
       multiplier: 5

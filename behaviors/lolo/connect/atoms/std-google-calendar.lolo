@@ -52,6 +52,9 @@ orbital CalendarOrbital {
   }
 
   trait CalendarKeyed = Keyed.traits.HttpKeyed {
+    config {
+      stepOwner: program
+    }
     listens {
       CalendarCall.CALENDAR_HTTP_SEND -> HTTP_SEND
       CalendarTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
@@ -61,6 +64,7 @@ orbital CalendarOrbital {
 
   trait CalendarHttp = Keyed.traits.KeyedHttp {
     config {
+      stepOwner: program
       host: "www.googleapis.com"
       port: 443
       tls: true
@@ -78,6 +82,7 @@ orbital CalendarOrbital {
 
   trait CalendarTimeout = Timeout.traits.Timeout {
     config {
+      stepOwner: program
       timeoutMs: 30000
       cancelOnDeadline: false
     }
@@ -91,6 +96,7 @@ orbital CalendarOrbital {
   ;; list and delete retry on 1xx, 408, 429, 5xx (three retries: 100, 500 then 1500 ms) and on a timeout or transport failure (two retries, the client stops them); 100 x 5^(n-1) capped at 1500 reproduces the schedule
   trait CalendarRetry = Retry.traits.Retry {
     config {
+      stepOwner: program
       maxAttempts: 4
       baseDelayMs: 100
       multiplier: 5
