@@ -251,16 +251,12 @@ orbital LoadUserOrbital {
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_NEXT { vu: @payload.key })
-      VU_FAILED -> thinking when (> @entity.thinkMs 0)
+      ;; a transport failure can answer in the same dispatch, so the retry always waits on the think clock, even at 0 ms
+      VU_FAILED -> thinking
         (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0, failed: false })
         (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
         (set @entity.sentAt null)
         (emit VU_THINK { key: @payload.key, delayMs: @entity.thinkMs })
-      VU_FAILED -> sending when (<= @entity.thinkMs 0)
-        (emit LOAD_SAMPLE { label: @entity.label, ms: (time/diff @now (default @entity.sentAt @now)), status: 0, failed: false })
-        (set @entity.pos (default (% (+ @entity.pos 1) (array/len @entity.journey)) 0))
-        (set @entity.sentAt null)
-        (emit VU_NEXT { vu: @payload.key })
       VU_STOP -> waiting
         (set @entity.stopping true)
     }
