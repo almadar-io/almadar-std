@@ -10,7 +10,7 @@ type GameMenuRow = { id : string!, titleKey : MessageKey!, titleParams : GameMen
 type GameMenuScreen = { id : string!, titleKey : MessageKey!, bodyKey : MessageKey!, list : "none" | "levels" | "difficulties"!, rows : [GameMenuRow]! }
 type GameMenuHead = { titleKey : MessageKey!, bodyKey : MessageKey! }
 type GameMenuChoice = { id : string!, titleKey : MessageKey! }
-type GameMenuListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : GameMenuParams?, mark : string }
+type GameMenuListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : GameMenuParams?, mark : string, selected : boolean }
 
 orbital GameMenuOrbital {
   entity GameMenuRun [runtime] {
@@ -62,7 +62,7 @@ orbital GameMenuOrbital {
       MENU_SHOW -> ready when (= @entity.screen "playing")
         (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
       MENU_DRAW -> ready
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" "") }))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" ""), selected: (= @i @entity.cursor) }))) })
       MENU_ROW -> ready when (!= @entity.screen "playing")
         (let ((r (array/find @entity.rows (fn x (= @x.id ?id)))))
           (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))

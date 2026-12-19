@@ -1,0 +1,203 @@
+app std-png [
+  version: "1.0.0",
+  description: "std-png — decodes a PNG to raw pixels in .lolo. PNG_DECODE { tag, png } answers PNG_DECODED { tag, width, height, rgba } or PNG_REFUSED { tag, reason }. rgba is 8-bit RGBA, row-major, 4 bytes a pixel. The signature is checked, the chunks are walked (IHDR first, PLTE, tRNS, every IDAT joined, IEND), the joined IDAT is inflated by the kernel as a zlib stream and each row is unfiltered (None, Sub, Up, Average, Paeth). Bit depth 8 with colour types 0 (gray), 2 (RGB), 3 (palette, with its tRNS alpha), 4 (gray and alpha) and 6 (RGBA) expand to RGBA. maxBytes bounds the inflated data and the RGBA output. Refusal reasons: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter, output-limit; interlaced files, other bit depths and a tRNS colour key on gray or RGB are refused, never guessed. Where it sits in a game asset run: the shape-fit driver sends each reference view the style board stored (assets/game-refs/<game>/<character>-<view>.png) here as PNG_DECODE, and passes the RGBA on to std-shape-palette; the bake audit decodes cell shots the same way. A game author declares nothing for it."
+]
+;; @capabilities "decode a png image to raw rgba pixels"
+
+type PngInflate = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
+
+orbital PngOrbital {
+  entity PngRun [runtime] {
+    id : string!
+    tag : string = ""
+    png : bytes = ""
+    pos : number = 0
+    haveHeader : boolean = false
+    width : number = 0
+    height : number = 0
+    colour : number = 0
+    bpp : number = 0
+    stride : number = 0
+    kind : string = ""
+    chunk : bytes = ""
+    idat : [bytes] = []
+    plte : bytes = ""
+    trns : bytes = ""
+    pal : [number] = []
+    inflated : PngInflate?
+    raw : bytes = ""
+    prev : [number] = []
+    rgbaRows : [bytes] = []
+    reason : string = ""
+  }
+
+  trait PngDecoder -> PngRun [client] {
+    initial: idle
+    config {
+      maxBytes : number = 268435456
+        @label "Decode output cap"
+        @description "Largest inflated data and largest RGBA output, in bytes."
+        @tier "domain"
+    }
+
+    state idle {
+      INIT -> idle
+      PNG_DECODE -> walking
+        (set @entity.tag @payload.tag)
+        (set @entity.png @payload.png)
+        (set @entity.pos 8)
+        (set @entity.haveHeader false)
+        (set @entity.idat [])
+        (set @entity.plte (bytes/from-string ""))
+        (set @entity.trns (bytes/from-string ""))
+        (set @entity.inflated null)
+        (set @entity.rgbaRows [])
+        (set @entity.prev [])
+        (set @entity.reason "")
+        (if (bytes/equals (bytes/slice @entity.png 0 8) (default (bytes/from-base64 "iVBORw0KGgo=") (bytes/from-string "")))
+          (emit PNG_CHUNK {})
+          (do (set @entity.reason "signature") (emit PNG_FAIL {})))
+    }
+
+    state walking {
+      INIT -> idle
+      PNG_CHUNK -> walking when (or (> (+ @entity.pos 12) (bytes/length @entity.png)) (> (+ @entity.pos 12 (default (bytes/read-uint @entity.png @entity.pos 4 "be") 0)) (bytes/length @entity.png)))
+        (set @entity.reason "truncated")
+        (emit PNG_FAIL {})
+      PNG_CHUNK -> walking when (not (or (> (+ @entity.pos 12) (bytes/length @entity.png)) (> (+ @entity.pos 12 (default (bytes/read-uint @entity.png @entity.pos 4 "be") 0)) (bytes/length @entity.png))))
+        (let ((len (default (bytes/read-uint @entity.png @entity.pos 4 "be") 0)))
+          (do (set @entity.kind (default (bytes/to-string (bytes/slice @entity.png (+ @entity.pos 4) (+ @entity.pos 8))) ""))
+          (set @entity.chunk (bytes/slice @entity.png (+ @entity.pos 8) (+ @entity.pos 8 @len)))
+          (set @entity.pos (+ @entity.pos 12 @len))
+          (emit PNG_ON {})))
+      PNG_ON -> walking when (and (not @entity.haveHeader) (!= @entity.kind "IHDR"))
+        (set @entity.reason "header")
+        (emit PNG_FAIL {})
+      PNG_ON -> walking when (and @entity.haveHeader (= @entity.kind "IHDR"))
+        (set @entity.reason "header")
+        (emit PNG_FAIL {})
+      PNG_ON -> walking when (and (not @entity.haveHeader) (= @entity.kind "IHDR"))
+        (let ((c @entity.chunk) (w (default (bytes/read-uint @entity.chunk 0 4 "be") 0)) (h (default (bytes/read-uint @entity.chunk 4 4 "be") 0)) (depth (default (bytes/at @entity.chunk 8) 0)) (ct (default (bytes/at @entity.chunk 9) 9)) (cm (default (bytes/at @entity.chunk 10) 9)) (fm (default (bytes/at @entity.chunk 11) 9)) (il (default (bytes/at @entity.chunk 12) 9)))
+          (let ((why (if (or (!= (bytes/length @c) 13) (= @w 0) (= @h 0) (!= @cm 0) (!= @fm 0) (> @il 1)) "header" (if (= @il 1) "interlaced" (if (!= @depth 8) "bit-depth" (if (not (array/includes [0, 2, 3, 4, 6] @ct)) "colour-type" (if (or (> (* @w @h 4) @config.maxBytes) (> (* @h (+ 1 (* @w (if (= @ct 2) 3 (if (= @ct 6) 4 (if (= @ct 4) 2 1)))))) @config.maxBytes)) "output-limit" "")))))))
+            (do (set @entity.reason @why)
+            (if (!= @why "")
+              (emit PNG_FAIL {})
+              (do
+                (set @entity.haveHeader true)
+                (set @entity.width @w)
+                (set @entity.height @h)
+                (set @entity.colour @ct)
+                (set @entity.bpp (if (= @ct 2) 3 (if (= @ct 6) 4 (if (= @ct 4) 2 1))))
+                (set @entity.stride (* @w (if (= @ct 2) 3 (if (= @ct 6) 4 (if (= @ct 4) 2 1)))))
+                (emit PNG_CHUNK {}))))))
+      PNG_ON -> walking when (= @entity.kind "PLTE")
+        (let ((n (bytes/length @entity.chunk)))
+          (if (or (= @n 0) (!= (math/mod @n 3) 0) (> @n 768) (not (array/includes [2, 3, 6] @entity.colour)))
+            (do (set @entity.reason "palette") (emit PNG_FAIL {}))
+            (do (set @entity.plte @entity.chunk) (emit PNG_CHUNK {}))))
+      PNG_ON -> walking when (= @entity.kind "tRNS")
+        (if (!= @entity.colour 3)
+          (do (set @entity.reason "transparency-key") (emit PNG_FAIL {}))
+          (do (set @entity.trns @entity.chunk) (emit PNG_CHUNK {})))
+      PNG_ON -> walking when (= @entity.kind "IDAT")
+        (set @entity.idat (array/append @entity.idat @entity.chunk))
+        (emit PNG_CHUNK {})
+      PNG_ON -> walking when (= @entity.kind "IEND")
+        (emit PNG_INFLATE {})
+      PNG_ON -> walking when (not (array/includes ["IHDR", "PLTE", "tRNS", "IDAT", "IEND"] @entity.kind))
+        (emit PNG_CHUNK {})
+      PNG_INFLATE -> walking when (or (= (array/len @entity.idat) 0) (and (= @entity.colour 3) (= (bytes/length @entity.plte) 0)))
+        (set @entity.reason (if (= (array/len @entity.idat) 0) "truncated" "palette"))
+        (emit PNG_FAIL {})
+      PNG_INFLATE -> walking when (and (> (array/len @entity.idat) 0) (not (and (= @entity.colour 3) (= (bytes/length @entity.plte) 0))))
+        (set @entity.inflated (gzip/decompress (bytes/concat @entity.idat) @config.maxBytes { format: "zlib", result: true }))
+        (emit PNG_INFLATED {})
+      PNG_INFLATED -> walking when (= @entity.inflated null)
+        (set @entity.reason "inflate")
+        (emit PNG_FAIL {})
+      PNG_INFLATED -> walking when (and (!= @entity.inflated null) (not (default @entity.inflated.ok false)))
+        (set @entity.reason (if (= (default @entity.inflated.code "") "output-limit") "output-limit" "inflate"))
+        (emit PNG_FAIL {})
+      PNG_INFLATED -> walking when (and (!= @entity.inflated null) (default @entity.inflated.ok false) (!= (bytes/length (default @entity.inflated.data (bytes/from-string ""))) (* @entity.height (+ 1 @entity.stride))))
+        (set @entity.reason "size")
+        (emit PNG_FAIL {})
+      PNG_INFLATED -> rows when (and (!= @entity.inflated null) (default @entity.inflated.ok false) (= (bytes/length (default @entity.inflated.data (bytes/from-string ""))) (* @entity.height (+ 1 @entity.stride))))
+        (set @entity.raw (default @entity.inflated.data (bytes/from-string "")))
+        (set @entity.inflated null)
+        (set @entity.idat [])
+        (set @entity.png (bytes/from-string ""))
+        (set @entity.prev (array/map (array/range @entity.stride) (fn i 0)))
+        (set @entity.pal (let ((p @entity.plte) (t @entity.trns)) (array/map (array/range (math/floor (/ (bytes/length @p) 3))) (fn i (+ (* (default (bytes/at @p (* 3 @i)) 0) 16777216) (* (default (bytes/at @p (+ (* 3 @i) 1)) 0) 65536) (* (default (bytes/at @p (+ (* 3 @i) 2)) 0) 256) (default (bytes/at @t @i) 255))))))
+        (emit PNG_ROW { row: 0 })
+      PNG_FAIL -> idle
+        (emit PNG_REFUSED { tag: @entity.tag, reason: @entity.reason })
+        (set @entity.png (bytes/from-string ""))
+        (set @entity.idat [])
+        (set @entity.raw (bytes/from-string ""))
+        (set @entity.inflated null)
+        (set @entity.rgbaRows [])
+        (set @entity.prev [])
+    }
+
+    state rows {
+      INIT -> idle
+      PNG_ROW -> rows when (and (< @payload.row @entity.height) (> (default (bytes/at @entity.raw (* @payload.row (+ @entity.stride 1))) 9) 4))
+        (set @entity.reason "filter")
+        (emit PNG_FAIL {})
+      PNG_ROW -> rows when (and (< @payload.row @entity.height) (<= (default (bytes/at @entity.raw (* @payload.row (+ @entity.stride 1))) 9) 4))
+        (let ((off (* @payload.row (+ @entity.stride 1))) (stride @entity.stride) (bpp @entity.bpp) (prev @entity.prev))
+          (let ((ft (default (bytes/at @entity.raw @off) 0)) (seg (bytes/slice @entity.raw (+ @off 1) (+ @off 1 @stride))))
+            (let ((rawA (array/pmap (array/range @stride) (fn i (default (bytes/at @seg @i) 0)))))
+              (let ((cur (if (= @ft 0) @rawA
+                    (if (= @ft 2) (array/pmap (array/range @stride) (fn i (math/mod (+ (default (array/nth @rawA @i) 0) (default (array/nth @prev @i) 0)) 256)))
+                    (if (= @ft 1) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) 256))))
+                    (if (= @ft 3) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (math/floor (/ (+ (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0) (default (array/nth @prev @i) 0)) 2))) 256))))
+                      (array/reduce (array/range @stride) [] (fn acc i (let ((a (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) (b (default (array/nth @prev @i) 0)) (c (if (>= @i @bpp) (default (array/nth @prev (- @i @bpp)) 0) 0))) (let ((pa (math/abs (- @b @c))) (pb (math/abs (- @a @c))) (pc (math/abs (- (+ @a @b) (* 2 @c))))) (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (and (<= @pa @pb) (<= @pa @pc)) @a (if (<= @pb @pc) @b @c))) 256))))))))))))
+                (if (and (= @entity.colour 3) (>= (default (array/max @cur) 0) (array/len @entity.pal)))
+                  (do (set @entity.reason "palette") (emit PNG_FAIL {}))
+                  (let ((px (let ((ct @entity.colour) (pal @entity.pal)) (array/pmap (array/range @entity.width) (fn x
+                              (if (= @ct 6) (+ (* (default (array/nth @cur (* 4 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 4 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 4 @x) 2)) 0) 256) (default (array/nth @cur (+ (* 4 @x) 3)) 0))
+                              (if (= @ct 2) (+ (* (default (array/nth @cur (* 3 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 3 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 3 @x) 2)) 0) 256) 255)
+                              (if (= @ct 0) (+ (* (default (array/nth @cur @x) 0) 16843008) 255)
+                              (if (= @ct 4) (+ (* (default (array/nth @cur (* 2 @x)) 0) 16843008) (default (array/nth @cur (+ (* 2 @x) 1)) 0))
+                                (default (array/nth @pal (default (array/nth @cur @x) 0)) 0))))))))))
+                    (do (set @entity.prev @cur)
+                    (set @entity.rgbaRows (array/append @entity.rgbaRows (bytes/concat (array/map @px (fn w (default (bytes/write-uint @w 4 "be") (bytes/from-string "")))))))
+                    (emit PNG_ROW { row: (+ @payload.row 1) }))))))))
+      PNG_ROW -> idle when (>= @payload.row @entity.height)
+        (emit PNG_DECODED { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/concat @entity.rgbaRows) })
+        (set @entity.raw (bytes/from-string ""))
+        (set @entity.rgbaRows [])
+        (set @entity.prev [])
+      PNG_FAIL -> idle
+        (emit PNG_REFUSED { tag: @entity.tag, reason: @entity.reason })
+        (set @entity.png (bytes/from-string ""))
+        (set @entity.idat [])
+        (set @entity.raw (bytes/from-string ""))
+        (set @entity.inflated null)
+        (set @entity.rgbaRows [])
+        (set @entity.prev [])
+    }
+
+    emits {
+      PNG_CHUNK -> internal {}
+      PNG_ON -> internal {}
+      PNG_INFLATE -> internal {}
+      PNG_INFLATED -> internal {}
+      PNG_ROW -> internal { row : number! }
+      PNG_FAIL -> internal {}
+      PNG_DECODED -> external { tag : string! width : number! height : number! rgba : bytes! }
+        @description "The image as 8-bit RGBA, row-major, 4 bytes a pixel."
+        @tier "primary"
+      PNG_REFUSED -> external { tag : string! reason : ("signature" | "truncated" | "header" | "interlaced" | "bit-depth" | "colour-type" | "palette" | "transparency-key" | "inflate" | "size" | "filter" | "output-limit")! }
+        @description "Why the file was refused: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter or output-limit."
+        @tier "primary"
+    }
+    listens {
+      PNG_DECODE -> input { tag : string! png : bytes! }
+        @description "Decode this PNG file."
+        @synonyms "decode png, read png, png to pixels, png to rgba"
+    }
+  }
+  page boot as PngOrbitalStart -> PngDecoder
+}

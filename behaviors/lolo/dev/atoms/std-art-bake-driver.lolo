@@ -1,7 +1,7 @@
 app std-art-bake-driver [
   version: "0.1.0",
   fs: { cwd: ".orbital/**": [read, write, create], cwd: ".orbital": [create] },
-  description: "std-art-bake-driver — a game's bake step: it photographs a std-rasm-art-bake page in a headless Chrome and stores each baked sprite sheet in object storage, so a std-rasm-board-art kit with a bakedBase finds every sheet it names. At start it lists the keys already stored under keyPrefix (every page), starts Chrome, sets the viewport to the sheet size at device scale 1 and opens pageUrl. Then, until the page labels itself `bake:done`: it reads the accessibility tree for the page's one image label (the sheet url), and when that url starts with bakedBase and its key (keyPrefix plus the url after bakedBase) is not stored yet, it element-shots the canvas as WebP at the declared quality and uploads it public under that key; a stored key is skipped. A tap on the canvas moves the page to the next sheet. An empty label (the page is waiting for a kit) is read again after settleMs. It answers BAKE_DONE with the counts, or BAKE_FAILED naming the step that failed; It writes bake.json into reportDir (ok, the counts, and a failure's step and error) and then stops Chrome either way."
+  description: "std-art-bake-driver — a game's bake step: it photographs a std-rasm-art-bake page in a headless Chrome and stores each baked sprite sheet in object storage, so a std-rasm-board-art kit with a bakedBase finds every sheet it names. At start it lists the keys already stored under keyPrefix (every page), starts Chrome, sets the viewport to the sheet size at device scale 1 and opens pageUrl. Then, until the page labels itself `bake:done`: it reads the accessibility tree for the page's one image label (the sheet url), and when that url starts with bakedBase and its key (keyPrefix plus the url after bakedBase) is not stored yet, it element-shots the canvas as WebP at the declared quality and uploads it public under that key; a stored key is skipped. A tap on the canvas moves the page to the next sheet. An empty label (the page is waiting for a kit) is read again after settleMs. It answers BAKE_DONE with the counts, or BAKE_FAILED naming the step that failed; It writes bake.json into reportDir (ok, the counts, and a failure's step and error) and then stops Chrome either way. With audit on and config references, each reference (a kind, the state row and facing column of its cell, decoded RGBA of the reference figure) is also compared with that cell of the sheet shot, best of scoreFrames shots scoreGapMs apart: the cell is decoded by PNG_DECODE (answer PNG_DECODED), the reference's palette comes from SHAPE_PALETTE (answer SHAPE_PALETTE_DONE) unless the entry carries fg, label and palette, the cell figure is registered to the reference (feet centre and height, then shift, scale and x-aspect) and ART_BAKE_AUDIT carries the silhouette IoU, the palette agreement and the agreement within one pixel of every compared cell; a cell under minIou or minAgree (on the one-pixel agreement) fails the bake at step audit. The search keeps the reference scorer's stages but is hill-climbing: a coarse grid on a quarter of the pixels, then neighbour steps on half and then all pixels, and the final numbers are measured on every pixel. Last step of converting a game: it runs after the asset run (which writes the generated cast) and the game's art and theme atoms exist, and it needs the std-rasm-art-bake page of the game served at pageUrl. The game composes it in its own bake atom (copy the worked example in the platformer family of almadar-behaviors) with baked sheets stored public under assets/<game>/art/ (keyPrefix), and then sets bakedBase on the game's kit to the matching public url so the board draws sprites instead of live shaders. Sheets already stored are skipped, so a changed shader or layout (which changes the sheet's hash name) is the only thing re-baked; the audit compares cells with the style board's reference figures when references are declared, with a floor on silhouette IoU and palette agreement."
 ]
 ;; @capabilities "art bake, sprite sheets, upload baked art, game build step"
 
@@ -9,12 +9,17 @@ type PageAxNode = { id : string!, parent : string?, role : string!, name : strin
 type PageRect = { x : number!, y : number!, width : number!, height : number! }
 type AuditRow = { kind : string!, state : string!, distinct : number!, empty : boolean! }
 type StorageKey = { key : string!, size : number!, lastModified : number! }
+type CellScore = { kind : string!, state : string!, facing : number!, iou : number!, agree : number!, agree1px : number! }
+type ArtBakeRef = { kind : string!, state : string!, facing : number!, mirror : boolean!, width : number!, height : number!, rgba : bytes, path : string, fg : bytes, label : bytes, palette : [[number]] }
+type RefPrep = { kind : string!, state : string!, facing : number!, mirror : boolean!, width : number!, height : number!, fg : [number]!, label : [number]!, pal : [[number]]!, y0 : number!, y1 : number!, feetX : number! }
+type LatPx = { x : number!, y : number!, b : number! }
 
 orbital ArtBakeDriverOrbital {
   entity ArtBakeDriverRun [runtime] {
     id : string!
     stored : [string] @description "The keys already under keyPrefix when the bake started." = []
     label : string @description "The sheet url the page shows now." = ""
+    kindName : string @description "The kind the page says the sheet is of (its `kind:` status node), empty when the page names none." = ""
     baked : number @description "Sheets uploaded this run." = 0
     skipped : number @description "Sheets already stored, not uploaded again." = 0
     waits : number @description "Reads in a row that found the page waiting." = 0
@@ -24,6 +29,50 @@ orbital ArtBakeDriverOrbital {
     auditAt : number @description "The audit shot in flight: cell index, the last one the blank." = 0
     auditShots : [string] @description "The base64 of each audit shot of the sheet in flight." = []
     auditRows : [AuditRow] @description "Every audited kind and state this run." = []
+    lin : [number] @description "The sRGB to linear table, 256 entries." = []
+    refAt : number @description "The reference being prepared." = 0
+    pRgba : bytes @description "The raw RGBA of the reference being prepared." = ""
+    pFg : bytes @description "The foreground mask of the reference being prepared." = ""
+    pLabel : bytes @description "The palette labels of the reference being prepared." = ""
+    pPal : [[number]] @description "The palette medians of the reference being prepared." = []
+    refs : [RefPrep] @description "Every reference, prepared." = []
+    queue : [number] @description "The refs of the sheet in flight still to compare." = []
+    scores : [CellScore] @description "Every compared cell this run." = []
+    scoreFails : [string] @description "The compared cells under a threshold, as text." = []
+    frame : number @description "The shot of the compared cell in flight." = 0
+    bIou : number @description "The best IoU of the compared cell's shots." = -1
+    bAgree : number = 0
+    bTol : number = 0
+    curKind : string = ""
+    curState : string = ""
+    curFacing : number = 0
+    curMirror : boolean = false
+    curFg : [number] = []
+    curLabel : [number] = []
+    curPal : [[number]] = []
+    curW : number = 0
+    curH : number = 0
+    curY0 : number = 0
+    curY1 : number = 0
+    curFx : number = 0
+    cw : number = 0
+    ch : number = 0
+    cellRgba : bytes = ""
+    skip : [number] = []
+    cfg : [number] = []
+    fgi : [number] = []
+    cx0 : number = 0
+    cx1 : number = 0
+    cy0 : number = 0
+    cy1 : number = 0
+    feetR : number = 0
+    k0 : number = 1
+    stage : number = 1
+    stride : number = 4
+    lat : [LatPx] = []
+    coarse : [number] = []
+    finalists : [[number]] = []
+    best : [number] = []
   }
 
   trait ArtBakeDriver -> ArtBakeDriverRun {
@@ -38,6 +87,10 @@ orbital ArtBakeDriverOrbital {
         (set @entity.error "")
         (set @entity.auditRows [])
         (set @entity.stored [])
+        (set @entity.refs [])
+        (set @entity.scores [])
+        (set @entity.scoreFails [])
+        (set @entity.lin (array/map (array/range 0 256) (fn c (let ((s (default (/ @c 255) 0))) (if (<= @s 0.04045) (default (/ @s 12.92) 0) (math/pow (default (/ (+ @s 0.055) 1.055) 0) 2.4))))))
         (emit STORAGE_LIST { prefix: @config.keyPrefix, maxKeys: 1000, continuationToken: "" })
     }
 
@@ -46,19 +99,191 @@ orbital ArtBakeDriverOrbital {
       STORAGE_LISTED -> listing when ?truncated
         (set @entity.stored (array/concat @entity.stored (array/map ?keys (fn k @k.key))))
         (emit STORAGE_LIST { prefix: @config.keyPrefix, maxKeys: 1000, continuationToken: (default ?nextToken "") })
-      STORAGE_LISTED -> starting when (not ?truncated)
+      STORAGE_LISTED -> starting when (and (not ?truncated) (= (array/len @config.references) 0))
         (set @entity.stored (array/concat @entity.stored (array/map ?keys (fn k @k.key))))
         (emit CHROME_START {})
+      STORAGE_LISTED -> referencing when (and (not ?truncated) (> (array/len @config.references) 0))
+        (set @entity.stored (array/concat @entity.stored (array/map ?keys (fn k @k.key))))
+        (set @entity.refAt 0)
+        (emit REF_STEP {})
       STORAGE_FAILED -> reporting
         (set @entity.step "list")
         (set @entity.error ?message)
         (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
     }
 
+    state referencing {
+      INIT -> referencing
+      REF_STEP -> starting when (>= @entity.refAt (array/len @config.references))
+        (emit CHROME_START {})
+      REF_STEP -> referencing when (and (< @entity.refAt (array/len @config.references)) (> (bytes/length (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.rgba))) (bytes/from-string ""))) 0))
+        (set @entity.pRgba (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.rgba))) (bytes/from-string "")))
+        (emit REF_HAVE {})
+      REF_STEP -> referencing when (and (< @entity.refAt (array/len @config.references)) (= (bytes/length (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.rgba))) (bytes/from-string ""))) 0))
+        (os/read-file { anchor: "cwd", path: (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.path))) "") } { key: "ref", emit: { success: REF_READ, failure: REF_READ_FAILED } })
+      REF_READ -> referencing
+        (set @entity.pRgba ?data)
+        (emit REF_HAVE {})
+      REF_READ_FAILED -> reporting
+        (set @entity.step "reference")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      REF_HAVE -> referencing when (= (bytes/length (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.fg))) (bytes/from-string ""))) 0)
+        (emit SHAPE_PALETTE { tag: (str/concat "ref" @entity.refAt), rgba: @entity.pRgba, width: (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.width))) 0), height: (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.height))) 0), outW: (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.width))) 0), outH: (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.height))) 0), k: 12, seed: 7 })
+      REF_HAVE -> referencing when (> (bytes/length (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.fg))) (bytes/from-string ""))) 0)
+        (set @entity.pFg (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.fg))) (bytes/from-string "")))
+        (set @entity.pLabel (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.label))) (bytes/from-string "")))
+        (set @entity.pPal (default (array/first (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e @e.palette))) []))
+        (emit REF_PREP {})
+      SHAPE_PALETTE_DONE -> referencing
+        (set @entity.pFg ?fg)
+        (set @entity.pLabel ?label)
+        (set @entity.pPal ?palette)
+        (emit REF_PREP {})
+      SHAPE_PALETTE_FAILED -> reporting
+        (set @entity.step "palette")
+        (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      REF_PREP -> referencing
+        (set @entity.refs (array/concat @entity.refs (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e (let ((w @e.width) (h @e.height) (pf @entity.pFg) (pl @entity.pLabel) (pal @entity.pPal) (lin @entity.lin) (rgb @entity.pRgba)) (let ((n (* @w @h)) (r0 (default (bytes/at @rgb 0) 0)) (g0 (default (bytes/at @rgb 1) 0)) (b0 (default (bytes/at @rgb 2) 0))) (let ((fg0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pf @i) 0)))) (lab0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pl @i) 255)))) (ds (array/map @pal (fn c (+ (math/abs (- (default (array/nth @c 0) 0) @r0)) (math/abs (- (default (array/nth @c 1) 0) @g0)) (math/abs (- (default (array/nth @c 2) 0) @b0))))))) (let ((hd (default (array/min @ds) 0)) (halo (array/indexOf @ds (default (array/min @ds) 0)))) (let ((fg1 (array/pmap (array/range 0 @n) (fn i (if (and (< @hd 80) (= (default (array/nth @lab0 @i) 0) @halo)) 0 (default (array/nth @fg0 @i) 0)))))) (let ((fi (array/filter (array/range 0 @n) (fn i (= (default (array/nth @fg1 @i) 0) 1))))) (let ((y0 (math/floor (default (/ (default (array/first @fi) 0) @w) 0))) (y1 (math/floor (default (/ (default (array/last @fi) 0) @w) 0))) (xa (default (array/min (array/map @fi (fn i (default (math/mod @i @w) 0)))) 0)) (xb (default (array/max (array/map @fi (fn i (default (math/mod @i @w) 0)))) 0))) (let ((yb (- @y1 (math/max 2 (math/floor (+ (* (- @y1 @y0) 0.06) 0.5)))))) (let ((feet (array/filter @fi (fn i (>= (math/floor (default (/ @i @w) 0)) @yb))))) (let ((feetX (if (> (array/len @feet) 0) (default (/ (array/sum (array/map @feet (fn i (default (math/mod @i @w) 0)))) (array/len @feet)) 0) (default (/ (+ @xa @xb) 2) 0))) (palLab (array/map @pal (fn c (let ((plr (default (array/nth @lin (default (array/nth @c 0) 0)) 0)) (plg (default (array/nth @lin (default (array/nth @c 1) 0)) 0)) (plb (default (array/nth @lin (default (array/nth @c 2) 0)) 0))) (let ((ptx (default (/ (+ (* @plr 0.4124) (* @plg 0.3576) (* @plb 0.1805)) 0.95047) 0)) (pty (+ (* @plr 0.2126) (* @plg 0.7152) (* @plb 0.0722))) (ptz (default (/ (+ (* @plr 0.0193) (* @plg 0.1192) (* @plb 0.9505)) 1.08883) 0))) (let ((pfx (if (> @ptx 0.008856) (math/pow @ptx 0.3333333333333333) (+ (* 7.787 @ptx) 0.13793103448275862))) (pfy (if (> @pty 0.008856) (math/pow @pty 0.3333333333333333) (+ (* 7.787 @pty) 0.13793103448275862))) (pfz (if (> @ptz 0.008856) (math/pow @ptz 0.3333333333333333) (+ (* 7.787 @ptz) 0.13793103448275862)))) [(- (* 116 @pfy) 16) (* 500 (- @pfx @pfy)) (* 200 (- @pfy @pfz))]))))))) { kind: @e.kind, state: @e.state, facing: @e.facing, mirror: @e.mirror, width: @w, height: @h, fg: @fg1, label: @lab0, pal: @palLab, y0: @y0, y1: @y1, feetX: @feetX }))))))))))))))
+        (set @entity.pFg (bytes/from-string ""))
+        (set @entity.pLabel (bytes/from-string ""))
+        (set @entity.pPal [])
+        (set @entity.refAt (+ @entity.refAt 1))
+        (emit REF_STEP {})
+    }
+
+    state scoring {
+      INIT -> scoring
+      SC_BEGIN -> tapping when (not (array/some @entity.refs (fn r (= @r.kind (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label))))))
+        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      SC_BEGIN -> scoring when (array/some @entity.refs (fn r (= @r.kind (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label)))))
+        (set @entity.queue (array/filter (array/range 0 (array/len @entity.refs)) (fn i (array/some (array/slice @entity.refs @i (+ @i 1)) (fn r (= @r.kind (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label))))))))
+        (emit SC_NEXT {})
+      SC_NEXT -> tapping when (= (array/len @entity.queue) 0)
+        (set @entity.scoreFails (array/map (array/filter @entity.scores (fn sc (or (< @sc.iou @config.minIou) (< @sc.agree1px @config.minAgree)))) (fn sc (str/concat @sc.kind "/" @sc.state "/" @sc.facing " iou=" @sc.iou " agree1px=" @sc.agree1px))))
+        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+      SC_NEXT -> scoring when (> (array/len @entity.queue) 0)
+        (let ((i (default (array/first @entity.queue) 0)))
+          (do
+            (set @entity.curKind (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label)))
+            (set @entity.curState (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.state))) ""))
+            (set @entity.curFacing (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.facing))) 0))
+            (set @entity.curMirror (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.mirror))) false))
+            (set @entity.curFg (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.fg))) []))
+            (set @entity.curLabel (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.label))) []))
+            (set @entity.curPal (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.pal))) []))
+            (set @entity.curW (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.width))) 0))
+            (set @entity.curH (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.height))) 0))
+            (set @entity.curY0 (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.y0))) 0))
+            (set @entity.curY1 (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.y1))) 0))
+            (set @entity.curFx (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.feetX))) 0))
+            (set @entity.frame 0)
+            (set @entity.bIou -1)
+            (set @entity.bAgree 0)
+            (set @entity.bTol 0)
+            (emit SC_SHOOT {})))
+      SC_SHOOT -> scoring
+        (let ((c : PageRect { x: (* @entity.curFacing @config.cellW), y: (* (array/indexOf @config.auditStates @entity.curState) @config.cellH), width: @config.cellW, height: @config.cellH })) (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
+      PAGE_SCREENSHOT_TAKEN -> scoring
+        (emit PNG_DECODE { tag: "cell", png: ?png })
+      PNG_DECODED -> scoring
+        (set @entity.cw ?width)
+        (set @entity.ch ?height)
+        (set @entity.cellRgba ?rgba)
+        (set @entity.skip (let ((f @config.scoreSkip)) (if (= (array/len @f) 4) [(math/floor (+ (* (default (array/nth @f 0) 0) ?width) 0.5)) (math/floor (+ (* (default (array/nth @f 1) 0) ?height) 0.5)) (math/floor (+ (* (default (array/nth @f 2) 0) ?width) 0.5)) (math/floor (+ (* (default (array/nth @f 3) 0) ?height) 0.5))] [0, 0, 0, 0])))
+        (emit SC_CELL {})
+      SC_CELL -> scoring
+        (set @entity.cfg (let ((cw @entity.cw) (rgb @entity.cellRgba) (mir @entity.curMirror) (sk @entity.skip)) (array/pmap (array/range 0 (* @entity.cw @entity.ch)) (fn i (let ((x (default (math/mod @i @cw) 0)) (y (math/floor (default (/ @i @cw) 0)))) (let ((base (* 4 (+ (* @y @cw) (if @mir (- (- @cw 1) @x) @x))))) (let ((r (default (bytes/at @rgb @base) 0)) (g (default (bytes/at @rgb (+ @base 1)) 0)) (b (default (bytes/at @rgb (+ @base 2)) 0))) (if (or (and (>= @x (default (array/nth @sk 0) 0)) (< @x (default (array/nth @sk 2) 0)) (>= @y (default (array/nth @sk 1) 0)) (< @y (default (array/nth @sk 3) 0))) (< (+ @r @g @b) 40) (and (> @r 0) (< (math/abs (- (default (/ @g @r) 0) 0.72)) 0.07) (< (math/abs (- (default (/ @b @r) 0) 0.22)) 0.07) (< @r 200))) 0 1))))))))
+        (set @entity.fgi (let ((c @entity.cfg)) (array/filter (array/range 0 (array/len @c)) (fn i (= (default (array/nth @c @i) 0) 1)))))
+        (emit SC_CELLED {})
+      SC_CELLED -> scoring when (= (array/len @entity.fgi) 0)
+        (set @entity.bIou (math/max @entity.bIou 0))
+        (emit SC_FRAMED {})
+      SC_CELLED -> scoring when (> (array/len @entity.fgi) 0)
+        (emit SC_BOX {})
+      SC_BOX -> scoring
+        (let ((cw @entity.cw) (fi @entity.fgi))
+          (let ((y0 (math/floor (default (/ (default (array/first @fi) 0) @cw) 0))) (y1 (math/floor (default (/ (default (array/last @fi) 0) @cw) 0))) (x0 (default (array/min (array/map @fi (fn i (default (math/mod @i @cw) 0)))) 0)) (x1 (default (array/max (array/map @fi (fn i (default (math/mod @i @cw) 0)))) 0)))
+            (let ((m (math/max 2 (math/floor (+ (* (- @y1 @y0) 0.06) 0.5)))))
+              (let ((feet (array/filter @fi (fn i (>= (math/floor (default (/ @i @cw) 0)) (- @y1 @m))))))
+                (do
+                  (set @entity.cx0 @x0)
+                  (set @entity.cx1 @x1)
+                  (set @entity.cy0 @y0)
+                  (set @entity.cy1 @y1)
+                  (set @entity.feetR (if (> (array/len @feet) 0) (default (/ (array/sum (array/map @feet (fn i (default (math/mod @i @cw) 0)))) (array/len @feet)) 0) (default (/ (+ @x0 @x1) 2) 0)))
+                  (set @entity.k0 (default (/ (- @entity.curY1 @entity.curY0) (math/max 1 (- @y1 @y0))) 0))
+                  (set @entity.stage 1)
+                  (set @entity.stride 4)
+                  (emit SC_LATTICE {}))))))
+      SC_LATTICE -> scoring
+        (let ((cw @entity.cw) (cfg @entity.cfg) (sk @entity.skip) (s @entity.stride))
+          (let ((mg (+ (math/floor (* (- @entity.cy1 @entity.cy0) 0.12)) (* 2 @s))))
+            (let ((xs (array/filter (array/range (math/max 0 (- @entity.cx0 @mg)) (+ (math/min (- @cw 1) (+ @entity.cx1 @mg)) 1)) (fn x (= (default (math/mod @x @s) 0) 0)))) (ys (array/filter (array/range (math/max 0 (- @entity.cy0 @mg)) (+ (math/min (- @entity.ch 1) (+ @entity.cy1 @mg)) 1)) (fn y (= (default (math/mod @y @s) 0) 0)))))
+              (set @entity.lat (array/flatten (array/pmap @ys (fn y (array/filter (array/map @xs (fn x { x: @x, y: @y, b: (default (array/nth @cfg (+ (* @y @cw) @x)) 0) })) (fn p (not (and (>= @p.x (default (array/nth @sk 0) 0)) (< @p.x (default (array/nth @sk 2) 0)) (>= @p.y (default (array/nth @sk 1) 0)) (< @p.y (default (array/nth @sk 3) 0)))))))))))))
+        (emit SC_LATTICED {})
+      SC_LATTICED -> scoring when (= @entity.stage 1)
+        (emit SC_COARSE {})
+      SC_LATTICED -> scoring when (= @entity.stage 3)
+        (emit SC_RESCORE {})
+      SC_COARSE -> scoring
+        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0))
+          (let ((cands (array/flatten (array/map [0.95, 0.97, 0.99, 1.01, 1.03, 1.05] (fn ks (array/flatten (array/map (array/range -5 6) (fn a (array/map (array/range -5 6) (fn b [(* 2 @a), (* 2 @b), @ks, 1]))))))))))
+            (let ((vals (array/pmap @cands (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
+              (do
+                (set @entity.coarse (default (array/nth @cands (array/indexOf @vals (default (array/max @vals) 0))) [0, 0, 1, 1]))
+                (emit SC_FINE {})))))
+      SC_FINE -> scoring
+        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (c0 @entity.coarse))
+          (let ((cands (array/flatten (array/map [-0.01, 0, 0.01] (fn da (array/flatten (array/map [0.98, 0.99, 1, 1.01, 1.02] (fn kx (array/flatten (array/map (array/range -4 5) (fn a (array/map (array/range -4 5) (fn b [(+ (default (array/nth @c0 0) 0) (* 0.5 @a)), (+ (default (array/nth @c0 1) 0) (* 0.5 @b)), (+ (default (array/nth @c0 2) 0) @da), @kx])))))))))))))
+            (let ((vals (array/pmap @cands (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
+              (let ((cut (default (array/nth (array/sort @vals) (math/max 0 (- (array/len @vals) 8))) 0)))
+                (do
+                  (set @entity.finalists (array/slice (array/map (array/filter (array/range 0 (array/len @vals)) (fn i (>= (default (array/nth @vals @i) 0) @cut))) (fn i (default (array/nth @cands @i) [0, 0, 1, 1]))) 0 12))
+                  (set @entity.stage 3)
+                  (set @entity.stride 1)
+                  (emit SC_LATTICE {}))))))
+      SC_RESCORE -> scoring
+        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (fin @entity.finalists))
+          (let ((vals (array/pmap @fin (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
+            (do
+              (set @entity.best (default (array/nth @fin (math/max 0 (array/indexOf @vals (default (array/max @vals) 0)))) [0, 0, 1, 1]))
+              (emit SC_FINAL {}))))
+      SC_FINAL -> scoring
+        (let ((cw @entity.cw) (cfg @entity.cfg) (sk @entity.skip) (F @entity.curFg) (LB @entity.curLabel) (pal @entity.curPal) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (lin @entity.lin) (rgb @entity.cellRgba) (mir @entity.curMirror) (bp @entity.best))
+          (let ((dx (default (array/nth @bp 0) 0)) (dy (default (array/nth @bp 1) 0)) (ks (default (array/nth @bp 2) 0)) (kx (default (array/nth @bp 3) 0)))
+            (let ((k (* @k0 @ks)))
+              (let ((codes (array/pmap (array/range 0 (* @entity.cw @entity.ch)) (fn i (let ((x (default (math/mod @i @cw) 0)) (y (math/floor (default (/ @i @cw) 0)))) (if (and (>= @x (default (array/nth @sk 0) 0)) (< @x (default (array/nth @sk 2) 0)) (>= @y (default (array/nth @sk 1) 0)) (< @y (default (array/nth @sk 3) 0))) 0 (let ((rx (math/floor (+ @fx (* (* (- @x @fr) @k) @kx) @dx 0.5))) (ry (math/floor (+ @fy (* (- @y @cy) @k) @dy 0.5)))) (let ((ri (if (and (>= @rx 0) (>= @ry 0) (< @rx @rw) (< @ry @rh)) (+ (* @ry @rw) @rx) -1))) (let ((a (if (>= @ri 0) (default (array/nth @F @ri) 0) 0)) (b (default (array/nth @cfg @i) 0))) (if (and (= @a 1) (= @b 1)) (let ((base (* 4 (+ (* @y @cw) (if @mir (- (- @cw 1) @x) @x))))) (let ((L (let ((zlr (default (array/nth @lin (default (bytes/at @rgb @base) 0)) 0)) (zlg (default (array/nth @lin (default (bytes/at @rgb (+ @base 1)) 0)) 0)) (zlb (default (array/nth @lin (default (bytes/at @rgb (+ @base 2)) 0)) 0))) (let ((ztx (default (/ (+ (* @zlr 0.4124) (* @zlg 0.3576) (* @zlb 0.1805)) 0.95047) 0)) (zty (+ (* @zlr 0.2126) (* @zlg 0.7152) (* @zlb 0.0722))) (ztz (default (/ (+ (* @zlr 0.0193) (* @zlg 0.1192) (* @zlb 0.9505)) 1.08883) 0))) (let ((zfx (if (> @ztx 0.008856) (math/pow @ztx 0.3333333333333333) (+ (* 7.787 @ztx) 0.13793103448275862))) (zfy (if (> @zty 0.008856) (math/pow @zty 0.3333333333333333) (+ (* 7.787 @zty) 0.13793103448275862))) (zfz (if (> @ztz 0.008856) (math/pow @ztz 0.3333333333333333) (+ (* 7.787 @ztz) 0.13793103448275862)))) [(- (* 116 @zfy) 16) (* 500 (- @zfx @zfy)) (* 200 (- @zfy @zfz))]))))) (let ((ds (array/map @pal (fn pc (+ (* (- (default (array/nth @L 0) 0) (default (array/nth @pc 0) 0)) (- (default (array/nth @L 0) 0) (default (array/nth @pc 0) 0))) (* (- (default (array/nth @L 1) 0) (default (array/nth @pc 1) 0)) (- (default (array/nth @L 1) 0) (default (array/nth @pc 1) 0))) (* (- (default (array/nth @L 2) 0) (default (array/nth @pc 2) 0)) (- (default (array/nth @L 2) 0) (default (array/nth @pc 2) 0)))))))) (let ((bi (array/indexOf @ds (default (array/min @ds) 0)))) (if (= @bi (default (array/nth @LB @ri) 0)) 4 (if (array/some [-1, 0, 1] (fn oy (array/some [-1, 0, 1] (fn ox (let ((j (+ @ri (* @oy @rw) @ox))) (and (>= @j 0) (< @j (* @rw @rh)) (= (default (array/nth @LB @j) 0) @bi))))))) 3 2)))))) (if (or (= @a 1) (= @b 1)) 1 0)))))))))))
+                (let ((uni (math/max 1 (array/count @codes (fn v (> @v 0))))))
+                  (do
+                    (set @entity.bAgree (if (> (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0) @entity.bIou) (default (/ (array/count @codes (fn v (= @v 4))) @uni) 0) @entity.bAgree))
+                    (set @entity.bTol (if (> (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0) @entity.bIou) (default (/ (array/count @codes (fn v (>= @v 3))) @uni) 0) @entity.bTol))
+                    (set @entity.bIou (math/max @entity.bIou (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0)))
+                    (emit SC_FRAMED {})))))))
+      SC_FRAMED -> scoring when (< (+ @entity.frame 1) @config.scoreFrames)
+        (set @entity.frame (+ @entity.frame 1))
+        (emit BAKE_TIMER_ARM { key: "score", delayMs: @config.scoreGapMs })
+      BAKE_TIMER_DUE -> scoring
+        (emit SC_SHOOT {})
+      SC_FRAMED -> scoring when (>= (+ @entity.frame 1) @config.scoreFrames)
+        (set @entity.scores (array/concat @entity.scores [{ kind: @entity.curKind, state: @entity.curState, facing: @entity.curFacing, iou: (math/round @entity.bIou 4), agree: (math/round @entity.bAgree 4), agree1px: (math/round @entity.bTol 4) }]))
+        (set @entity.queue (array/slice @entity.queue 1))
+        (emit SC_NEXT {})
+      PNG_REFUSED -> reporting
+        (set @entity.step "audit")
+        (set @entity.error (str/concat "cell " @entity.curKind " " @entity.curState " facing " @entity.curFacing ": the png was refused: " ?reason))
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+      PAGE_FAILED -> reporting
+        (set @entity.step "score")
+        (set @entity.error ?error)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
+    }
+
     state starting {
       INIT -> starting
       CHROME_READY -> sizing
-        (emit PAGE_VIEWPORT { key: "bake", width: @config.width, height: (if @config.audit (+ @config.height @config.cellH) @config.height), deviceScaleFactor: 1, mobile: false, textZoom: 1 })
+        (emit PAGE_VIEWPORT { key: "bake", width: @config.width, height: (if @config.audit (+ @config.height @config.cellH) @config.height), deviceScaleFactor: @config.scale, mobile: false, textZoom: 1 })
       CHROME_FAILED -> reporting
         (set @entity.step "chrome")
         (set @entity.error ?message)
@@ -118,6 +343,7 @@ orbital ArtBakeDriverOrbital {
         (set @entity.waits 0)
         (set @entity.tappedAt (default (array/nth (array/map (array/filter ?nodes (fn n (= @n.role "status"))) (fn n @n.name)) 0) ""))
         (set @entity.label (default (array/nth (array/map (array/filter ?nodes (fn n (and (= @n.role "image") (str/startsWith @n.name @config.bakedBase)))) (fn n @n.name)) 0) ""))
+        (set @entity.kindName (default (array/nth (array/map (array/filter ?nodes (fn n (and (= @n.role "status") (str/startsWith @n.name "kind:")))) (fn n (str/slice @n.name 5 (str/len @n.name)))) 0) ""))
         (emit PAGE_ELEMENT_SHOT { key: "bake", selector: "canvas", margin: 0, format: "webp", quality: @config.quality })
       PAGE_FAILED -> reporting
         (set @entity.step "read")
@@ -137,11 +363,11 @@ orbital ArtBakeDriverOrbital {
 
     state uploading {
       INIT -> uploading
-      STORAGE_UPLOADED -> tapping when (not @config.audit)
+      STORAGE_UPLOADED -> tapping when (not (and @config.audit (or (= (array/len @config.auditKinds) 0) (array/includes @config.auditKinds @entity.kindName))))
         (set @entity.baked (+ @entity.baked 1))
         (set @entity.stored (array/concat @entity.stored [?key]))
         (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
-      STORAGE_UPLOADED -> auditing when @config.audit
+      STORAGE_UPLOADED -> auditing when (and @config.audit (or (= (array/len @config.auditKinds) 0) (array/includes @config.auditKinds @entity.kindName)))
         (set @entity.baked (+ @entity.baked 1))
         (set @entity.stored (array/concat @entity.stored [?key]))
         (set @entity.auditAt 0)
@@ -160,10 +386,10 @@ orbital ArtBakeDriverOrbital {
         (set @entity.auditAt (+ @entity.auditAt 1))
         (let ((n : number (+ @config.auditFacings 1)) (j : number (+ @entity.auditAt 0)) (c : PageRect (if (>= @j (* (array/len @config.auditStates) @n)) { x: 0, y: @config.height, width: @config.cellW, height: @config.cellH } { x: (* (- @j (* (math/floor (/ @j @n)) @n)) @config.cellW), y: (* (math/floor (/ @j @n)) @config.cellH), width: @config.cellW, height: @config.cellH })))
           (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
-      PAGE_SCREENSHOT_TAKEN -> tapping when (>= @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
-        (let ((n : number (+ @config.auditFacings 1)) (all : [string] (array/concat @entity.auditShots [(bytes/to-base64 ?png)])) (kind : string (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label))))
+      PAGE_SCREENSHOT_TAKEN -> scoring when (>= @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
+        (let ((n : number (+ @config.auditFacings 1)) (all : [string] (array/concat @entity.auditShots [(bytes/to-base64 ?png)])) (kind : string (if (= @entity.kindName "") (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label)) @entity.kindName)))
           (set @entity.auditRows (array/concat @entity.auditRows (array/map (array/range 0 (array/len @config.auditStates)) (fn r (let ((cells : [string] (array/slice @all (* @r @n) (* (+ @r 1) @n)))) { kind: @kind, state: (default (array/nth @config.auditStates @r) ""), distinct: (array/len (array/unique @cells)), empty: (array/some @cells (fn c (= @c (default (array/last @all) "")))) }))))))
-        (emit PAGE_CLICK { key: "bake", selector: "canvas", at: { x: 0.5, y: 0.5 } })
+        (emit SC_BEGIN {})
       PAGE_FAILED -> reporting
         (set @entity.step "audit")
         (set @entity.error ?error)
@@ -182,18 +408,18 @@ orbital ArtBakeDriverOrbital {
 
     state reporting {
       INIT -> reporting
-      BAKE_DIR_READY -> reporting when (and @config.audit @config.auditFail (= @entity.error "") (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0))
+      BAKE_DIR_READY -> reporting when (and @config.audit @config.auditFail (= @entity.error "") (or (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0) (> (array/len @entity.scoreFails) 0)))
         (set @entity.step "audit")
-        (set @entity.error (str/concat "bake audit failed: " (str/join (array/map (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) (fn a (str/concat @a.kind "/" @a.state " distinct=" @a.distinct " empty=" @a.empty))) ", ")))
-        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: false, baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
-      BAKE_DIR_READY -> reporting when (not (and @config.audit @config.auditFail (= @entity.error "") (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0)))
-        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: (= @entity.error ""), baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
+        (set @entity.error (str/concat "bake audit failed: " (str/join (array/concat (array/map (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) (fn a (str/concat @a.kind "/" @a.state " distinct=" @a.distinct " empty=" @a.empty))) @entity.scoreFails) ", ")))
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: false, baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows, scores: @entity.scores })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
+      BAKE_DIR_READY -> reporting when (not (and @config.audit @config.auditFail (= @entity.error "") (or (> (array/len (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty)))) 0) (> (array/len @entity.scoreFails) 0))))
+        (os/write-file { anchor: "cwd", path: (os/path-join @config.reportDir "bake.json") } (bytes/from-string (json/stringify { ok: (= @entity.error ""), baked: @entity.baked, skipped: @entity.skipped, step: @entity.step, error: @entity.error, audit: @entity.auditRows, scores: @entity.scores })) { emit: { success: BAKE_WRITTEN, failure: BAKE_WRITE_FAILED } })
       BAKE_WRITTEN -> stopping when (= @entity.error "")
-        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
+        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, scores: @entity.scores, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
         (emit BAKE_DONE { baked: @entity.baked, skipped: @entity.skipped })
         (emit CHROME_STOP {})
       BAKE_WRITTEN -> stopping when (!= @entity.error "")
-        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
+        (emit ART_BAKE_AUDIT { rows: @entity.auditRows, scores: @entity.scores, failures: (array/filter @entity.auditRows (fn a (or (< @a.distinct (+ @config.auditFacings 1)) @a.empty))) })
         (emit BAKE_FAILED { step: @entity.step, message: @entity.error })
         (emit CHROME_STOP {})
       BAKE_WRITE_FAILED -> stopping
@@ -239,9 +465,31 @@ orbital ArtBakeDriverOrbital {
       PAGE_SCREENSHOT -> external { key : string!  fullPage : boolean!  clip : PageRect? }
         @description "Photograph one cell of the sheet, for the audit."
         @tier "primary"
-      ART_BAKE_AUDIT -> external { rows : [AuditRow]!  failures : [AuditRow]! }
-        @description "Every kind and state of the bake with how many of its cells differ and whether any is blank; failures are rows with fewer distinct cells than facings plus the walking frame, or blank ones."
+      ART_BAKE_AUDIT -> external { rows : [AuditRow]!  scores : [CellScore]!  failures : [AuditRow]! }
+        @description "Every kind and state of the bake with how many of its cells differ and whether any is blank; failures are rows with fewer distinct cells than facings plus the walking frame, or blank ones. scores holds the silhouette IoU, the strict palette agreement and the agreement within one pixel of each cell compared with a reference."
         @tier "primary"
+      SHAPE_PALETTE -> external { tag : string!  rgba : bytes!  width : number!  height : number!  outW : number!  outH : number!  k : number!  seed : number! }
+        @description "Ask the palette and silhouette of a reference image."
+        @tier "primary"
+      PNG_DECODE -> external { tag : string!  png : bytes! }
+        @description "Decode one audit cell shot to raw RGBA."
+        @tier "primary"
+      REF_STEP -> internal {}
+      REF_HAVE -> internal {}
+      REF_PREP -> internal {}
+      SC_BEGIN -> internal {}
+      SC_NEXT -> internal {}
+      SC_SHOOT -> internal {}
+      SC_CELL -> internal {}
+      SC_CELLED -> internal {}
+      SC_BOX -> internal {}
+      SC_LATTICE -> internal {}
+      SC_LATTICED -> internal {}
+      SC_COARSE -> internal {}
+      SC_FINE -> internal {}
+      SC_RESCORE -> internal {}
+      SC_FINAL -> internal {}
+      SC_FRAMED -> internal {}
       PAGE_CLICK -> external { key : string!  selector : string!  at : { x : number!, y : number! }! }
         @description "Move the page to the next sheet."
         @tier "primary"
@@ -283,6 +531,18 @@ orbital ArtBakeDriverOrbital {
         @description "The tap landed."
       PAGE_FAILED { key : string!  error : string! }
         @description "A page call failed."
+      REF_READ { data : bytes!  key : string }
+        @description "The reference file was read."
+      REF_READ_FAILED { error : string!  kind : string  key : string }
+        @description "The reference file could not be read."
+      PNG_DECODED { tag : string!  width : number!  height : number!  rgba : bytes! }
+        @description "The decoded cell shot, 8-bit RGBA, 4 bytes a pixel."
+      PNG_REFUSED { tag : string!  reason : string! }
+        @description "The cell shot could not be decoded; reason names why."
+      SHAPE_PALETTE_DONE { tag : string!  width : number!  height : number!  fg : bytes!  label : bytes!  palette : [[number]]! }
+        @description "The reference's silhouette, labels and palette."
+      SHAPE_PALETTE_FAILED { tag : string!  message : string! }
+        @description "The reference could not be analysed."
       BAKE_TIMER_DUE { key : string! }
         @description "The wait is over."
       BAKE_DIR_READY {}
@@ -306,6 +566,10 @@ orbital ArtBakeDriverOrbital {
         @label "Audit facings"
         @description "Facings per row; each row has one more cell, the walking frame."
         @tier "infra"
+      auditKinds : [string] = []
+        @label "Audit kinds"
+        @description "The kinds the audit photographs, named as the page names them in its `kind:` status node (and as the audit rows report them); empty audits every sheet. Terrain and props legitimately paint one view, so a game audits only its characters."
+        @tier "infra"
       auditStates : [string] = []
         @label "Audit states"
         @description "The sheet's state rows, in order."
@@ -317,6 +581,34 @@ orbital ArtBakeDriverOrbital {
       cellH : number = 64
         @label "Cell height"
         @description "The kits' bakeCellH; with audit the viewport is one cell taller than height so a blank cell can be photographed under the sheet."
+        @tier "infra"
+      references : [ArtBakeRef] = []
+        @label "Reference figures"
+        @description "Figures the audit compares a cell with: kind, the state row and facing column of the cell, mirror (the cell is flipped before it is read), the reference's width and height, and its raw RGBA (4 bytes a pixel) as rgba or as path (a file under the working directory the driver may read), and optionally fg, label and palette from the palette atom (without them the driver asks SHAPE_PALETTE). Only kinds named here are compared."
+        @tier "infra"
+      minIou : number = 0.95
+        @label "Minimum IoU"
+        @description "A compared cell whose silhouette IoU with its reference is lower fails the bake at step audit."
+        @tier "infra"
+      minAgree : number = 0.95
+        @label "Minimum agreement"
+        @description "A compared cell whose palette agreement within one pixel is lower fails the bake at step audit."
+        @tier "infra"
+      scoreFrames : number = 1
+        @label "Shots per compared cell"
+        @description "The cell idles with a breathing squash, so it is shot this many times and the best IoU shot is kept."
+        @tier "infra"
+      scoreGapMs : number = 120
+        @label "Gap between shots"
+        @description "The wait between the shots of one compared cell."
+        @tier "infra"
+      scoreSkip : [number] = []
+        @label "Label rectangle"
+        @description "x0, y0, x1, y1 as fractions of the cell: the pixels inside are left out of the comparison (the board's name label). Empty leaves nothing out."
+        @tier "infra"
+      scale : number = 1
+        @label "Device scale"
+        @description "The viewport's device scale factor; a compared cell is shot at this scale, so its decoded size is cellW and cellH times it."
         @tier "infra"
       pageUrl : string = ""
         @label "Bake page"

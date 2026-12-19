@@ -26,6 +26,7 @@ orbital RasmOverlayOrbital {
     announced : boolean @description "True once the surface announced a direction, which then replaces the config knob." = false
     fresh : boolean @description "True from opening until the first paint, which plays the fade in." = false
     enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
+    measuredH : number @description "The height the measured content stack reported through RASM_EXTENT, 0 before it did." = 0
     layouts : number @description "Counts layouts, so each layout in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
@@ -59,6 +60,7 @@ orbital RasmOverlayOrbital {
         (set @entity.viewW ?width)
         (set @entity.viewH ?height)
       RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
+        (set @entity.measuredH 0)
         (set @entity.fresh true)
         (set @entity.enteredMs (time/epoch-ms @now))
         (set @entity.layouts (+ @entity.layouts 1))
@@ -95,6 +97,11 @@ orbital RasmOverlayOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PAINT { n: @entity.paints })
+      RASM_EXTENT -> open when (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH))
+        (set @entity.measuredH ?h)
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit OVERLAY_LAYOUT { n: @entity.layouts })
+      RASM_EXTENT -> open when (not (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH)))
       RASM_RESIZE -> open
         (set @entity.sized true)
         (set @entity.viewW ?width)
@@ -128,7 +135,7 @@ orbital RasmOverlayOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PLACED { n: @entity.paints })
       OVERLAY_LAYOUT -> open when (!= @config.placement "anchor")
-        (set @entity.panel (let ((vw @entity.viewW) (vh @entity.viewH) (m @config.margin) (pl @config.placement) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((sheetV (or (= @pl "top") (= @pl "bottom"))) (sheetH (or (= @pl "start") (= @pl "end")))) (let ((pw (if @sheetV @vw (if @sheetH (math/min @config.width @vw) (math/min @config.width (math/max 0 (- @vw (* 2 @m))))))) (ph (if @sheetH @vh (if @sheetV (math/min @config.height @vh) (math/min @config.height (math/max 0 (- @vh (* 2 @m))))))) (left (if (= @pl "start") (not @rtl) @rtl))) { x: (if @sheetH (if @left 0 (- @vw @pw)) (/ (- @vw @pw) 2)), y: (if @sheetV (if (= @pl "top") 0 (- @vh @ph)) (/ (- @vh @ph) 2)), w: @pw, h: @ph }))))
+        (set @entity.panel (let ((vw @entity.viewW) (vh @entity.viewH) (hh (if (and (!= @config.measureId "") (> @entity.measuredH 0)) (math/min @config.height (+ @entity.measuredH (* 2 @config.padding))) @config.height)) (m @config.margin) (pl @config.placement) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((sheetV (or (= @pl "top") (= @pl "bottom"))) (sheetH (or (= @pl "start") (= @pl "end")))) (let ((pw (if @sheetV @vw (if @sheetH (math/min @config.width @vw) (math/min @config.width (math/max 0 (- @vw (* 2 @m))))))) (ph (if @sheetH @vh (if @sheetV (math/min @hh @vh) (math/min @hh (math/max 0 (- @vh (* 2 @m))))))) (left (if (= @pl "start") (not @rtl) @rtl))) { x: (if @sheetH (if @left 0 (- @vw @pw)) (/ (- @vw @pw) 2)), y: (if @sheetV (if (= @pl "top") 0 (- @vh @ph)) (/ (- @vh @ph) 2)), w: @pw, h: @ph }))))
         (set @entity.hasPanel true)
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PLACED { n: @entity.paints })
@@ -213,6 +220,8 @@ orbital RasmOverlayOrbital {
         @description "The surface's reading direction; once announced it replaces this atom's direction knob and the layout is redone."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
+      RASM_EXTENT { id : string!  w : number!  h : number!  n : number }
+        @description "The extent of the stack named by measureId: its height, plus twice the padding, sizes a centred or sheet panel up to `height`."
       RASM_RESIZE { width : number!  height : number! }
         @description "The surface size the scrim covers and the panel is placed in."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -258,7 +267,11 @@ orbital RasmOverlayOrbital {
         @tier "presentation"
       height : number = 240
         @label "Height"
-        @description "Panel height in px (a top or bottom sheet's height), capped to the surface."
+        @description "Panel height in px (a top or bottom sheet's height), capped to the surface; with measureId it is the cap on the measured height and the height until the stack reports."
+        @tier "presentation"
+      measureId : string = ""
+        @label "Measure id"
+        @description "The id of the content stack whose RASM_EXTENT height, plus twice the padding, sizes the panel (never above height); empty keeps height."
         @tier "presentation"
       margin : number = 16
         @label "Margin"

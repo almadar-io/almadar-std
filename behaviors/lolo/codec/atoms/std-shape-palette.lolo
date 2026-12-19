@@ -1,0 +1,537 @@
+app std-shape-palette [
+  version: "2.0.0",
+  gpu: { "device:134217728": [open, compute, readback] },
+  description: "std-shape-palette — the colour palette and silhouette of a reference image, every per-pixel loop running as WGSL compute through the composed std-gpu-compute; a port of loadRef, palette and lab from the shape-fit tool. SHAPE_PALETTE { tag, rgba, width, height, outW, outH, k, seed } takes raw 8-bit RGBA (4 bytes per pixel, rows top to bottom; alpha is ignored), resamples it to outW x outH on the device (an exact 2:1 reduction is a 2x2 box average rounded half up; any other size is nearest-neighbour; ffmpeg's default scale is bicubic, so the exact 2:1 result differs from it by a few levels at edges), takes the first pixel as the background, marks as foreground every pixel whose summed absolute RGB difference from it exceeds 36 (with the optional tile flag no background is taken and every pixel is foreground, for a swatch that fills its frame), drops 8-connected foreground components under 400 pixels unless it is the largest (min-label propagation with pointer jumping, rounds repeated until a round changes nothing), clusters the foreground in CIE Lab with k-means++ (k from 1 to 12, 25 Lloyd rounds; the Park-Miller generator state = state * 16807 mod 2147483647 seeded by seed is stepped here in exact arithmetic and the device receives each state), takes the per-channel median RGB of each cluster from a per-cluster histogram, and smooths each foreground pixel's cluster to the majority of the 7x7 window around it (ties keep its own cluster, otherwise the lowest). Answers SHAPE_PALETTE_DONE { tag, width, height, fg, label, palette }: width and height are outW and outH; fg is one byte per pixel (1 foreground, 0 background); label is one byte per pixel, the smoothed cluster index, 255 for background; palette is k [r, g, b] medians. Refusals come as SHAPE_PALETTE_FAILED { tag, message } (a bad request, no foreground, or a device failure with its kind). The device does f32 arithmetic and its pow is the driver's, so Lab and the k-means sums can differ from an f64 run in the last bits; sums use compensated adds. The dispatch covers 4096 workgroups of 64, so outW * outH is at most 262144. Where it sits in a game asset run: step 2, after the style board and before std-shape-fit. The shape-fit driver sends each decoded character view here (outW 680, outH 384, k 12, a fixed seed by default) and passes the fg mask, label map and palette to std-shape-fit; the first pixel is taken as the background, so the style board's views are generated on a plain grey background. The bake audit uses it for its reference figures. A game author declares nothing for it."
+]
+;; @capabilities "extract the dominant colour palette and silhouette mask of a reference image on the GPU, k-means in Lab with smoothed regions"
+
+uses G from "std/behaviors/std-gpu-compute"
+
+orbital SpOrbital {
+  entity SpRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    src : bytes @description "The device's input buffer: the rgba bytes padded with zeros to the layout size." = ""
+    last : bytes @description "The device's output buffer after the latest pass list." = ""
+    width : number = 0
+    height : number = 0
+    outW : number = 0
+    outH : number = 0
+    k : number = 0
+    seed : number = 1
+    tile : boolean = false
+    n : number = 0
+    words : number @description "Layout size in 32-bit words." = 0
+    phase : number @description "0 run, 1 components, 2 points, 3 clustering." = 0
+    loops : number = 0
+    flagv : number = 0
+    np : number = 0
+    err : string = ""
+  }
+
+  trait ShapePalette -> @rebindable SpRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SHAPE_PALETTE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.outW ?outW)
+        (set @entity.outH ?outH)
+        (set @entity.k ?k)
+        (set @entity.seed ?seed)
+        (set @entity.tile (default ?tile false))
+        (set @entity.err (if (or (< ?k 1) (> ?k 12)) "k: must be 1 to 12" (if (or (< ?outW 1) (< ?outH 1) (> ?outW ?width) (> ?outH ?height) (> (* ?outW ?outH) 262144)) "size: the output must be between 1x1 and the source size, at most 262144 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: length is not 4 * width * height" (if (< ?seed 1) "seed: must be at least 1" "")))))
+        (when (= @entity.err "")
+          (do
+            (set @entity.n (* ?outW ?outH))
+            (set @entity.words (+ (* 11 ?outW ?outH) 128 (* (math/ceil (/ (* ?outW ?outH) 64)) ?k 4) 64 (* 2 (math/ceil (/ (* ?outW ?outH) 4)))))
+            (set @entity.src (let ((pad (- (* 4 (math/max @entity.words (math/ceil (/ (bytes/length ?rgba) 4)))) (bytes/length ?rgba))) (z (array/reduce (array/range 0 21) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc j (bytes/concat [@acc @acc]))))) (bytes/concat [?rgba (bytes/slice @z 0 @pad)])))
+            (set @entity.phase 0)
+            (set @entity.loops 0)))
+        (emit SP_CHECKED { })
+      SP_CHECKED -> idle when (!= @entity.err "")
+        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: @entity.err })
+      SP_CHECKED -> idle when (= @entity.err "")
+        (emit SP_OPEN { })
+      SP_OPENED -> idle
+        (emit SP_RUN { a: @entity.src, b: (default (bytes/write-uint 255 4 "le") (bytes/from-string "")) })
+        (set @entity.src (bytes/from-string ""))
+      SP_RESULT -> idle
+        (set @entity.last ?data)
+        (set @entity.flagv (default (bytes/read-uint ?data (* 4 (* 11 @entity.n)) 4 "le") 0))
+        (set @entity.np (default (bytes/read-uint ?data (* 4 (+ 1 (* 11 @entity.n))) 4 "le") 0))
+        (emit SP_NEXT { })
+      SP_NEXT -> idle when (= @entity.phase 0)
+        (set @entity.phase 1)
+        (emit SP_STEP { params: (array/map (array/concat [[0] [(if @entity.tile 24 1)] [2]] (array/concat (array/flatten (array/map (array/range 0 48) (fn j [[4] [5]]))) [[3] [4] [11]])) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
+      SP_NEXT -> idle when (and (= @entity.phase 1) (!= @entity.flagv 0) (< @entity.loops 40))
+        (set @entity.loops (+ @entity.loops 1))
+        (emit SP_STEP { params: (array/map (array/concat (array/flatten (array/map (array/range 0 48) (fn j [[4] [5]]))) [[3] [4] [11]]) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
+      SP_NEXT -> idle when (and (= @entity.phase 1) (!= @entity.flagv 0) (>= @entity.loops 40))
+        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: "components: label propagation did not settle" })
+        (emit SP_CLOSE { })
+      SP_NEXT -> idle when (and (= @entity.phase 1) (= @entity.flagv 0))
+        (set @entity.phase 2)
+        (emit SP_STEP { params: (array/map [[6] [7] [8] [9] [10] [11]] (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
+      SP_NEXT -> idle when (and (= @entity.phase 2) (= @entity.np 0))
+        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: "no foreground: every pixel is within 36 of the first pixel" })
+        (emit SP_CLOSE { })
+      SP_NEXT -> idle when (and (= @entity.phase 2) (> @entity.np 0))
+        (set @entity.phase 3)
+        (let ((st (array/reduce (array/range 0 @entity.k) [@entity.seed] (fn acc j (array/append @acc (math/mod (* (default (array/last @acc) 1) 16807) 2147483647))))))
+          (emit SP_STEP { params: (array/map (array/concat [[12 (math/floor (* (/ (default (array/nth @st 1) 0) 2147483647) @entity.np))]] (array/concat (array/flatten (array/map (array/range 1 @entity.k) (fn j [[13 @j] [14] [23 @j (default (array/nth @st (+ @j 1)) 0)]]))) (array/concat (array/flatten (array/map (array/range 0 25) (fn j [[15] [16] [17]]))) [[18] [19] [20] [21] [22]]))) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) }))
+      SP_NEXT -> idle when (= @entity.phase 3)
+        (let ((res (+ (* 11 @entity.n) 128 (* (math/ceil (/ @entity.n 64)) @entity.k 4))))
+          (do
+            (emit SHAPE_PALETTE_DONE { tag: @entity.tag, width: @entity.outW, height: @entity.outH, fg: (bytes/slice @entity.last (* 4 (+ @res 64)) (+ (* 4 (+ @res 64)) @entity.n)), label: (bytes/slice @entity.last (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) (+ (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) @entity.n)), palette: (array/map (array/range 0 @entity.k) (fn c [(default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c))) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 1)) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 2)) 4 "le") 0)])) })
+            (emit SP_CLOSE { })))
+      SP_FAILED -> idle
+        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit SP_CLOSE { })
+      SP_CLOSED -> idle
+        (set @entity.last (bytes/from-string ""))
+    }
+
+    emits {
+      SHAPE_PALETTE_DONE -> external {
+        tag : string!
+        width : number!
+        height : number!
+        fg : bytes!
+        label : bytes!
+        palette : [[number]]!
+      }
+        @description "The foreground mask and smoothed cluster labels, one byte per pixel at outW x outH (label 255 is background), and the median RGB of each of the k clusters."
+        @tier "primary"
+      SHAPE_PALETTE_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed, the image has no foreground, or the device failed."
+        @tier "primary"
+      SP_CHECKED -> internal { }
+      SP_OPEN -> internal { }
+      SP_RUN -> internal { a : bytes!, b : bytes! }
+      SP_STEP -> internal { params : [bytes]! }
+      SP_CLOSE -> internal { }
+      SP_NEXT -> internal { }
+    }
+
+    listens {
+      SHAPE_PALETTE {
+        tag : string!
+        rgba : bytes!
+        width : number!
+        height : number!
+        outW : number!
+        outH : number!
+        k : number!
+        seed : number!
+        tile : boolean
+      }
+        @description "Palette and silhouette of this raw RGB image after resampling it to outW x outH."
+        @synonyms "color palette, dominant colors, k-means palette, silhouette mask, reference palette"
+      Gpu.GPU_OPENED -> SP_OPENED
+      SP_OPENED { }
+      Gpu.GPU_RESULT -> SP_RESULT
+      SP_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> SP_FAILED
+      SP_FAILED { error : string!, kind : string! }
+      Gpu.GPU_CLOSED -> SP_CLOSED
+      SP_CLOSED { }
+    }
+  }
+
+  trait Gpu = G.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// shape palette: every pass of the pipeline in one program; word 0 of buffer b names the pass
+@group(0) @binding(0) var<storage, read> src : array<u32>;
+@group(0) @binding(1) var<storage, read_write> sc : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> st : array<u32>;
+
+fn P(i : u32) -> u32 { return atomicLoad(&sc[i]); }
+fn NN() -> u32 { return P(3u) * P(4u); }
+fn reg(r : u32) -> u32 { return r * NN(); }
+fn miscAt() -> u32 { return 11u * NN(); }
+fn wgs() -> u32 { return (NN() + 63u) / 64u; }
+fn partAt() -> u32 { return miscAt() + 128u; }
+fn resAt() -> u32 { return partAt() + wgs() * P(5u) * 4u; }
+fn fgbAt() -> u32 { return resAt() + 64u; }
+fn lbbAt() -> u32 { return fgbAt() + (NN() + 3u) / 4u; }
+fn szAt(i : u32) -> u32 { return 32u + i; }
+fn histAt(c : u32, ch : u32, v : u32) -> u32 { return 32u + NN() + (c * 3u + ch) * 256u + v; }
+fn fget(i : u32) -> f32 { return bitcast<f32>(st[i]); }
+fn fput(i : u32, v : f32) { st[i] = bitcast<u32>(v); }
+fn byteAt(i : u32) -> u32 { return (src[i >> 2u] >> ((i & 3u) * 8u)) & 255u; }
+
+fn lin(c : u32) -> f32 {
+  let s = f32(c) / 255.0;
+  if (s <= 0.04045) { return s / 12.92; }
+  return pow((s + 0.055) / 1.055, 2.4);
+}
+fn labf(t : f32) -> f32 {
+  if (t > 0.008856) { return pow(t, 1.0 / 3.0); }
+  return 7.787 * t + 16.0 / 116.0;
+}
+fn labOf(px : u32) -> vec3<f32> {
+  let R = lin((px >> 16u) & 255u);
+  let G = lin((px >> 8u) & 255u);
+  let B = lin(px & 255u);
+  let x = labf((R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047);
+  let y = labf(R * 0.2126 + G * 0.7152 + B * 0.0722);
+  let z = labf((R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883);
+  return vec3<f32>(116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z));
+}
+fn labAtPix(i : u32) -> vec3<f32> {
+  return vec3<f32>(fget(reg(4u) + i), fget(reg(5u) + i), fget(reg(6u) + i));
+}
+fn dist2(p : vec3<f32>, c : u32) -> f32 {
+  let cb = miscAt() + 16u + c * 3u;
+  let dl = p.x - fget(cb);
+  let da = p.y - fget(cb + 1u);
+  let db = p.z - fget(cb + 2u);
+  return dl * dl + da * da + db * db;
+}
+fn twoSum(a : f32, b : f32) -> vec2<f32> {
+  let s = a + b;
+  let bb = s - a;
+  return vec2<f32>(s, (a - (s - bb)) + (b - bb));
+}
+
+fn passResample(i : u32) {
+  let w = P(1u); let h = P(2u); let ow = P(3u); let oh = P(4u);
+  let ox = i % ow; let oy = i / ow;
+  var r = 0u; var g = 0u; var b = 0u;
+  if (w == 2u * ow && h == 2u * oh) {
+    for (var dy = 0u; dy < 2u; dy = dy + 1u) {
+      for (var dx = 0u; dx < 2u; dx = dx + 1u) {
+        let bs = ((2u * oy + dy) * w + (2u * ox + dx)) * 4u;
+        r = r + byteAt(bs); g = g + byteAt(bs + 1u); b = b + byteAt(bs + 2u);
+      }
+    }
+    r = (r + 2u) / 4u; g = (g + 2u) / 4u; b = (b + 2u) / 4u;
+  } else {
+    let sx = (ox * w) / ow; let sy = (oy * h) / oh;
+    let bs = (sy * w + sx) * 4u;
+    r = byteAt(bs); g = byteAt(bs + 1u); b = byteAt(bs + 2u);
+  }
+  st[i] = (r << 16u) | (g << 8u) | b;
+}
+
+fn absd(a : u32, b : u32) -> u32 { if (a > b) { return a - b; } return b - a; }
+
+fn passMask(i : u32) {
+  let bg = st[0];
+  let px = st[i];
+  let d = absd((px >> 16u) & 255u, (bg >> 16u) & 255u) + absd((px >> 8u) & 255u, (bg >> 8u) & 255u) + absd(px & 255u, bg & 255u);
+  var f = 0u;
+  if (d > 36u) { f = 1u; }
+  st[reg(1u) + i] = f;
+  st[reg(2u) + i] = i;
+  atomicStore(&sc[szAt(i)], 0u);
+}
+
+fn passMaskAll(i : u32) {
+  st[reg(1u) + i] = 1u;
+  st[reg(2u) + i] = i;
+  atomicStore(&sc[szAt(i)], 0u);
+}
+
+fn passReset(i : u32) {
+  if (i < P(5u) * 768u) { atomicStore(&sc[32u + NN() + i], 0u); }
+  if (i == 0u) {
+    atomicStore(&sc[16u], 0u); atomicStore(&sc[17u], 0u);
+    atomicStore(&sc[18u], 0xffffffffu); atomicStore(&sc[19u], 0u);
+  }
+}
+
+fn passProp(i : u32) {
+  let ow = P(3u); let oh = P(4u);
+  let own = st[reg(2u) + i];
+  var m = own;
+  if (st[reg(1u) + i] == 1u) {
+    let x = i32(i % ow); let y = i32(i / ow);
+    for (var dy = -1; dy <= 1; dy = dy + 1) {
+      for (var dx = -1; dx <= 1; dx = dx + 1) {
+        let xx = x + dx; let yy = y + dy;
+        if ((dx != 0 || dy != 0) && xx >= 0 && yy >= 0 && xx < i32(ow) && yy < i32(oh)) {
+          let j = u32(yy) * ow + u32(xx);
+          if (st[reg(1u) + j] == 1u) { m = min(m, st[reg(2u) + j]); }
+        }
+      }
+    }
+    if (m < own) { atomicOr(&sc[16u], 1u); }
+  }
+  st[reg(3u) + i] = m;
+}
+
+fn passJump(i : u32) {
+  if (st[reg(1u) + i] == 1u) {
+    st[reg(2u) + i] = st[reg(3u) + st[reg(3u) + i]];
+  }
+}
+
+fn passSizes(i : u32) {
+  if (st[reg(1u) + i] == 1u) { atomicAdd(&sc[szAt(st[reg(2u) + i])], 1u); }
+}
+fn passMaxSz(i : u32) {
+  if (st[reg(1u) + i] == 1u && st[reg(2u) + i] == i) { atomicMax(&sc[17u], atomicLoad(&sc[szAt(i)])); }
+}
+fn passBest(i : u32) {
+  if (st[reg(1u) + i] == 1u && st[reg(2u) + i] == i && atomicLoad(&sc[szAt(i)]) == atomicLoad(&sc[17u])) { atomicMin(&sc[18u], i); }
+}
+fn passKeep(i : u32) {
+  if (st[reg(1u) + i] == 1u) {
+    let root = st[reg(2u) + i];
+    if (atomicLoad(&sc[szAt(root)]) >= 400u || root == atomicLoad(&sc[18u])) {
+      atomicAdd(&sc[19u], 1u);
+    } else {
+      st[reg(1u) + i] = 0u;
+    }
+  }
+}
+fn passLab(i : u32) {
+  if (st[reg(1u) + i] == 1u) {
+    let l = labOf(st[i]);
+    fput(reg(4u) + i, l.x); fput(reg(5u) + i, l.y); fput(reg(6u) + i, l.z);
+  }
+}
+fn passExport() {
+  st[miscAt()] = atomicLoad(&sc[16u]);
+  st[miscAt() + 1u] = atomicLoad(&sc[19u]);
+}
+fn setCenter(c : u32, l : vec3<f32>) {
+  let cb = miscAt() + 16u + c * 3u;
+  fput(cb, l.x); fput(cb + 1u, l.y); fput(cb + 2u, l.z);
+}
+fn passFirst() {
+  let want = P(6u);
+  var seen = 0u;
+  let n = NN();
+  for (var i = 0u; i < n; i = i + 1u) {
+    if (st[reg(1u) + i] == 1u) {
+      if (seen == want) { setCenter(0u, labAtPix(i)); return; }
+      seen = seen + 1u;
+    }
+  }
+}
+fn passDist(i : u32) {
+  var d = 0.0;
+  if (st[reg(1u) + i] == 1u) {
+    let p = labAtPix(i);
+    d = dist2(p, 0u);
+    for (var c = 1u; c < P(6u); c = c + 1u) { d = min(d, dist2(p, c)); }
+  }
+  fput(reg(7u) + i, d);
+}
+fn passBlockSum(g : u32) {
+  let n = NN();
+  let lo = g * 64u;
+  let hi = min(lo + 64u, n);
+  var sh = 0.0; var sl = 0.0;
+  for (var i = lo; i < hi; i = i + 1u) {
+    if (st[reg(1u) + i] == 1u) {
+      let t = twoSum(sh, fget(reg(7u) + i));
+      sh = t.x; sl = sl + t.y;
+    }
+  }
+  fput(partAt() + g * 2u, sh);
+  fput(partAt() + g * 2u + 1u, sl);
+}
+fn passPick() {
+  let n = NN(); let w = wgs();
+  var sh = 0.0; var sl = 0.0;
+  for (var g = 0u; g < w; g = g + 1u) {
+    let t = twoSum(sh, fget(partAt() + g * 2u));
+    sh = t.x; sl = sl + t.y + fget(partAt() + g * 2u + 1u);
+  }
+  let rnd = f32(P(7u)) / 2147483647.0;
+  var rh = rnd * sh;
+  var rl = fma(rnd, sh, -rh) + rnd * sl;
+  var blk = w;
+  for (var g = 0u; g < w; g = g + 1u) {
+    let bh = fget(partAt() + g * 2u);
+    let bl = fget(partAt() + g * 2u + 1u);
+    if ((rh - bh) + (rl - bl) > 0.0) {
+      let t = twoSum(rh, -bh);
+      rh = t.x; rl = rl - bl + t.y;
+    } else { blk = g; break; }
+  }
+  if (blk < w) {
+    let hi = min(blk * 64u + 64u, n);
+    for (var i = blk * 64u; i < hi; i = i + 1u) {
+      if (st[reg(1u) + i] == 1u) {
+        let d = fget(reg(7u) + i);
+        if ((rh - d) + rl > 0.0) {
+          let t = twoSum(rh, -d);
+          rh = t.x; rl = rl + t.y;
+        } else {
+          setCenter(P(6u), labAtPix(i));
+          return;
+        }
+      }
+    }
+  }
+  var last = n - 1u;
+  for (var i = n; i > 0u; i = i - 1u) {
+    if (st[reg(1u) + i - 1u] == 1u) { last = i - 1u; break; }
+  }
+  setCenter(P(6u), labAtPix(last));
+}
+fn passAssign(i : u32) {
+  if (st[reg(1u) + i] == 1u) {
+    let p = labAtPix(i);
+    var best = 0u; var bd = dist2(p, 0u);
+    for (var c = 1u; c < P(5u); c = c + 1u) {
+      let d = dist2(p, c);
+      if (d < bd) { bd = d; best = c; }
+    }
+    st[reg(8u) + i] = best;
+  }
+}
+fn passPartial(g : u32) {
+  let n = NN(); let k = P(5u);
+  var sl : array<f32, 12>; var sa : array<f32, 12>; var sb : array<f32, 12>; var cn : array<u32, 12>;
+  let lo = g * 64u;
+  let hi = min(lo + 64u, n);
+  for (var i = lo; i < hi; i = i + 1u) {
+    if (st[reg(1u) + i] == 1u) {
+      let c = st[reg(8u) + i];
+      sl[c] = sl[c] + fget(reg(4u) + i);
+      sa[c] = sa[c] + fget(reg(5u) + i);
+      sb[c] = sb[c] + fget(reg(6u) + i);
+      cn[c] = cn[c] + 1u;
+    }
+  }
+  let pb = partAt() + g * k * 4u;
+  for (var c = 0u; c < k; c = c + 1u) {
+    fput(pb + c * 4u, sl[c]); fput(pb + c * 4u + 1u, sa[c]); fput(pb + c * 4u + 2u, sb[c]);
+    st[pb + c * 4u + 3u] = cn[c];
+  }
+}
+fn passCenters(c : u32) {
+  let k = P(5u); let w = wgs();
+  var h0 = 0.0; var l0 = 0.0; var h1 = 0.0; var l1 = 0.0; var h2 = 0.0; var l2 = 0.0; var cnt = 0u;
+  for (var g = 0u; g < w; g = g + 1u) {
+    let pb = partAt() + g * k * 4u + c * 4u;
+    let t0 = twoSum(h0, fget(pb)); h0 = t0.x; l0 = l0 + t0.y;
+    let t1 = twoSum(h1, fget(pb + 1u)); h1 = t1.x; l1 = l1 + t1.y;
+    let t2 = twoSum(h2, fget(pb + 2u)); h2 = t2.x; l2 = l2 + t2.y;
+    cnt = cnt + st[pb + 3u];
+  }
+  if (cnt > 0u) {
+    let f = f32(cnt);
+    setCenter(c, vec3<f32>((h0 + l0) / f, (h1 + l1) / f, (h2 + l2) / f));
+  }
+}
+fn passHist(i : u32) {
+  if (st[reg(1u) + i] == 1u) {
+    let c = st[reg(8u) + i];
+    let px = st[i];
+    atomicAdd(&sc[histAt(c, 0u, (px >> 16u) & 255u)], 1u);
+    atomicAdd(&sc[histAt(c, 1u, (px >> 8u) & 255u)], 1u);
+    atomicAdd(&sc[histAt(c, 2u, px & 255u)], 1u);
+  }
+}
+fn passMedian(t : u32) {
+  let c = t / 3u; let ch = t % 3u;
+  var n = 0u;
+  for (var v = 0u; v < 256u; v = v + 1u) { n = n + atomicLoad(&sc[histAt(c, ch, v)]); }
+  var med = 0u;
+  if (n > 0u) {
+    let half = n / 2u;
+    var cum = 0u;
+    for (var v = 0u; v < 256u; v = v + 1u) {
+      cum = cum + atomicLoad(&sc[histAt(c, ch, v)]);
+      if (cum > half) { med = v; break; }
+    }
+  }
+  st[resAt() + t] = med;
+}
+fn passLabels(i : u32) {
+  if (st[reg(1u) + i] == 1u) { st[reg(9u) + i] = st[reg(8u) + i]; } else { st[reg(9u) + i] = 255u; }
+}
+fn passSmooth(i : u32) {
+  let ow = P(3u); let oh = P(4u);
+  let own = st[reg(9u) + i];
+  if (own == 255u) { st[reg(10u) + i] = 255u; return; }
+  var votes : array<u32, 12>;
+  let x = i32(i % ow); let y = i32(i / ow);
+  for (var dy = -3; dy <= 3; dy = dy + 1) {
+    for (var dx = -3; dx <= 3; dx = dx + 1) {
+      let xx = x + dx; let yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < i32(ow) && yy < i32(oh)) {
+        let l = st[reg(9u) + u32(yy) * ow + u32(xx)];
+        if (l < 12u) { votes[l] = votes[l] + 1u; }
+      }
+    }
+  }
+  var bi = own;
+  for (var c = 0u; c < P(5u); c = c + 1u) { if (votes[c] > votes[bi]) { bi = c; } }
+  st[reg(10u) + i] = bi;
+}
+fn passPack(t : u32) {
+  let n = NN();
+  var fw = 0u; var lw = 0u;
+  for (var j = 0u; j < 4u; j = j + 1u) {
+    let i = t * 4u + j;
+    if (i < n) {
+      fw = fw | ((st[reg(1u) + i] & 255u) << (8u * j));
+      lw = lw | ((st[reg(10u) + i] & 255u) << (8u * j));
+    }
+  }
+  st[fgbAt() + t] = fw;
+  st[lbbAt() + t] = lw;
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) g : vec3<u32>, @builtin(num_workgroups) nwg : vec3<u32>) {
+  let i = g.y * (nwg.x * 64u) + g.x;
+  let pid = P(0u);
+  if (pid == 255u) { return; }
+  let n = NN();
+  if (pid == 0u) { if (i < n) { passResample(i); } }
+  else if (pid == 1u) { if (i < n) { passMask(i); } }
+  else if (pid == 24u) { if (i < n) { passMaskAll(i); } }
+  else if (pid == 2u) { passReset(i); }
+  else if (pid == 3u) { if (i == 0u) { atomicStore(&sc[16u], 0u); } }
+  else if (pid == 4u) { if (i < n) { passProp(i); } }
+  else if (pid == 5u) { if (i < n) { passJump(i); } }
+  else if (pid == 6u) { if (i < n) { passSizes(i); } }
+  else if (pid == 7u) { if (i < n) { passMaxSz(i); } }
+  else if (pid == 8u) { if (i < n) { passBest(i); } }
+  else if (pid == 9u) { if (i < n) { passKeep(i); } }
+  else if (pid == 10u) { if (i < n) { passLab(i); } }
+  else if (pid == 11u) { if (i == 0u) { passExport(); } }
+  else if (pid == 12u) { if (i == 0u) { passFirst(); } }
+  else if (pid == 13u) { if (i < n) { passDist(i); } }
+  else if (pid == 14u) { if (i < wgs()) { passBlockSum(i); } }
+  else if (pid == 23u) { if (i == 0u) { passPick(); } }
+  else if (pid == 15u) { if (i < n) { passAssign(i); } }
+  else if (pid == 16u) { if (i < wgs()) { passPartial(i); } }
+  else if (pid == 17u) { if (i < P(5u)) { passCenters(i); } }
+  else if (pid == 18u) { if (i < n) { passHist(i); } }
+  else if (pid == 19u) { if (i < P(5u) * 3u) { passMedian(i); } }
+  else if (pid == 20u) { if (i < n) { passLabels(i); } }
+  else if (pid == 21u) { if (i < n) { passSmooth(i); } }
+  else if (pid == 22u) { if (i < (n + 3u) / 4u) { passPack(i); } }
+}
+"
+      readback: true
+    }
+    listens {
+      ShapePalette.SP_OPEN -> GPU_OPEN
+      ShapePalette.SP_RUN -> GPU_RUN
+      ShapePalette.SP_STEP -> GPU_STEP
+      ShapePalette.SP_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as ShapePalettePage -> ShapePalette, Gpu
+}

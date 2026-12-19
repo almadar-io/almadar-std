@@ -1,0 +1,7315 @@
+{
+ "source": "Expected tables come from the Node originals' math (rig2d/anim.mjs: projection, idle-mean rest pose, smoothstep damping, plane mirror, hips offsets) run on a two-bone rig whose root turns 90 degrees about z over one second, sampled twice.",
+ "atom": "codec/atoms/std-clip-2d.lolo",
+ "trait": "ClipTables",
+ "cases": [
+  {
+   "id": "one state, two views, rotation slerped between two keys",
+   "config": {
+    "views": [
+     0,
+     90
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 32>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a state with a plane mirrors the root angle for views above mirrorAbove, and its duration replaces the clip length",
+   "config": {
+    "views": [
+     0,
+     135
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "b",
+      "clips": [
+       "c"
+      ],
+      "plane": 0,
+      "duration": 2
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 64>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.2849, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3306, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 2>(1.0000, 2.0000);\n",
+         "durations": [
+          1,
+          2
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a state naming a clip the library lacks is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "nope"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "a state names a clip the library does not hold"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a negative value that rounds to zero keeps its sign, as a fixed-point print of it does",
+   "config": {
+    "views": [
+     0,
+     90
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "decimals": 0
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 32>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);\nconst TT_DUR = array<f32, 1>(1.0);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "R1: control, six states keep their table rows",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "idle",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "walk",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "attack",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "hit",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "death",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "jump",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 1,
+    "sampleFrames": 2,
+    "prefix": "TT"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 48>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 6>(1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000);\n",
+         "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "R1: a clip-backed seventh state (run) emits its row at index 6",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "idle",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "walk",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "attack",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "hit",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "death",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "jump",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "run",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 1,
+    "sampleFrames": 2,
+    "prefix": "TT"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 56>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 7>(1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000);\n",
+         "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "R1: a procedural preset emits its keyed angles",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "p",
+      "clips": [],
+      "procedural": "p"
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 4,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "procedurals": [
+     {
+      "name": "p",
+      "periodFrames": 12,
+      "loop": true,
+      "joints": [
+       {
+        "joint": "armL",
+        "keys": [
+         {
+          "at": 0,
+          "angle": 0
+         },
+         {
+          "at": 1,
+          "angle": 1
+         }
+        ]
+       },
+       {
+        "joint": "armR",
+        "keys": [
+         {
+          "at": 0,
+          "angle": 0.5
+         },
+         {
+          "at": 1,
+          "angle": 0.5
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 32>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.2500, 0.5000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5000, 0.5000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.7500, 0.5000, 0.0000);\nconst TT_DUR = array<f32, 1>(0.5000);\n",
+         "durations": [
+          0.5
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "joints: the child angle is relative to its parent (the parent turns, the child turns with it and keeps no angle of its own)",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "b",
+      "from": "B",
+      "to": "C",
+      "parent": "a"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "children": [
+         2
+        ],
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "C",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 8>(0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "joints: a child that also turns keeps only its own turn, the table holds ox, oy and one angle per joint",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "b",
+      "from": "B",
+      "to": "C",
+      "parent": "a"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "children": [
+         2
+        ],
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "C",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         },
+         {
+          "sampler": 1,
+          "target": {
+           "node": 1,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         },
+         {
+          "input": 0,
+          "output": 2
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1,
+          2
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       },
+       {
+        "index": 2,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.3826834323650898,
+         0.9238795325112867
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 8>(0.0000, 0.0000, 0.3927, 0.1963, 0.0000, 0.0000, -0.3927, -0.1963);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "joints control: no joints declared keeps the eight-channel row",
+   "config": {
+    "views": [
+     0
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": []
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "children": [
+         2
+        ],
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "C",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         },
+         {
+          "sampler": 1,
+          "target": {
+           "node": 1,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         },
+         {
+          "input": 0,
+          "output": 2
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1,
+          2
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       },
+       {
+        "index": 2,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.3826834323650898,
+         0.9238795325112867
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 16>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "lengthScale: a bone swung toward the camera reads below 1 and clamps at 0.35, a bone in the view plane reads 1",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 4,
+    "sampleFrames": 4,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "lengthScale": true
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 24>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 0.7660, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 0.3500, 0.0000, 1.0000, 0.0000, 0.0000, 1.9051, 0.5000, 0.0000, 1.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "lengthScale control: off keeps ox, oy and one angle per joint",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 4,
+    "sampleFrames": 4,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.9051, 0.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "lengthScale without joints is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 4,
+    "sampleFrames": 4,
+    "prefix": "TT",
+    "joints": [],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "lengthScale": true
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "lengthScale needs joints (a joints list or a jointSet)"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "lengthScale: a procedural keeps the scale channel at 1 and keys <joint>:scale",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 1,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "p",
+      "clips": [],
+      "procedural": "p"
+     }
+    ],
+    "lengthScale": true,
+    "procedurals": [
+     {
+      "name": "p",
+      "periodFrames": 2,
+      "loop": true,
+      "joints": [
+       {
+        "joint": "a",
+        "keys": [
+         {
+          "at": 0,
+          "angle": 0.5
+         },
+         {
+          "at": 1,
+          "angle": 0.5
+         }
+        ]
+       },
+       {
+        "joint": "a:scale",
+        "keys": [
+         {
+          "at": 0,
+          "angle": 0.5
+         },
+         {
+          "at": 1,
+          "angle": 0.5
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 12>(0.0000, 0.0000, 0.5000, 0.5000, 0.0000, 1.0000, 0.0000, 0.0000, 0.5000, 0.5000, 0.0000, 1.0000);\nconst TT_DUR = array<f32, 1>(0.0833);\n",
+         "durations": [
+          0.0833
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "layout states: one array per state and a clip function that switches on the state",
+   "config": {
+    "views": [
+     0,
+     90
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "s0",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s1",
+      "clips": [
+       "rest"
+      ]
+     }
+    ],
+    "layout": "states"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_S0 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S1 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nfn TT_clip(st: i32, view: i32, frame: i32, ch: i32) -> f32 {\n  let i = (view * 2 + frame) * 4 + ch;\n  switch (st) {\n    case 0: { return TT_S0[i]; }\n    case 1: { return TT_S1[i]; }\n    default: { return 0.0; }\n  }\n}\nconst TT_DUR = array<f32, 2>(1.0000, 0.0000);\n",
+         "durations": [
+          1,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "layout single declared keeps the one table, as the default does",
+   "config": {
+    "views": [
+     0,
+     90
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "s0",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s1",
+      "clips": [
+       "rest"
+      ]
+     }
+    ],
+    "layout": "single"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 32>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 2>(1.0000, 0.0000);\n",
+         "durations": [
+          1,
+          0
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "layout states: 31 states emit 31 arrays, each under the limit",
+   "config": {
+    "views": [
+     0,
+     90
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "s0",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s1",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s2",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s3",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s4",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s5",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s6",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s7",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s8",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s9",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s10",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s11",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s12",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s13",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s14",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s15",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s16",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s17",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s18",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s19",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s20",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s21",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s22",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s23",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s24",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s25",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s26",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s27",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s28",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s29",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "s30",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "layout": "states"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_S0 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S1 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S2 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S3 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S4 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S5 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S6 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S7 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S8 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S9 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S10 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S11 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S12 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S13 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S14 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S15 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S16 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S17 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S18 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S19 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S20 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S21 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S22 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S23 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S24 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S25 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S26 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S27 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S28 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S29 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nconst TT_S30 = array<f32, 16>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.3963, 0.0000);\nfn TT_clip(st: i32, view: i32, frame: i32, ch: i32) -> f32 {\n  let i = (view * 2 + frame) * 4 + ch;\n  switch (st) {\n    case 0: { return TT_S0[i]; }\n    case 1: { return TT_S1[i]; }\n    case 2: { return TT_S2[i]; }\n    case 3: { return TT_S3[i]; }\n    case 4: { return TT_S4[i]; }\n    case 5: { return TT_S5[i]; }\n    case 6: { return TT_S6[i]; }\n    case 7: { return TT_S7[i]; }\n    case 8: { return TT_S8[i]; }\n    case 9: { return TT_S9[i]; }\n    case 10: { return TT_S10[i]; }\n    case 11: { return TT_S11[i]; }\n    case 12: { return TT_S12[i]; }\n    case 13: { return TT_S13[i]; }\n    case 14: { return TT_S14[i]; }\n    case 15: { return TT_S15[i]; }\n    case 16: { return TT_S16[i]; }\n    case 17: { return TT_S17[i]; }\n    case 18: { return TT_S18[i]; }\n    case 19: { return TT_S19[i]; }\n    case 20: { return TT_S20[i]; }\n    case 21: { return TT_S21[i]; }\n    case 22: { return TT_S22[i]; }\n    case 23: { return TT_S23[i]; }\n    case 24: { return TT_S24[i]; }\n    case 25: { return TT_S25[i]; }\n    case 26: { return TT_S26[i]; }\n    case 27: { return TT_S27[i]; }\n    case 28: { return TT_S28[i]; }\n    case 29: { return TT_S29[i]; }\n    case 30: { return TT_S30[i]; }\n    default: { return 0.0; }\n  }\n}\nconst TT_DUR = array<f32, 31>(1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000);\n",
+         "durations": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "layout states: a state array over maxFloats is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2100,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ],
+    "layout": "states"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "a state's table holds 8400 floats, over the 8192 a GPU array may hold: lower frames or views"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "layout single: a table over maxFloats is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "rest",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2100,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "joints": [
+     {
+      "name": "a",
+      "from": "A",
+      "to": "B"
+     },
+     {
+      "name": "ctl",
+      "from": "A",
+      "to": "D"
+     }
+    ],
+    "states": [
+     {
+      "name": "a",
+      "clips": [
+       "c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1,
+         2
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "D",
+        "translation": [
+         1,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "rest",
+        "channels": [],
+        "samplers": []
+       },
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0.984807753012208,
+         0,
+         0,
+         0.17364817766693041
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "the clip table holds 8400 floats, over the 8192 a GPU array may hold: use layout states, or lower frames, views or states"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "libraries: a bare clip name is the default library and <id>:<name> is the named library",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "libraries": [
+     {
+      "id": "x",
+      "url": "https://example.test/x.glb"
+     }
+    ],
+    "states": [
+     {
+      "name": "bare",
+      "clips": [
+       "c"
+      ]
+     },
+     {
+      "name": "named",
+      "clips": [
+       "x:c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ],
+      "libraries": [
+       {
+        "id": "x",
+        "nodes": [
+         {
+          "name": "B",
+          "translation": [
+           0,
+           1,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "A",
+          "children": [
+           0
+          ],
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         }
+        ],
+        "animations": [
+         {
+          "name": "c",
+          "channels": [
+           {
+            "sampler": 0,
+            "target": {
+             "node": 1,
+             "path": "rotation"
+            }
+           },
+           {
+            "sampler": 0,
+            "target": {
+             "node": 0,
+             "path": "rotation"
+            }
+           }
+          ],
+          "samplers": [
+           {
+            "input": 0,
+            "output": 1
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1,
+          1000000,
+          1000001
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       },
+       {
+        "index": 1000000,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1000001,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         1,
+         0
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 32>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -1.1781, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 2>(1.0000, 1.0000);\n",
+         "durations": [
+          1,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "libraries control: no libraries sent keeps the bare clip table",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "libraries": [
+     {
+      "id": "x",
+      "url": "https://example.test/x.glb"
+     }
+    ],
+    "states": [
+     {
+      "name": "bare",
+      "clips": [
+       "c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": [
+          0,
+          1
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": [
+       {
+        "index": 0,
+        "count": 2,
+        "components": 1,
+        "values": [
+         0,
+         1
+        ]
+       },
+       {
+        "index": 1,
+        "count": 2,
+        "components": 4,
+        "values": [
+         0,
+         0,
+         0,
+         1,
+         0,
+         0,
+         0.7071067811865476,
+         0.7071067811865476
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const TT_AN = array<f32, 16>(0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, -0.3927, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000);\nconst TT_DUR = array<f32, 1>(1.0000);\n",
+         "durations": [
+          1
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "libraries: a named clip of a library the payload lacks is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "libraries": [
+     {
+      "id": "x",
+      "url": "https://example.test/x.glb"
+     }
+    ],
+    "states": [
+     {
+      "name": "named",
+      "clips": [
+       "x:c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "a state names a clip the library does not hold"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "libraries: a payload library the config does not declare is refused",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "c",
+    "rig": {
+     "hips": "A",
+     "torso": {
+      "from": "A",
+      "to": "B"
+     },
+     "head": {
+      "from": "A",
+      "to": "B"
+     },
+     "armL": {
+      "from": "A",
+      "to": "B"
+     },
+     "armR": {
+      "from": "A",
+      "to": "B"
+     },
+     "legL": {
+      "from": "A",
+      "to": "B"
+     },
+     "legR": {
+      "from": "A",
+      "to": "B"
+     }
+    },
+    "armOverrides": [],
+    "frames": 2,
+    "sampleFrames": 2,
+    "prefix": "TT",
+    "libraries": [
+     {
+      "id": "x",
+      "url": "https://example.test/x.glb"
+     }
+    ],
+    "states": [
+     {
+      "name": "bare",
+      "clips": [
+       "c"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "A",
+        "children": [
+         1
+        ],
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "B",
+        "translation": [
+         0,
+         1,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [
+       {
+        "name": "c",
+        "channels": [
+         {
+          "sampler": 0,
+          "target": {
+           "node": 0,
+           "path": "rotation"
+          }
+         }
+        ],
+        "samplers": [
+         {
+          "input": 0,
+          "output": 1
+         }
+        ]
+       }
+      ],
+      "libraries": [
+       {
+        "id": "y",
+        "nodes": [
+         {
+          "name": "B",
+          "translation": [
+           0,
+           1,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "A",
+          "children": [
+           0
+          ],
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         }
+        ],
+        "animations": [
+         {
+          "name": "c",
+          "channels": [
+           {
+            "sampler": 0,
+            "target": {
+             "node": 1,
+             "path": "rotation"
+            }
+           },
+           {
+            "sampler": 0,
+            "target": {
+             "node": 0,
+             "path": "rotation"
+            }
+           }
+          ],
+          "samplers": [
+           {
+            "input": 0,
+            "output": 1
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_FAILED",
+        "payload": {
+         "tag": "t",
+         "message": "CLIP2D_PREPARE carries a library that config libraries does not declare"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "biped-ue: the joint set, rig set and state set resolve on the two UE libraries and emit 31 states",
+   "config": {
+    "views": [
+     0
+    ],
+    "referenceClip": "ual1:Idle_Loop",
+    "libraries": [
+     {
+      "id": "ual1",
+      "url": "u1"
+     },
+     {
+      "id": "ual2",
+      "url": "u2"
+     }
+    ],
+    "jointSet": "biped-ue",
+    "rigSet": "biped-ue",
+    "stateSet": "biped-ue",
+    "lengthScale": true,
+    "layout": "states",
+    "frames": 1,
+    "sampleFrames": 1,
+    "prefix": "UE"
+   },
+   "steps": [
+    {
+     "event": "CLIP2D_PREPARE",
+     "payload": {
+      "tag": "t",
+      "nodes": [
+       {
+        "name": "pelvis",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "spine_01",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "spine_02",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "spine_03",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "neck_01",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "Head",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "upperarm_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "lowerarm_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "hand_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "middle_01_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "upperarm_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "lowerarm_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "hand_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "middle_01_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "thigh_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "calf_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "foot_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "ball_l",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "thigh_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "calf_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "foot_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "name": "ball_r",
+        "translation": [
+         0,
+         0,
+         0
+        ],
+        "rotation": [
+         0,
+         0,
+         0,
+         1
+        ]
+       }
+      ],
+      "animations": [],
+      "libraries": [
+       {
+        "id": "ual1",
+        "nodes": [
+         {
+          "name": "pelvis",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_01",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_02",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_03",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "neck_01",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "Head",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "upperarm_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "lowerarm_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "hand_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "middle_01_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "upperarm_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "lowerarm_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "hand_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "middle_01_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "thigh_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "calf_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "foot_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "ball_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "thigh_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "calf_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "foot_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "ball_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         }
+        ],
+        "animations": [
+         {
+          "name": "Idle_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Walk_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Sword_Attack",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Hit_Chest",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Death01",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Jump_Start",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Jump_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Jump_Land",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Jog_Fwd_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Sprint_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Dodge_Left",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Spell_Simple_Enter",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Spell_Simple_Shoot",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Spell_Simple_Exit",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Idle_LookAround_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Idle_Tired_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Crouch_Idle_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Climb_Up_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Push_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "PickUp_Kneeling",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Celebration",
+          "channels": [],
+          "samplers": []
+         }
+        ]
+       },
+       {
+        "id": "ual2",
+        "nodes": [
+         {
+          "name": "pelvis",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_01",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_02",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "spine_03",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "neck_01",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "Head",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "upperarm_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "lowerarm_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "hand_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "middle_01_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "upperarm_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "lowerarm_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "hand_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "middle_01_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "thigh_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "calf_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "foot_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "ball_l",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "thigh_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "calf_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "foot_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         },
+         {
+          "name": "ball_r",
+          "translation": [
+           0,
+           0,
+           0
+          ],
+          "rotation": [
+           0,
+           0,
+           0,
+           1
+          ]
+         }
+        ],
+        "animations": [
+         {
+          "name": "LiftAir_Fall_Air_Loop",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Sword_Light_A",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Sword_Heavy_A",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Sword_Block",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "Hit_Knockback",
+          "channels": [],
+          "samplers": []
+         },
+         {
+          "name": "KipUp",
+          "channels": [],
+          "samplers": []
+         }
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_PREP1",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_PREP1",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_NEEDS",
+        "payload": {
+         "tag": "t",
+         "accessors": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CLIP2D_RUN",
+     "payload": {
+      "tag": "t",
+      "accessors": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_SAMPLE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_SAMPLE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_WORLD",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_WORLD",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ANGLES",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ANGLES",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_ROWS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_ROWS",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "C2_DONE",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "C2_DONE",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CLIP2D_DONE",
+        "payload": {
+         "tag": "t",
+         "wgsl": "const UE_S0 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S1 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S2 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S3 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S4 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S5 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S6 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S7 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S8 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S9 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S10 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S11 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S12 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S13 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S14 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S15 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S16 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S17 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S18 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S19 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S20 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S21 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S22 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S23 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S24 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S25 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S26 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S27 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S28 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S29 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, -0.4000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nconst UE_S30 = array<f32, 34>(0.0000, 0.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 1.0000);\nfn UE_clip(st: i32, view: i32, frame: i32, ch: i32) -> f32 {\n  let i = (view * 1 + frame) * 34 + ch;\n  switch (st) {\n    case 0: { return UE_S0[i]; }\n    case 1: { return UE_S1[i]; }\n    case 2: { return UE_S2[i]; }\n    case 3: { return UE_S3[i]; }\n    case 4: { return UE_S4[i]; }\n    case 5: { return UE_S5[i]; }\n    case 6: { return UE_S6[i]; }\n    case 7: { return UE_S7[i]; }\n    case 8: { return UE_S8[i]; }\n    case 9: { return UE_S9[i]; }\n    case 10: { return UE_S10[i]; }\n    case 11: { return UE_S11[i]; }\n    case 12: { return UE_S12[i]; }\n    case 13: { return UE_S13[i]; }\n    case 14: { return UE_S14[i]; }\n    case 15: { return UE_S15[i]; }\n    case 16: { return UE_S16[i]; }\n    case 17: { return UE_S17[i]; }\n    case 18: { return UE_S18[i]; }\n    case 19: { return UE_S19[i]; }\n    case 20: { return UE_S20[i]; }\n    case 21: { return UE_S21[i]; }\n    case 22: { return UE_S22[i]; }\n    case 23: { return UE_S23[i]; }\n    case 24: { return UE_S24[i]; }\n    case 25: { return UE_S25[i]; }\n    case 26: { return UE_S26[i]; }\n    case 27: { return UE_S27[i]; }\n    case 28: { return UE_S28[i]; }\n    case 29: { return UE_S29[i]; }\n    case 30: { return UE_S30[i]; }\n    default: { return 0.0; }\n  }\n}\nconst UE_DUR = array<f32, 31>(0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5000, 1.0000, 0.2500, 0.7917, 0.5833);\n",
+         "durations": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0.5,
+          1,
+          0.25,
+          0.7917,
+          0.5833
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}
