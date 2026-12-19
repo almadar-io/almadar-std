@@ -67,11 +67,11 @@ type KAskRoutes = { success : string?, failure : string?, cancelled : string?, o
 type KAskEffect = { type : string!, key : string?, emit : KAskRoutes?, defers : boolean? }
 type KKeyed = { key : string? }
 type KHeldAsk = { key : string!, owner : string!, trait : string!, row : string!, session : string?, asker : string?, success : string?, failure : string?, cancelled : string?, message : string?, run : number! }
-type KMail = { seq : number!, owner : string!, kind : "dispatch" | "completion", key : string?, asked : number?, items : [KItem]! }
+type KMail = { seq : number!, owner : string!, kind : "dispatch" | "completion" | "sent", key : string?, asked : number?, items : [KItem]! }
 type KPoint = { owner : string!, kind : "deliver" | "completion" | "unit" | "rest"!, trait : string?, event : string?, key : string?, unit : boolean? }
-type KOpen = { id : number!, owner : string!, kind : "dispatch" | "completion", key : string?, run : KRun!, left : number! }
+type KOpen = { id : number!, owner : string!, kind : "dispatch" | "completion" | "sent", key : string?, run : KRun!, left : number! }
 type KProc = { id : string!, kind : "Program" | "Session" | "Row", mail : number!, parked : boolean!, rank : number! }
-type KRanMail = { owner : string!, kind : "dispatch" | "completion", key : string?, outcomes : [KOutcome]! }
+type KRanMail = { owner : string!, kind : "dispatch" | "completion" | "sent", key : string?, outcomes : [KOutcome]! }
 
 orbital KernelDispatchOrbital {
 
@@ -128,7 +128,7 @@ orbital KernelDispatchOrbital {
     ran : [KRanMail]! = []
     missed : [string]! = []
     mailOwner : string! = ""
-    mailKind : "dispatch" | "completion" = "dispatch"
+    mailKind : "dispatch" | "completion" | "sent" = "dispatch"
     mailKey : string? = null
     open : [KOpen]! @description "Runs a schedule left open between units, one per owner, each with its worklist, visit set and outcomes so far." = []
     parked : [number]! @description "The ids of parked rests in the order they parked: a rest is rank 0, so the canonical schedule resumes them in this order before any other mail (EXEC-CONC-2)." = []
@@ -332,7 +332,7 @@ orbital KernelDispatchOrbital {
         (set @entity.legKey (default ?run.key ""))
         (set @entity.legSession (default ?run.session ""))
         (set @entity.legAsker (default ?run.asker ""))
-        (set @entity.legDetached (or (= ?run.kind "completion") (= ?run.kind "tick")))
+        (set @entity.legDetached (or (and (= ?run.kind "completion") (= (default ?run.session "") "") (= (default ?run.asker "") "")) (= ?run.kind "tick")))
         (set @entity.states (object/merge @entity.states ?states))
         (emit KERNEL_RUN {
           items: (if (= ?run.kind "mount")
@@ -450,7 +450,7 @@ orbital KernelDispatchOrbital {
                                  (and (< @o.id 0) (>= @m.seq 0)
                                       (if (= @p.kind "completion")
                                         (and (= @m.kind "completion") (= (default @m.key "") (default @p.key "")))
-                                        (and (= @m.kind "dispatch") (= @first.trait (default @p.trait "")) (= @first.event (default @p.event ""))))))))
+                                        (and (or (= @m.kind "dispatch") (= @m.kind "sent")) (= @first.trait (default @p.trait "")) (= @first.event (default @p.event ""))))))))
             (if (= @p.owner "")
               (do
                 (set @entity.scheduling false)
@@ -523,7 +523,7 @@ orbital KernelDispatchOrbital {
           (do
             ;; EXEC-DIST-9: a mount request that arrived while the end was pending survives it: the end runs, then the mount revives the session
             (let ((mounts : [KMail] (array/filter @entity.mail (fn m (let ((f : KItem (default (array/first @m.items) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
-                                      (and (= @m.owner (str/concat "session:" ?session)) (= @m.kind "dispatch") (default @f.request false) (array/includes ["INIT", "LOAD", "$MOUNT"] @f.event)))))))
+                                      (and (= @m.owner (str/concat "session:" ?session)) (or (= @m.kind "dispatch") (= @m.kind "sent")) (default @f.request false) (array/includes ["INIT", "LOAD", "$MOUNT"] @f.event)))))))
               (do
                 (set @entity.ended (if (> (array/len @mounts) 0) @entity.ended (array/unique (array/concat @entity.ended [?session]))))
                 (set @entity.live (if (> (array/len @mounts) 0) @entity.live (array/filter @entity.live (fn e (!= @e ?session)))))
@@ -749,8 +749,8 @@ orbital KernelDispatchOrbital {
                               (postpone : boolean (and @r.delivered (not @r.fired) (not (array/includes @entity.host @it.trait)) (not (default @r.keyRequired false)) (= (default @r.rejected "") "") (not @rowsHere) (>= @it.at 0) (not @it.completion) (!= @it.src "") (!= @it.src @it.trait) (not (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
                               (held : [KItem] (object/get @entity.postponed @slot []))
                               (sentOn : boolean (and (not (default @r.keyRequired false)) (= (default @r.rejected "") "")))
-                              ;; EXEC-CONC-11: no viewer waits on a completion's or a tick's cascade, so its send to another owner is that owner's own message
-                              (posted : [KItem] (if (or (and @entity.scheduling (= @entity.mailKind "completion")) (and (!= @entity.leg "") @entity.legDetached))
+                              ;; EXEC-CONC-11: no viewer waits on a sent message's run, a tick's cascade, or a completion nobody asked for (no session, no asker), so its send to another owner is that owner's own message
+                              (posted : [KItem] (if (or (and @entity.scheduling (or (= @entity.mailKind "sent") (and (= @entity.mailKind "completion") (= (default @it.session "") "") (= (default @it.asker "") "")))) (and (!= @entity.leg "") @entity.legDetached))
                                   (array/filter @keptSends (fn x (!= (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))) @sender)))
                                   []))
                               (postTo : [string] (array/unique (array/map @posted (fn x (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session ""))))))))
@@ -834,9 +834,9 @@ orbital KernelDispatchOrbital {
                               (set @entity.mailSeq (+ @entity.mailSeq 1))))
                           (when (> (array/len @postTo) 0)
                             (do
-                              (set @entity.mail (array/reduce @postTo @entity.mail (fn (m o) (array/append @m { seq: (+ @entity.mailSeq (- (array/len @m) (array/len @entity.mail))), owner: @o, kind: "dispatch",
+                              (set @entity.mail (array/reduce @postTo @entity.mail (fn (m o) (array/append @m { seq: (+ @entity.mailSeq (- (array/len @m) (array/len @entity.mail))), owner: @o, kind: "sent",
                                 items: (array/filter @posted (fn x (= @o (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session ""))))))) }))))
-                              (emit KERNEL_QUEUED { owner: (default (array/first @postTo) ""), kind: "dispatch", seq: @entity.mailSeq })
+                              (emit KERNEL_QUEUED { owner: (default (array/first @postTo) ""), kind: "sent", seq: @entity.mailSeq })
                               (set @entity.mailSeq (+ @entity.mailSeq (array/len @postTo)))))
                           (when @sentOn (set @entity.sendsRefused (+ @entity.sendsRefused (array/len @refusedSends))))
                           (set @entity.postponed (let ((base : Map string [KItem] (if (> (array/len @released) 0) (object/omit @entity.postponed [@slot]) @entity.postponed)))
@@ -884,7 +884,7 @@ orbital KernelDispatchOrbital {
         @tier "domain"
       KERNEL_SCHEDULE_NEXT -> internal { left : number! }
       KERNEL_PARK -> internal { left : number! }
-      KERNEL_QUEUED -> external { owner : string!, kind : "dispatch" | "completion", seq : number!, key : string? }
+      KERNEL_QUEUED -> external { owner : string!, kind : "dispatch" | "completion" | "sent", seq : number!, key : string? }
         @description "A message waits in its owner's mail (a run was in flight, or the owner had earlier mail): owner is session:<id>, a keyed row <trait>#<row>, or program; seq is its arrival number."
         @tier "domain"
       KERNEL_SCHEDULED -> external { ran : [KRanMail]!, missed : [string]!, mail : [string]!, open : [string]!, processes : [KProc]! }
