@@ -107,6 +107,8 @@ orbital KernelDispatchOrbital {
     live : [string]! @description "Client sessions a request set up (a mount, or a lone INIT, LOAD or $MOUNT): any other request to a session is refused SESSION_ENDED (EXEC-DIST-9)." = []
     ending : [string]! @description "Sessions whose end was asked for while a run was in flight or a run of theirs was open: each ends once no run holds it (EXEC-DIST-9)." = []
     attached : boolean! = false
+    mountRoute : string! @description "The route a mount named whose page the attached guest has not yet recorded; the next commit sends it first as a mount command (native records the page once per route mount, before its deliveries)." = ""
+    mountSession : string! = ""
     browser : [string]! = []
     openTraits : Map string [string]! @description "Each session's open page as the kernel knows it: the traits that page lists and those they embed, set by the route a mount names (EXEC-QUEUE-15)." = {}
     placed : [string]! @description "The [client] traits a route page places, which a kernel serving a browser leaves to it unless the session's open page places them (kernel/index browser, EXEC-QUEUE-15); empty when browserHalf is off." = []
@@ -278,6 +280,7 @@ orbital KernelDispatchOrbital {
         (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") @eroute))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
           (when (and (!= @eroute "") (!= @eroute "boot") (> (array/len @placedHere) 0))
             (set @entity.openTraits (object/set @entity.openTraits (default ?session "") @placedHere))))
+        (when (and @entity.attached (!= @eroute "") (!= @eroute "boot")) (do (set @entity.mountRoute @eroute) (set @entity.mountSession (default ?session ""))))
         (set @entity.runs (+ @entity.runs 1))
         (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
         (let ((seeds : [string] (array/filter
@@ -298,6 +301,7 @@ orbital KernelDispatchOrbital {
         (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") @eroute))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
           (when (and (!= @eroute "") (!= @eroute "boot") (> (array/len @placedHere) 0))
             (set @entity.openTraits (object/set @entity.openTraits (default ?session "") @placedHere))))
+        (when (and @entity.attached (!= @eroute "") (!= @eroute "boot")) (do (set @entity.mountRoute @eroute) (set @entity.mountSession (default ?session ""))))
         (set @entity.runs (+ @entity.runs 1))
         (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
         (when (and (default ?request false) (!= (default ?session "") "")) (set @entity.live (array/unique (array/append @entity.live (default ?session "")))))
@@ -660,11 +664,11 @@ orbital KernelDispatchOrbital {
             (if (or @entity.attached (!= @entity.leg ""))
               (let ((head : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
                 (if (and (= @entity.leg "") (!= (default @head.session "") "") (or (= (object/get @entity.owners @head.trait "session") "session") (and (!= @head.row "") (not (array/includes @entity.wide @head.trait)))))
-                  (kernel/submit @entity.guest [{ commit: (object/merge (object/merge (object/merge @ask.request { session: (default @head.session "") })
+                  (kernel/submit @entity.guest (array/concat (if (= @entity.mountRoute "") [] [{ mount: (if (= @entity.mountSession "") { route: @entity.mountRoute } { route: @entity.mountRoute, session: @entity.mountSession }) }]) [{ commit: (object/merge (object/merge (object/merge @ask.request { session: (default @head.session "") })
                                                  (if (default @head.request false) (if (= (default @head.route "") "") { request: true } { request: true, route: (default @head.route "") }) {}))
-                                                 (if @config.stepFacts { facts: true } {})) }]
+                                                 (if @config.stepFacts { facts: true } {})) }])
                     { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_SUBMITTED, failure: KERNEL_STEP_REFUSED } })
-                  (kernel/submit @entity.guest [{ commit: (object/merge @ask.request (if @config.stepFacts { facts: true } {})) }] { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_SUBMITTED, failure: KERNEL_STEP_REFUSED } })))
+                  (kernel/submit @entity.guest (array/concat (if (= @entity.mountRoute "") [] [{ mount: (if (= @entity.mountSession "") { route: @entity.mountRoute } { route: @entity.mountRoute, session: @entity.mountSession }) }]) [{ commit: (object/merge @ask.request (if @config.stepFacts { facts: true } {})) }]) { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_SUBMITTED, failure: KERNEL_STEP_REFUSED } })))
               (emit KERNEL_STEPPED { value: { step: (kernel/step @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } { want: ["fired", "to", "before", "entity", "emits", "effects", "queue", "delivered", "key", "keyRequired", "rejected", "deliveryRejected", "quiet", "rendered", "navigations", "repaints", "failure", "refusal"] }))) } }))))
             (do
               (set @entity.last @ask.acc)
@@ -679,7 +683,8 @@ orbital KernelDispatchOrbital {
         (set @entity.scheduling false)
         (emit KERNEL_FAILED { error: (str/concat "A step was refused: " ?error) })
       KERNEL_SUBMITTED -> ready
-        (let ((won : KSubmitAnswer (default (as (array/nth ?value.answers 0) KSubmitAnswer) { failure: "kernel/submit: no answer for the commit" })))
+        (set @entity.mountRoute "")
+        (let ((won : KSubmitAnswer (default (as (array/last ?value.answers) KSubmitAnswer) { failure: "kernel/submit: no answer for the commit" })))
           (if (= (default ?value.failed null) null)
             (emit KERNEL_STEPPED { value: { step: @won.step } })
             (emit KERNEL_STEP_REFUSED { error: (default @won.failure "kernel/submit: the commit failed"), kind: "invalid" })))
