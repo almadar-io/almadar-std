@@ -12,7 +12,7 @@ type KSettled = { runs : [KSettledRun]! }
 type KOwner = { trait : string!, owner : string! }
 type KOwners = { traits : [KOwner]! }
 type KOwnersAnswer = { owners : KOwners! }
-type KOutcome = { trait : string!, event : string?, from : string!, to : string!, fired : boolean!, owner : string!, crossing : boolean!, ownerId : string! }
+type KOutcome = { trait : string!, event : string?, from : string!, to : string!, fired : boolean!, owner : string!, crossing : boolean!, ownerId : string!, row : string? }
 type KEmit = { trait : string!, event : string!, payload : SExpr }
 type KRoute = { orbital : string!, trait : string!, at : number!, trigger : string!, event : string!, sourceKind : string!, sourceOrbital : string!, sourceTrait : string!, keyed : boolean!, guarded : boolean!, mapped : boolean! }
 type KMountAsk = { route : string! }
@@ -763,7 +763,7 @@ orbital KernelDispatchOrbital {
                                 { q: (let ((q0 : [KItem] (if (!= (default @r.rejected "") "") []
                                        (if @it.seed
                                          (if @more (array/concat @rest @own) (array/concat @rest @own @acc.later @fanned))
-                                         (array/concat @own @rest @fanned)))) (ds : [KDirective] (if @it.seed (if @more [] (array/concat @acc.directives (default @r.queue []))) (default @r.queue [])))) (array/reduce @ds @q0 (fn (moved d) (if @d.front (array/concat (array/filter @moved (fn x (= @x.event @d.event))) (array/filter @moved (fn x (!= @x.event @d.event)))) (array/concat (array/filter @moved (fn x (!= @x.event @d.event))) (array/filter @moved (fn x (= @x.event @d.event)))))))),
+                                         (array/concat @own @rest @fanned)))) (ds : [KDirective] (if @it.seed (if @more [] (array/concat @acc.directives (default @r.queue []))) (default @r.queue [])))) (array/reduce @ds (let ((q1 : [KItem] (array/filter @q0 (fn x (not (and (!= (default @x.session "") "") (= @x.src @it.trait) (>= @x.at 0) (not @x.completion) (!= (object/get @entity.owners @x.trait "session") (object/get @entity.owners @it.trait "session"))))))) (sd : [KItem] (array/filter @q0 (fn x (and (!= (default @x.session "") "") (= @x.src @it.trait) (>= @x.at 0) (not @x.completion) (!= (object/get @entity.owners @x.trait "session") (object/get @entity.owners @it.trait "session"))))))) (let ((last : number (array/reduce (array/range (array/len @q1)) -1 (fn (m i) (if (= (object/get @entity.owners (object/get (default (array/nth @q1 @i) { trait: "" }) "trait") "session") (object/get @entity.owners @it.trait "session")) @i @m))))) (array/concat (array/take @q1 (+ @last 1)) @sd (array/drop @q1 (+ @last 1))))) (fn (moved d) (if @d.front (array/concat (array/filter @moved (fn x (= @x.event @d.event))) (array/filter @moved (fn x (!= @x.event @d.event)))) (array/concat (array/filter @moved (fn x (!= @x.event @d.event))) (array/filter @moved (fn x (= @x.event @d.event)))))))),
                                   directives: (if @it.seed (if @more (array/concat @acc.directives (default @r.queue [])) []) @acc.directives),
                                   later: (if (!= (default @r.rejected "") "") [] (if @it.seed (if @more (array/concat @acc.later @fanned) []) @acc.later)),
                                   scopes: @acc.scopes,
@@ -776,10 +776,10 @@ orbital KernelDispatchOrbital {
                                                 (object/set @acc.frames @fslot { row: @r.entity })
                                                 (object/set (object/set @acc.frames @fslot { row: (object/omit (default (as @r.entity KRowMap) {}) @share.intrinsic) }) @oslot { row: (object/pick (default (as @r.entity KRowMap) {}) @share.intrinsic) })))
                                             @acc.frames)),
-                                  outcomes: (if @r.delivered (array/concat @acc.outcomes [{ trait: @it.trait, event: (if (= @it.at -2) null (if (= @it.event "$MOUNT") (object/get (default (array/find @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at)))) { orbital: "", trait: "", at: -1, trigger: "", event: "", sourceKind: "any", sourceOrbital: "", sourceTrait: "", keyed: false, guarded: false, mapped: false }) "trigger") @it.event)), from: @from, to: @r.to, fired: @r.fired,
+                                  outcomes: (if @r.delivered (array/concat @acc.outcomes [(object/merge { trait: @it.trait, event: (if (= @it.at -2) null (if (= @it.event "$MOUNT") (object/get (default (array/find @entity.routes (fn rt (and (= @rt.trait @it.trait) (= @rt.at @it.at)))) { orbital: "", trait: "", at: -1, trigger: "", event: "", sourceKind: "any", sourceOrbital: "", sourceTrait: "", keyed: false, guarded: false, mapped: false }) "trigger") @it.event)), from: @from, to: @r.to, fired: @r.fired,
                                     owner: (object/get @entity.owners @it.trait "session"),
                                     ownerId: (if (= (object/get @entity.owners @it.trait "session") "session") (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session ""))) (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)),
-                                    crossing: (and (> (array/len @acc.outcomes) @entity.runBase) (!= (object/get (default (array/nth @acc.outcomes @entity.runBase) { trait: "", event: "", from: "", to: "", fired: false, owner: "", crossing: false, ownerId: "" }) "ownerId" "") (if (= (object/get @entity.owners @it.trait "session") "session") (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session ""))) (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)))) }]
+                                    crossing: (and (> (array/len @acc.outcomes) @entity.runBase) (!= (object/get (default (array/nth @acc.outcomes @entity.runBase) { trait: "", event: "", from: "", to: "", fired: false, owner: "", crossing: false, ownerId: "" }) "ownerId" "") (if (= (object/get @entity.owners @it.trait "session") "session") (if (= (default @it.session "") "") "session" (str/concat "session:" (default @it.session ""))) (if (= (object/get @entity.owners @it.trait "session") "row") (if (= @it.row "") @it.trait (str/concat @it.trait "#" @it.row)) @it.trait)))) } (if (or (= @it.row "") (!= (object/get @entity.owners @it.trait "session") "session")) {} { row: @it.row }))]
                                     ;; EXEC-RENDER-8: the call-site repaints run right after the step, before anything it queued
                                     (array/map (default @r.repaints []) (fn p
                                       (let ((cls : string (object/get @entity.owners @p.trait "session"))
@@ -1009,6 +1009,7 @@ orbital KernelDispatchOrbital {
     guestRows : [KNativeRow]! @description "The rows the .lolo kernel's guest holds in each named session, as the guest reads them (program/inputs { state, session })." = []
     nativeRefused : string! = ""
     nativeRefusal : KRefusal? @description "The reason a native dispatch answered for a refused keyed delivery (its first error: code, trait, event)." = null
+    declaredInitial : Map string string! @description "Each trait's declared initial state, as the .lolo kernel loaded it: the state a dropped quiet row reads as." = {}
     loloStates : Map string string! = {}
     loloOutcomes : [KOutcome]! = []
     loloEmitted : [KEmit]! = []
@@ -1082,6 +1083,7 @@ orbital KernelDispatchOrbital {
         (set @entity.lolo ?value.guest)
         (emit KERNEL_ATTACH { program: (default @entity.program { orbitals: [] }), guest: ?value.guest, browser: [] })
       PARITY_LOADED -> mounting
+        (set @entity.declaredInitial ?initial)
         (emit KERNEL_MOUNT_SEEDS { route: @entity.loloRoute, seeds: @entity.loloSeeds, now: @entity.stepNow })
       PARITY_FAILED_IN -> idle
         (emit PARITY_FAILED { error: (default ?error "the program could not be opened") })
@@ -1147,8 +1149,8 @@ orbital KernelDispatchOrbital {
           (let ((statesEqual : boolean (= (value/key (object/fromEntries (array/map (object/keys @entity.nativeStates) (fn k
                                             [@k (object/get @entity.loloStates
                                                   (let ((o : KNativeOutcome (default (array/last (array/filter @entity.nativeOutcomes (fn x (= @x.trait @k)))) { trait: "", from: "", to: "", fired: false })))
-                                                    (if (and (= (default @o.owner "") "session") (!= (default @o.session "") "")) (str/concat (default @o.session "") "::" @k) @k))
-                                                  "")]))))
+                                                    (if (and (= (default @o.owner "") "session") (!= (default @o.session "") "")) (str/concat (default @o.session "") "::" @k (let ((lo : KOutcome (default (array/last (array/filter @entity.loloOutcomes (fn x (= @x.trait @k)))) { trait: "", from: "", to: "", fired: false, owner: "", crossing: false, ownerId: "" }))) (if (= (default @lo.row "") "") "" (str/concat "#" @lo.row)))) @k))
+                                                  (object/get @entity.declaredInitial @k ""))]))))
                                           (value/key @entity.nativeStates)))
                 (outcomesEqual : boolean (= (value/key (array/map @entity.nativeOutcomes (fn o (value/key [@o.trait (if @o.fired @o.event "") @o.from @o.to @o.fired (default @o.owner "") (default @o.crossing false) (if @named (default @o.ownerId "") "")])))) (value/key (array/map @entity.loloOutcomes (fn o (value/key [@o.trait (if @o.fired @o.event "") @o.from @o.to @o.fired @o.owner @o.crossing (if @named @o.ownerId "")]))))))
                 (emitsEqual : boolean (= (value/key (array/map @entity.nativeEmitted (fn e (value/key [@e.event (default @e.payload {})]))))

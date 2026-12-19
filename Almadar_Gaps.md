@@ -207,7 +207,10 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-740** [mechanical] — `spec/ui/core/app-layout.replay.goldens.json` case `a mount of another page is not this layout's: nothing runs` fails under plain `orb goldens` (native), observed since 2026-12-15 (`.observed/goldens.txt`) and absent from `known-failures/goldens.txt`; it passes under `--parity`. Untraced. Owner: almadar-std std-app-layout (or the native mount rule it pins). Reproduce: `orb goldens` on that file. Prevention rung: (3) the goldens ratchet (it would flag it on its next run).
   Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-741`
+- **G-STD-741** [architectural] — std-kernel-dispatch models a native send (`UnitOwner::Send`, a delivery to another owner posted to the receiver's mailbox) by placing it in the one worklist after the sender's own owner class's pending items. It does not model the receiver's mailbox and process, so ordering between processes beyond one step's fan can still differ from native. Fixed for gcal-sync 2026-12-19 (`parity-a-session-step-runs-its-own-owners-listener-before-the-send-to-a-row`). Owner: almadar-std std-kernel-dispatch, closed when P-092 Phase 6 wires std-kernel-process mailboxes into dispatch. Reproduce: a step whose fan sends to two other processes that each cascade further, under `--parity`. Prevention rung: (3) T7 parity.
+  Severity: medium. Root cause: one-off. Evidence: latent. Validate-preventable: no.
+
+Next code: `G-STD-742`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
