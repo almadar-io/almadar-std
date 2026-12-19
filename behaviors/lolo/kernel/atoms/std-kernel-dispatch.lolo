@@ -64,7 +64,7 @@ type KStepFacts = { trait : string! }
 type KStepped = { step : SExpr? }
 type KAsk = { wait : boolean!, request : KStepAsk!, acc : KRun! }
 type KAskRoutes = { success : string?, failure : string?, cancelled : string?, on_message : string? }
-type KAskEffect = { type : string!, key : string?, emit : KAskRoutes? }
+type KAskEffect = { type : string!, key : string?, emit : KAskRoutes?, defers : boolean? }
 type KKeyed = { key : string? }
 type KHeldAsk = { key : string!, owner : string!, trait : string!, row : string!, session : string?, asker : string?, success : string?, failure : string?, cancelled : string?, message : string?, run : number! }
 type KMail = { seq : number!, owner : string!, kind : "dispatch" | "completion", key : string?, asked : number?, items : [KItem]! }
@@ -715,17 +715,28 @@ orbital KernelDispatchOrbital {
                              (oslot : string (str/concat "own::" @slot)))
                        (let ((orbital : string (object/get @entity.orbitals @it.trait "")))
                         (let ((sender : string (if (and (= (object/get @entity.owners @it.trait "session") "row") (!= @it.row "")) (str/concat @it.trait "#" @it.row) (if (or (= (default @it.session "") "") (= (object/get @entity.owners @it.trait "session") "shared") (array/includes @entity.wide @it.trait)) "program" (str/concat "session:" (default @it.session "")))))
+                              ;; EXEC-QUEUE-10: a deferring os ask (the step marks it `defers`), keyed and routed, completes as later mail, not inside the asking run
+                              (deferKeys : [string] (if (and @r.delivered (not (default @r.keyRequired false)))
+                                  (array/map (array/filter (array/map (default @r.effects []) (fn e (default (as @e KAskEffect) { type: "", key: "", defers: false })))
+                                               (fn e (and (= @e.type "os") (default @e.defers false) (!= (default @e.key "") "") (!= @e.emit null))))
+                                    (fn e (default @e.key "")))
+                                  []))
                               (rowsHere : boolean (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "from") @from) (= (object/get @w "event") @it.event))))))
                         (let ((routed : [KItem] (array/concat (array/map (array/filter @entity.routes (fn rt (and @it.seed (= (object/get @rt "event") @it.event)
                                                                                            (or (!= (object/get @rt "trigger") @it.event) (not (array/includes @acc.scopes (object/get @rt "trait"))))
                                                                                            (or (= (object/get @rt "sourceKind") "any")
                                                                                                (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
-                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @it.payload {}), seen: (default @it.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) })) (array/flatten (array/map @r.emits (fn e
+                                           (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @it.payload {}), seen: (default @it.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) })) (array/flatten (array/map (array/filter @r.emits (fn e (not (and (default @e.completion false) (array/includes @deferKeys (object/get (default (as @e.payload KKeyed) { key: "" }) "key")))))) (fn e
                                          (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") @e.event)
                                                                                            (or (= (object/get @rt "sourceKind") "any")
                                                                                                (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
                                            (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @e.payload {}), seen: (default @e.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: (default @e.completion false), src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))))))
                         (let ((refusedSends : [KItem] (array/filter @routed (fn x (let ((to : string (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))))) (and (!= @to @sender) (>= (array/len (array/filter @entity.mail (fn m (= @m.owner @to)))) @config.mailBound))))))
+                              (deferred : [KItem] (array/flatten (array/map (array/filter @r.emits (fn e (and (default @e.completion false) (array/includes @deferKeys (object/get (default (as @e.payload KKeyed) { key: "" }) "key")))))
+                                  (fn e (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") @e.event)
+                                                                                           (or (= (object/get @rt "sourceKind") "any")
+                                                                                               (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
+                                    (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @e.payload {}), seen: (default @e.seen {}), at: (object/get @rt "at"), seed: false, row: "", completion: true, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))))
                               (keptSends : [KItem] (array/filter @routed (fn x (let ((to : string (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))))) (or (= @to @sender) (< (array/len (array/filter @entity.mail (fn m (= @m.owner @to)))) @config.mailBound)))))))
                         (let ((refuseFan : [KItem]
                                 (array/flatten (array/map @refusedSends (fn x
@@ -759,7 +770,7 @@ orbital KernelDispatchOrbital {
                                   frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives, kids: @acc.kids })
                               (let ((heard : [KStepEmit] @r.emits)
                                     (more : boolean (and @it.seed (array/some @rest (fn x @x.seed)))))
-                               (let ((own : [KItem] (array/map (array/filter @r.emits (fn e (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "from") @r.to) (= (object/get @w "event") @e.event))))))
+                               (let ((own : [KItem] (array/map (array/filter @r.emits (fn e (and (not (and (default @e.completion false) (array/includes @deferKeys (object/get (default (as @e.payload KKeyed) { key: "" }) "key")))) (array/some @entity.rows (fn w (and (= (object/get @w "trait") @it.trait) (= (object/get @w "from") @r.to) (= (object/get @w "event") @e.event)))))))
                                                       (fn e { trait: @it.trait, event: @e.event, payload: (default @e.payload {}), seen: (default @e.seen {}), at: -1, seed: false, row: @it.row, completion: (default @e.completion false), src: "", session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) })))
                                      )
                                (let ((lifecycle : boolean (and (< @it.at 0) (array/includes @acc.pending @it.trait) (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
@@ -809,6 +820,11 @@ orbital KernelDispatchOrbital {
                           ))))
                          (do
                           (set @entity.last (if @split (object/set @after "kids" (array/concat (array/map @siblings (fn x { items: [@x] })) (if (> (array/len @tail) 0) [{ items: @tail }] []) (default @after.kids []))) @after))
+                          (when (> (array/len @deferred) 0)
+                            (do
+                              (set @entity.mail (array/append @entity.mail { seq: @entity.mailSeq, owner: @sender, kind: "completion", key: (default (array/first @deferKeys) ""), items: @deferred }))
+                              (emit KERNEL_QUEUED { owner: @sender, kind: "completion", seq: @entity.mailSeq, key: (default (array/first @deferKeys) "") })
+                              (set @entity.mailSeq (+ @entity.mailSeq 1))))
                           (when @sentOn (set @entity.sendsRefused (+ @entity.sendsRefused (array/len @refusedSends))))
                           (set @entity.postponed (let ((base : Map string [KItem] (if (> (array/len @released) 0) (object/omit @entity.postponed [@slot]) @entity.postponed)))
                             (if @postpone (object/set @base @slot (array/append (if (>= (array/len @held) @config.postponedBound) (array/drop @held 1) @held) @it)) @base)))
@@ -816,7 +832,7 @@ orbital KernelDispatchOrbital {
                           (when (and @config.stepFacts @r.delivered (!= (as ?value.step KStepFacts) null)) (set @entity.stepped (array/append @entity.stepped { step: ?value.step })))
                           (when (!= (default @r.rejected "") "") (set @entity.refusal @r.refusal))
                           (let ((fresh : [KHeldAsk] (if (not (and @r.delivered (not (default @r.keyRequired false)))) []
-                              (array/map (array/filter (array/map (default @r.effects []) (fn e (default (as @e KAskEffect) { type: "", key: "" })))
+                              (array/map (array/filter (array/map (default @r.effects []) (fn e (default (as @e KAskEffect) { type: "", key: "", defers: false })))
                                            (fn e (and (array/includes ["call-service", "os", "random-bytes"] @e.type) (!= (default @e.key "") "") (!= @e.emit null)
                                                       (not (array/some @r.emits (fn x (and (default @x.completion false) (= (object/get (default (as @x.payload KKeyed) { key: "" }) "key") @e.key))))))))
                                 (fn e (let ((rt : KAskRoutes (default @e.emit { })))

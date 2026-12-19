@@ -19416,6 +19416,219 @@
       ]
     },
     {
+      "id": "a-deferring-asks-completion-is-a-later-dispatch-not-part-of-the-asking-run",
+      "note": "EXEC-QUEUE-10: a host-less guest answers a keyed, routed os/recv (a deferring op; the step marks it `defers`) in its own step with a completion emit; the .lolo kernel posts it to the asking row's mail instead of running it in the asking run, so the run ends with nothing queued.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "loading",
+                "delivered": true,
+                "emits": [
+                  {
+                    "event": "FAILED",
+                    "payload": {
+                      "error": "unreachable",
+                      "kind": "unavailable",
+                      "key": "load"
+                    },
+                    "completion": true
+                  }
+                ],
+                "effects": [
+                  {
+                    "type": "os",
+                    "op": "recv",
+                    "args": [],
+                    "defers": true,
+                    "key": "load",
+                    "emit": {
+                      "success": "LOADED",
+                      "failure": "FAILED"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "owners": {
+              "Fetcher": "row"
+            },
+            "routes": [
+              {
+                "trait": "Fetcher",
+                "event": "FAILED",
+                "trigger": "FAILED",
+                "at": 0,
+                "sourceKind": "any",
+                "sourceOrbital": "",
+                "sourceTrait": "",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
+              }
+            ],
+            "last": {
+              "q": [
+                {
+                  "trait": "Fetcher",
+                  "event": "LOAD_IT",
+                  "payload": {},
+                  "seen": {},
+                  "at": -1,
+                  "seed": true,
+                  "row": "r1",
+                  "completion": false,
+                  "src": ""
+                }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_QUEUED",
+                "payload": {
+                  "owner": "Fetcher#r1",
+                  "kind": "completion",
+                  "seq": 0,
+                  "key": "load"
+                }
+              }
+            ],
+            "entity": {
+              "mailSeq": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-row-ask-on-a-hostless-guest-still-answers-inline",
+      "note": "EXEC-QUEUE-10 changes nothing for an answer that is no deferring ask: a completion emit with no deferring os effect behind it runs inside the asking run and posts no mail.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "loading",
+                "delivered": true,
+                "emits": [
+                  {
+                    "event": "FAILED",
+                    "payload": {
+                      "error": "none",
+                      "kind": "invalid",
+                      "key": "rows"
+                    },
+                    "completion": true
+                  }
+                ],
+                "effects": []
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "owners": {
+              "Fetcher": "row"
+            },
+            "routes": [
+              {
+                "trait": "Fetcher",
+                "event": "FAILED",
+                "trigger": "FAILED",
+                "at": 0,
+                "sourceKind": "any",
+                "sourceOrbital": "",
+                "sourceTrait": "",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
+              }
+            ],
+            "last": {
+              "q": [
+                {
+                  "trait": "Fetcher",
+                  "event": "LOAD_IT",
+                  "payload": {},
+                  "seen": {},
+                  "at": -1,
+                  "seed": true,
+                  "row": "r1",
+                  "completion": false,
+                  "src": ""
+                }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_QUEUED"
+            ],
+            "entity": {
+              "mailSeq": 0
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "control-a-keyed-ask-answered-in-its-own-step-is-not-held",
       "note": "The same step, but its completion fired in place (an emit flagged completion carrying the key), as a guest with no host answers: nothing is held.",
       "steps": [
