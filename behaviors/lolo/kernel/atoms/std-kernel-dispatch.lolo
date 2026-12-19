@@ -17,7 +17,7 @@ type KEmit = { trait : string!, event : string!, payload : SExpr }
 type KRoute = { orbital : string!, trait : string!, at : number!, trigger : string!, event : string!, sourceKind : string!, sourceOrbital : string!, sourceTrait : string!, keyed : boolean!, guarded : boolean!, mapped : boolean! }
 type KMountAsk = { route : string! }
 type KHost = { trait : string!, chain : [string]! }
-type KMount = { orbital : string!, page : string!, path : string!, protocol : string!, listed : [string]!, embedded : [string]! }
+type KMount = { orbital : string!, page : string!, path : string!, protocol : string!, listed : [string]!, embedded : [string]!, initial : boolean }
 type KSlot = { name : string!, type : string!, required : boolean!, values : [string]?, entity : string? }
 type KRow = { orbital : string!, trait : string!, from : string!, event : string!, to : string!, guarded : boolean!, payload : [KSlot]! }
 type KState = { name : string!, isInitial : boolean }
@@ -273,36 +273,40 @@ orbital KernelDispatchOrbital {
         (set @entity.host (default ?host []))
         (emit KERNEL_READ { result: { program: ?program, guest: ?guest } })
       KERNEL_MOUNT -> ready
-        (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") (default ?route "")))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
-          (when (and (!= (default ?route "") "") (!= ?route "boot") (> (array/len @placedHere) 0))
+        (let ((eroute : string (if (= (default ?route "") "") (default (object/get (default (array/find @entity.mounts (fn m (default @m.initial false))) { path: "" }) "path") "") ?route)))
+          (do
+        (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") @eroute))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
+          (when (and (!= @eroute "") (!= @eroute "boot") (> (array/len @placedHere) 0))
             (set @entity.openTraits (object/set @entity.openTraits (default ?session "") @placedHere))))
         (set @entity.runs (+ @entity.runs 1))
         (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
         (let ((seeds : [string] (array/filter
                 (array/unique (array/concat
-                  (if (or (= ?route "boot") ?boot) @entity.bootSeeds [])
-                  (array/flatten (array/map (array/filter @entity.mounts (fn m (and (!= ?route "boot") (= (object/get @m "path") ?route))))
+                  (if (or (= @eroute "boot") ?boot) @entity.bootSeeds [])
+                  (array/flatten (array/map (array/filter @entity.mounts (fn m (and (!= @eroute "boot") (= (object/get @m "path") @eroute))))
                     (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
                 (fn n (array/some @entity.rows (fn r (and (= (object/get @r "trait") @n) (array/includes ["INIT", "LOAD", "$MOUNT"] (object/get @r "event")) (= (object/get @r "from") (object/get @entity.states @n "")))))))))
           (emit KERNEL_RUN {
-            items: (if (= ?route "boot") []
+            items: (if (= @eroute "boot") []
                      (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
-                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: ?route }, seen: { route: ?route }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }))),
+                       (fn rt { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: @eroute }, seen: { route: @eroute }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }))),
             next: (array/map @seeds (fn n { trait: @n, event: (default (array/find ["INIT", "LOAD", "$MOUNT"] (fn ev (array/some @entity.rows (fn r (and (= (object/get @r "trait") @n) (= (object/get @r "event") @ev) (= (object/get @r "from") (object/get @entity.states @n ""))))))) "INIT"), payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker })),
-            pending: @seeds }))
+            pending: @seeds }))))
       KERNEL_MOUNT_SEEDS -> ready
-        (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") (default ?route "")))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
-          (when (and (!= (default ?route "") "") (!= ?route "boot") (> (array/len @placedHere) 0))
+        (let ((eroute : string (if (and (= (default ?route "") "") (not (default ?request false))) (default (object/get (default (array/find @entity.mounts (fn m (default @m.initial false))) { path: "" }) "path") "") (default ?route ""))))
+          (do
+        (let ((placedHere : [string] (array/flatten (array/map (array/filter @entity.mounts (fn m (= (object/get @m "path") @eroute))) (fn m (array/concat (object/get @m "listed") (object/get @m "embedded")))))))
+          (when (and (!= @eroute "") (!= @eroute "boot") (> (array/len @placedHere) 0))
             (set @entity.openTraits (object/set @entity.openTraits (default ?session "") @placedHere))))
         (set @entity.runs (+ @entity.runs 1))
         (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?session "")))))
         (when (and (default ?request false) (!= (default ?session "") "")) (set @entity.live (array/unique (array/append @entity.live (default ?session "")))))
         (emit KERNEL_RUN {
-          items: (if (= (default ?route "") "") []
+          items: (if (= @eroute "") []
                    (array/map (array/filter @entity.routes (fn rt (and (= (object/get @rt "event") "$MOUNT") (= (object/get @rt "sourceKind") "any"))))
-                     (fn rt (object/merge { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: (default ?route "") }, seen: { route: (default ?route "") }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker } (if (= (default ?now null) null) {} { now: ?now }))))),
-          next: (array/map ?seeds (fn n (object/merge (if (default ?request false) { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker, request: true, route: (default ?route "") } { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }) (if (= (default ?now null) null) {} { now: ?now })))),
-          pending: (array/map ?seeds (fn n @n.trait)) })
+                     (fn rt (object/merge { trait: (object/get @rt "trait"), event: "$MOUNT", payload: { route: @eroute }, seen: { route: @eroute }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker } (if (= (default ?now null) null) {} { now: ?now }))))),
+          next: (array/map ?seeds (fn n (object/merge (if (default ?request false) { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker, request: true, route: @eroute } { trait: @n.trait, event: @n.event, payload: (default ?payload {}), seen: (default ?payload {}), at: -1, seed: false, row: "", completion: false, src: "", session: ?session, asker: ?asker }) (if (= (default ?now null) null) {} { now: ?now })))),
+          pending: (array/map ?seeds (fn n @n.trait)) })))
       KERNEL_TICK -> ready
         (set @entity.runs (+ @entity.runs 1))
         (emit KERNEL_RUN { items: [], pending: [],
@@ -596,7 +600,7 @@ orbital KernelDispatchOrbital {
                   { wait: false, request: { trait: "" }, acc: { q: (array/concat (array/filter @acc.q (fn x (= (default @x.tier 0) @low))) (array/filter @acc.q (fn x (!= (default @x.tier 0) @low)))), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
                 (if (and (> @ht 0) (> (array/len @acc.next) 0) (not (default @nh.fresh false)))
                   { wait: false, request: { trait: "" }, acc: { q: (array/concat (array/take @acc.next 1) @acc.q), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, seen: [], pending: (array/concat @acc.pending @acc.nextPending), later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: (array/drop @acc.next 1), nextPending: [], held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } }
-                (if (and (> (array/len @acc.q) 0) (>= @h.at 0) (not @h.completion) (!= (default @h.session "") "") (array/includes @entity.wide @h.trait))
+                (if (and (> (array/len @acc.q) 0) (>= @h.at 0) (not @h.completion) (!= (default @h.session "") "") (array/includes @entity.wide @h.trait) (= (object/get @entity.owners @h.trait "session") "shared"))
                   (let ((moved (object/merge @h { session: "", viewer: (default @h.session ""), tier: (+ @ht 1) }))) { wait: false, request: { trait: "" }, acc: { q: (array/append (array/drop @acc.q 1) @moved), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } })
                 (if (and (> (array/len @acc.q) 0) (>= @h.at 0) (not @h.completion) (= (default @h.session "") "") (!= (default @h.viewer "") "") (not (array/includes @entity.wide @h.trait)))
                   (let ((moved (object/merge @h { session: (default @h.viewer ""), tier: (+ @ht 1) }))) { wait: false, request: { trait: "" }, acc: { q: (array/append (array/drop @acc.q 1) @moved), states: @acc.states, frames: @acc.frames, outcomes: @acc.outcomes, emitted: @acc.emitted, seen: @acc.seen, pending: @acc.pending, later: @acc.later, scopes: @acc.scopes, refused: @acc.refused, next: @acc.next, nextPending: @acc.nextPending, held: @acc.held, paints: @acc.paints, navs: @acc.navs, directives: @acc.directives } })
