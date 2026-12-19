@@ -155,7 +155,7 @@ function fits(v: string, ty: Ty, depth: number): string {
         case 'array': {
             const item = `item${depth}`;
             const inner = fits(item, itemOf(ty), depth + 1);
-            return inner === 'true' ? `${v}.is_array()` : `${v}.as_array().is_some_and(|items| items.iter().all(|${item}| ${inner}))`;
+            return inner === 'true' ? `${v}.is_array()` : `${v}.as_list().is_some_and(|items| items.iter().all(|${item}| ${inner}))`;
         }
         case 'map': {
             const item = `item${depth}`;
@@ -190,11 +190,11 @@ function reader(ty: Ty): { rust: string; read: string; any?: boolean } {
             if (items) {
                 return {
                     rust: 'Vec<String>',
-                    read: `v.as_array().and_then(|items| items.iter().map(|item| item.as_str().filter(|word| [${items.map((w) => JSON.stringify(w)).join(', ')}].contains(word)).map(|word| word.to_string())).collect::<Option<Vec<String>>>())`,
+                    read: `v.as_list().and_then(|items| items.iter().map(|item| item.as_str().filter(|word| [${items.map((w) => JSON.stringify(w)).join(', ')}].contains(word)).map(|word| word.to_string())).collect::<Option<Vec<String>>>())`,
                 };
             }
             if (kindOf(of) === 'string') {
-                return { rust: 'Vec<String>', read: 'v.as_array().and_then(|items| items.iter().map(|item| item.as_str().map(|text| text.to_string())).collect::<Option<Vec<String>>>())' };
+                return { rust: 'Vec<String>', read: 'v.as_list().and_then(|items| items.iter().map(|item| item.as_str().map(|text| text.to_string())).collect::<Option<Vec<String>>>())' };
             }
             break;
         }
