@@ -205,10 +205,25 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
 
-- **G-STD-741** [architectural] — std-kernel-dispatch still approximates native send ordering in three places. (1) A detached send from a completion or tick leg is now posted to the receiver's mail (2026-12-19, `a-completion-runs-send-to-another-owner-is-posted-to-its-mail` plus control). A plain program-session dispatch is not yet treated as detached: native's `thread_detached` (owners.rs ~3520) was not confirmed for it, so its cross-owner sends still use the `sd` splice (da80d70a7). When one step posts to several receivers, only the first gets a `KERNEL_QUEUED` notice, since `.lolo` has no per-item emit. (2) EXEC-CONC-1a child runs make every waiting keyed boot delivery its own child, where native groups one row's deliveries. Owner: almadar-std std-kernel-dispatch. Reproduce (1): a program-session dispatch whose fan sends to two other processes that each cascade further, under `--parity`. Prevention rung: (3) T7 parity.
+- **G-STD-741** [architectural] — std-kernel-dispatch still approximates native send ordering in three places. (1) A detached send from a completion or tick leg is now posted to the receiver's mail (2026-12-19, `a-completion-runs-send-to-another-owner-is-posted-to-its-mail` plus control). A plain program-session dispatch is not yet treated as detached: native's `thread_detached` (owners.rs ~3520) was not confirmed for it, so its cross-owner sends still use the `sd` splice (da80d70a7). When one step posts to several receivers, only the first gets a `KERNEL_QUEUED` notice, since `.lolo` has no per-item emit. ((2), child runs per keyed delivery instead of per row, was fixed in std 20f322b4d: rows resolve inline through `kernel/step` `keyRequired`, chrome 135/135 `--parity`.) Owner: almadar-std std-kernel-dispatch. Reproduce (1): a program-session dispatch whose fan sends to two other processes that each cascade further, under `--parity`. Prevention rung: (3) T7 parity.
   Severity: medium. Root cause: one-off. Evidence: latent. Validate-preventable: no.
 
-Next code: `G-STD-743`
+- **G-STD-743** [mechanical] — T7 surfaced native-half failures in 13 std goldens files once G-STD-742 started judging the native half. They are a mix of stale goldens and possible native defects, each still to be classified. Owner: almadar-std goldens, or the kernel if a case is a defect. Reproduce: `orb-erlang goldens <file>` on the 17:33 erlang binary (2026-12-19). Prevention rung: (3) goldens; they were unjudged before G-STD-742. Occurrences:
+  - `ui/rasm/flow-map` (19) and `ui/rasm/flow-map-motion` (7): exactEmits RASM_PAINT differs.
+  - `ui/rasm/waveform` (2): RASM_PAINT differs.
+  - `ui/game/board-art` (1): BOARD_ART_SEND comes before RASM_BOARD_ART.
+  - `ops/host-report` (4): heldBytes drift.
+  - `ui/core/board-card-name-links-view` (2), `board-card-children-view` (1): the board renders a skeleton.
+  - `ui/core/board-view` (1): the add form render differs.
+  - `ui/core/youtube-embed-view` (1): `"list"` appears in the box children.
+  - `ui/theme-picker` (2): ThemeKeeper runs on unseeded defaults, and PICK_KEEP comes first.
+  - `dev/review-link-pins` (1) and `dev/review-staff-pins` (1): `@Create denied` by ReviewPin's policy. Possibly a real access defect on the review page.
+  - `flow/share-link-item` (1): ReviewLinkGuest render reads a null.
+  - `connect/camera-capture` and `connect/code-scan` (1 each): `busy` is lost.
+  - `kernel/kernel-client` (1): CLIENT_MOUNT_PLAN.
+  Severity: medium. Root cause: one-off. Evidence: finding. Validate-preventable: no.
+
+Next code: `G-STD-744`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

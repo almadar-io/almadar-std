@@ -196,6 +196,7 @@ orbital ClientPlanOrbital {
              { event: @entity.event,
                payload: (if (= @entity.payload.value null) (object/set {} "_awaitingInit" @entity.awaitingInit) (if (= (as @entity.payload.value CPayload) null) @entity.payload.value (object/set (default (as @entity.payload.value CPayload) {}) "_awaitingInit" @entity.awaitingInit))),
                targetTrait: @entity.seed, sourceTrait: @entity.seed,
+               traits: (if (and @seedStep.fired (not (default @seedStep.hostRun false)) (= (object/get @entity.modes @entity.seed "server") "client")) [{ trait: @entity.seed, from: @seedStep.from, event: @entity.event }] null),
                entityByTrait: (if (= @from null) null (as (object/set {} @entity.seed @from) CRows)) })))
         ;; EXEC-DIST-10: whether the cascade from step i reaches a step that needs the server, the step itself or one its emits reach later
         (set @entity.reachesAt (array/map (array/range (array/len @entity.fired)) (fn i
@@ -243,7 +244,7 @@ orbital ClientPlanOrbital {
         (set @entity.requests (array/map (array/range (array/len @entity.requests)) (fn i
           (let ((r : CRequest (default (array/nth @entity.requests @i) { event: "", payload: {}, targetTrait: "", sourceTrait: "" }))
                 (touch : CLegTouch (default (array/nth @entity.legTouch @i) { browser: false, server: false })))
-            { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, entityByTrait: @r.entityByTrait,
+            { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, traits: @r.traits, entityByTrait: @r.entityByTrait,
               residence: (if (and @touch.browser (not @touch.server)) "browser" "server"), framesProtocol: @entity.framesProtocol }))))
         ;; one leg whose own work reaches both is refused, and so is a dropped [client] seed's work that does
         (set @entity.mixed (or (array/some @entity.legTouch (fn t (and @t.browser @t.server)))
@@ -261,7 +262,7 @@ orbital ClientPlanOrbital {
               legs: (array/map @entity.requests (fn r { kind: "leg", orbital: (object/get @entity.orbitals (default @r.targetTrait "") ""),
                        request: (if @keeps @r
                                   (let ((kept : CRows (object/pick (default @r.entityByTrait {}) @entity.shared)))
-                                    { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, entityByTrait: (if (= (array/len (object/keys @kept)) 0) null @kept), residence: @r.residence, framesProtocol: @r.framesProtocol })) })),
+                                    { event: @r.event, payload: @r.payload, targetTrait: @r.targetTrait, sourceTrait: @r.sourceTrait, traits: @r.traits, entityByTrait: (if (= (array/len (object/keys @kept)) 0) null @kept), residence: @r.residence, framesProtocol: @r.framesProtocol })) })),
               awaiting: @awaiting, refused: "" })
             (if (and (= @entity.topology "holds") (not @hybrid) (not @entity.mixed))
               ;; EXEC-DIST-2: a server-backed dispatch that delegated nothing posts its stateful leg to a host that holds the circuit state
