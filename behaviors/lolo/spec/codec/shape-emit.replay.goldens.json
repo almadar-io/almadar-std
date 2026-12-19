@@ -12374,6 +12374,341 @@
      }
     }
    ]
+  },
+  {
+   "id": "form: a declared form adds the dome height, the analytic normals, the OKLab lightness light, the step ink and the height-and-gradient fields",
+   "config": {
+    "characters": [
+     {
+      "name": "figure",
+      "prefix": "fg",
+      "skeleton": "biped",
+      "dropHalo": false,
+      "sideViews": [],
+      "litWgsl": "",
+      "poseWgsl": "fn pose() {}",
+      "shadeWgsl": "fn shade() {}",
+      "parts": [],
+      "fallback": "",
+      "rules": [],
+      "pivots": [],
+      "pin": null,
+      "glow": null,
+      "joints": [
+       {
+        "name": "hips",
+        "at": [
+         {
+          "views": [
+           "front"
+          ],
+          "xy": [
+           0.5,
+           0.5
+          ]
+         }
+        ],
+        "region": []
+       },
+       {
+        "name": "arm",
+        "parent": "hips",
+        "at": [
+         {
+          "views": [
+           "front"
+          ],
+          "xy": [
+           0.9,
+           0.8
+          ]
+         }
+        ],
+        "region": [
+         {
+          "views": [
+           "front"
+          ],
+          "box": [
+           0.8,
+           0.6,
+           1,
+           1
+          ]
+         }
+        ]
+       }
+      ],
+      "form": {
+       "height": 0.05,
+       "radius": 0.06,
+       "zStep": 0.003,
+       "slope": 6,
+       "keyDir": [
+        -0.5,
+        -0.6,
+        0.62
+       ],
+       "keyStrength": 0.5,
+       "pointStrength": 0.6,
+       "pointRadius": 0.3,
+       "pointHeight": 0.12,
+       "rimStrength": 0.4,
+       "rimPower": 2,
+       "rimDir": [
+        0.6,
+        0.4
+       ],
+       "aoStrength": 0.3,
+       "aoReach": 0.02,
+       "inkWidth": 0.006,
+       "inkMinStep": 0.004,
+       "inkStrength": 0.7,
+       "inkColour": [
+        0.1176,
+        0.0784,
+        0.1255
+       ]
+      }
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "SHAPE_EMIT",
+     "payload": {
+      "tag": "figure",
+      "views": [
+       {
+        "view": "front",
+        "palette": [
+         [
+          200,
+          100,
+          50
+         ],
+         [
+          30,
+          30,
+          40
+         ],
+         [
+          255,
+          160,
+          40
+         ]
+        ],
+        "scene": [
+         {
+          "t": "ell",
+          "q": [
+           0,
+           0,
+           0.2,
+           0.2,
+           0
+          ],
+          "c": 0,
+          "z": 1
+         },
+         {
+          "t": "ell",
+          "q": [
+           0.6,
+           0.4,
+           0.1,
+           0.1,
+           0
+          ],
+          "c": 1,
+          "z": 2
+         },
+         {
+          "t": "ell",
+          "q": [
+           -0.6,
+           -0.4,
+           0.1,
+           0.1,
+           0
+          ],
+          "c": 0,
+          "z": 3
+         }
+        ],
+        "bg": [
+         250,
+         250,
+         250
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "SHAPE_EMIT_DONE",
+        "payload": {
+         "tag": "figure",
+         "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32, hh: f32, gx: f32, gy: f32, ao: f32, ink: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nvar<private> fg_fs: vec4<f32>;\nvar<private> fg_fi: f32;\nfn fg_rb(g: vec2<f32>, a: f32) -> vec2<f32> { let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * g.x - sn * g.y, sn * g.x + cs * g.y); }\nfn fg_e3(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> vec3<f32> { let u = fg_r(p, c, a); let k = length(u / r); let g = normalize(u / (r * r) + vec2<f32>(1e-6, 0.0)); return vec3<f32>((k - 1.0) * min(r.x, r.y), fg_rb(g, a)); }\nfn fg_b3(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> vec3<f32> {\n  let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); let m = max(d, vec2<f32>(0.0)); let l = length(m);\n  let sg = select(vec2<f32>(1.0), vec2<f32>(-1.0), u < vec2<f32>(0.0));\n  let gi = select(vec2<f32>(0.0, sg.y), vec2<f32>(sg.x, 0.0), d.x > d.y);\n  let g = select(gi, sg * m / max(l, 1e-6), l > 1e-6);\n  return vec3<f32>(l + min(max(d.x, d.y), 0.0) - r, fg_rb(g, a));\n}\nfn fg_c3(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> vec3<f32> { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); let v = pa - ba * t; let l = length(v); return vec3<f32>(l - mix(r1, r2, t), v / max(l, 1e-6)); }\nfn fg_t3(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> vec3<f32> { let d0 = fg_t(p, c, a, r1, r2, he); let e = 0.002; let gx = fg_t(p + vec2<f32>(e, 0.0), c, a, r1, r2, he) - d0; let gy = fg_t(p + vec2<f32>(0.0, e), c, a, r1, r2, he) - d0; return vec3<f32>(d0, normalize(vec2<f32>(gx, gy) + vec2<f32>(1e-7, 0.0))); }\nfn fg_addf(t: ptr<function, FgTop>, dg: vec3<f32>, z: f32, col: vec3<f32>, ang: f32) {\n  let d = dg.x;\n  if (d < 0.0 && z > (*t).z) {\n    let s = clamp(-d / 0.0600, 0.0, 1.0);\n    let w = sqrt(max(2.0 * s - s * s, 0.0));\n    let k = select(0.0, min(0.0500 * (1.0 - s) / (0.0600 * max(w, 0.02)), 6.0000), s < 1.0);\n    let g = fg_rb(dg.yz, ang);\n    let on = (*t).z >= 0.0 && 0.0030 * (z - (*t).z) >= 0.0040;\n    (*t).ink = select(0.0, clamp(1.0 + d / 0.0060, 0.0, 1.0), on);\n    (*t).hh = 0.0500 * w + 0.0030 * z;\n    (*t).gx = k * g.x; (*t).gy = k * g.y; (*t).ao = 0.0;\n    (*t).z = z; (*t).d = d; (*t).col = col;\n  } else if (d > 0.0 && d < 0.0200 && (*t).z >= 0.0 && z > (*t).z) { (*t).ao = max((*t).ao, 1.0 - d / 0.0200); }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_ok(c: vec3<f32>) -> vec3<f32> {\n  let l = pow(max(c, vec3<f32>(0.0)), vec3<f32>(2.2));\n  let q = vec3<f32>(0.4122214708 * l.x + 0.5363325363 * l.y + 0.0514459929 * l.z, 0.2119034982 * l.x + 0.6806995451 * l.y + 0.1073969566 * l.z, 0.0883024619 * l.x + 0.2817188376 * l.y + 0.6299787005 * l.z);\n  let r = sign(q) * pow(abs(q), vec3<f32>(1.0 / 3.0));\n  return vec3<f32>(0.2104542553 * r.x + 0.7936177850 * r.y - 0.0040720468 * r.z, 1.9779984951 * r.x - 2.4285922050 * r.y + 0.4505937099 * r.z, 0.0259040371 * r.x + 0.7827717662 * r.y - 0.8086757660 * r.z);\n}\nfn fg_rgb(o: vec3<f32>) -> vec3<f32> {\n  let r = vec3<f32>(o.x + 0.3963377774 * o.y + 0.2158037573 * o.z, o.x - 0.1055613458 * o.y - 0.0638541728 * o.z, o.x - 0.0894841775 * o.y - 1.2914855480 * o.z);\n  let q = r * r * r;\n  let l = vec3<f32>(4.0767416621 * q.x - 3.3077115913 * q.y + 0.2309699292 * q.z, -1.2684380046 * q.x + 2.6097574011 * q.y - 0.3413193965 * q.z, -0.0041960863 * q.x - 0.7034186147 * q.y + 1.7076147010 * q.z);\n  return pow(clamp(l, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(1.0 / 2.2));\n}\nfn fg_form(col: vec3<f32>, p: vec2<f32>, lp: vec2<f32>) -> vec3<f32> {\n  let K = normalize(vec3<f32>(-0.5000, -0.6000, 0.6200));\n  let n = normalize(vec3<f32>(fg_fs.y, fg_fs.z, 1.0));\n  let lv = vec3<f32>(lp, 0.1200) - vec3<f32>(p, fg_fs.x);\n  let ld = length(lv);\n  let pl = max(dot(n, lv / max(ld, 1e-4)), 0.0) / (1.0 + ld * ld / (0.3000 * 0.3000));\n  let rd = normalize(vec2<f32>(0.6000, 0.4000));\n  let rim = pow(1.0 - n.z, 2.0000) * clamp(dot(n.xy, rd) / max(length(n.xy), 1e-4), 0.0, 1.0);\n  let f = max(1.0 + 0.5000 * (dot(n, K) - K.z) + 0.6000 * pl + 0.4000 * rim, 0.0) * (1.0 - 0.3000 * fg_fs.w);\n  var lab = fg_ok(col);\n  lab.x = lab.x * f;\n  return mix(fg_rgb(lab), vec3<f32>(0.1176, 0.0784, 0.1255), fg_fi * 0.7000);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9, 0.0, 0.0, 0.0, 0.0, 0.0);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let a_hips = J.hips.a;\n  let p_arm = fg_tf(p_hips, vec2<f32>(0.5600, 0.3000), J.arm);\n  let a_arm = J.arm.a + J.hips.a;\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.5300), vec2<f32>(0.2300, 0.2300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.5300), vec2<f32>(0.2300, 0.2300)) <= 0.0) {\n  fg_addf(&t, fg_e3(p_hips, vec2<f32>(0.0000, 0.0000), vec2<f32>(0.2000, 0.2000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961), a_hips);\n  fg_addf(&t, fg_e3(p_hips, vec2<f32>(-0.6000, -0.4000), vec2<f32>(0.1000, 0.1000), 0.0000), 2.0000, vec3<f32>(0.7843, 0.3922, 0.1961), a_hips);\n  }\n  { let bd = fg_bd(p_arm, vec2<f32>(0.4700, 0.2700), vec2<f32>(0.7300, 0.5300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_arm, vec2<f32>(0.4700, 0.2700), vec2<f32>(0.7300, 0.5300)) <= 0.0) {\n  fg_addf(&t, fg_e3(p_arm, vec2<f32>(0.6000, 0.4000), vec2<f32>(0.1000, 0.1000), 0.0000), 1.0000, vec3<f32>(0.1176, 0.1176, 0.1569), a_arm);\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  fg_fs = vec4<f32>(t.hh, t.gx, t.gy, t.ao);\n  fg_fi = t.ink;\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "form control: no form keeps the three-field top and no form functions",
+   "config": {
+    "characters": [
+     {
+      "name": "figure",
+      "prefix": "fg",
+      "skeleton": "biped",
+      "dropHalo": false,
+      "sideViews": [],
+      "litWgsl": "",
+      "poseWgsl": "fn pose() {}",
+      "shadeWgsl": "fn shade() {}",
+      "parts": [],
+      "fallback": "",
+      "rules": [],
+      "pivots": [],
+      "pin": null,
+      "glow": null,
+      "joints": [
+       {
+        "name": "hips",
+        "at": [
+         {
+          "views": [
+           "front"
+          ],
+          "xy": [
+           0.5,
+           0.5
+          ]
+         }
+        ],
+        "region": []
+       },
+       {
+        "name": "arm",
+        "parent": "hips",
+        "at": [
+         {
+          "views": [
+           "front"
+          ],
+          "xy": [
+           0.9,
+           0.8
+          ]
+         }
+        ],
+        "region": [
+         {
+          "views": [
+           "front"
+          ],
+          "box": [
+           0.8,
+           0.6,
+           1,
+           1
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "event": "SHAPE_EMIT",
+     "payload": {
+      "tag": "figure",
+      "views": [
+       {
+        "view": "front",
+        "palette": [
+         [
+          200,
+          100,
+          50
+         ],
+         [
+          30,
+          30,
+          40
+         ],
+         [
+          255,
+          160,
+          40
+         ]
+        ],
+        "scene": [
+         {
+          "t": "ell",
+          "q": [
+           0,
+           0,
+           0.2,
+           0.2,
+           0
+          ],
+          "c": 0,
+          "z": 1
+         },
+         {
+          "t": "ell",
+          "q": [
+           0.6,
+           0.4,
+           0.1,
+           0.1,
+           0
+          ],
+          "c": 1,
+          "z": 2
+         },
+         {
+          "t": "ell",
+          "q": [
+           -0.6,
+           -0.4,
+           0.1,
+           0.1,
+           0
+          ],
+          "c": 0,
+          "z": 3
+         }
+        ],
+        "bg": [
+         250,
+         250,
+         250
+        ]
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "SHAPE_EMIT_DONE",
+        "payload": {
+         "tag": "figure",
+         "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let p_arm = fg_tf(p_hips, vec2<f32>(0.5600, 0.3000), J.arm);\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.5300), vec2<f32>(0.2300, 0.2300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.5300), vec2<f32>(0.2300, 0.2300)) <= 0.0) {\n  fg_add(&t, fg_e(p_hips, vec2<f32>(0.0000, 0.0000), vec2<f32>(0.2000, 0.2000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  fg_add(&t, fg_e(p_hips, vec2<f32>(-0.6000, -0.4000), vec2<f32>(0.1000, 0.1000), 0.0000), 2.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  }\n  { let bd = fg_bd(p_arm, vec2<f32>(0.4700, 0.2700), vec2<f32>(0.7300, 0.5300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_arm, vec2<f32>(0.4700, 0.2700), vec2<f32>(0.7300, 0.5300)) <= 0.0) {\n  fg_add(&t, fg_e(p_arm, vec2<f32>(0.6000, 0.4000), vec2<f32>(0.1000, 0.1000), 0.0000), 1.0000, vec3<f32>(0.1176, 0.1176, 0.1569));\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

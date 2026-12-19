@@ -1,0 +1,135 @@
+{
+  "atom": "../ui/game/rules/atoms/std-platformer-pose.lolo",
+  "trait": "PlatformerPose",
+  "cases": [
+    {
+      "id": "standing-still-on-the-ground-is-idle",
+      "config": { "runSpeed": 4 },
+      "entity": { "id": "p", "pose": "walk" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 0, "grounded": true, "skating": false, "speed": 0 }, "expect": { "state": "active", "entity": { "pose": "idle" } } }
+      ]
+    },
+    {
+      "id": "moving-below-the-run-speed-is-walk",
+      "config": { "runSpeed": 4 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 2, "vy": 0, "grounded": true, "skating": false, "speed": 2 }, "expect": { "state": "active", "entity": { "pose": "walk" } } }
+      ]
+    },
+    {
+      "id": "moving-at-the-run-speed-is-run",
+      "config": { "runSpeed": 4 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": -5, "vy": 0, "grounded": true, "skating": false, "speed": 5 }, "expect": { "state": "active", "entity": { "pose": "run" } } }
+      ]
+    },
+    {
+      "id": "control-the-default-run-speed-never-runs",
+      "config": {},
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 5, "vy": 0, "grounded": true, "skating": false, "speed": 5 }, "expect": { "state": "active", "entity": { "pose": "walk" } } }
+      ]
+    },
+    {
+      "id": "airborne-moving-against-gravity-is-jump-rise",
+      "config": { "takeoffMs": 0 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": -6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_rise" } } }
+      ]
+    },
+    {
+      "id": "airborne-moving-with-gravity-is-jump-fall",
+      "config": { "takeoffMs": 0 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_fall" } } }
+      ]
+    },
+    {
+      "id": "a-y-up-board-reads-rise-for-positive-vy",
+      "config": { "takeoffMs": 0, "gravityDir": -1 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_rise" } } }
+      ]
+    },
+    {
+      "id": "the-moments-after-a-jump-are-jump-takeoff",
+      "config": { "takeoffMs": 100000 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_JUMPED", "payload": { "x": 1, "y": 1 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": -6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_takeoff" } } }
+      ]
+    },
+    {
+      "id": "control-a-zero-takeoff-time-goes-straight-to-rise",
+      "config": { "takeoffMs": 0 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_JUMPED", "payload": { "x": 1, "y": 1 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": -6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_rise" } } }
+      ]
+    },
+    {
+      "id": "the-moments-after-touching-down-are-jump-land",
+      "config": { "landMs": 100000 },
+      "entity": { "id": "p", "pose": "jump_fall" },
+      "steps": [
+        { "from": "active", "event": "BODY_LANDED", "payload": { "x": 1, "y": 1, "impact": 8 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 0, "grounded": true, "skating": false, "speed": 0 }, "expect": { "state": "active", "entity": { "pose": "jump_land" } } }
+      ]
+    },
+    {
+      "id": "control-a-zero-land-time-goes-straight-to-idle",
+      "config": { "landMs": 0 },
+      "entity": { "id": "p", "pose": "jump_fall" },
+      "steps": [
+        { "from": "active", "event": "BODY_LANDED", "payload": { "x": 1, "y": 1, "impact": 8 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 0, "grounded": true, "skating": false, "speed": 0 }, "expect": { "state": "active", "entity": { "pose": "idle" } } }
+      ]
+    },
+    {
+      "id": "the-moments-after-damage-are-hit",
+      "config": { "hitMs": 100000 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "DAMAGE", "payload": { "source": "hazard" }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 5, "vy": 0, "grounded": true, "skating": false, "speed": 5 }, "expect": { "state": "active", "entity": { "pose": "hit" } } }
+      ]
+    },
+    {
+      "id": "control-a-zero-hit-time-ignores-damage",
+      "config": { "hitMs": 0 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "DAMAGE", "payload": { "source": "hazard" }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 5, "vy": 0, "grounded": true, "skating": false, "speed": 5 }, "expect": { "state": "active", "entity": { "pose": "walk" } } }
+      ]
+    },
+    {
+      "id": "a-respawn-ends-the-takeoff-window",
+      "config": { "takeoffMs": 100000 },
+      "entity": { "id": "p", "pose": "idle" },
+      "steps": [
+        { "from": "active", "event": "BODY_JUMPED", "payload": { "x": 1, "y": 1 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "PLACE", "payload": { "x": 3, "y": 4 }, "expect": { "state": "active" } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 3, "y": 4, "vx": 0, "vy": 6, "grounded": false, "skating": false, "speed": 6 }, "expect": { "state": "active", "entity": { "pose": "jump_fall" } } }
+      ]
+    },
+    {
+      "id": "the-vocabulary-is-the-realizations-own",
+      "config": { "idle": "stand", "runSpeed": 4, "run": "sprint" },
+      "entity": { "id": "p", "pose": "x" },
+      "steps": [
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 0, "vy": 0, "grounded": true, "skating": false, "speed": 0 }, "expect": { "state": "active", "entity": { "pose": "stand" } } },
+        { "from": "active", "event": "BODY_MOVED", "payload": { "x": 1, "y": 1, "vx": 5, "vy": 0, "grounded": true, "skating": false, "speed": 5 }, "expect": { "state": "active", "entity": { "pose": "sprint" } } }
+      ]
+    }
+  ]
+}

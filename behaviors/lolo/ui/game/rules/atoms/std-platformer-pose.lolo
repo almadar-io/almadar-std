@@ -1,0 +1,122 @@
+app std-platformer-pose [
+  version: "1.0.0",
+  description: "Headless pose authority for a side-view platformer body: from the body's velocity and contacts it names the animation state the body is in, and nothing else. On the ground it is idle standing still, walk moving, and run once the speed reaches runSpeed (a board whose speed is constant sets runSpeed at it, so a held run key reads as run); in the air it is jump_rise while the body moves against gravity and jump_fall otherwise; the takeoffMs after BODY_JUMPED read as takeoff, the landMs after BODY_LANDED as land, and the hitMs after DAMAGE as hit. Every name is a config knob, so a realization picks the vocabulary its art understands. The result is entity.pose; a board paints it as the actor's state. Win and loss poses stay with the board, which owns the result. Renders nothing. Corresponds to the design-sheet field(s): mechanics."
+]
+orbital PlatformerPoseOrbital {
+  entity PlatformerPoseData [runtime, shared] {
+    id : string!
+    pose : string = ""
+    takeoffAt : instant?
+    landedAt : instant?
+    hitAt : instant?
+  }
+
+  trait PlatformerPose -> @rebindable PlatformerPoseData [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+        (set @entity.pose @config.idle)
+        (set @entity.takeoffAt null)
+        (set @entity.hitAt null)
+
+      PLACE -> active
+        (set @entity.takeoffAt null)
+        (set @entity.landedAt null)
+
+      BODY_JUMPED -> active
+        (set @entity.takeoffAt (time/now))
+
+      BODY_LANDED -> active
+        (set @entity.landedAt (time/now))
+
+      DAMAGE -> active
+        (set @entity.hitAt (time/now))
+
+      BODY_MOVED -> active when @config.running
+        (let ((takeoffOn (and (!= @entity.takeoffAt null) (< (time/diff (time/now) @entity.takeoffAt "ms") @config.takeoffMs)))
+              (landOn (and (!= @entity.landedAt null) (< (time/diff (time/now) @entity.landedAt "ms") @config.landMs)))
+              (hitOn (and (!= @entity.hitAt null) (< (time/diff (time/now) @entity.hitAt "ms") @config.hitMs))))
+        (let ((next (if @hitOn @config.hit
+                      (if (not @payload.grounded)
+                        (if @takeoffOn @config.takeoff (if (< (* @payload.vy @config.gravityDir) 0) @config.rise @config.fall))
+                        (if @landOn @config.land
+                          (if (!= @payload.vx 0) (if (>= (math/abs @payload.vx) @config.runSpeed) @config.run @config.walk) @config.idle))))))
+          (if (!= @entity.pose @next) (set @entity.pose @next) null)))
+    }
+
+    listens {
+      BODY_MOVED { x : number!, y : number!, vx : number!, vy : number!, grounded : boolean!, skating : boolean!, speed : number! }
+        @description "The body after a physics tick; names its pose."
+      BODY_JUMPED { x : number!, y : number! }
+        @description "A jump was accepted; starts the takeoff window."
+      BODY_LANDED { x : number!, y : number!, impact : number! }
+        @description "The body touched down; starts the land window."
+      DAMAGE { source : string }
+        @description "A hazard hurt the body; starts the hit window."
+      PLACE { x : number!, y : number! }
+        @description "The body was teleported; ends any takeoff or land window."
+    }
+
+    config {
+      running : boolean = true
+        @label "Running"
+        @description "When true BODY_MOVED names the pose; off, the pose stays as it was."
+        @tier "domain"
+      gravityDir : number = 1
+        @label "Gravity direction"
+        @description "The sign of the body's gravity: 1 on screen boards (y down), -1 on y-up canvases. Moving against it reads as rise."
+        @tier "domain"
+      runSpeed : number = 1000000
+        @label "Run speed"
+        @description "Horizontal speed in units/s at and above which a moving body on the ground reads as run instead of walk; the default never runs."
+        @tier "domain"
+      takeoffMs : number = 120
+        @label "Takeoff time"
+        @description "Milliseconds after BODY_JUMPED the airborne body reads as takeoff; 0 turns it off."
+        @tier "domain"
+      landMs : number = 150
+        @label "Land time"
+        @description "Milliseconds after BODY_LANDED the grounded body reads as land; 0 turns it off."
+        @tier "domain"
+      hitMs : number = 400
+        @label "Hit time"
+        @description "Milliseconds after DAMAGE the body reads as hit; 0 turns it off."
+        @tier "domain"
+      idle : string = "idle"
+        @label "Idle"
+        @description "The state name standing still."
+        @tier "presentation"
+      walk : string = "walk"
+        @label "Walk"
+        @description "The state name moving below runSpeed."
+        @tier "presentation"
+      run : string = "run"
+        @label "Run"
+        @description "The state name moving at or above runSpeed."
+        @tier "presentation"
+      rise : string = "jump_rise"
+        @label "Rise"
+        @description "The state name in the air moving against gravity."
+        @tier "presentation"
+      fall : string = "jump_fall"
+        @label "Fall"
+        @description "The state name in the air otherwise."
+        @tier "presentation"
+      takeoff : string = "jump_takeoff"
+        @label "Takeoff"
+        @description "The state name for the first moments of a jump."
+        @tier "presentation"
+      land : string = "jump_land"
+        @label "Land"
+        @description "The state name for the first moments after touching down."
+        @tier "presentation"
+      hit : string = "hit"
+        @label "Hit"
+        @description "The state name for the moments after a hit."
+        @tier "presentation"
+    }
+  }
+
+  page boot as PlatformerPoseOrbitalStart -> PlatformerPose
+}

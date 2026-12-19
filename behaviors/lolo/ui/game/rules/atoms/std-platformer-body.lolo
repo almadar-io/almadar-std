@@ -135,7 +135,7 @@ orbital PlatformerBodyOrbital {
     ticks {
       physicsTick every 33ms
         when (and @config.running (not @entity.paused) (> @entity.body.width 0))
-        (let ((eg (if (== (object/get @entity.tuning gravity null) null) @config.gravity (object/get @entity.tuning gravity null))))
+        (let ((eg (if (== (object/get @entity.tuning gravity null) null) @config.gravity (object/get @entity.tuning gravity null))) (wasAir (== @entity.body.grounded false)))
         (let ((gdir (if (> @eg 0) 1 -1)))
         (let ((bcx (+ (object/get @entity.body x) (/ (object/get @entity.body width) 2))) (bcy (+ (object/get @entity.body y) (/ (object/get @entity.body height) 2))))
         (let ((drift (array/find @entity.driftRegions (fn r (and (>= @bcx (object/get @r x0)) (and (<= @bcx (object/get @r x1)) (and (>= @bcy (object/get @r y0)) (<= @bcy (object/get @r y1)))))))))
@@ -189,7 +189,7 @@ orbital PlatformerBodyOrbital {
             (if (and (== @skateNow false) (== @entity.skating true))
               (emit BODY_SKATE_END { x: @nx, y: @fy })
               null)
-            (if (and @landed (== @entity.body.grounded false))
+            (if (and @landed @wasAir)
               (emit BODY_LANDED { x: @nx, y: @fy, impact: (* @vy1 @gdir) })
               null)
             (if (!= @hazardHit null)
