@@ -4,6 +4,7 @@
  "cases": [
   {
    "id": "a disabled box announces a disabled empty scene",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "config": { "enabled": false },
    "entity": { "id": "q" },
    "steps": [
@@ -14,7 +15,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": false, "query": "", "resultsValue": "", "suggestions": [] } } }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":false,"query":"","resultsValue":"","suggestions":[],"scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":""}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[]} }
       ]
      }
     }
@@ -34,6 +36,7 @@
   },
   {
    "id": "the scene carries the typed text and its encoded results address",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "entity": { "id": "q", "query": " aria hotels ", "hits": [] },
    "steps": [
     {
@@ -43,7 +46,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": " aria hotels ", "resultsValue": "/search/aria%20hotels", "suggestions": [] } } }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":" aria hotels ","resultsValue":"/search/aria%20hotels","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/aria%20hotels","title":"aria hotels","subtitle":"","mark":"","trailing":"","selected":false}]} }
       ]
      }
     }
@@ -51,6 +55,7 @@
   },
   {
    "id": "the scene lists matching records with their badge, tone and detail line",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "entity": {
     "id": "q",
     "query": "lex",
@@ -67,9 +72,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": "lex", "resultsValue": "/search/lex", "suggestions": [
-        { "value": "/paths/g1/concepts/x", "label": "Lexing", "kind": "concepts", "badge": "Concept", "badgeVariant": "primary", "description": "Compiler Design" }
-       ] } } }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"lex","resultsValue":"/search/lex","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[{"value":"/paths/g1/concepts/x","label":"Lexing","kind":"concepts","badge":"Concept","badgeVariant":"primary","description":"Compiler Design"}]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/lex","title":"lex","subtitle":"","mark":"","trailing":"","selected":false},{"id":"/paths/g1/concepts/x","title":"Lexing","subtitle":"Compiler Design","mark":"","trailing":"Concept","selected":false}]} }
       ]
      }
     }
@@ -77,6 +81,7 @@
   },
   {
    "id": "control: the scene lists no more records than maxSuggestions",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "config": { "maxSuggestions": 1 },
    "entity": {
     "id": "q",
@@ -94,9 +99,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [
-        { "value": "/clients/c1", "label": "Acme", "kind": "clients", "badge": "Client", "badgeVariant": "neutral", "description": "" }
-       ] } } }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"ac","resultsValue":"/search/ac","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[{"value":"/clients/c1","label":"Acme","kind":"clients","badge":"Client","badgeVariant":"neutral","description":""}]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/ac","title":"ac","subtitle":"","mark":"","trailing":"","selected":false},{"id":"/clients/c1","title":"Acme","subtitle":"","mark":"","trailing":"Client","selected":false}]} }
       ]
      }
     }
@@ -117,6 +121,7 @@
   },
   {
    "id": "rows of a kind that is already held replace that kind and keep the others",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "entity": {
     "id": "q",
     "query": "",
@@ -135,7 +140,7 @@
       "entity": {
        "hits": [
         { "key": "projects", "value": "/projects/p1", "label": "Site", "description": "Project", "detail": "", "tone": "neutral" },
-        { "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }
+        { "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral", "scopeIds": [] }
        ]
       },
       "emitCounts": { "QUICK_SEARCH_PAINT": 1 }
@@ -168,6 +173,7 @@
   },
   {
    "id": "control: without ask each query rows carrying any search term are held",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "entity": { "id": "q", "query": "acm", "hits": [] },
    "steps": [
     {
@@ -176,7 +182,7 @@
      "payload": { "sourceKey": "clients", "kindLabel": "Client", "hrefPrefix": "/clients/", "rows": [{ "id": "c1", "label": "Acme" }], "searchTerm": "ac" },
      "expect": {
       "fired": true,
-      "entity": { "hits": [{ "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }] },
+      "entity": { "hits": [{ "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral", "scopeIds": [] }] },
       "emitCounts": { "QUICK_SEARCH_PAINT": 1 }
      }
     }

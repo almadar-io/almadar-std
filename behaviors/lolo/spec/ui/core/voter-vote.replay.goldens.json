@@ -5,6 +5,7 @@
   "cases": [
     {
       "id": "first-vote-creates-the-row-and-later-votes-update-it",
+      "defaults": ["VoterVote", "VoterVoteRasm"],
       "note": "Played against the replay kernel's own store: the first update answers not-found and the create follows; the next votes update the stored row and never create.",
       "entity": {
         "id": "v",
@@ -31,25 +32,11 @@
               }
             ],
             "exactEmits": [
-              {
-                "event": "VoterVoteRowMissed",
-                "payload": {
-                  "code": "not-found"
-                }
-              },
-              {
-                "event": "VoteCasted"
-              },
-              {
-                "event": "VOTE_SCENE",
-                "payload": {
-                  "scene": {
-                    "phase": "ready",
-                    "direction": "up",
-                    "error": ""
-                  }
-                }
-              }
+             { "event": "VoterVoteRowMissed", "payload": {"error":"VoterVoteRow anonymous:t1 not found","code":"not-found"} },
+             { "event": "VoteCasted", "payload": {"id":"anonymous:t1","targetId":"t1","voterId":"anonymous","direction":"up"} },
+             { "event": "VOTE_SCENE", "payload": {"scene":{"phase":"ready","direction":"up","error":""}} },
+             { "event": "VOTE_RASM_PAINT", "payload": {"n":1} },
+             { "event": "RASM_PAINT", "payload": {"n":1,"id":"vote","z":0,"nodes":[],"texts":[]} }
             ],
             "entity": {
               "direction": "up"

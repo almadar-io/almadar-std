@@ -4,56 +4,312 @@
  "cases": [
   {
    "id": "mounting announces a loading scene",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
-   "steps": [
-    { "from": "browsing", "event": "INIT", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "" } } }] } }
-   ]
-  },
-  {
-   "id": "loaded suggestions are announced newest first with the page count",
-   "config": { "pageSize": 2 },
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": ["s1"] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
     {
      "from": "browsing",
-     "event": "SuggestionsLoaded",
-     "payload": { "totalCount": 3, "data": [
-      { "id": "s1", "ownerId": "u1", "kind": "tip", "title": "Older", "status": "accepted", "createdAt": "2026-01-01T00:00:00Z" },
-      { "id": "s2", "ownerId": "u1", "kind": "tip", "title": "Newer", "status": "dismissed", "createdAt": "2026-01-02T00:00:00Z" }
-     ] },
-     "expect": { "exactEmits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "ready", "pages": 2, "page": 1, "expanded": ["s1"], "error": "", "rows": [
-      { "id": "s2", "ownerId": "u1", "kind": "tip", "title": "Newer", "status": "dismissed", "createdAt": "2026-01-02T00:00:00Z" },
-      { "id": "s1", "ownerId": "u1", "kind": "tip", "title": "Older", "status": "accepted", "createdAt": "2026-01-01T00:00:00Z" }
-     ] } } }] }
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "loading",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": ""
+         }
+        }
+       }
+      ]
+     }
     }
    ]
   },
   {
-   "id": "a failed load announces a failed scene with the error",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "id": "loaded suggestions are announced newest first with the page count",
+   "config": {
+    "pageSize": 2
+   },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": [
+     "s1"
+    ]
+   },
    "steps": [
-    { "from": "browsing", "event": "SuggestionsLoadFailed", "payload": { "error": "offline" }, "expect": { "exactEmits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "offline" } } }] } }
+    {
+     "from": "browsing",
+     "event": "SuggestionsLoaded",
+     "payload": {
+      "totalCount": 3,
+      "data": [
+       {
+        "id": "s1",
+        "ownerId": "u1",
+        "kind": "tip",
+        "title": "Older",
+        "status": "accepted",
+        "createdAt": "2026-01-01T00:00:00Z"
+       },
+       {
+        "id": "s2",
+        "ownerId": "u1",
+        "kind": "tip",
+        "title": "Newer",
+        "status": "dismissed",
+        "createdAt": "2026-01-02T00:00:00Z"
+       }
+      ]
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "ready",
+          "rows": [
+           {
+            "id": "s2",
+            "ownerId": "u1",
+            "kind": "tip",
+            "title": "Newer",
+            "status": "dismissed",
+            "createdAt": "2026-01-02T00:00:00Z"
+           },
+           {
+            "id": "s1",
+            "ownerId": "u1",
+            "kind": "tip",
+            "title": "Older",
+            "status": "accepted",
+            "createdAt": "2026-01-01T00:00:00Z"
+           }
+          ],
+          "pages": 2,
+          "page": 1,
+          "expanded": [
+           "s1"
+          ],
+          "error": ""
+         }
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "suggestionHistoryState",
+         "kind": "hidden"
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "suggestionHistory",
+         "rows": [
+          {
+           "id": "s2",
+           "title": "Newer",
+           "subtitle": "",
+           "mark": "dismissed",
+           "trailing": "",
+           "selected": false
+          },
+          {
+           "id": "s1",
+           "title": "Older",
+           "subtitle": "",
+           "mark": "accepted",
+           "trailing": "",
+           "selected": false
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentSuggestionHistory",
+    "AgentSuggestionHistoryRasm"
+   ]
+  },
+  {
+   "id": "a failed load announces a failed scene with the error",
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "SuggestionsLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "failed",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": "offline"
+         }
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "suggestionHistoryState",
+         "kind": "error",
+         "body": "offline"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentSuggestionHistory",
+    "AgentSuggestionHistoryRasm"
    ]
   },
   {
    "id": "control: a successful load announces no failed scene",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SuggestionsLoaded", "payload": { "totalCount": 0, "data": [] }, "expect": { "emits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "ready", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "" } } }], "neverEmits": [] } }
+    {
+     "from": "browsing",
+     "event": "SuggestionsLoaded",
+     "payload": {
+      "totalCount": 0,
+      "data": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "ready",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": []
+     }
+    }
    ]
   },
   {
    "id": "picking a suggestion with an href opens it and navigates",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SUGGESTION_PICK", "payload": { "id": "s1", "row": { "id": "s1", "ownerId": "u1", "kind": "tip", "href": "/paths/p1" } }, "expect": { "fired": true, "effects": [{ "type": "navigate" }], "emits": [{ "event": "SUGGESTION_OPENED", "payload": { "id": "s1", "href": "/paths/p1" } }] } }
+    {
+     "from": "browsing",
+     "event": "SUGGESTION_PICK",
+     "payload": {
+      "id": "s1",
+      "row": {
+       "id": "s1",
+       "ownerId": "u1",
+       "kind": "tip",
+       "href": "/paths/p1"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "navigate"
+       }
+      ],
+      "emits": [
+       {
+        "event": "SUGGESTION_OPENED",
+        "payload": {
+         "id": "s1",
+         "href": "/paths/p1"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: picking a suggestion with no href opens it without navigating",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SUGGESTION_PICK", "payload": { "id": "s1", "row": { "id": "s1", "ownerId": "u1", "kind": "tip", "action": "open-path" } }, "expect": { "fired": true, "neverEffects": ["navigate"], "emits": [{ "event": "SUGGESTION_OPENED", "payload": { "id": "s1", "action": "open-path" } }] } }
+    {
+     "from": "browsing",
+     "event": "SUGGESTION_PICK",
+     "payload": {
+      "id": "s1",
+      "row": {
+       "id": "s1",
+       "ownerId": "u1",
+       "kind": "tip",
+       "action": "open-path"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEffects": [
+       "navigate"
+      ],
+      "emits": [
+       {
+        "event": "SUGGESTION_OPENED",
+        "payload": {
+         "id": "s1",
+         "action": "open-path"
+        }
+       }
+      ]
+     }
+    }
    ]
   }
  ]

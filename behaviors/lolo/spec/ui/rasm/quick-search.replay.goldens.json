@@ -10,7 +10,7 @@
     {
      "from": "ready",
      "event": "QUICK_SEARCH_SCENE",
-     "payload": { "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [
+     "payload": { "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "scopeActive": false, "scopeKind": "", "scopeLabel": "", "routeQuery": "", "suggestions": [
       { "value": "/clients/c1", "label": "Acme", "kind": "clients", "badge": "Client", "badgeVariant": "neutral", "description": "Billing" }
      ] } },
      "expect": {
@@ -32,7 +32,7 @@
     {
      "from": "ready",
      "event": "QUICK_SEARCH_SCENE",
-     "payload": { "scene": { "enabled": true, "query": "  ", "resultsValue": "/search/", "suggestions": [] } },
+     "payload": { "scene": { "enabled": true, "query": "  ", "resultsValue": "/search/", "scopeActive": false, "scopeKind": "", "scopeLabel": "", "routeQuery": "", "suggestions": [] } },
      "expect": { "exactEmits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "quickSearchList", "rows": [] } }] }
     }
    ]
@@ -44,20 +44,27 @@
     {
      "from": "ready",
      "event": "QUICK_SEARCH_SCENE",
-     "payload": { "scene": { "enabled": false, "query": "", "resultsValue": "", "suggestions": [] } },
+     "payload": { "scene": { "enabled": false, "query": "", "resultsValue": "", "scopeActive": false, "scopeKind": "", "scopeLabel": "", "routeQuery": "", "suggestions": [] } },
      "expect": { "exactEmits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "quickSearchList", "rows": [] } }] }
     }
    ]
   },
   {
    "id": "the field's edited text is handed to the model as a typed press",
+   "defaults": ["QuickSearchModel","QuickSearch"],
    "entity": { "id": "r" },
    "steps": [
     {
      "from": "ready",
      "event": "BUFFER_EDITED",
      "payload": { "editorId": "quickSearchField", "text": "acm" },
-     "expect": { "fired": true, "entity": { "text": "acm" }, "exactEmits": [{ "event": "QUICK_SEARCH_TYPED_PRESSED", "payload": { "searchTerm": "acm" } }] }
+     "expect": { "fired": true, "entity": { "text": "acm" }, "exactEmits": [
+      { "event": "QUICK_SEARCH_TYPED_PRESSED", "payload": {"searchTerm":"acm"} },
+      { "event": "QUICK_SEARCH_LOAD", "payload": {"searchTerm":""} },
+      { "event": "QUICK_SEARCH_PAINT", "payload": {} },
+      { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"acm","resultsValue":"/search/acm","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[]}} },
+      { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/acm","title":"acm","subtitle":"","mark":"","trailing":"","selected":false}]} }
+     ] }
     }
    ]
   },
@@ -111,7 +118,7 @@
   },
   {
    "id": "a pressed record row is handed over as a pick press with its label",
-   "entity": { "id": "r", "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [
+   "entity": { "id": "r", "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "scopeActive": false, "scopeKind": "", "scopeLabel": "", "routeQuery": "", "suggestions": [
     { "value": "/clients/c1", "label": "Acme", "badge": "Client", "badgeVariant": "neutral", "description": "" }
    ] } },
    "steps": [
@@ -125,7 +132,7 @@
   },
   {
    "id": "control: the results row is handed over with an empty label",
-   "entity": { "id": "r", "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [] } },
+   "entity": { "id": "r", "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "scopeActive": false, "scopeKind": "", "scopeLabel": "", "routeQuery": "", "suggestions": [] } },
    "steps": [
     {
      "from": "ready",

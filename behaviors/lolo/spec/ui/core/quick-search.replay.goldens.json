@@ -144,6 +144,7 @@
   },
   {
    "id": "rows-of-one-kind-are-held-with-their-address-and-kind",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "steps": [
     {
      "trait": "QuickSearchModel",
@@ -176,7 +177,8 @@
          "label": "Acme",
          "description": "Client",
          "detail": "",
-         "tone": "neutral"
+         "tone": "neutral",
+         "scopeIds": []
         }
        ]
       }
@@ -186,6 +188,7 @@
   },
   {
    "id": "rows-of-a-second-kind-merge-with-the-first",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "steps": [
     {
      "trait": "QuickSearchModel",
@@ -235,7 +238,8 @@
          "label": "Acme site",
          "description": "Project",
          "detail": "",
-         "tone": "info"
+         "tone": "info",
+         "scopeIds": []
         }
        ]
       }
@@ -245,6 +249,7 @@
   },
   {
    "id": "typing-suggests-results-first-then-matching-records-with-their-kind",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "config": {
     "resultsPath": "/search"
    },
@@ -287,34 +292,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       {
-        "event": "QUICK_SEARCH_SCENE",
-        "payload": {
-         "scene": {
-          "enabled": true,
-          "query": "acm",
-          "resultsValue": "/search/acm",
-          "suggestions": [
-           {
-            "value": "/clients/c1",
-            "label": "Acme",
-            "kind": "clients",
-            "badge": "Client",
-            "badgeVariant": "neutral",
-            "description": ""
-           },
-           {
-            "value": "/projects/p1",
-            "label": "Acme site",
-            "kind": "projects",
-            "badge": "Project",
-            "badgeVariant": "neutral",
-            "description": ""
-           }
-          ]
-         }
-        }
-       }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"acm","resultsValue":"/search/acm","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[{"value":"/clients/c1","label":"Acme","kind":"clients","badge":"Client","badgeVariant":"neutral","description":""},{"value":"/projects/p1","label":"Acme site","kind":"projects","badge":"Project","badgeVariant":"neutral","description":""}]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/acm","title":"acm","subtitle":"","mark":"","trailing":"","selected":false},{"id":"/clients/c1","title":"Acme","subtitle":"","mark":"","trailing":"Client","selected":false},{"id":"/projects/p1","title":"Acme site","subtitle":"","mark":"","trailing":"Project","selected":false}]} }
       ]
      }
     }
@@ -374,6 +353,7 @@
   },
   {
    "id": "control-a-typed-event-never-navigates",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "steps": [
     {
      "trait": "QuickSearchModel",
@@ -395,21 +375,9 @@
        "query": "acme"
       },
       "exactEmits": [
-       {
-        "event": "QUICK_SEARCH_PAINT",
-        "payload": {}
-       },
-       {
-        "event": "QUICK_SEARCH_SCENE",
-        "payload": {
-         "scene": {
-          "enabled": true,
-          "query": "acme",
-          "resultsValue": "/search/acme",
-          "suggestions": []
-         }
-        }
-       }
+       { "event": "QUICK_SEARCH_PAINT", "payload": {} },
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"acme","resultsValue":"/search/acme","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/acme","title":"acme","subtitle":"","mark":"","trailing":"","selected":false}]} }
       ]
      }
     }
@@ -417,6 +385,7 @@
   },
   {
    "id": "control-an-empty-query-suggests-nothing",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "steps": [
     {
      "trait": "QuickSearchModel",
@@ -440,17 +409,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       {
-        "event": "QUICK_SEARCH_SCENE",
-        "payload": {
-         "scene": {
-          "enabled": true,
-          "query": "  ",
-          "resultsValue": "/search/",
-          "suggestions": []
-         }
-        }
-       }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"  ","resultsValue":"/search/","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[]} }
       ]
      }
     }
@@ -551,6 +511,7 @@
   },
   {
    "id": "a-row-detail-is-the-second-line-under-its-label",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "steps": [
     {
      "trait": "QuickSearchModel",
@@ -585,7 +546,8 @@
          "label": "Lexing",
          "description": "Concept",
          "detail": "Compiler Design",
-         "tone": "primary"
+         "tone": "primary",
+         "scopeIds": []
         }
        ]
       }
@@ -595,6 +557,7 @@
   },
   {
    "id": "a-kind-named-in-kind-labels-shows-that-tag-and-its-detail-line",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "config": {
     "resultsPath": "/search"
    },
@@ -629,34 +592,8 @@
      "expect": {
       "fired": true,
       "exactEmits": [
-       {
-        "event": "QUICK_SEARCH_SCENE",
-        "payload": {
-         "scene": {
-          "enabled": true,
-          "query": "lex",
-          "resultsValue": "/search/lex",
-          "suggestions": [
-           {
-            "value": "/paths/g1/concepts/TGV4aW5n",
-            "label": "Lexing",
-            "kind": "concepts",
-            "badge": "Concept",
-            "badgeVariant": "primary",
-            "description": "Compiler Design"
-           },
-           {
-            "value": "/paths/g2",
-            "label": "Lexers in Rust",
-            "kind": "paths",
-            "badge": "Path",
-            "badgeVariant": "neutral",
-            "description": ""
-           }
-          ]
-         }
-        }
-       }
+       { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"lex","resultsValue":"/search/lex","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[{"value":"/paths/g1/concepts/TGV4aW5n","label":"Lexing","kind":"concepts","badge":"Concept","badgeVariant":"primary","description":"Compiler Design"},{"value":"/paths/g2","label":"Lexers in Rust","kind":"paths","badge":"Path","badgeVariant":"neutral","description":""}]}} },
+       { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/lex","title":"lex","subtitle":"","mark":"","trailing":"","selected":false},{"id":"/paths/g1/concepts/TGV4aW5n","title":"Lexing","subtitle":"Compiler Design","mark":"","trailing":"Concept","selected":false},{"id":"/paths/g2","title":"Lexers in Rust","subtitle":"","mark":"","trailing":"Path","selected":false}]} }
       ]
      }
     }
@@ -750,6 +687,7 @@
   },
   {
    "id": "ask-each-query-holds-rows-that-answer-the-current-text",
+   "defaults": ["QuickSearch","QuickSearchRasm"],
    "config": {
     "askEachQuery": true
    },
@@ -786,7 +724,8 @@
          "label": "Acme",
          "description": "Client",
          "detail": "",
-         "tone": "neutral"
+         "tone": "neutral",
+         "scopeIds": []
         }
        ]
       },
