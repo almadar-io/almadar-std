@@ -19416,8 +19416,8 @@
       ]
     },
     {
-      "id": "a-deferring-asks-completion-is-a-later-dispatch-not-part-of-the-asking-run",
-      "note": "EXEC-QUEUE-10: a host-less guest answers a keyed, routed os/recv (a deferring op; the step marks it `defers`) in its own step with a completion emit; the .lolo kernel posts it to the asking row's mail instead of running it in the asking run, so the run ends with nothing queued.",
+      "id": "an-answered-completion-of-a-deferring-ask-runs-inside-the-asking-run",
+      "note": "EXEC-QUEUE-10: an ask defers only when a host with a completion sink takes it. A completion the step already answered (a host-less guest answers in place) runs inside the asking run as on native, so nothing is mailed. The run goes on to step the completion (KERNEL_NEXT); this fixture opens no guest, so that next step is refused.",
       "steps": [
         {
           "trait": "KernelDispatch",
@@ -19513,22 +19513,16 @@
             "fired": true,
             "state": "ready",
             "neverEmits": [
-              "KERNEL_FAILED"
-            ],
-            "emits": [
-              {
-                "event": "KERNEL_QUEUED",
-                "payload": {
-                  "owner": "Fetcher#r1",
-                  "kind": "completion",
-                  "seq": 0,
-                  "key": "load"
-                }
-              }
+              "KERNEL_QUEUED"
             ],
             "entity": {
-              "mailSeq": 1
-            }
+              "mailSeq": 0
+            },
+            "emits": [
+              {
+                "event": "KERNEL_NEXT"
+              }
+            ]
           }
         }
       ]
@@ -19825,9 +19819,6 @@
           "expect": {
             "fired": true,
             "state": "ready",
-            "neverEmits": [
-              "KERNEL_FAILED"
-            ],
             "neverEmits": [
               "KERNEL_QUEUED"
             ],
