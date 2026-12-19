@@ -19534,6 +19534,202 @@
       ]
     },
     {
+      "id": "a-completion-runs-send-to-another-owner-is-posted-to-its-mail",
+      "note": "EXEC-CONC-11: no viewer waits on a completion run's cascade, so its send to another owner is a message of that owner's mail (run after the sender's dispatch ends), not a delivery on the sender's worklist.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "done",
+                "delivered": true,
+                "emits": [
+                  {
+                    "event": "HEARD",
+                    "payload": {}
+                  }
+                ],
+                "effects": []
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "scheduling": true,
+            "mailKind": "completion",
+            "owners": {
+              "Hook": "shared",
+              "Mine": "session"
+            },
+            "routes": [
+              {
+                "trait": "Mine",
+                "event": "HEARD",
+                "trigger": "HEARD",
+                "at": 0,
+                "sourceKind": "any",
+                "sourceOrbital": "",
+                "sourceTrait": "",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
+              }
+            ],
+            "last": {
+              "q": [
+                {
+                  "trait": "Hook",
+                  "event": "WAKE",
+                  "payload": {},
+                  "seen": {},
+                  "at": -1,
+                  "seed": true,
+                  "row": "",
+                  "completion": true,
+                  "src": "",
+                  "session": "s1"
+                }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_QUEUED",
+                "payload": {
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "seq": 0
+                }
+              }
+            ],
+            "entity": {
+              "mailSeq": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-viewer-waited-runs-send-stays-in-the-run",
+      "note": "EXEC-CONC-1a: a run a viewer waits on (no completion or tick) keeps its send to another owner on the run's worklist; nothing is posted to mail.",
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "done",
+                "delivered": true,
+                "emits": [
+                  {
+                    "event": "HEARD",
+                    "payload": {}
+                  }
+                ],
+                "effects": []
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "runs": 3,
+            "owners": {
+              "Hook": "shared",
+              "Mine": "session"
+            },
+            "routes": [
+              {
+                "trait": "Mine",
+                "event": "HEARD",
+                "trigger": "HEARD",
+                "at": 0,
+                "sourceKind": "any",
+                "sourceOrbital": "",
+                "sourceTrait": "",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
+              }
+            ],
+            "last": {
+              "q": [
+                {
+                  "trait": "Hook",
+                  "event": "WAKE",
+                  "payload": {},
+                  "seen": {},
+                  "at": -1,
+                  "seed": true,
+                  "row": "",
+                  "completion": false,
+                  "src": "",
+                  "session": "s1"
+                }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_QUEUED"
+            ],
+            "entity": {
+              "mailSeq": 0
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "control-a-row-ask-on-a-hostless-guest-still-answers-inline",
       "note": "EXEC-QUEUE-10 changes nothing for an answer that is no deferring ask: a completion emit with no deferring os effect behind it runs inside the asking run and posts no mail.",
       "steps": [

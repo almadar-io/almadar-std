@@ -104,6 +104,7 @@ orbital KernelDispatchOrbital {
     legKey : string! = ""
     legSession : string! = ""
     legAsker : string! = ""
+    legDetached : boolean! @description "The leg in flight is a completion or a tick: no viewer waits on its cascade (EXEC-CONC-11), so its sends to another owner are posted to that owner's mail." = false
     ended : [string]! @description "Sessions that ended (KERNEL_SESSION_END): a tick or completion naming one is dropped." = []
     live : [string]! @description "Client sessions a request set up (a mount, or a lone INIT, LOAD or $MOUNT): any other request to a session is refused SESSION_ENDED (EXEC-DIST-9)." = []
     ending : [string]! @description "Sessions whose end was asked for while a run was in flight or a run of theirs was open: each ends once no run holds it (EXEC-DIST-9)." = []
@@ -331,6 +332,7 @@ orbital KernelDispatchOrbital {
         (set @entity.legKey (default ?run.key ""))
         (set @entity.legSession (default ?run.session ""))
         (set @entity.legAsker (default ?run.asker ""))
+        (set @entity.legDetached (or (= ?run.kind "completion") (= ?run.kind "tick")))
         (set @entity.states (object/merge @entity.states ?states))
         (emit KERNEL_RUN {
           items: (if (= ?run.kind "mount")
@@ -747,6 +749,11 @@ orbital KernelDispatchOrbital {
                               (postpone : boolean (and @r.delivered (not @r.fired) (not (array/includes @entity.host @it.trait)) (not (default @r.keyRequired false)) (= (default @r.rejected "") "") (not @rowsHere) (>= @it.at 0) (not @it.completion) (!= @it.src "") (!= @it.src @it.trait) (not (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
                               (held : [KItem] (object/get @entity.postponed @slot []))
                               (sentOn : boolean (and (not (default @r.keyRequired false)) (= (default @r.rejected "") "")))
+                              ;; EXEC-CONC-11: no viewer waits on a completion's or a tick's cascade, so its send to another owner is that owner's own message
+                              (posted : [KItem] (if (or (and @entity.scheduling (= @entity.mailKind "completion")) (and (!= @entity.leg "") @entity.legDetached))
+                                  (array/filter @keptSends (fn x (!= (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session "")))) @sender)))
+                                  []))
+                              (postTo : [string] (array/unique (array/map @posted (fn x (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session ""))))))))
               ;; EXEC-CONC-1a: a keyed boot delivery resolving its row while other keyed boot deliveries wait leaves each of them as a child run, then the rest as one run
               (siblings : [KItem] (if (and (default @r.keyRequired false) (not @it.seed) (not @it.completion) (array/includes @entity.wide @it.trait))
                                     (array/filter @rest (fn x (and (not @x.seed) (not @x.completion) (= @x.row "") (>= @x.at 0) (array/includes @entity.wide @x.trait)
@@ -779,7 +786,7 @@ orbital KernelDispatchOrbital {
                                                                                          (or (= (object/get @rt "sourceKind") "any")
                                                                                              (and (= (object/get @rt "sourceTrait") @it.src) (= (object/get @rt "sourceOrbital") (object/get @entity.orbitals @it.src "")))))))
                                          (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: (default @r.deliveryRejected {}), seen: (default @r.deliveryRejected {}), at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.src, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))
-                               (let ((fanned : [KItem] (array/concat (if @lifecycle (array/filter @acc.held (fn h (= @h.trait @it.trait))) []) @released @keptSends @rejectFan @refuseFan)))
+                               (let ((fanned : [KItem] (array/concat (if @lifecycle (array/filter @acc.held (fn h (= @h.trait @it.trait))) []) @released (array/filter @keptSends (fn x (not (array/includes @posted @x)))) @rejectFan @refuseFan)))
                                (let ((dropRow : boolean (and (default @r.quiet false) (!= @it.row "") (not @postpone) (= (array/len @held) 0)
                                                              (not (array/some (array/concat @own @rest @fanned @acc.later @acc.held) (fn x (and (= @x.trait @it.trait) (= @x.row @it.row))))))))
                                 { q: (let ((q0 : [KItem] (if (!= (default @r.rejected "") "") []
@@ -825,6 +832,12 @@ orbital KernelDispatchOrbital {
                               (set @entity.mail (array/append @entity.mail { seq: @entity.mailSeq, owner: @sender, kind: "completion", key: (default (array/first @deferKeys) ""), items: @deferred }))
                               (emit KERNEL_QUEUED { owner: @sender, kind: "completion", seq: @entity.mailSeq, key: (default (array/first @deferKeys) "") })
                               (set @entity.mailSeq (+ @entity.mailSeq 1))))
+                          (when (> (array/len @postTo) 0)
+                            (do
+                              (set @entity.mail (array/reduce @postTo @entity.mail (fn (m o) (array/append @m { seq: (+ @entity.mailSeq (- (array/len @m) (array/len @entity.mail))), owner: @o, kind: "dispatch",
+                                items: (array/filter @posted (fn x (= @o (if (and (= (object/get @entity.owners @x.trait "session") "row") (!= @x.row "")) (str/concat @x.trait "#" @x.row) (if (or (= (default @x.session "") "") (= (object/get @entity.owners @x.trait "session") "shared") (array/includes @entity.wide @x.trait)) "program" (str/concat "session:" (default @x.session ""))))))) }))))
+                              (emit KERNEL_QUEUED { owner: (default (array/first @postTo) ""), kind: "dispatch", seq: @entity.mailSeq })
+                              (set @entity.mailSeq (+ @entity.mailSeq (array/len @postTo)))))
                           (when @sentOn (set @entity.sendsRefused (+ @entity.sendsRefused (array/len @refusedSends))))
                           (set @entity.postponed (let ((base : Map string [KItem] (if (> (array/len @released) 0) (object/omit @entity.postponed [@slot]) @entity.postponed)))
                             (if @postpone (object/set @base @slot (array/append (if (>= (array/len @held) @config.postponedBound) (array/drop @held 1) @held) @it)) @base)))
