@@ -10,9 +10,13 @@ const TABLE_PATH = join(STD_ROOT, 'canonical-operators.json');
 const OPTIONS_RUST_PATH = resolve(STD_ROOT, '../..', OPERATOR_OPTIONS_RUST_PATH);
 const checkedIn = JSON.parse(readFileSync(TABLE_PATH, 'utf8')) as CanonicalOperatorTable;
 
+function issuedIds(file: CanonicalOperatorTable): Record<string, number> {
+  return Object.fromEntries(Object.entries(file.operators).map(([name, entry]) => [name, entry.opId]));
+}
+
 /** The operators whose entry in `file` is not what the module sources generate from it. */
 function drift(file: CanonicalOperatorTable): string[] {
-  const regenerated = canonicalOperatorTable(file.operators, file.generated);
+  const regenerated = canonicalOperatorTable(file.operators, file.generated, issuedIds(file), file.opIdNext);
   return [...new Set([...Object.keys(regenerated.operators), ...Object.keys(file.operators)])]
     .filter((name) => JSON.stringify(regenerated.operators[name]) !== JSON.stringify(file.operators[name]))
     .sort();
@@ -28,7 +32,7 @@ describe('canonical-operators.json is only ever generated', () => {
   });
 
   it('the whole file, key order included, is the generated text', () => {
-    const regenerated = canonicalOperatorTable(checkedIn.operators, checkedIn.generated);
+    const regenerated = canonicalOperatorTable(checkedIn.operators, checkedIn.generated, issuedIds(checkedIn), checkedIn.opIdNext);
     expect(JSON.stringify(checkedIn, null, 2)).toBe(JSON.stringify(regenerated, null, 2));
   });
 
@@ -42,7 +46,7 @@ describe('canonical-operators.json is only ever generated', () => {
 
 /** The kernel's option readers (K6-3) are generated from the same table by the same script, never edited by hand. */
 describe('operator_options.rs is only ever generated', () => {
-  const generated = operatorOptionsRust(canonicalOperatorTable(checkedIn.operators, checkedIn.generated).operators);
+  const generated = operatorOptionsRust(canonicalOperatorTable(checkedIn.operators, checkedIn.generated, issuedIds(checkedIn), checkedIn.opIdNext).operators);
 
   it('the checked-in Rust readers are the generated text', () => {
     expect(readFileSync(OPTIONS_RUST_PATH, 'utf8')).toBe(generated);

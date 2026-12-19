@@ -69,6 +69,7 @@ export const CATEGORY_META: Record<string, { description: string; target: string
 // ============================================================================
 
 export interface CanonicalOperatorEntry {
+    opId: number;
     category: string;
     minArity: number;
     maxArity: number | null;
@@ -147,6 +148,7 @@ export interface CanonicalOperatorTable {
     description: string;
     generated: string;
     categories: Record<string, { description: string; target: string[] }>;
+    opIdNext: number;
     operators: Record<string, CanonicalOperatorEntry>;
 }
 
@@ -174,11 +176,13 @@ function jsonExampleToLolo(example: string): string | undefined {
 function toCanonicalEntry(
     name: string,
     meta: StdOperatorMeta,
+    opId: number,
     existing?: CanonicalOperatorEntry
 ): CanonicalOperatorEntry {
     const form = operatorVisualForm(name);
     if (!form) throw new Error(`no visual form for ${name}`);
     const entry: CanonicalOperatorEntry = {
+        opId,
         category: meta.category,
         minArity: meta.minArity,
         maxArity: meta.maxArity,
@@ -239,11 +243,22 @@ function toCanonicalEntry(
     return entry;
 }
 
-/** The table the module sources generate, keeping the curated docs fields of `existing` (the table it replaces). */
-export function canonicalOperatorTable(existing: Record<string, CanonicalOperatorEntry>, generated: string): CanonicalOperatorTable {
+/**
+ * The table the module sources generate, keeping the curated docs fields of `existing` (the table it replaces).
+ * An operator keeps its `opId`; a new one takes `opIdNext` and counts up, so ids are append-only and never reused.
+ * `opIdNext` must be above every id ever issued, retired ones included (`opid-lock.json`).
+ */
+export function canonicalOperatorTable(
+    existing: Record<string, CanonicalOperatorEntry>,
+    generated: string,
+    issued: Record<string, number>,
+    opIdNext: number
+): CanonicalOperatorTable {
     const operators: Record<string, CanonicalOperatorEntry> = {};
+    let next = opIdNext;
     for (const name of Object.keys(STD_OPERATORS).sort()) {
-        operators[name] = toCanonicalEntry(name, STD_OPERATORS[name], existing[name]);
+        const opId = issued[name] ?? next++;
+        operators[name] = toCanonicalEntry(name, STD_OPERATORS[name], opId, existing[name]);
     }
     return {
         version: '2.0.0',
@@ -251,6 +266,7 @@ export function canonicalOperatorTable(existing: Record<string, CanonicalOperato
             'Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.',
         generated,
         categories: CATEGORY_META,
+        opIdNext: next,
         operators,
     };
 }

@@ -32,8 +32,24 @@ function readExistingOperators(): Record<string, CanonicalOperatorEntry> {
     }
 }
 
+interface OpIdLock {
+    next: number;
+    ids: Record<string, number>;
+}
+
+const LOCK_OUT = join(STD_ROOT, 'opid-lock.json');
+
+function readLock(): OpIdLock {
+    if (!existsSync(LOCK_OUT)) return { next: 1, ids: {} };
+    return JSON.parse(readFileSync(LOCK_OUT, 'utf8')) as OpIdLock;
+}
+
 function writeCanonicalJson(): number {
-    const schema = canonicalOperatorTable(readExistingOperators(), new Date().toISOString());
+    const lock = readLock();
+    const schema = canonicalOperatorTable(readExistingOperators(), new Date().toISOString(), lock.ids, lock.next);
+    const ids = { ...lock.ids };
+    for (const [name, entry] of Object.entries(schema.operators)) ids[name] = entry.opId;
+    writeFileSync(LOCK_OUT, JSON.stringify({ next: schema.opIdNext, ids }, null, 2) + '\n');
     mkdirSync(dirname(JSON_OUT), { recursive: true });
     writeFileSync(JSON_OUT, JSON.stringify(schema, null, 2) + '\n');
     mkdirSync(dirname(OPTIONS_RUST_OUT), { recursive: true });
