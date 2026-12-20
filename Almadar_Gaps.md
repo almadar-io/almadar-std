@@ -272,7 +272,19 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-772`
+- **G-STD-772** [owner-decision] — A request an agent took and then dropped blocks its person's later requests for as long as the agent keeps calling. std-agent-mcp `AgentDesk` answers `NEXT_REQUEST` with the wait note whenever nothing is queued for the person, also while that person holds a taken request, and `takenGoneAfterMs` counts only silence, so an agent that keeps asking is never gone and the taken request is never released. On review over MCP the reviewer's next Change then waits for ever: seen 2026-12-20 on the erlang box, where the scripted e2e agent took a left-over request, had no plan for it, and got "There is no work for you yet" 1,139 times over 20 minutes after the reviewer pressed Change. The desk cannot tell the same agent asking again from a second agent of the same person (golden `two agents of one person: the request is taken once, the second gets the wait note`), so handing the held request back could let two agents work on it. Options for the owner: (a) a per-connection id from std-mcp-http, so only the holder gets its request back; (b) the held request is handed back to any agent of that person, and the second agent rule goes; (c) the wait note names the held request and offers a tool to give it back. Owner: almadar-std (`agent/atoms/std-agent-mcp.lolo` AgentDesk). Reproduce: put a request, take it with NEXT_REQUEST, call NEXT_REQUEST again with the same identity: the wait note, and `taken` keeps the request. Prevention rung: (3) the e2e journeys (an agent that drops a request).
+  Severity: medium.
+  Root cause: OK2.
+  Evidence: observed.
+  Validate-preventable: no.
+
+- **G-STD-773** [mechanical] — std-mcp-http once answered an MCP call with 500 "inbound-unanswered: ConnMcpHttp handled MCP_POSTED, but it never emitted its answer event and no open call is left that could bring one": the scripted e2e agent's first call, 2.4 s into a run, on the erlang box right after the server restarted (2026-12-20, release 18). Not reproduced; the box logs warnings only, so the arm that took the post is not known. Owner: almadar-std (`connect/atoms/std-mcp-http.lolo` ConnMcpHttp: every arm of MCP_POSTED answers or opens a call). Reproduce: restart the review server, then make one MCP call with a token issued before the restart. Prevention rung: (2) a lint that every arm of an inbound endpoint event answers or opens an ask (EXEC-ENDPOINT).
+  Severity: medium.
+  Root cause: OK2.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
+
+Next code: `G-STD-774`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
