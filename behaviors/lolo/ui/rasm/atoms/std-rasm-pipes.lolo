@@ -1,0 +1,517 @@
+app std-rasm-pipes [
+  version: "0.1.0",
+  description: "std-rasm-pipes — several running machines drawn as water works: one lit 3D scene of glass tanks, brass pipes, iron gates and paddle wheels on the Rasm surface, for seeing how small machines pass events to each other. Each trait named by `pools` is a tank; its states are the marks beside it, in declared order from the bottom, and its water stands at the mark of the state it is in. Each listens wire between two of them is a pipe, and a tank whose entering event is guarded has a gate above it. On RASM_BOOT it reads the page it runs on (program/self mounted), asks a sibling std-graph-layout for the rows (LAYOUT_REQUEST, answered by LAYOUT_READY) and traces only the named traits (EXEC-DIST-14), never itself. A tank that steps and emits a pipe's event sends water down that pipe: it runs on into the next tank when that tank took the event, and stops at the gate, which shudders, when it did not. The page's trace carries no step a clock makes, so a tank that steps on a timer reports it with PIPES_STEP { pool, state, event, pours, gate, tint }, which also says what its gate is set to and which water it holds. A press on a tank or its wheel, or its assistive activation, emits PIPES_PICK { pool }; a press on its gate emits PIPES_GATE { pool }. A tank named by `inlets` has a pipe of its own from above, and a press on it sends water down. `wheels` names tanks drawn as a paddle wheel, which turns in `spinStates` and strains in `stuckStates`. `notes` names a line to show in place of `hint` while a tank is in a given state. Colours are the fill of pipes/water/<tint>, pipes/plate/<gate word>, pipes/brass/idle, pipes/iron/idle, pipes/wood/idle, pipes/glass/idle, pipes/stone/idle, pipes/stone/dark, pipes/stone/light, pipes/canal/idle, pipes/air/idle and pipes/board/idle; text looks are pipes/name/idle, pipes/state/idle, pipes/state/active, pipes/word/idle, pipes/title/idle and pipes/hint/idle. Under reduced motion nothing slides, spins or flows. State, event and trait names are the program's own and are not translated; the works are not mirrored under rtl.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "draw several machines as pipes and tanks, watch events flow between machines, show a guard as a gate"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, role : string? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type LayoutPoint = { x : number!, y : number! }
+type LayoutNode = { id : string!, label : string!, width : number!, height : number! }
+type LayoutEdge = { id : string!, source : string!, target : string!, label : string!, labelWidth : number!, labelHeight : number! }
+type LayoutPlacedNode = { id : string!, label : string!, width : number!, height : number!, x : number!, y : number!, rank : number! }
+type LayoutRoutedEdge = { id : string!, source : string!, target : string!, label : string!, labelWidth : number!, labelHeight : number!, points : [LayoutPoint]!, labelX : number!, labelY : number!, reversed : boolean! }
+type MountedState = { name : string!, isInitial : boolean!, isTerminal : boolean! }
+type MountedTransition = { index : number!, from : [string]!, to : string!, event : string!, guarded : boolean!, emits : [string]! }
+type MountedInstance = { entityId : string!, state : string! }
+type MountedTrait = { trait : string!, instances : [MountedInstance]!, states : [MountedState]!, transitions : [MountedTransition]! }
+type MountedWire = { from : string!, to : string!, event : string!, triggers : string? }
+type MountedPage = { page : string!, traits : [MountedTrait]!, wires : [MountedWire]! }
+type TraceOutcome = { trait : string!, from : string!, to : string!, event : string?, executed : boolean! }
+type TraceDispatch = { seq : number!, outcomes : [TraceOutcome]! }
+type PipesPipe = { id : string!, from : string!, to : string!, event : string!, enters : string!, gated : boolean! }
+type PipesInlet = { pool : string!, event : string!, tint : string! }
+type PipesRun = { ms : number!, passed : boolean!, tint : string! }
+type PipesLevel = { from : number!, to : number!, ms : number! }
+type PipesTurn = { from : string!, ms : number! }
+type PipesProp = { id : string!, url : string!, x : number!, y : number!, z : number!, width : number!, yaw : number! }
+type PipesSpot = { id : string!, rank : number!, x : number!, z : number!, marks : number! }
+type PipesRoute = { id : string!, from : string!, to : string!, event : string!, xa : number!, xb : number!, za : number!, zm : number!, zb : number!, l1 : number!, l2 : number!, l3 : number! }
+type PipesMove = { pool : string!, to : string!, event : string!, pours : [string]! }
+type PipesNote = { pool : string!, state : string!, text : MessageKey! }
+
+orbital RasmPipesOrbital {
+  entity RasmPipesRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The rect RASM_PLACE gave the works, null until placed." = null
+    looks : Map string RasmLook @description "The announced look table." = {}
+    reduced : boolean = false
+    tracing : boolean @description "Whether the trace stream is open." = false
+    reopened : boolean @description "Whether a stream left open by the page before was already closed." = false
+    traits : [MountedTrait] @description "The mounted traits `pools` names, in that order." = []
+    pipes : [PipesPipe] @description "One pipe per listens wire between two tanks." = []
+    spots : [PipesSpot] @description "Where each tank stands in the scene, its centre at depth 0." = []
+    routes : [PipesRoute] @description "Each pipe's run: down from its tank, across, and down into the next." = []
+    tall : number @description "The scene height the works fill, in scene units." = 1
+    wide : number = 1
+    fixed : [node] @description "The wall, the canal and every part that never moves." = []
+    states : Map string string @description "The current state of each tank, by trait name." = {}
+    levels : Map string PipesLevel @description "Each tank's water level, from and to, and when it starts to move." = {}
+    gates : Map string string @description "The word each tank's gate is set to, by trait name." = {}
+    turns : Map string PipesTurn @description "Each gate's last turn: the word it left and when." = {}
+    tints : Map string string @description "The water look each tank holds, by trait name." = {}
+    runs : Map string PipesRun @description "The last slug of water in each pipe, by pipe id." = {}
+    hovered : string = ""
+    error : string = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPipes -> RasmPipesRun [client] {
+    initial: reading
+
+    state reading {
+      INIT -> reading
+      RASM_BOOT -> reading
+        (if @entity.tracing (cancel-call @config.id) null)
+        (set @entity.tracing false)
+        (program/self { mounted: true, emit: { success: PIPES_MOUNTED, failure: PIPES_FAILED } })
+      PIPES_MOUNTED -> laying
+        (set @entity.traits (array/map (array/filter @config.pools (fn p (array/some ?result.traits (fn t (= @t.trait @p))))) (fn p (default (array/find ?result.traits (fn t (= @t.trait @p))) { trait: @p, instances: [], states: [], transitions: [] }))))
+        (set @entity.pipes (array/concat (array/map (array/filter ?result.wires (fn w (and (array/includes @config.pools @w.from) (array/includes @config.pools @w.to) (not (array/includes @config.quiet @w.event))))) (fn w
+          (let ((enters (default @w.triggers @w.event)) (target (array/find ?result.traits (fn t (= @t.trait @w.to)))))
+            { id: (str/concat @w.from "." @w.event "." @w.to), from: @w.from, to: @w.to, event: @w.event, enters: @enters,
+              gated: (if (= @target null) false (array/some @target.transitions (fn x (and (= @x.event @enters) @x.guarded)))) })))
+          (array/map (array/filter @config.inlets (fn i (array/includes @config.pools @i.pool))) (fn i
+            { id: (str/concat "inlet-" @i.pool), from: "", to: @i.pool, event: "", enters: @i.event,
+              gated: (array/some ?result.traits (fn t (and (= @t.trait @i.pool) (array/some @t.transitions (fn x (and (= @x.event @i.event) @x.guarded)))))) }))))
+        (set @entity.states (array/reduce @entity.traits {} (fn (acc t)
+          (let ((live (array/nth @t.instances 0)) (start (array/find @t.states (fn s @s.isInitial))))
+            (object/set @acc @t.trait (if (!= @live null) @live.state (if (= @start null) "" @start.name)))))))
+        (set @entity.runs {})
+        (when (> (array/len @entity.traits) 0)
+          (do
+            (emit LAYOUT_REQUEST {
+              nodes: (array/map @entity.traits (fn t { id: @t.trait, label: @t.trait, width: 120, height: 120 })),
+              edges: (array/map (array/filter @entity.pipes (fn p (!= @p.from ""))) (fn p { id: @p.id, source: @p.from, target: @p.to, label: @p.event, labelWidth: 1, labelHeight: 1 })) })))
+      PIPES_FAILED -> reading
+        (set @entity.error ?error)
+      RASM_THEME -> reading
+        (set @entity.looks ?looks)
+      RASM_MOTION -> reading
+        (set @entity.reduced ?reduced)
+      RASM_PLACE -> reading when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+      PIPES_STEP -> reading
+        (set @entity.gates (object/set @entity.gates ?pool ?gate))
+        (set @entity.tints (object/set @entity.tints ?pool ?tint))
+    }
+
+    state laying {
+      INIT -> reading
+      LAYOUT_READY -> showing
+        (let ((last (array/reduce ?nodes 0 (fn (acc n) (math/max @acc @n.rank)))) (step (+ @config.tankTall @config.drop)))
+          (let ((spots : [PipesSpot] (array/map ?nodes (fn n (let ((row (array/filter ?nodes (fn m (= @m.rank @n.rank))))) (let ((at (array/len (array/filter @row (fn m (< @m.x @n.x))))))
+                  { id: @n.id, rank: @n.rank, x: (* @config.spread (- @at (/ (- (array/len @row) 1) 2))), z: (* @step (- (/ @last 2) @n.rank)), marks: (math/max 1 (array/len (object/get (default (array/find @entity.traits (fn t (= @t.trait @n.id))) { trait: @n.id, instances: [], states: [], transitions: [] }) "states"))) }))))))
+            (do
+              (set @entity.spots @spots)
+              (set @entity.tall (+ (* @step @last) @config.tankTall))
+              (set @entity.wide (+ (* 2 (array/reduce @spots 0 (fn (acc p) (math/max @acc (math/abs @p.x))))) (* 2 @config.tankRadius)))
+              (set @entity.levels (array/reduce @spots {} (fn (acc p) (let ((t (default (array/find @entity.traits (fn t (= @t.trait @p.id))) { trait: @p.id, instances: [], states: [], transitions: [] })))
+                (let ((l (let ((at (default (/ (math/max 0 (array/findIndex @t.states (fn x (= @x.name (default (object/get @entity.states @p.id null) ""))))) (math/max 1 (- @p.marks 1))) 0))) (* @config.tankTall (+ 0.07 (* 0.8 (if (array/includes @config.topFirst @p.id) (- 1 @at) @at))))))) (object/set @acc @p.id { from: @l, to: @l, ms: 0 }))))))
+              (set @entity.routes (array/map @entity.pipes (fn p
+                (let ((none : PipesSpot { id: "", rank: 0, x: 0, z: 0, marks: 1 }))
+                  (let ((a (default (array/find @spots (fn q (= @q.id @p.from))) @none)) (b (default (array/find @spots (fn q (= @q.id @p.to))) @none)))
+                    (let ((zb (+ @b.z (/ @config.tankTall 2))) (inlet (= @p.from "")))
+                      (let ((zm (+ @zb (* @config.drop 0.66))) (za (if @inlet (+ @zb 4) (- @a.z (/ @config.tankTall 2)))) (xa (if @inlet @b.x @a.x)))
+                        { id: @p.id, from: @p.from, to: @p.to, event: @p.event, xa: @xa, xb: @b.x, za: @za, zm: @zm, zb: @zb, l1: (- @za @zm), l2: (math/abs (- @b.x @xa)), l3: (- @zm @zb) })))))))
+              (emit PIPES_BUILD { }))))
+      LAYOUT_REJECTED -> laying
+        (set @entity.error ?reason)
+      PIPES_FAILED -> laying
+        (set @entity.error ?error)
+      RASM_THEME -> laying
+        (set @entity.looks ?looks)
+      RASM_MOTION -> laying
+        (set @entity.reduced ?reduced)
+      RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+      PIPES_STEP -> laying
+        (set @entity.gates (object/set @entity.gates ?pool ?gate))
+        (set @entity.tints (object/set @entity.tints ?pool ?tint))
+    }
+
+    state showing {
+      INIT -> reading
+      RASM_THEME -> showing
+        (set @entity.looks ?looks)
+        (emit PIPES_BUILD { })
+      RASM_MOTION -> showing
+        (set @entity.reduced ?reduced)
+      RASM_PLACE -> showing when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      PIPES_WATCH -> showing when (not @entity.tracing)
+        (set @entity.tracing true)
+        (program/live { kind: "trace", traits: (array/map @entity.traits (fn t @t.trait)) } { key: @config.id, emit: { onMessage: PIPES_TRACED, failure: PIPES_FAILED } })
+      PIPES_WATCH -> showing when @entity.tracing
+      ;; The page before this one can leave its stream open under the same key: close it once, and the next watch opens ours.
+      PIPES_FAILED -> showing when (and @entity.tracing (not @entity.reopened))
+        (set @entity.reopened true)
+        (cancel-call @config.id)
+        (set @entity.tracing false)
+      PIPES_FAILED -> showing when (not (and @entity.tracing (not @entity.reopened)))
+        (set @entity.error ?error)
+      PIPES_STEP -> showing
+        (if (!= (default (object/get @entity.gates ?pool null) ?gate) ?gate) (set @entity.turns (object/set @entity.turns ?pool { from: (default (object/get @entity.gates ?pool null) ""), ms: (time/epoch-ms @now) })) null)
+        (set @entity.gates (object/set @entity.gates ?pool ?gate))
+        (set @entity.tints (object/set @entity.tints ?pool ?tint))
+        (emit PIPES_MOVED { moves: [{ pool: ?pool, to: ?state, event: ?event, pours: ?pours }] })
+      PIPES_TRACED -> showing when (!= ?dispatch null)
+        (emit PIPES_MOVED { moves: (array/map (array/filter (object/get (default ?dispatch { seq: 0, outcomes: [] }) "outcomes") (fn o (and @o.executed (array/includes @config.pools @o.trait)))) (fn o
+          { pool: @o.trait, to: @o.to, event: (default @o.event ""), pours: (let ((t (array/find @entity.traits (fn t (= @t.trait @o.trait))))) (if (= @t null) [] (array/flatten (array/map (array/filter @t.transitions (fn x (and (= @x.event (default @o.event "")) (array/includes @x.from @o.from) (= @x.to @o.to)))) (fn x @x.emits))))) })) })
+      PIPES_TRACED -> showing when (= ?dispatch null)
+      PIPES_MOVED -> showing
+        (let ((moves : [PipesMove] ?moves) (at (time/epoch-ms @now)))
+          (do
+            (set @entity.runs (array/reduce @moves @entity.runs (fn (acc m)
+              (let ((newest (array/reduce @entity.pipes 0 (fn (big p) (if (= @p.to @m.pool) (math/max @big (object/get (default (object/get @acc @p.id null) { ms: 0, passed: true, tint: "" }) "ms")) @big)))))
+                (array/reduce @entity.pipes @acc (fn (held p)
+                  (let ((run (object/get @held @p.id null)))
+                    (if (and (= @p.from @m.pool) (array/includes @m.pours @p.event)) (object/set @held @p.id { ms: @at, passed: false, tint: (default (object/get @entity.tints @p.from null) "idle") })
+                      (if (and (= @p.to @m.pool) (= @p.enters @m.event) (!= @run null) (= (object/get (default @run { ms: 0, passed: true, tint: "" }) "ms") @newest)) (object/set @held @p.id { ms: @newest, passed: true, tint: (object/get (default @run { ms: 0, passed: true, tint: "idle" }) "tint") }) @held)))))))))
+            (set @entity.levels (array/reduce @moves @entity.levels (fn (acc m)
+              (let ((t (default (array/find @entity.traits (fn t (= @t.trait @m.pool))) { trait: @m.pool, instances: [], states: [], transitions: [] })) (was (default (object/get @acc @m.pool null) { from: 0, to: 0, ms: 0 })))
+                (let ((l (let ((step (default (/ (math/max 0 (array/findIndex @t.states (fn x (= @x.name @m.to)))) (math/max 1 (- (array/len @t.states) 1))) 0))) (* @config.tankTall (+ 0.07 (* 0.8 (if (array/includes @config.topFirst @m.pool) (- 1 @step) @step)))))))
+                  (if (= @l @was.to) @acc (object/set @acc @m.pool { from: @was.to, to: @l, ms: (+ @at (if (array/some @entity.pipes (fn p (and (= @p.to @m.pool) (= @p.enters @m.event)))) @config.runMs 0)) })))))))
+            (set @entity.states (array/reduce @moves @entity.states (fn (acc m) (object/set @acc @m.pool @m.to))))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-pool-")) (str/endsWith ?id ":gate"))
+        (emit PIPES_GATE { pool: (str/replace (str/replace ?id (str/concat @config.id "-pool-") "") ":gate" "") })
+      RASM_POINTER -> showing when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-pool-")) (not (str/endsWith ?id ":gate")))
+        (let ((pool (str/replace (str/replace ?id (str/concat @config.id "-pool-") "") ":press" ""))) (let ((inlet (array/find (let ((all : [PipesInlet] @config.inlets)) @all) (fn i (= @i.pool @pool)))))
+          (do
+            (if (= @inlet null) null (set @entity.runs (object/set @entity.runs (str/concat "inlet-" @pool) { ms: (time/epoch-ms @now), passed: false, tint: @inlet.tint })))
+            (emit PIPES_PICK { pool: @pool }))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id "-pool-")))
+        (set @entity.hovered (str/replace (str/replace (str/replace ?id (str/concat @config.id "-pool-") "") ":gate" "") ":press" ""))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= ?kind "leave") (!= @entity.hovered ""))
+        (set @entity.hovered "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      RASM_ACCESS -> showing when (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-pool-")) (str/endsWith ?target ":gate"))
+        (emit PIPES_GATE { pool: (str/replace (str/replace ?target (str/concat @config.id "-pool-") "") ":gate" "") })
+      RASM_ACCESS -> showing when (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-pool-")) (not (str/endsWith ?target ":gate")))
+        (let ((pool (str/replace (str/replace ?target (str/concat @config.id "-pool-") "") ":press" ""))) (let ((inlet (array/find (let ((all : [PipesInlet] @config.inlets)) @all) (fn i (= @i.pool @pool)))))
+          (do
+            (if (= @inlet null) null (set @entity.runs (object/set @entity.runs (str/concat "inlet-" @pool) { ms: (time/epoch-ms @now), passed: false, tint: @inlet.tint })))
+            (emit PIPES_PICK { pool: @pool }))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      PIPES_BUILD -> showing
+        (let ((none : RasmLook {}) (hw @config.tankRadius) (th @config.tankTall))
+          (let ((brass (default (object/get (default (object/get @entity.looks "pipes/brass/idle" null) @none) "fill" null) "#B98A44")) (iron (default (object/get (default (object/get @entity.looks "pipes/iron/idle" null) @none) "fill" null) "#3C4A4C")) (wood (default (object/get (default (object/get @entity.looks "pipes/wood/idle" null) @none) "fill" null) "#7A5233")) (glass (default (object/get (default (object/get @entity.looks "pipes/glass/idle" null) @none) "fill" null) "#BFE3EA"))
+                (stones : [string] [(default (object/get (default (object/get @entity.looks "pipes/stone/idle" null) @none) "fill" null) "#5D6B69"), (default (object/get (default (object/get @entity.looks "pipes/stone/dark" null) @none) "fill" null) "#53605F"), (default (object/get (default (object/get @entity.looks "pipes/stone/light" null) @none) "fill" null) "#68766F")])
+                (floor (- 0 (+ (/ @entity.tall 2) 0.34))))
+            (let ((wall : [node] (array/map (array/range 0 84) (fn i (let ((row (math/floor (/ @i 7)))) (let ((col (- @i (* @row 7))) (odd (- @row (* 2 (math/floor (/ @row 2)))))) { type: draw-mesh, shape: "box", position: { x: (+ (* 2.6 (- @col 3)) (* 1.3 @odd)), y: (+ -1.75 (* 0.05 (- (* 7 @i) (* 5 (math/floor (/ (* 7 @i) 5)))))), z: (+ @floor (* 1.1 @row)) }, width: 2.54, height: 1.04, depth: 0.8, rotation: [0, 0, 0], pivot: "center", receiveShadow: true, material: { kind: "standard", color: (default (array/nth @stones (- (* 5 @i) (* 3 (math/floor (/ (* 5 @i) 3))))) "#5D6B69"), metalness: 0, roughness: 0.95 } })))))
+                  (canal : [node] [{ type: draw-mesh, shape: "box", position: { x: 0, y: -1.1, z: (+ @floor 7) }, width: 26, height: 14, depth: 0.02, pivot: "center", material: { kind: "shader", wgsl: @config.grimeWgsl, color: "#FFFFFF", blend: "alpha", uniforms: { a: [14, 0, 0, 0], b: [0, 0, 0, 0] } } }, { type: draw-mesh, shape: "box", position: { x: 0, y: -1.72, z: (+ @floor 6) }, width: 26, height: 14, depth: 0.5, pivot: "center", material: { kind: "standard", color: (default (array/nth @stones 1) "#53605F"), metalness: 0, roughness: 1 } }, { type: draw-mesh, shape: "plane", position: { x: 0, y: 2, z: @floor }, width: 26, depth: 9, pivot: "center", material: { kind: "shader", wgsl: @config.canalWgsl, color: (default (object/get (default (object/get @entity.looks "pipes/canal/idle" null) @none) "fill" null) "#1F5A63") } }])
+                  (tanks : [node] (array/flatten (array/map (array/filter @entity.spots (fn p (not (array/includes @config.wheels @p.id)))) (fn p (let ((parts : [node] [
+                    { type: draw-mesh, shape: "cylinder", position: { x: @p.x, y: 0, z: (+ @p.z (/ @th 2)) }, radius: (+ @hw 0.06), height: 0.13, segments: 40, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @p.x, y: 0, z: (- @p.z (/ @th 2)) }, radius: (+ @hw 0.06), height: 0.15, segments: 40, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "torus", position: { x: @p.x, y: 0, z: (+ @p.z (/ @th 2) 0.06) }, radius: (+ @hw 0.04), tube: 0.035, segments: 40, rotation: [1.5708, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "torus", position: { x: @p.x, y: 0, z: (- @p.z (+ (/ @th 2) -0.1)) }, radius: (+ @hw 0.03), tube: 0.03, segments: 40, rotation: [1.5708, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @p.x, y: 0, z: (- @p.z (+ (/ @th 2) 0.12)) }, radius: 0.3, height: 0.14, segments: 40, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } },
+                    { type: draw-mesh, shape: "box", position: { x: @p.x, y: -0.95, z: (- @p.z (+ (/ @th 2) 0.02)) }, width: 0.3, height: 0.12, depth: 1.1, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } },
+                    { type: draw-mesh, shape: "box", position: { x: @p.x, y: -0.95, z: (+ @p.z (/ @th 2)) }, width: 0.24, height: 0.1, depth: 1.1, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } }]) (rods : [node] (array/map [0.6, 2.18, 3.75, 5.5] (fn g { type: draw-mesh, shape: "cylinder", position: { x: (+ @p.x (* (+ @hw 0.05) (math/cos @g))), y: (* (+ @hw 0.05) (math/sin @g)), z: @p.z }, radius: 0.028, height: @th, segments: 10, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } }))))
+                    (array/concat @parts @rods))))))
+                  (pipes : [node] (array/flatten (array/map @entity.routes (fn r (let ((bent (> @r.l2 0.01)) (pr @config.pipeRadius)) (let ((parts : [node] [
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xa, y: 0, z: (- @r.za 0.22) }, radius: (+ @pr 0.06), height: 0.1, segments: 24, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xb, y: 0, z: (+ @r.zb 0.1) }, radius: (+ @pr 0.06), height: 0.1, segments: 24, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xa, y: 0, z: (/ (+ @r.za @r.zm) 2) }, radius: @pr, height: @r.l1, segments: 28, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.glassWgsl, color: @glass, blend: "alpha" } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xb, y: 0, z: (/ (+ @r.zm @r.zb) 2) }, radius: @pr, height: @r.l3, segments: 28, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.glassWgsl, color: @glass, blend: "alpha" } }])
+                    (bend : [node] (if @bent [
+                    { type: draw-mesh, shape: "cylinder", position: { x: (/ (+ @r.xa @r.xb) 2), y: 0, z: @r.zm }, radius: @pr, height: @r.l2, segments: 28, rotation: [0, 0, 1.5708], pivot: "center", material: { kind: "shader", wgsl: @config.glassWgsl, color: @glass, blend: "alpha" } },
+                    { type: draw-mesh, shape: "sphere", position: { x: @r.xa, y: 0, z: @r.zm }, radius: (+ @pr 0.05), segments: 24, pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "sphere", position: { x: @r.xb, y: 0, z: @r.zm }, radius: (+ @pr 0.05), segments: 24, pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: (+ @r.xa (* 0.24 (math/sign (- @r.xb @r.xa)))), y: 0, z: @r.zm }, radius: (+ @pr 0.05), height: 0.08, segments: 24, rotation: [0, 0, 1.5708], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: (- @r.xb (* 0.24 (math/sign (- @r.xb @r.xa)))), y: 0, z: @r.zm }, radius: (+ @pr 0.05), height: 0.08, segments: 24, rotation: [0, 0, 1.5708], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xa, y: 0, z: (+ @r.zm 0.22) }, radius: (+ @pr 0.05), height: 0.08, segments: 24, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @r.xb, y: 0, z: (- @r.zm 0.22) }, radius: (+ @pr 0.05), height: 0.08, segments: 24, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } }] []))) (array/concat @parts @bend)))))))
+                  (mills : [node] (array/flatten (array/map (array/filter @entity.spots (fn p (array/includes @config.wheels @p.id))) (fn p (let ((posts : [node] [
+                    { type: draw-mesh, shape: "box", position: { x: (- @p.x 0.12), y: 0.62, z: (- @p.z 0.5) }, width: 0.16, height: 1.5, depth: 0.16, rotation: [0, 0, -0.12], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wood, metalness: 0, roughness: 0.8 } },
+                    { type: draw-mesh, shape: "box", position: { x: (+ @p.x 0.12), y: 0.62, z: (- @p.z 0.5) }, width: 0.16, height: 1.5, depth: 0.16, rotation: [0, 0, 0.12], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wood, metalness: 0, roughness: 0.8 } },
+                    { type: draw-mesh, shape: "cylinder", position: { x: @p.x, y: 0, z: @p.z }, radius: 0.11, height: 1.7, segments: 20, rotation: [1.5708, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } } ])) @posts))))))
+              (set @entity.fixed (array/concat (array/concat (array/concat @wall @canal) (array/concat @tanks @pipes)) (array/concat @mills (array/map @config.props (fn pr { type: draw-sprite, id: (str/concat @config.id "-prop-" @pr.id), position: { x: @pr.x, y: @pr.y, z: (+ @floor @pr.z) }, asset: { url: @pr.url, dimension: "3d" }, width: @pr.width, rotation: @pr.yaw }))))))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPES_PAINT { n: @entity.paints })
+      PIPES_PAINT -> showing when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (none : RasmLook {}) (z @config.z) (id @config.id) (th @config.tankTall) (hw @config.tankRadius)
+              (tl @config.tilt) (half (default (math/tan (* @config.fov 0.00872665)) 0.3)))
+          (let ((need (math/max (+ @entity.tall @config.headroom) (* (+ @entity.wide @config.sideroom) (/ @r.h (math/max 1 @r.w))))) (f (default (/ (/ @r.h 2) @half) 1)) (zc (* @config.headroom 0.22)) (ct (math/cos @tl)) (st (math/sin @tl)))
+            (let ((dist (default (/ (/ @need 2) @half) 10)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))
+                  (nameL (default (object/get @entity.looks "pipes/name/idle" null) (default (object/get @entity.looks "machine/state/idle" null) @none))) (stIdle (default (object/get @entity.looks "pipes/state/idle" null) (default (object/get @entity.looks "machine/event/idle" null) @none))) (stAct (default (object/get @entity.looks "pipes/state/active" null) (default (object/get @entity.looks "machine/event/lit" null) @none))) (wordL (default (object/get @entity.looks "pipes/word/idle" null) (default (object/get @entity.looks "machine/event/idle" null) @none))) (titleL (default (object/get @entity.looks "pipes/title/idle" null) (default (object/get @entity.looks "machine/state/idle" null) @none))) (hintL (default (object/get @entity.looks "pipes/hint/idle" null) (default (object/get @entity.looks "machine/event/idle" null) @none)))
+                  (brass (default (object/get (default (object/get @entity.looks "pipes/brass/idle" null) @none) "fill" null) "#B98A44")) (iron (default (object/get (default (object/get @entity.looks "pipes/iron/idle" null) @none) "fill" null) "#3C4A4C")) (wood (default (object/get (default (object/get @entity.looks "pipes/wood/idle" null) @none) "fill" null) "#7A5233")) (glass (default (object/get (default (object/get @entity.looks "pipes/glass/idle" null) @none) "fill" null) "#BFE3EA"))
+                  (note : PipesNote? (array/find (let ((all : [PipesNote] @config.notes)) @all) (fn nt (= (default (object/get @entity.states @nt.pool null) "") @nt.state)))))
+              (let ((waters : [node] (array/map (array/filter @entity.spots (fn p (not (array/includes @config.wheels @p.id)))) (fn p (let ((lv (default (object/get @entity.levels @p.id null) { from: 0, to: 0, ms: 0 })) (c (default (object/get (default (object/get @entity.looks (str/concat "pipes/water/" (default (object/get @entity.tints @p.id null) "idle")) null) (default (object/get @entity.looks "pipes/water/idle" null) @none)) "fill" null) "#3FA7D6")))
+                      { type: draw-group, id: (str/concat @id "-pool-" @p.id), position: { x: @p.x, y: 0, z: @p.z }, items: [
+                        { type: draw-mesh, shape: "cylinder", position: { x: 0, y: 0, z: 0 }, radius: (- @hw 0.04), height: (- @th 0.12), segments: 56, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.waterWgsl, color: @c, uniforms: { a: [@lv.from, @lv.to, (- @hw 0.04), (- @th 0.12)], b: [0, 0, 0, 0] }, anchor: @lv.ms } },
+                        { type: draw-mesh, shape: "cylinder", position: { x: 0, y: 0, z: 0 }, radius: @hw, height: @th, segments: 56, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.glassWgsl, color: (if (= @entity.hovered @p.id) "#FFE9B0" @glass), blend: "alpha" } }] }))))
+                    (flows : [node] (array/flatten (array/map @entity.routes (fn rt (let ((run (default (object/get @entity.runs @rt.id null) { ms: 0, passed: true, tint: "" })) (total (+ @rt.l1 @rt.l2 @rt.l3))) (if (or (= @run.ms 0) @entity.reduced) [] (let ((speed (default (/ @total (/ @config.runMs 1000)) 1)) (wheel (array/includes @config.wheels @rt.to)) (stop (if @run.passed (+ @total (if @wheel (* 2.8 (+ @config.wheelRadius 0.1)) @th)) (- @total (- @config.gateRise 0.04)))) (c (default (object/get (default (object/get @entity.looks (str/concat "pipes/water/" @run.tint) null) (default (object/get @entity.looks "pipes/water/idle" null) @none)) "fill" null) "#3FA7D6")))
+                      (let ((down : [node] [{ type: draw-mesh, shape: "cylinder", position: { x: @rt.xa, y: 0, z: (/ (+ @rt.za @rt.zm) 2) }, radius: (* @config.pipeRadius 0.8), height: @rt.l1, segments: 24, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.flowWgsl, color: @c, uniforms: { a: [(/ @rt.l1 2), -1, @total, @stop], b: [@speed, @config.slug, (if @run.passed 1 0), 0] }, anchor: @run.ms } }, { type: draw-mesh, shape: "cylinder", position: { x: @rt.xb, y: 0, z: (/ (+ @rt.zm @rt.zb) 2) }, radius: (* @config.pipeRadius 0.8), height: @rt.l3, segments: 24, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.flowWgsl, color: @c, uniforms: { a: [(+ @rt.l1 @rt.l2 (/ @rt.l3 2)), -1, @total, @stop], b: [@speed, @config.slug, (if @run.passed 1 0), 0] }, anchor: @run.ms } }, (if @wheel { type: draw-mesh, shape: "torus", position: { x: @rt.xb, y: 0, z: (- @rt.zb (/ @th 2)) }, radius: (+ @config.wheelRadius 0.1), tube: 0.13, segments: 64, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.flowWgsl, color: @c, uniforms: { a: [@total, 1, @total, @stop], b: [@speed, @config.slug, (if @run.passed 1 0), (+ @config.wheelRadius 0.1)] }, anchor: @run.ms } } { type: draw-mesh, shape: "cylinder", position: { x: (+ @rt.xb 0), y: 0, z: (- @rt.zb (/ @th 2)) }, radius: (* @config.pipeRadius 0.5), height: @th, segments: 24, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.flowWgsl, color: @c, uniforms: { a: [(+ @total (/ @th 2)), -1, @total, @stop], b: [@speed, @config.slug, (if @run.passed 1 0), 0] }, anchor: @run.ms } })])
+                            (across : [node] (if (> @rt.l2 0.01) [{ type: draw-mesh, shape: "cylinder", position: { x: (/ (+ @rt.xa @rt.xb) 2), y: 0, z: @rt.zm }, radius: (* @config.pipeRadius 0.8), height: @rt.l2, segments: 24, rotation: [0, 0, 1.5708], pivot: "center", material: { kind: "shader", wgsl: @config.flowWgsl, color: @c, uniforms: { a: [(+ @rt.l1 (/ @rt.l2 2)), (if (> @rt.xb @rt.xa) -1 1), @total, @stop], b: [@speed, @config.slug, (if @run.passed 1 0), 0] }, anchor: @run.ms } }] [])))
+                        (array/concat @down @across)))))))))
+                    (gates : [node] (array/map (array/filter @entity.spots (fn p (and (!= (default (object/get @entity.gates @p.id null) "") "") (array/some @entity.pipes (fn q (and (= @q.to @p.id) @q.gated)))))) (fn p
+                      (let ((word (default (object/get @entity.gates @p.id null) "")) (turn (default (object/get @entity.turns @p.id null) { from: "", ms: 0 })) (gz (+ @p.z (/ @th 2) @config.gateRise))
+                            (last (array/reduce @entity.pipes { ms: 0, passed: true, tint: "" } (fn (acc q) (let ((ru (default (object/get @entity.runs @q.id null) { ms: 0, passed: true, tint: "" }))) (if (and (= @q.to @p.id) (> @ru.ms @acc.ms)) @ru @acc))))))
+                        (let ((open (array/includes @config.openWords @word)) (was (array/includes @config.openWords @turn.from)) (slide 0.62) (mode (if (or (>= @turn.ms @last.ms) (array/includes @config.openWords @word)) 0 (if @last.passed 1 2))))
+                          { type: draw-group, id: (str/concat @id "-pool-" @p.id ":gate"), position: { x: @p.x, y: 0, z: @gz }, items: [
+                            { type: draw-mesh, shape: "box", position: { x: 0, y: 0.27, z: 0 }, width: 0.6, height: 0.24, depth: 0.07, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                            { type: draw-mesh, shape: "box", position: { x: 0, y: -0.27, z: 0 }, width: 0.6, height: 0.24, depth: 0.07, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                            { type: draw-mesh, shape: "box", position: { x: -0.3, y: 0, z: 0 }, width: 0.08, height: 0.24, depth: 0.6, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } },
+                            { type: draw-mesh, shape: "box", position: { x: 0.62, y: 0.27, z: 0 }, width: 0.64, height: 0.1, depth: 0.05, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } },
+                            { type: draw-mesh, shape: "box", position: { x: 0.62, y: -0.27, z: 0 }, width: 0.64, height: 0.1, depth: 0.05, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.35, roughness: 0.5 } },
+                            { type: draw-mesh, shape: "box", position: { x: (* @slide 0.5), y: 0, z: 0 }, width: 1.36, height: 0.64, depth: 0.09, pivot: "center", castShadow: false, material: { kind: "shader", wgsl: @config.plateWgsl, color: (default (object/get (default (object/get @entity.looks (str/concat "pipes/plate/" @word) null) (default (object/get @entity.looks "pipes/plate/idle" null) @none)) "fill" null) "#D9A23B"), uniforms: { a: [@mode, (if @was @slide 0), (if @open @slide 0), @slide], b: [(* @slide 0.5), 0.62, 0, 0] }, anchor: (if @entity.reduced 1 (if (= @mode 0) @turn.ms (+ @last.ms (* @config.runMs (if (= @mode 1) 0.5 0.85))))) } },
+                            { type: draw-mesh, shape: "box", position: { x: 1.04, y: 0.12, z: 0 }, width: 0.5, height: 0.5, depth: 0.05, pivot: "center", material: { kind: "shader", wgsl: @config.valveWgsl, color: (default (object/get (default (object/get @entity.looks (str/concat "pipes/plate/" @word) null) (default (object/get @entity.looks "pipes/plate/idle" null) @none)) "fill" null) "#D9A23B"), uniforms: { a: [(if @entity.reduced 0 (if @open -4.7124 4.7124)), 0, 0, 0], b: [0, 0, 0, 0] }, anchor: @turn.ms } }] })))))
+                    (wheels : [node] (array/flatten (array/map (array/filter @entity.spots (fn p (array/includes @config.wheels @p.id))) (fn p (let ((current (default (object/get @entity.states @p.id null) "")))
+                      [{ type: draw-mesh, id: (str/concat @id "-pool-" @p.id ":press"), shape: "cylinder", position: { x: @p.x, y: 1, z: @p.z }, radius: (+ @config.wheelRadius 0.1), height: 0.02, segments: 32, rotation: [1.5708, 0, 0], pivot: "center", material: { kind: "shader", wgsl: "fn shade(px: Pixel) -> vec4<f32> { return vec4<f32>(0.0); }", color: "#000000", blend: "alpha" } }, { type: draw-group, id: (str/concat @id "-pool-" @p.id), position: { x: @p.x, y: 0, z: @p.z }, animation: (if @entity.reduced null (if (array/includes @config.spinStates @current) { durationMs: 5200, loop: true, keyframes: [{ at: 0, rotateZ: 0 }, { at: 1, rotateZ: -6.28319 }] } (if (array/includes @config.stuckStates @current) { durationMs: 900, loop: true, keyframes: [{ at: 0, rotateZ: 0 }, { at: 0.1, rotateZ: -0.06 }, { at: 0.2, rotateZ: 0.04 }, { at: 0.3, rotateZ: -0.03 }, { at: 0.42, rotateZ: 0 }, { at: 1, rotateZ: 0 }] } null))),
+                        items: (let ((wd (if (= @entity.hovered @p.id) "#A06E45" @wood)) (big @config.wheelRadius))
+                          (let ((rims : [node] [{ type: draw-mesh, shape: "torus", position: { x: 0, y: 0.28, z: 0 }, radius: @big, tube: 0.055, segments: 48, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wd, metalness: 0, roughness: 0.75 } }, { type: draw-mesh, shape: "torus", position: { x: 0, y: -0.28, z: 0 }, radius: @big, tube: 0.055, segments: 48, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wd, metalness: 0, roughness: 0.75 } }, { type: draw-mesh, shape: "torus", position: { x: 0, y: 0.28, z: 0 }, radius: (* @big 0.62), tube: 0.035, segments: 40, rotation: [0, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @iron, metalness: 0.4, roughness: 0.5 } }, { type: draw-mesh, shape: "cylinder", position: { x: 0, y: 0, z: 0 }, radius: 0.17, height: 0.74, segments: 24, rotation: [1.5708, 0, 0], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @brass, metalness: 0.55, roughness: 0.34 } }])
+                                (blades : [node] (array/map (array/range 0 12) (fn i (let ((g (* @i 0.523599))) { type: draw-mesh, shape: "box", position: { x: (* @big 0.96 (math/cos @g)), y: 0, z: (* @big 0.96 (math/sin @g)) }, width: (* @big 0.34), height: 0.05, depth: 0.54, rotation: [0, 0, @g], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wd, metalness: 0, roughness: 0.8 } }))))
+                                (spokes : [node] (array/map (array/range 0 6) (fn i (let ((g (* @i 0.523599))) { type: draw-mesh, shape: "box", position: { x: 0, y: 0.28, z: 0 }, width: (* 2 @big), height: 0.07, depth: 0.06, rotation: [0, 0, @g], pivot: "center", castShadow: true, receiveShadow: true, material: { kind: "standard", color: @wd, metalness: 0, roughness: 0.8 } })))))
+                            (array/concat (array/concat @rims @blades) @spokes))) }])))))
+                    (labels : [node] (array/flatten (array/map @entity.spots (fn p
+                      (let ((t (default (array/find @entity.traits (fn t (= @t.trait @p.id))) { trait: @p.id, instances: [], states: [], transitions: [] })) (current (default (object/get @entity.states @p.id null) "")) (word (default (object/get @entity.gates @p.id null) ""))
+                            (wheel (array/includes @config.wheels @p.id)) (d (- @dist (* (- @p.z @zc) @st))))
+                        (let ((k (default (/ @f @d) 1)) (edge (if (array/includes @config.wheels @p.id) (+ @config.wheelRadius 0.3) (+ @hw 0.2))))
+                          (let ((left (- (+ @cx (* @k @p.x)) (* @k @edge))) (right (+ (+ @cx (* @k @p.x)) (* @k @edge))) (mid (- @cy (* @k (* (- @p.z @zc) @ct)))))
+                            (let ((name : [node] [{ type: draw-text, id: (str/concat @id "-name-" @p.id), text: (default (object/get @config.names @p.id null) @p.id), anchor: "top-left", position: { x: @left, y: @mid, z: (+ @z 3) }, align: "right", baseline: "middle", color: @nameL.textColor, font: @nameL.font, hit: false }, { type: draw-shape, id: (str/concat @id "-plate-" @p.id), shape: "rect", anchor: "top-left", position: { x: (- @right 4), y: (- @mid (* @k @th 0.5)), z: (+ @z 2) }, width: @config.plateWidth, height: (* @k @th), corners: { radius: [6, 6, 6, 6], kind: "round" }, fill: (default (object/get (default (object/get @entity.looks "pipes/board/idle" null) @none) "fill" null) "#14222699"), opacity: 1, hit: false }])
+                                  (gateWord : [node] (if (= @word "") [] [{ type: draw-text, id: (str/concat @id "-word-" @p.id), text: @word, anchor: "top-left", position: { x: (- (+ @cx (* @k @p.x)) (* @k 0.48)), y: (- @mid (* @k (+ (/ @th 2) @config.gateRise))), z: (+ @z 3) }, align: "right", baseline: "middle", color: @wordL.textColor, font: @wordL.font, hit: false }]))
+                                  (marks : [node] (array/map (array/range 0 @p.marks) (fn i (let ((sn (object/get (default (array/nth @t.states @i) { name: "", isInitial: false, isTerminal: false }) "name")) (y (- (+ @mid (* @k @th 0.5)) (* @k @th (+ 0.1 (* 0.8 (let ((up (default (/ @i (math/max 1 (- @p.marks 1))) 0))) (if (array/includes @config.topFirst @p.id) (- 1 @up) @up)))))))) { type: draw-text, id: (str/concat @id "-mark-" @p.id "-" @i), text: @sn, anchor: "top-left", position: { x: (+ @right 8), y: @y, z: (+ @z 3) }, align: "left", baseline: "middle", color: (if (= @sn @current) @stAct.textColor @stIdle.textColor), font: (if (= @sn @current) @stAct.font @stIdle.font), hit: false })))))
+                              (array/concat (array/concat @name @gateWord) @marks))))))))))
+                (emit RASM_PAINT { n: ?n, id: @id, z: @z,
+                  texts: (let ((told : [PipesNote] (if (= @note null) [] [{ pool: @note.pool, state: @note.state, text: @note.text }]))
+                               (head : [RasmText] (if (= @config.title null) [] [{ id: (str/concat @id "-title"), key: @config.title, x: (+ @r.x 24), y: (+ @r.y 34), z: (+ @z 4), align: "left", baseline: "middle", color: @titleL.textColor, font: @titleL.font }]))
+                               (hint : [RasmText] (if (= @config.hint null) [] [{ id: (str/concat @id "-hint"), key: @config.hint, x: (+ @r.x 24), y: (+ @r.y 66), z: (+ @z 4), align: "left", baseline: "middle", color: @hintL.textColor, font: @hintL.font, role: "status" }])))
+                    (array/concat @head (if (= (array/len @told) 0) @hint (array/map @told (fn nt { id: (str/concat @id "-hint"), key: @nt.text, x: (+ @r.x 24), y: (+ @r.y 66), z: (+ @z 4), align: "left", baseline: "middle", color: @hintL.textColor, font: @hintL.font, role: "status" }))))),
+                  nodes: (array/concat [{ type: draw-scene3d, id: (str/concat @id "-scene"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
+                    scene: { backgroundColor: (default (object/get (default (object/get @entity.looks "pipes/air/idle" null) @none) "fill" null) "#1A2A2D"), shadows: true, post: { bloom: { intensity: 0.35, threshold: 0.82, smoothing: 0.35 }, vignette: { offset: 0.35, darkness: 0.5 } },
+                      camera: { mode: "perspective", fov: @config.fov, pos: { x: 0, y: (* @dist @ct), z: (+ @zc (* @dist @st)) }, target: { x: 0, y: 0, z: @zc }, controls: false },
+                      lighting: { ambient: { color: "#DCEBEA", intensity: 0.7 }, directional: { color: "#FFE7C2", intensity: 2.6, position: [-5, 8, 8] } },
+                      drawables: (array/concat (array/concat @entity.fixed @wheels) (array/concat (array/concat @flows @waters) @gates)) } }] @labels) })))))
+      PIPES_PAINT -> showing when (= @entity.rect null)
+    }
+
+    emits {
+      PIPES_GATE -> external { pool : string! }
+        @description "A press on a tank's gate."
+        @tier "domain"
+      PIPES_PICK -> external { pool : string! }
+        @description "A tank or its gate was pressed or activated; `pool` is the trait's name."
+        @tier "primary"
+      LAYOUT_REQUEST -> external { nodes : [LayoutNode]!, edges : [LayoutEdge]! }
+        @description "Ask a std-graph-layout for the layout of the tanks and pipes."
+        @tier "primary"
+      RASM_PAINT -> external { n : number!, id : string!, z : number!, nodes : [node]!, texts : [RasmText]! }
+        @description "The tanks, pipes, gates, drops, title and hint."
+        @tier "primary"
+      PIPES_PAINT -> internal { n : number! }
+        @description "Paint from the stored layout, states and last drops."
+        @tier "internal"
+      PIPES_BUILD -> internal { }
+        @description "Build the parts that never move from the stored spots and looks."
+        @tier "internal"
+      PIPES_MOVED -> internal { moves : [PipesMove]! }
+        @description "Tanks that stepped: move their water and send it down the pipes."
+        @tier "internal"
+      PIPES_MOUNTED -> internal { result : MountedPage! }
+        @tier "internal"
+      PIPES_FAILED -> internal { error : string! }
+        @tier "internal"
+      PIPES_WATCH -> internal { }
+        @tier "internal"
+    }
+
+    ticks {
+      watch every 200ms in showing when (not @entity.tracing)
+        (emit PIPES_WATCH { })
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "The surface mounted: read the page."
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_MOTION { reduced : boolean! }
+        @description "Reduced motion: pipes light without the drop."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect of this atom's id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold" | "context" | "double"!  id : string!  x : number!  y : number! }
+        @description "A press or hover on a tank."
+      RASM_ACCESS { target : string!  action : "focus" | "activate" | "increment" | "decrement"! }
+        @description "Assistive activation of a tank."
+      LAYOUT_READY { nodes : [LayoutPlacedNode]!  edges : [LayoutRoutedEdge]!  width : number!  height : number! }
+        @description "The layout answered: keep it and paint."
+      LAYOUT_REJECTED { reason : string!  ids : [string]! }
+        @description "The layout refused the graph: keep the reason."
+      PIPES_STEP { pool : string!  state : string!  event : string!  pours : [string]!  gate : string!  tint : string! }
+        @description "A tank reports its own step: the state it entered, the event it took, the events it poured, what its gate is set to and which water look it holds. Needed for steps a clock makes, which the page's trace does not carry."
+        @synonyms "open the gate, shut the gate, colour the water, pour"
+      PIPES_MOUNTED { result : MountedPage! }
+      PIPES_FAILED { error : string! }
+      PIPES_WATCH { }
+      PIPES_TRACED { type : string?  dispatch : TraceDispatch? }
+        @description "One message of the trace stream: a dispatch that moved a tank, or the stream's own notice, which carries none."
+    }
+
+    config {
+      id : string = "pipes"
+        @label "Id"
+        @description "The placed id, the paint id, the prefix of every node id and the key of its trace."
+        @tier "presentation"
+      pools : [string] = []
+        @label "Tanks"
+        @description "The traits of this page to draw, by name. They must all step in the browser or all on the server."
+        @tier "domain"
+      quiet : [string] = []
+        @label "Quiet events"
+        @description "Events whose wires are not drawn as pipes."
+        @tier "presentation"
+      openWords : [string] = ["open"]
+        @label "Open words"
+        @description "Gate words that stand the plate clear of the pipe; under any other word it stands across the pipe and slides only for water it lets through."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The line above the works."
+        @tier "presentation"
+      hint : MessageKey
+        @label "Hint"
+        @description "The line under the title."
+        @tier "presentation"
+      notes : [PipesNote] = []
+        @label "Notes"
+        @description "Lines shown in place of the hint while a tank is in the named state; the first that applies wins."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      wheels : [string] = []
+        @label "Wheels"
+        @description "Tanks drawn as a paddle wheel instead of glass."
+        @tier "presentation"
+      props : [PipesProp] = []
+        @label "Props"
+        @description "Models (glb) that dress the scene. x runs along the works, y toward the camera, z up from the canal; yaw is in radians."
+        @tier "presentation"
+      spinStates : [string] = []
+        @label "Spinning states"
+        @description "States in which a wheel turns."
+        @tier "presentation"
+      names : Map string string = {}
+        @label "Names"
+        @description "What a tank is called on screen, by trait name, where that is not the trait's own name."
+        @tier "presentation"
+      inlets : [PipesInlet] = []
+        @label "Inlets"
+        @description "Tanks with a pipe of their own from above: a press on the tank sends water of `tint` down it, which runs in when the tank takes `event`."
+        @tier "presentation"
+      topFirst : [string] = []
+        @label "Top first"
+        @description "Tanks whose first declared state stands at the rim, so the water falls as they step on."
+        @tier "presentation"
+      stuckStates : [string] = []
+        @label "Stuck states"
+        @description "States in which a wheel strains without turning."
+        @tier "presentation"
+      tankRadius : number = 0.62
+        @label "Tank radius"
+        @description "In scene units."
+        @tier "presentation"
+      tankTall : number = 1.5
+        @label "Tank height"
+        @description "In scene units."
+        @tier "presentation"
+      drop : number = 1.2
+        @label "Drop"
+        @description "The height between one row of tanks and the next, in scene units."
+        @tier "presentation"
+      spread : number = 3.6
+        @label "Spread"
+        @description "The distance between two tanks of a row, in scene units."
+        @tier "presentation"
+      pipeRadius : number = 0.17
+        @label "Pipe radius"
+        @description "In scene units."
+        @tier "presentation"
+      gateRise : number = 0.42
+        @label "Gate rise"
+        @description "How far above its tank a gate stands, in scene units."
+        @tier "presentation"
+      wheelRadius : number = 0.78
+        @label "Wheel radius"
+        @description "In scene units."
+        @tier "presentation"
+      slug : number = 1.1
+        @label "Water length"
+        @description "How much of a pipe one pour fills, in scene units."
+        @tier "presentation"
+      headroom : number = 1.7
+        @label "Headroom"
+        @description "Scene height kept free around the works."
+        @tier "presentation"
+      sideroom : number = 5.2
+        @label "Side room"
+        @description "Scene width kept free around the works for the state names."
+        @tier "presentation"
+      fov : number = 30
+        @label "Field of view"
+        @description "The camera lens, in degrees."
+        @tier "presentation"
+      tilt : number = 0.17
+        @label "Tilt"
+        @description "How far above the works the camera stands, in radians."
+        @tier "presentation"
+      plateWidth : number = 96
+        @label "State board width"
+        @description "In px."
+        @tier "presentation"
+      runMs : number = 900
+        @label "Run time"
+        @description "How long a drop takes down a pipe, in ms."
+        @tier "presentation"
+      waterWgsl : string = "fn pw_wave(p: vec2<f32>, t: f32, amp: f32) -> f32 {\n  return amp * (sin(p.x * 9.0 + t * 3.1) + 0.6 * sin(p.y * 11.0 - t * 2.3) + 0.4 * sin((p.x + p.y) * 17.0 + t * 5.0));\n}\nfn pw_caustic(p: vec2<f32>, t: f32) -> f32 {\n  let a = sin(p.x * 13.0 + sin(p.y * 7.0 + t) * 1.7 + t * 0.9);\n  let b = sin(p.y * 12.0 + sin(p.x * 9.0 - t * 1.2) * 1.6);\n  return pow(clamp(1.0 - abs(a + b) * 0.6, 0.0, 1.0), 3.0);\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let k = clamp(px.since / 0.7, 0.0, 1.0);\n  let e = 1.0 - pow(1.0 - k, 3.0);\n  let half_h = px.a.w * 0.5;\n  let rad = px.a.z;\n  let moved = abs(px.a.y - px.a.x);\n  let since = max(px.since, 0.0);\n  let amp = 0.006 + 0.045 * exp(-since * 1.9) * step(0.01, moved) * step(0.0, px.since);\n  let top = mix(px.a.x, px.a.y, e) - half_h;\n  let t = px.time;\n  let p = px.local;\n  let tint = px.color.rgb;\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  if (p.y > top + pw_wave(p.xz, t, amp)) {\n    let d = -px.view;\n    if (d.y > -0.001) { discard; }\n    let q = p + d * ((top - p.y) / d.y);\n    let r = length(q.xz) / rad;\n    if (r > 0.985) { discard; }\n    let h = 0.01;\n    let c0 = pw_wave(q.xz, t, amp * 2.0 + 0.006);\n    let gx = (pw_wave(q.xz + vec2<f32>(h, 0.0), t, amp * 2.0 + 0.006) - c0) / h;\n    let gz = (pw_wave(q.xz + vec2<f32>(0.0, h), t, amp * 2.0 + 0.006) - c0) / h;\n    let ring = sin(r * 26.0 - since * 13.0) * exp(-since * 1.6) * step(0.01, moved) * 0.35;\n    let n = normalize(vec3<f32>(-gx - ring * q.x, 1.0, -gz - ring * q.z));\n    let fres = pow(1.0 - clamp(dot(n, px.view), 0.0, 1.0), 3.0);\n    let spec = pow(clamp(dot(reflect(-sun, n), px.view), 0.0, 1.0), 60.0);\n    let sky = vec3<f32>(0.72, 0.86, 0.92);\n    let foam = smoothstep(0.88, 0.97, r) * 0.55;\n    return vec4<f32>(mix(tint * 1.15, sky, 0.18 + 0.6 * fres) + vec3<f32>(spec * 1.4 + foam * 0.5), 1.0);\n  }\n  let depth = clamp((top - p.y) / max(px.a.w, 0.01), 0.0, 1.0);\n  let facing = clamp(dot(px.normal, px.view), 0.0, 1.0);\n  var c = tint * mix(1.05, 0.42, depth) * (0.55 + 0.5 * facing);\n  c += tint * pw_caustic(vec2<f32>(p.x * 1.6 + p.z, p.y * 1.5), t) * 0.5 * (1.0 - depth);\n  let cell = vec2<f32>(floor((atan2(p.x, p.z) + 3.2) * 4.5), 0.0);\n  let seed = fract(sin(cell.x * 91.7) * 4375.5);\n  let by = fract(seed + t * (0.25 + seed * 0.35)) * px.a.w - half_h;\n  let bx = fract((atan2(p.x, p.z) + 3.2) * 4.5) - 0.5 - (seed - 0.5) * 0.5 + sin(t * 4.0 + seed * 9.0) * 0.08;\n  let bd = length(vec2<f32>(bx * 0.22 * rad * 1.6, p.y - by));\n  let br = 0.012 + 0.022 * seed;\n  let bubble = smoothstep(br, br * 0.7, bd) * (0.35 + 0.65 * smoothstep(br * 0.4, br, bd));\n  c += vec3<f32>(bubble * 0.5);\n  c += vec3<f32>(0.75, 0.9, 0.95) * smoothstep(0.035, 0.0, abs(top - p.y)) * 0.55;\n  return vec4<f32>(c, 1.0);\n}\n"
+        @label "Water shader"
+        @description "The WGSL of a tank of water. `a` is the level it left, the level it rises or falls to, the radius and the height; `since` runs from the start of the move."
+        @tier "presentation"
+      flowWgsl : string = "fn pf_hash(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(41.3, 289.1))) * 43758.5); }\nfn pf_noise(p: vec2<f32>) -> f32 {\n  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);\n  return mix(mix(pf_hash(i), pf_hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(pf_hash(i + vec2<f32>(0.0, 1.0)), pf_hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let t = px.since;\n  if (t < 0.0) { discard; }\n  var s = px.a.x + px.a.y * px.local.y;\n  var ang = atan2(px.local.x, px.local.z);\n  if (px.b.w > 0.5) {\n    let turn = atan2(px.local.x, px.local.y);\n    if (turn < 0.0 || turn > 2.7) { discard; }\n    s = px.a.x + px.b.w * turn;\n    ang = px.local.z * 14.0;\n  }\n  let speed = px.b.x;\n  let slug = px.b.y;\n  let stop_at = px.a.w;\n  let front = min(t * speed, stop_at);\n  var tail = t * speed - slug;\n  if (px.b.z < 0.5) { tail = min((t * speed - slug) * 0.55, stop_at); }\n  let edge = 0.07 * sin(ang * 3.0 + t * 19.0) + 0.05 * (pf_noise(vec2<f32>(ang * 2.0, t * 9.0)) - 0.5);\n  if (s > front + edge || s < tail + edge * 1.6) { discard; }\n  let run = pf_noise(vec2<f32>(ang * 2.6, s * 3.4 - t * speed * 1.15)) * 0.6 + pf_noise(vec2<f32>(ang * 6.0, s * 8.0 - t * speed * 1.6)) * 0.4;\n  let facing = clamp(dot(px.normal, px.view), 0.0, 1.0);\n  var c = px.color.rgb * (0.5 + 0.62 * facing) * (0.75 + 0.55 * run);\n  let foam = smoothstep(0.34, 0.0, front + edge - s) * (0.45 + 0.55 * run);\n  let froth = smoothstep(0.2, 0.0, s - tail - edge * 1.6) * run * 0.8;\n  c = mix(c, vec3<f32>(0.92, 0.97, 1.0), clamp(foam + froth, 0.0, 0.85));\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  c += vec3<f32>(pow(clamp(dot(reflect(-sun, px.normal), px.view), 0.0, 1.0), 26.0) * 0.8);\n  return vec4<f32>(c, 1.0);\n}\n"
+        @label "Flow shader"
+        @description "The WGSL of water in a pipe. `a` is the distance at the mesh centre, the direction along it, the whole run and where the water stops; `b` is its speed, its length and whether it got through."
+        @tier "presentation"
+      glassWgsl : string = "fn shade(px: Pixel) -> vec4<f32> {\n  let f = 1.0 - clamp(dot(px.normal, px.view), 0.0, 1.0);\n  let rim = pow(f, 3.2);\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  let fill = normalize(vec3<f32>(0.85, 0.2, 0.5));\n  let hot = pow(clamp(dot(reflect(-sun, px.normal), px.view), 0.0, 1.0), 34.0);\n  let side = pow(clamp(dot(reflect(-fill, px.normal), px.view), 0.0, 1.0), 14.0);\n  let col = mix(px.color.rgb, vec3<f32>(1.0), clamp(hot + side * 0.4, 0.0, 1.0));\n  return vec4<f32>(col, clamp(0.05 + 0.5 * rim + 0.85 * hot + 0.22 * side, 0.0, 0.92));\n}\n"
+        @label "Glass shader"
+        @description "The WGSL of tank and pipe glass."
+        @tier "presentation"
+      canalWgsl : string = "fn pc_w(p: vec2<f32>, t: f32) -> f32 {\n  return sin(p.x * 1.7 + t * 0.9) * 0.5 + sin(p.x * 3.1 - p.y * 2.3 + t * 1.4) * 0.3 + sin(p.y * 5.3 + p.x * 1.1 + t * 2.1) * 0.2;\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let p = px.world.xz * 1.5;\n  let t = px.time;\n  let h = 0.04;\n  let c0 = pc_w(p, t);\n  let n = normalize(vec3<f32>((c0 - pc_w(p + vec2<f32>(h, 0.0), t)) * 2.2, 1.0, (c0 - pc_w(p + vec2<f32>(0.0, h), t)) * 2.2));\n  let fres = pow(1.0 - clamp(dot(n, px.view), 0.0, 1.0), 2.2);\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  let glint = pow(clamp(dot(reflect(-sun, n), px.view), 0.0, 1.0), 90.0);\n  let crest = smoothstep(0.55, 0.95, c0);\n  let c = mix(px.color.rgb * 0.45, px.color.rgb * 1.5, fres) + vec3<f32>(glint * 1.5 + crest * 0.06);\n  return vec4<f32>(c, 1.0);\n}\n"
+        @label "Canal shader"
+        @description "The WGSL of the canal under the works."
+        @tier "presentation"
+      plateWgsl : string = "fn pg_lit(c: vec3<f32>, n: vec3<f32>, v: vec3<f32>, gloss: f32) -> vec3<f32> {\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  let d = clamp(dot(n, sun), 0.0, 1.0);\n  let sp = pow(clamp(dot(reflect(-sun, n), v), 0.0, 1.0), 28.0);\n  return c * (0.22 + 1.05 * d) + vec3<f32>(1.0, 0.9, 0.72) * sp * gloss;\n}\nfn pg_h(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5); }\nfn pg_n(p: vec2<f32>) -> f32 {\n  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);\n  return mix(mix(pg_h(i), pg_h(i + vec2<f32>(1.0, 0.0)), u.x), mix(pg_h(i + vec2<f32>(0.0, 1.0)), pg_h(i + vec2<f32>(1.0, 1.0)), u.x), u.y);\n}\nfn pg_box(q: vec2<f32>, h: vec2<f32>, r: f32) -> f32 {\n  let d = abs(q) - h + vec2<f32>(r);\n  return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r;\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  if (px.normal.z < 0.5) { discard; }\n  let t = px.since;\n  var off = vec2<f32>(px.a.z, 0.0);\n  if (px.a.x < 0.5) {\n    let k = clamp(t / 0.5, 0.0, 1.0);\n    let e = 1.0 - pow(1.0 - k, 3.0);\n    off.x = mix(px.a.y, px.a.z, e) + 0.035 * sin(k * 22.0) * exp(-k * 5.0) * step(0.001, abs(px.a.y - px.a.z)) * step(0.0, t);\n    if (abs(px.a.y - px.a.z) < 0.001) { off.y = 0.07 * sin(k * 3.14159) * step(0.0, t); }\n  } else if (px.a.x < 1.5) {\n    off.x = px.a.z + px.a.w * smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.75, 0.98, t));\n    off.y = 0.02 * sin(t * 60.0) * exp(-max(t - 0.95, 0.0) * 14.0) * step(0.95, t);\n  } else {\n    let m = exp(-max(t, 0.0) * 5.5) * step(0.0, t);\n    off.x = px.a.z + 0.03 * sin(t * 47.0) * m;\n    off.y = 0.045 * sin(t * 38.0 + 1.0) * m;\n  }\n  let g = vec2<f32>(px.local.x + px.b.x, px.local.y) - off;\n  let half_size = vec2<f32>(0.27, 0.225);\n  let d = pg_box(g, half_size, 0.04);\n  if (d > 0.0) {\n    if (abs(g.y) < 0.034 && g.x > 0.2 && px.local.x < px.b.y) {\n      let ny = g.y / 0.034;\n      return vec4<f32>(pg_lit(vec3<f32>(0.2, 0.22, 0.22), normalize(vec3<f32>(0.0, ny, sqrt(max(1.0 - ny * ny, 0.05)))), px.view, 0.6), 1.0);\n    }\n    discard;\n  }\n  let e = 0.004;\n  let grad = vec2<f32>(pg_box(g + vec2<f32>(e, 0.0), half_size, 0.04) - d, pg_box(g + vec2<f32>(0.0, e), half_size, 0.04) - d) / e;\n  let bevel = smoothstep(-0.045, 0.0, d);\n  var n = normalize(vec3<f32>(grad * bevel * 1.4, 1.0));\n  let panel = pg_box(g, half_size - vec2<f32>(0.075), 0.02);\n  n = normalize(n + vec3<f32>(g.x, g.y * 1.3, 0.0) * -1.8 * smoothstep(0.016, 0.0, abs(panel)));\n  var c = px.color.rgb;\n  let wear = pg_n(g * 21.0) * 0.6 + pg_n(g * 58.0) * 0.4;\n  c *= 0.74 + 0.42 * wear;\n  let rust = smoothstep(0.6, 0.82, wear + bevel * 0.32);\n  c = mix(c, vec3<f32>(0.16, 0.085, 0.045), rust * 0.75);\n  let rv = abs(g) - (half_size - vec2<f32>(0.04));\n  let rd = length(rv);\n  if (rd < 0.021) {\n    n = normalize(vec3<f32>(rv * sign(g) / 0.021, 0.7));\n    c = vec3<f32>(0.5, 0.38, 0.2);\n  }\n  return vec4<f32>(pg_lit(c, n, px.view, 0.45), 1.0);\n}\n"
+        @label "Plate shader"
+        @description "The WGSL of a gate plate. `a` is what it does (0 turns, 1 lets water through and shuts, 2 refuses), where it left, where it rests and how far it slides."
+        @tier "presentation"
+      valveWgsl : string = "fn pg_lit(c: vec3<f32>, n: vec3<f32>, v: vec3<f32>, gloss: f32) -> vec3<f32> {\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  let d = clamp(dot(n, sun), 0.0, 1.0);\n  let sp = pow(clamp(dot(reflect(-sun, n), v), 0.0, 1.0), 28.0);\n  return c * (0.22 + 1.05 * d) + vec3<f32>(1.0, 0.9, 0.72) * sp * gloss;\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  if (px.normal.z < 0.5) { discard; }\n  let k = clamp(px.since / 0.7, 0.0, 1.0);\n  let turn = px.a.x * (1.0 - pow(1.0 - k, 3.0)) * step(0.0, px.since);\n  let cs = cos(turn); let sn = sin(turn);\n  let p = px.local.xy;\n  let q = vec2<f32>(p.x * cs + p.y * sn, -p.x * sn + p.y * cs);\n  let r = length(p);\n  let ring = (r - 0.2) / 0.036;\n  if (abs(ring) < 1.0) {\n    let grip = 0.82 + 0.18 * sin(atan2(q.y, q.x) * 16.0);\n    let n = normalize(vec3<f32>(p / max(r, 0.001) * ring, sqrt(max(1.0 - ring * ring, 0.04))));\n    return vec4<f32>(pg_lit(px.color.rgb * grip, n, px.view, 0.8), 1.0);\n  }\n  if (r < 0.055) {\n    let n = normalize(vec3<f32>(p / 0.055, 0.75));\n    return vec4<f32>(pg_lit(vec3<f32>(0.5, 0.36, 0.16), n, px.view, 0.9), 1.0);\n  }\n  if (r < 0.2) {\n    let a = min(abs(q.x), abs(q.y)) / 0.02;\n    if (a < 1.0) {\n      return vec4<f32>(pg_lit(px.color.rgb * 0.8, normalize(vec3<f32>(0.0, a * 0.7, 0.75)), px.view, 0.5), 1.0);\n    }\n  }\n  discard;\n  return vec4<f32>(0.0);\n}\n"
+        @label "Valve shader"
+        @description "The WGSL of the handwheel that turns with a gate. `a.x` is how far it spins, in radians."
+        @tier "presentation"
+      grimeWgsl : string = "fn pm_h(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5); }\nfn pm_n(p: vec2<f32>) -> f32 {\n  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);\n  return mix(mix(pm_h(i), pm_h(i + vec2<f32>(1.0, 0.0)), u.x), mix(pm_h(i + vec2<f32>(0.0, 1.0)), pm_h(i + vec2<f32>(1.0, 1.0)), u.x), u.y);\n}\nfn pm_f(p: vec2<f32>) -> f32 { return pm_n(p) * 0.5 + pm_n(p * 2.1) * 0.27 + pm_n(p * 4.3) * 0.15 + pm_n(p * 9.1) * 0.08; }\nfn shade(px: Pixel) -> vec4<f32> {\n  let p = px.local.xy;\n  let up = p.y + px.a.x * 0.5;\n  let pits = pm_f(p * 7.0);\n  let speck = pm_n(p * 44.0);\n  let streak = smoothstep(0.52, 0.8, pm_f(vec2<f32>(p.x * 2.6, p.y * 0.28)));\n  let damp = smoothstep(2.6, 0.2, up + pm_f(p * 1.3) * 1.8);\n  let moss = smoothstep(0.46, 0.8, pm_f(p * 1.15 + vec2<f32>(7.0)) * 0.7 + pm_f(p * 5.0) * 0.3) * smoothstep(4.2, 0.2, up) * (0.35 + 0.65 * speck);\n  let light = exp(-dot(p - vec2<f32>(-1.2, 0.8), p - vec2<f32>(-1.2, 0.8)) * 0.07);\n  let dark = smoothstep(0.62, 0.22, pits) * 0.34 + streak * 0.28 + damp * 0.42 + (1.0 - light) * 0.5;\n  var c = vec3<f32>(0.012, 0.022, 0.024);\n  var a = clamp(dark, 0.0, 0.88);\n  c = mix(c, vec3<f32>(0.075, 0.14, 0.04) * (0.6 + pits), moss);\n  a = max(a, moss * 0.8);\n  let glow = light * smoothstep(0.5, 0.75, pits) * 0.16;\n  c = mix(c, vec3<f32>(0.75, 0.55, 0.32), clamp(glow * (1.0 - moss), 0.0, 1.0));\n  let w1 = pm_n(vec2<f32>(p.x * 2.2 + px.time * 0.35, p.y * 3.4 + px.time * 0.5)); let w2 = pm_n(vec2<f32>(p.x * 2.6 - px.time * 0.4, p.y * 3.0 - px.time * 0.3));\n  let bounce = pow(clamp(1.0 - abs(w1 - w2) * 3.2, 0.0, 1.0), 4.0) * smoothstep(1.5, 0.0, up) * 0.07;\n  c += vec3<f32>(0.2, 0.55, 0.58) * bounce;\n  a = max(a, bounce * 0.9);\n  return vec4<f32>(c, a);\n}\n"
+        @label "Grime shader"
+        @description "The WGSL of damp, moss, pits and reflected light over the stones. `a.x` is the wall's height."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmPipesStart -> RasmPipes
+}

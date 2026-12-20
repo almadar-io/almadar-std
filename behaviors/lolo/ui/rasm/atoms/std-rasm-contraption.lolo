@@ -1,0 +1,360 @@
+app std-rasm-contraption [
+  version: "0.1.0",
+  description: "std-rasm-contraption — one machine made of declared parts, drawn as a lit 3D scene on the Rasm surface and moved by the state machines of its page. Parts are primitive shapes in scene units (x right, y toward the viewer, z up), each with a role that gives its colour and matter (clay, stone, wood, metal, cloth, paper, gold, glow). A group holds parts that move together; its drives turn the value of a named channel into an offset and a turn. Liquids stand at the height a channel gives and streams fall while one is above 0. A machine reports each step with CONTRAPTION_SHOW { trait, state, moves, words }: the state lights on that machine's board, each move takes a channel to a value over its ms (0 puts it there at once, so two moves of one channel reset and then run it), and each word replaces the text of a label slot. A press on a part or group with a `press` name emits CONTRAPTION_PRESS { target }. The atom holds no rules of the machine it draws: it reads only the state names of the traits its boards name (program/self mounted).",
+  locales: [en, ar, sl]
+]
+;; @capabilities "draw a machine from parts, animate a mechanism from state machines, levers bowls wheels and cards in 3d, show a machine's states beside it"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, role : string? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type MountedState = { name : string!, isInitial : boolean!, isTerminal : boolean! }
+type MountedInstance = { entityId : string!, state : string! }
+type MountedTrait = { trait : string!, instances : [MountedInstance]!, states : [MountedState]! }
+type MountedPage = { page : string!, traits : [MountedTrait]! }
+type ContraptionMatter = "clay" | "stone" | "wood" | "metal" | "cloth" | "paper" | "gold" | "glow"
+type ContraptionRole = { color : string!, matter : ContraptionMatter!, grain : number }
+type ContraptionPart = { id : string!, shape : "box" | "cylinder" | "cone" | "sphere" | "torus" | "capsule"!, role : string!, x : number, y : number, z : number, w : number, h : number, d : number, r : number, top : number, tube : number, rx : number, ry : number, rz : number, group : string, press : string }
+type ContraptionDrive = { channel : string!, x : number, y : number, z : number, rx : number, ry : number, rz : number }
+type ContraptionGroup = { id : string!, x : number, y : number, z : number, drives : [ContraptionDrive]!, show : string, press : string }
+type ContraptionLiquid = { id : string!, role : string!, x : number, y : number, z : number!, r : number!, top : number, h : number!, channel : string!, group : string, glass : boolean, clear : boolean, press : string }
+type ContraptionStream = { id : string!, role : string!, x : number!, y : number, from : number!, to : number!, r : number!, channel : string! }
+type ContraptionLabel = { id : string!, x : number!, y : number, z : number!, text : string, slot : string, look : string!, align : "left" | "center" | "right", edge : "left" | "right", group : string }
+type ContraptionBoard = { trait : string!, name : MessageKey!, x : number!, z : number! }
+type ContraptionMove = { channel : string!, to : number!, ms : number! }
+type ContraptionWord = { slot : string!, text : string! }
+type ContraptionNote = { trait : string!, state : string!, text : MessageKey! }
+type ContraptionChannel = { from : number!, to : number!, at : number!, ms : number! }
+
+orbital RasmContraptionOrbital {
+  entity RasmContraptionRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The rect RASM_PLACE gave the scene, null until placed." = null
+    looks : Map string RasmLook @description "The announced look table." = {}
+    reduced : boolean = false
+    traits : [MountedTrait] @description "The mounted traits the boards name." = []
+    states : Map string string @description "The current state of each reported trait." = {}
+    channels : Map string ContraptionChannel @description "Each channel's last move." = {}
+    words : Map string string @description "The text each label slot holds." = {}
+    bodies : Map string [node] @description "The meshes of each group in its own space; the key \"\" holds the parts that never move." = {}
+    moving : boolean @description "Whether a channel that drives a group is still on its way." = false
+    hovered : string = ""
+    error : string = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmContraption -> RasmContraptionRun [client] {
+    initial: reading
+
+    state reading {
+      INIT -> reading
+      RASM_BOOT -> reading
+        (program/self { mounted: true, emit: { success: CONTRAPTION_MOUNTED, failure: CONTRAPTION_FAILED } })
+      CONTRAPTION_MOUNTED -> showing
+        (set @entity.traits (array/filter ?result.traits (fn t (array/some @config.boards (fn b (= @b.trait @t.trait))))))
+        (set @entity.states (array/reduce ?result.traits @entity.states (fn (acc t)
+          (let ((live (array/nth @t.instances 0)) (start (array/find @t.states (fn s @s.isInitial))))
+            (if (!= (object/get @acc @t.trait null) null) @acc (object/set @acc @t.trait (if (!= @live null) @live.state (if (= @start null) "" @start.name))))))))
+        (emit CONTRAPTION_BUILD { })
+      CONTRAPTION_FAILED -> reading
+        (set @entity.error ?error)
+      CONTRAPTION_SHOW -> reading
+        (set @entity.states (object/set @entity.states ?trait ?state))
+        (set @entity.channels (array/reduce ?moves @entity.channels (fn (acc m) (object/set @acc @m.channel { from: @m.to, to: @m.to, at: 0, ms: 1 }))))
+        (set @entity.words (array/reduce ?words @entity.words (fn (acc w) (object/set @acc @w.slot @w.text))))
+      RASM_THEME -> reading
+        (set @entity.looks ?looks)
+      RASM_MOTION -> reading
+        (set @entity.reduced ?reduced)
+      RASM_PLACE -> reading when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+    }
+
+    state showing {
+      INIT -> reading
+      RASM_THEME -> showing
+        (set @entity.looks ?looks)
+        (emit CONTRAPTION_BUILD { })
+      RASM_MOTION -> showing
+        (set @entity.reduced ?reduced)
+      RASM_PLACE -> showing when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONTRAPTION_PAINT { n: @entity.paints })
+      CONTRAPTION_SHOW -> showing
+        (let ((at (time/epoch-ms @now)))
+          (do
+            (set @entity.states (object/set @entity.states ?trait ?state))
+            (set @entity.channels (array/reduce ?moves @entity.channels (fn (acc m)
+              (let ((was (default (object/get @acc @m.channel null) { from: 0, to: 0, at: 0, ms: 1 })))
+                (let ((k (math/min 1 (math/max 0 (default (/ (- @at @was.at) (math/max 1 @was.ms)) 1)))))
+                  (object/set @acc @m.channel { from: (if (<= @m.ms 0) @m.to (+ @was.from (* (- @was.to @was.from) @k))), to: @m.to, at: @at, ms: (if @entity.reduced 1 (math/max 1 @m.ms)) }))))))
+            (set @entity.words (array/reduce ?words @entity.words (fn (acc w) (object/set @acc @w.slot @w.text))))
+            (set @entity.moving (or @entity.moving (> (array/len ?moves) 0)))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONTRAPTION_PAINT { n: @entity.paints })
+      CONTRAPTION_FRAME -> showing
+        (let ((at (time/epoch-ms @now)))
+          (set @entity.moving (array/some (let ((all : [ContraptionGroup] @config.groups)) @all) (fn g (or (array/some @g.drives (fn d (let ((c (default (object/get @entity.channels @d.channel null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @c.from @c.to) (< @at (+ @c.at @c.ms)))))) (let ((s (default (object/get @entity.channels (default @g.show "") null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @s.from @s.to) (< @at (+ @s.at @s.ms)))))))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONTRAPTION_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-press-")))
+        (emit CONTRAPTION_PRESS { target: (default (array/nth (str/split (str/replace ?id (str/concat @config.id "-press-") "") ":") 0) "") })
+      RASM_POINTER -> showing when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id "-press-")))
+        (set @entity.hovered (default (array/nth (str/split (str/replace ?id (str/concat @config.id "-press-") "") ":") 0) ""))
+      RASM_POINTER -> showing when (and (= ?kind "leave") (!= @entity.hovered ""))
+        (set @entity.hovered "")
+      RASM_ACCESS -> showing when (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-press-")))
+        (emit CONTRAPTION_PRESS { target: (default (array/nth (str/split (str/replace ?target (str/concat @config.id "-press-") "") ":") 0) "") })
+      CONTRAPTION_BUILD -> showing
+        (let ((parts : [ContraptionPart] @config.parts) (groups : [ContraptionGroup] @config.groups) (plain : ContraptionRole { color: "#B98A44", matter: "clay", grain: 1 }) (matters ["clay", "stone", "wood", "metal", "cloth", "paper", "gold", "glow"]))
+          (let ((ids (array/concat [""] (array/map @groups (fn g @g.id)))))
+            (set @entity.bodies (array/reduce @ids {} (fn (acc gid)
+              (object/set @acc @gid (array/map (array/filter @parts (fn p (= (default @p.group "") @gid))) (fn p
+                (let ((role (default (object/get @config.roles @p.role null) @plain)) (round (or (= @p.shape "cylinder") (= @p.shape "cone") (= @p.shape "capsule"))))
+                  { type: draw-mesh, id: (if (= (default @p.press "") "") null (str/concat @config.id "-press-" (default @p.press "") ":" @p.id)), shape: @p.shape,
+                    position: { x: (default @p.x 0), y: (default @p.y 0), z: (default @p.z 0) }, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center",
+                    width: (if (= @p.shape "box") (default @p.w 1) null), depth: (if (= @p.shape "box") (default @p.d 1) null),
+                    height: (if (or @round (= @p.shape "box")) (default @p.h 1) null),
+                    radius: (if (= @p.shape "box") null (default @p.r 0.5)), radiusTop: (if (= @p.shape "cylinder") (default @p.top (default @p.r 0.5)) null), tube: (if (= @p.shape "torus") (default @p.tube 0.05) null),
+                    segments: (if (= @p.shape "box") null 40), castShadow: true, receiveShadow: true,
+                    material: { kind: "shader", wgsl: @config.matterWgsl, color: @role.color, uniforms: { a: [(array/indexOf @matters @role.matter), (default @role.grain 1), (if (and (= @p.shape "box") (> (default @p.h 1) (default @p.w 1))) 1 (if (= @p.shape "box") 0 1)), 0], b: [0, 0, 0, 0] } } })))))))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONTRAPTION_PAINT { n: @entity.paints })
+      CONTRAPTION_PAINT -> showing when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (none : RasmLook {}) (z @config.z) (id @config.id) (tl @config.tilt) (at (time/epoch-ms @now)) (half (default (math/tan (* @config.fov 0.00872665)) 0.3))
+              (groups : [ContraptionGroup] @config.groups) (liquids : [ContraptionLiquid] @config.liquids) (streams : [ContraptionStream] @config.streams) (labels : [ContraptionLabel] @config.labels) (boards : [ContraptionBoard] (array/map (let ((all : [ContraptionBoard] @config.boards)) @all) (fn b { trait: @b.trait, name: @b.name, x: @b.x, z: @b.z }))) (notes : [ContraptionNote] (array/map (let ((all : [ContraptionNote] @config.notes)) @all) (fn nt { trait: @nt.trait, state: @nt.state, text: @nt.text })))
+              (rest : ContraptionChannel { from: 0, to: 0, at: 0, ms: 1 }) (plain : ContraptionRole { color: "#B98A44", matter: "clay", grain: 1 }))
+          (let ((need (math/max @config.tall (* @config.wide (/ @r.h (math/max 1 @r.w))))) (f (default (/ (/ @r.h 2) @half) 1)) (zc @config.centre) (ct (math/cos @tl)) (st (math/sin @tl)) (tight (< @r.w @r.h)) (under (+ @r.y (/ @r.h 2) 14 (default (/ (* @r.w @config.tall) (* 2 @config.wide)) 0)))
+                (poses (array/map @groups (fn g
+                  (array/reduce @g.drives { id: @g.id, x: (default @g.x 0), y: (default @g.y 0), z: (default @g.z 0), rx: 0, ry: 0, rz: 0 } (fn (acc d)
+                    (let ((c (default (object/get @entity.channels @d.channel null) @rest)))
+                      (let ((k (math/min 1 (math/max 0 (default (/ (- @at @c.at) (math/max 1 @c.ms)) 1)))))
+                        (let ((v (+ @c.from (* (- @c.to @c.from) (* @k @k (- 3 (* 2 @k)))))))
+                          { id: @acc.id, x: (+ @acc.x (* @v (default @d.x 0))), y: (+ @acc.y (* @v (default @d.y 0))), z: (+ @acc.z (* @v (default @d.z 0))), rx: (+ @acc.rx (* @v (default @d.rx 0))), ry: (+ @acc.ry (* @v (default @d.ry 0))), rz: (+ @acc.rz (* @v (default @d.rz 0))) })))))))))
+            (let ((dist (default (/ (/ @need 2) @half) 10)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))
+                  (titleL (default (object/get @entity.looks "contraption/title/idle" null) @none)) (hintL (default (object/get @entity.looks "contraption/hint/idle" null) @none)) (nameL (default (object/get @entity.looks "contraption/name/idle" null) @none)) (stIdle (default (object/get @entity.looks "contraption/state/idle" null) @none)) (stAct (default (object/get @entity.looks "contraption/state/active" null) @none))
+                  (note : ContraptionNote? (array/find @notes (fn nt (= (default (object/get @entity.states @nt.trait null) "") @nt.state)))))
+              (let ((moved : [node] (array/map (array/filter @groups (fn g (or (= (default @g.show "") "") (> (object/get (default (object/get @entity.channels (default @g.show "") null) @rest) "to") 0)))) (fn g
+                      (let ((p (default (array/find @poses (fn q (= @q.id @g.id))) { id: "", x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 })))
+                        { type: draw-group, id: (if (= (default @g.press "") "") null (str/concat @id "-press-" (default @g.press "") ":" @g.id)), position: { x: @p.x, y: @p.y, z: @p.z }, rotation: [@p.rx, @p.ry, @p.rz], items: (default (object/get @entity.bodies @g.id null) []) }))))
+                    (waters : [node] (array/map @liquids (fn l
+                      (let ((c (default (object/get @entity.channels @l.channel null) @rest)) (role (default (object/get @config.roles @l.role null) @plain)) (p (default (array/find @poses (fn q (= @q.id (default @l.group "")))) { id: "", x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 })))
+                        (let ((water : [node] [{ type: draw-mesh, shape: "cylinder", position: { x: 0, y: 0, z: 0 }, radius: @l.r, radiusTop: (default @l.top @l.r), height: @l.h, segments: 56, rotation: [0, 0, 0], pivot: "center",
+                                material: { kind: "shader", wgsl: @config.liquidWgsl, color: @role.color, blend: (if (default @l.clear false) "alpha" null), uniforms: { a: [@c.from, @c.to, (/ (math/max 1 @c.ms) 1000), @l.h], b: [@l.r, (default @l.top @l.r), (if (default @l.clear false) 0.5 1), 0] }, anchor: (math/max 1 @c.at) } }])
+                              (glass : [node] (if (default @l.glass false) [{ type: draw-mesh, shape: "cylinder", position: { x: 0, y: 0, z: 0 }, radius: (+ @l.r 0.05), radiusTop: (+ (default @l.top @l.r) 0.05), height: @l.h, segments: 56, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.glassWgsl, color: @config.glass, blend: "alpha" } }] [])))
+                          { type: draw-group, id: (if (= (default @l.press "") "") null (str/concat @id "-press-" (default @l.press "") ":" @l.id)), position: { x: (+ @p.x (default @l.x 0)), y: (+ @p.y (default @l.y 0)), z: (+ @p.z @l.z) }, items: (array/concat @water @glass) })))))
+                    (falls : [node] (array/map (array/filter @streams (fn s (> (object/get (default (object/get @entity.channels @s.channel null) @rest) "to") 0))) (fn s
+                      { type: draw-mesh, shape: "cylinder", position: { x: @s.x, y: (default @s.y 0), z: (/ (+ @s.from @s.to) 2) }, radius: @s.r, radiusTop: (* @s.r 0.7), height: (math/abs (- @s.from @s.to)), segments: 20, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.streamWgsl, color: (object/get (default (object/get @config.roles @s.role null) @plain) "color"), blend: "alpha", uniforms: { a: [(math/abs (- @s.from @s.to)), 0, 0, 0], b: [0, 0, 0, 0] } } })))
+                    (stage : [node] [
+                      { type: draw-mesh, shape: "box", position: { x: 0, y: @config.backdropY, z: @config.backdropZ }, width: @config.backdropWide, height: @config.backdropTall, depth: 0.02, pivot: "center", material: { kind: "shader", wgsl: @config.backdropWgsl, color: "#FFFFFF", uniforms: { a: [@config.scene, @config.backdropWide, @config.backdropTall, 0], b: [0, 0, 0, 0] } } },
+                      { type: draw-mesh, shape: "box", position: { x: 0, y: 1, z: (- @config.floor 0.1) }, width: @config.backdropWide, height: 0.2, depth: 14, pivot: "center", receiveShadow: true, material: { kind: "standard", color: @config.floorColor, metalness: 0, roughness: 0.9 } }])
+                    (words : [node] (array/flatten (array/map @labels (fn l
+                      (let ((p (default (array/find @poses (fn q (= @q.id (default @l.group "")))) { id: "", x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 })) (text (if (= (default @l.slot "") "") (default @l.text "") (default (object/get @entity.words (default @l.slot "") null) (default @l.text "")))) (lk (default (object/get @entity.looks (str/concat "contraption/" @l.look "/idle") null) @none)))
+                        (let ((px (+ @p.x @l.x)) (py (+ @p.y (default @l.y 0))) (pz (- (+ @p.z @l.z) @zc)))
+                          (let ((k (default (/ @f (- @dist (+ (* @pz @st) (* @py @ct)))) 1)))
+                            (if (= @text "") [] [{ type: draw-text, id: (str/concat @id "-label-" @l.id), text: @text, anchor: "top-left", position: { x: (if (and @tight (= @l.edge "left")) (+ @r.x 24) (if (and @tight (= @l.edge "right")) (- (+ @r.x @r.w) 24) (+ @cx (* @k @px)))), y: (- @cy (* @k (- (* @pz @ct) (* @py @st)))), z: (+ @z 3) }, align: (if (and @tight (!= @l.edge null)) (default @l.edge "center") (default @l.align "center")), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }]))))))))
+                    (marks : [node] (array/flatten (array/map @boards (fn b
+                      (let ((t (default (array/find @entity.traits (fn t (= @t.trait @b.trait))) { trait: @b.trait, instances: [], states: [] })) (current (default (object/get @entity.states @b.trait null) "")) (k (default (/ @f (- @dist (* (- @b.z @zc) @st))) 1)))
+                        (let ((left (if @tight (+ @r.x 24 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x)))) (top (if @tight @under (- @cy (* @k (- @b.z @zc) @ct)))) (count (array/len @t.states)))
+                          (array/concat
+                            (let ((plate : [node] [{ type: draw-shape, id: (str/concat @id "-board-" @b.trait), shape: "rect", anchor: "top-left", position: { x: @left, y: @top, z: (+ @z 2) }, width: @config.boardWidth, height: (+ 36 (* 22 @count)), corners: { radius: [8, 8, 8, 8], kind: "round" }, fill: (default (object/get (default (object/get @entity.looks "contraption/board/idle" null) @none) "fill" null) "#14222699"), opacity: 1, hit: false }])) @plate)
+                            (array/map (array/range 0 @count) (fn i (let ((sn (object/get (default (array/nth @t.states @i) { name: "", isInitial: false, isTerminal: false }) "name")))
+                              { type: draw-text, id: (str/concat @id "-mark-" @b.trait "-" @i), text: @sn, anchor: "top-left", position: { x: (+ @left 12), y: (+ @top 42 (* 22 @i)), z: (+ @z 3) }, align: "left", baseline: "middle", color: (if (= @sn @current) @stAct.textColor @stIdle.textColor), font: (if (= @sn @current) @stAct.font @stIdle.font), hit: false })))))))))))
+                (emit RASM_PAINT { n: ?n, id: @id, z: @z,
+                  texts: (let ((head : [RasmText] (if (= @config.title null) [] [{ id: (str/concat @id "-title"), key: @config.title, x: (+ @r.x 24), y: (+ @r.y (if @tight 20 34)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @titleL.textColor, font: @titleL.font, width: (if @tight (- @r.w 48) null), wrap: @tight }]))
+                               (line : [RasmText] (if (= @note null) (if (= @config.hint null) [] [{ id: (str/concat @id "-hint"), key: @config.hint, x: (+ @r.x 24), y: (+ @r.y (if @tight 92 68)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @hintL.textColor, font: @hintL.font, width: (if @tight (- @r.w 48) null), wrap: @tight, role: "status" }]) [{ id: (str/concat @id "-hint"), key: @note.text, x: (+ @r.x 24), y: (+ @r.y (if @tight 92 68)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @stAct.textColor, font: @hintL.font, width: (if @tight (- @r.w 48) null), wrap: @tight, role: "status" }]))
+                               (names : [RasmText] (array/map @boards (fn b (let ((k (default (/ @f (- @dist (* (- @b.z @zc) @st))) 1))) { id: (str/concat @id "-name-" @b.trait), key: @b.name, x: (if @tight (+ @r.x 36 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x) 12)), y: (if @tight (+ @under 18) (+ (- @cy (* @k (- @b.z @zc) @ct)) 18)), z: (+ @z 4), align: "left", baseline: "middle", color: @nameL.textColor, font: @nameL.font })))))
+                    (array/concat (array/concat @head @line) @names)),
+                  nodes: (array/concat (array/concat [{ type: draw-scene3d, id: (str/concat @id "-scene"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
+                    scene: { backgroundColor: @config.floorColor, shadows: true, post: { bloom: { intensity: 0.3, threshold: 0.85, smoothing: 0.35 }, vignette: { offset: 0.35, darkness: 0.5 } },
+                      camera: { mode: "perspective", fov: @config.fov, pos: { x: 0, y: (* @dist @ct), z: (+ @zc (* @dist @st)) }, target: { x: 0, y: 0, z: @zc }, controls: false },
+                      lighting: { ambient: { color: "#E8EEF2", intensity: 0.75 }, directional: { color: "#FFE7C2", intensity: 2.6, position: [-5, 8, 8] } },
+                      drawables: (array/concat (array/concat @stage (default (object/get @entity.bodies "" null) [])) (array/concat (array/concat @moved @falls) @waters)) } }] @marks) @words) })))))
+      CONTRAPTION_PAINT -> showing when (= @entity.rect null)
+    }
+
+    emits {
+      CONTRAPTION_PRESS -> external { target : string! }
+        @description "A part or group was pressed or activated; `target` is its press name."
+        @tier "primary"
+      RASM_PAINT -> external { n : number!, id : string!, z : number!, nodes : [node]!, texts : [RasmText]! }
+        @description "The scene, its boards and labels."
+        @tier "primary"
+      CONTRAPTION_PAINT -> internal { n : number! }
+        @tier "internal"
+      CONTRAPTION_BUILD -> internal { }
+        @description "Build the meshes of every group in its own space."
+        @tier "internal"
+      CONTRAPTION_FRAME -> internal { }
+        @tier "internal"
+      CONTRAPTION_MOUNTED -> internal { result : MountedPage! }
+        @tier "internal"
+      CONTRAPTION_FAILED -> internal { error : string! }
+        @tier "internal"
+    }
+
+    ticks {
+      ;; Only while a group is on its way; liquids and streams move in their shaders.
+      frame every 33ms in showing when @entity.moving
+        (emit CONTRAPTION_FRAME { })
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "The surface mounted: read the page."
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_MOTION { reduced : boolean! }
+        @description "Reduced motion: every move lands at once."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the rect of this atom's id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold" | "context" | "double"!  id : string!  x : number!  y : number! }
+        @description "A press or hover on a part."
+      RASM_ACCESS { target : string!  action : "focus" | "activate" | "increment" | "decrement"! }
+        @description "Assistive activation of a part."
+      CONTRAPTION_SHOW { trait : string!  state : string!  moves : [ContraptionMove]!  words : [ContraptionWord]! }
+        @description "A machine reports its own step: the state it is in, the channels that move and the label slots that change."
+        @synonyms "move the lever, sink the bowl, turn the wheel, change the text"
+      CONTRAPTION_MOUNTED { result : MountedPage! }
+      CONTRAPTION_FAILED { error : string! }
+      CONTRAPTION_FRAME { }
+      CONTRAPTION_PAINT { n : number! }
+      CONTRAPTION_BUILD { }
+    }
+
+    config {
+      id : string = "contraption"
+        @label "Id"
+        @description "The placed id, the paint id and the prefix of every node id."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The line above the scene."
+        @tier "presentation"
+      hint : MessageKey
+        @label "Hint"
+        @description "The line under the title."
+        @tier "presentation"
+      notes : [ContraptionNote] = []
+        @label "Notes"
+        @description "Lines shown in place of the hint while a trait is in the named state; the first that applies wins."
+        @tier "presentation"
+      parts : [ContraptionPart] = []
+        @label "Parts"
+        @description "The shapes of the machine, in scene units. A part with a `group` is placed in that group's space."
+        @tier "domain"
+      groups : [ContraptionGroup] = []
+        @label "Groups"
+        @description "Parts that move together: where the group pivots, what drives it, and the channel that shows it."
+        @tier "domain"
+      liquids : [ContraptionLiquid] = []
+        @label "Liquids"
+        @description "Round vessels of liquid; the channel runs from 0 (empty) to 1 (brim). A `clear` one shows what is under it."
+        @tier "domain"
+      streams : [ContraptionStream] = []
+        @label "Streams"
+        @description "Falling water, drawn while its channel is above 0."
+        @tier "domain"
+      labels : [ContraptionLabel] = []
+        @label "Labels"
+        @description "Text at a point of the scene; a label with a slot shows the word last reported for it."
+        @tier "presentation"
+      boards : [ContraptionBoard] = []
+        @label "Boards"
+        @description "The traits whose states are listed beside the machine, each with the point its top left corner stands at."
+        @tier "domain"
+      roles : Map string ContraptionRole = {}
+        @label "Roles"
+        @description "The colour and matter of each role a part names."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      tall : number = 6
+        @label "Height"
+        @description "The scene height kept in view."
+        @tier "presentation"
+      wide : number = 10.6
+        @label "Width"
+        @description "The scene width kept in view."
+        @tier "presentation"
+      centre : number = 0
+        @label "Centre"
+        @description "The height the camera looks at."
+        @tier "presentation"
+      fov : number = 30
+        @label "Field of view"
+        @description "The camera lens, in degrees."
+        @tier "presentation"
+      tilt : number = 0.16
+        @label "Tilt"
+        @description "How far above the machine the camera stands, in radians."
+        @tier "presentation"
+      floor : number = -2.4
+        @label "Floor"
+        @description "The height of the floor."
+        @tier "presentation"
+      floorColor : string = "#3A3026"
+        @label "Floor colour"
+        @description "The colour of the floor."
+        @tier "presentation"
+      glass : string = "#E9E2CF"
+        @label "Glass colour"
+        @description "The tint of a vessel drawn see-through."
+        @tier "presentation"
+      boardWidth : number = 118
+        @label "State board width"
+        @description "In px."
+        @tier "presentation"
+      scene : number = 0
+        @label "Scene"
+        @description "Which scene of the backdrop shader to paint; read as `a.x`."
+        @tier "presentation"
+      backdropWide : number = 30
+        @label "Backdrop width"
+        @description "In scene units."
+        @tier "presentation"
+      backdropTall : number = 16
+        @label "Backdrop height"
+        @description "In scene units."
+        @tier "presentation"
+      backdropY : number = -4
+        @label "Backdrop depth"
+        @description "How far behind the machine the backdrop stands; negative is away from the viewer."
+        @tier "presentation"
+      backdropZ : number = 3
+        @label "Backdrop centre"
+        @description "The height of the backdrop's centre."
+        @tier "presentation"
+      matterWgsl : string = "fn cm_h(p: vec3<f32>) -> f32 { return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5); }\nfn cm_n(p: vec3<f32>) -> f32 {\n  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);\n  let a = mix(mix(cm_h(i), cm_h(i + vec3<f32>(1.0, 0.0, 0.0)), u.x), mix(cm_h(i + vec3<f32>(0.0, 1.0, 0.0)), cm_h(i + vec3<f32>(1.0, 1.0, 0.0)), u.x), u.y);\n  let b = mix(mix(cm_h(i + vec3<f32>(0.0, 0.0, 1.0)), cm_h(i + vec3<f32>(1.0, 0.0, 1.0)), u.x), mix(cm_h(i + vec3<f32>(0.0, 1.0, 1.0)), cm_h(i + vec3<f32>(1.0, 1.0, 1.0)), u.x), u.y);\n  return mix(a, b, u.z);\n}\nfn cm_f(p: vec3<f32>) -> f32 { return cm_n(p) * 0.5 + cm_n(p * 2.1) * 0.28 + cm_n(p * 4.3) * 0.15 + cm_n(p * 8.7) * 0.07; }\nfn shade(px: Pixel) -> vec4<f32> {\n  let kind = px.a.x;\n  let p = px.local * px.a.y;\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.6));\n  var n = px.normal;\n  var c = px.color.rgb;\n  var gloss = 0.0;\n  var tight = 20.0;\n  var metal = 0.0;\n  if (kind < 0.5) {\n    let g = cm_f(p * 5.0);\n    c *= 0.78 + 0.42 * g;\n    let turn = 0.5 + 0.5 * sin(px.local.y * 90.0 + g * 4.0);\n    c *= 0.95 + 0.07 * turn;\n    gloss = 0.1; tight = 12.0;\n  } else if (kind < 1.5) {\n    let g = cm_f(p * 3.0);\n    let vein = smoothstep(0.06, 0.0, abs(cm_f(p * 1.4 + vec3<f32>(4.0)) - 0.5));\n    let pit = smoothstep(0.62, 0.75, cm_n(p * 19.0));\n    c *= 0.74 + 0.5 * g;\n    c = mix(c, c * 0.72, vein * 0.5 + pit * 0.4);\n    n = normalize(n + (vec3<f32>(cm_n(p * 14.0), cm_n(p * 14.0 + vec3<f32>(9.0)), cm_n(p * 14.0 + vec3<f32>(17.0))) - vec3<f32>(0.5)) * 0.22);\n    gloss = 0.14; tight = 16.0;\n  } else if (kind < 2.5) {\n    var q = p;\n    if (px.a.z > 0.5) { q = p.yxz; }\n    let warp = cm_f(vec3<f32>(q.x * 0.7, q.y * 3.0, q.z * 3.0));\n    let ring = 0.5 + 0.5 * sin((q.y * 1.0 + q.z * 0.7 + warp * 0.9) * 26.0);\n    let fibre = cm_n(vec3<f32>(q.x * 3.0, q.y * 60.0, q.z * 60.0));\n    c *= 0.66 + 0.3 * ring + 0.22 * fibre;\n    gloss = 0.16; tight = 18.0;\n  } else if (kind < 3.5) {\n    let g = cm_f(p * 6.0);\n    n = normalize(n + (vec3<f32>(cm_n(p * 9.0), cm_n(p * 9.0 + vec3<f32>(9.0)), cm_n(p * 9.0 + vec3<f32>(17.0))) - vec3<f32>(0.5)) * 0.16);\n    c *= 0.82 + 0.3 * g;\n    c = mix(c, vec3<f32>(0.16, 0.2, 0.17), smoothstep(0.55, 0.8, g) * 0.35);\n    metal = 0.75; gloss = 0.9; tight = 34.0;\n  } else if (kind < 4.5) {\n    let w = 0.5 + 0.25 * sin(p.x * 130.0) + 0.25 * sin(p.y * 130.0);\n    c *= 0.72 + 0.34 * w;\n  } else if (kind < 5.5) {\n    c *= 0.93 + 0.1 * cm_f(p * vec3<f32>(4.0, 30.0, 4.0));\n  } else if (kind < 6.5) {\n    metal = 1.0; gloss = 1.3; tight = 60.0;\n    c *= 0.92 + 0.14 * cm_f(p * 4.0);\n  } else {\n    let f = clamp(dot(n, px.view), 0.0, 1.0);\n    return vec4<f32>(c * (0.75 + 0.5 * f), px.color.a);\n  }\n  let d = clamp(dot(n, sun), 0.0, 1.0);\n  let sky = 0.5 + 0.5 * n.y;\n  var lit = c * (mix(vec3<f32>(0.2, 0.17, 0.15), vec3<f32>(0.4, 0.43, 0.48), sky) + vec3<f32>(1.0, 0.9, 0.74) * d * 0.95);\n  let r = reflect(-px.view, n);\n  if (metal > 0.0) {\n    let horizon = smoothstep(-0.25, 0.1, r.y) * 0.55 + smoothstep(0.35, 0.9, r.y) * 0.6;\n    let env = mix(vec3<f32>(0.1, 0.08, 0.07), vec3<f32>(1.1, 1.04, 0.94), horizon);\n    lit = mix(lit, c * env * 1.25 + c * d * 0.35, metal);\n  }\n  let spec = pow(clamp(dot(reflect(-sun, n), px.view), 0.0, 1.0), tight);\n  let rim = pow(1.0 - clamp(dot(n, px.view), 0.0, 1.0), 4.0);\n  lit += vec3<f32>(1.0, 0.93, 0.8) * spec * gloss + c * rim * 0.22;\n  return vec4<f32>(lit, 1.0);\n}\n"
+        @label "Matter shader"
+        @description "The WGSL of every solid part. `a` is the matter (0 clay, 1 stone, 2 wood, 3 metal, 4 cloth, 5 paper, 6 gold, 7 glow), its grain size and the axis its grain follows (0 across, 1 up)."
+        @tier "presentation"
+      liquidWgsl : string = "fn cl_w(p: vec2<f32>, t: f32) -> f32 { return 0.009 * (sin(p.x * 9.0 + t * 3.1) + 0.6 * sin(p.y * 11.0 - t * 2.3) + 0.4 * sin((p.x + p.y) * 17.0 + t * 5.0)); }\nfn shade(px: Pixel) -> vec4<f32> {\n  let k = clamp(px.since / max(px.a.z, 0.001), 0.0, 1.0);\n  let lv = mix(px.a.x, px.a.y, k);\n  if (lv < 0.004) { discard; }\n  let hh = px.a.w * 0.5;\n  let top = lv * px.a.w - hh;\n  let rad = mix(px.b.x, px.b.y, lv);\n  let t = px.time;\n  let p = px.local;\n  let tint = px.color.rgb;\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  if (p.y > top + cl_w(p.xz, t)) {\n    let d = -px.view;\n    if (d.y > -0.001) { discard; }\n    let q = p + d * ((top - p.y) / d.y);\n    let r = length(q.xz) / max(rad, 0.01);\n    if (r > 0.985) { discard; }\n    let h = 0.01;\n    let c0 = cl_w(q.xz, t);\n    let n = normalize(vec3<f32>((c0 - cl_w(q.xz + vec2<f32>(h, 0.0), t)) / h, 1.0, (c0 - cl_w(q.xz + vec2<f32>(0.0, h), t)) / h));\n    let fres = pow(1.0 - clamp(dot(n, px.view), 0.0, 1.0), 3.0);\n    let spec = pow(clamp(dot(reflect(-sun, n), px.view), 0.0, 1.0), 60.0);\n    let foam = smoothstep(0.88, 0.97, r) * 0.4;\n    return vec4<f32>(mix(tint * 1.15, vec3<f32>(0.75, 0.86, 0.92), 0.16 + 0.6 * fres) + vec3<f32>(spec * 1.3 + foam * 0.4), mix(1.0, 0.75, step(px.b.z, 0.9)));\n  }\n  let depth = clamp((top - p.y) / max(px.a.w, 0.01), 0.0, 1.0);\n  let facing = clamp(dot(px.normal, px.view), 0.0, 1.0);\n  let a = sin(p.x * 13.0 + sin(p.y * 7.0 + t) * 1.7 + t * 0.9);\n  let b = sin(p.y * 12.0 + sin(p.x * 9.0 - t * 1.2) * 1.6);\n  let ca = pow(clamp(1.0 - abs(a + b) * 0.6, 0.0, 1.0), 3.0);\n  var c = tint * mix(1.05, 0.42, depth) * (0.55 + 0.5 * facing) + tint * ca * 0.45 * (1.0 - depth);\n  c += vec3<f32>(smoothstep(0.03, 0.0, abs(top - p.y)) * 0.3);\n  return vec4<f32>(c, px.b.z);\n}\n"
+        @label "Liquid shader"
+        @description "The WGSL of a vessel of liquid. `a` is the level it left, the level it goes to, the seconds it takes and the height; `b` is the radius at the bottom, the radius at the top and how solid it looks."
+        @tier "presentation"
+      glassWgsl : string = "fn shade(px: Pixel) -> vec4<f32> {\n  let f = 1.0 - clamp(dot(px.normal, px.view), 0.0, 1.0);\n  let rim = pow(f, 2.4);\n  let sun = normalize(vec3<f32>(-0.45, 0.75, 0.55));\n  let fill = normalize(vec3<f32>(0.85, 0.2, 0.5));\n  let hot = pow(clamp(dot(reflect(-sun, px.normal), px.view), 0.0, 1.0), 34.0);\n  let side = pow(clamp(dot(reflect(-fill, px.normal), px.view), 0.0, 1.0), 14.0);\n  let col = mix(px.color.rgb, vec3<f32>(1.0), clamp(hot + side * 0.4, 0.0, 1.0));\n  return vec4<f32>(col, clamp(0.1 + 0.6 * rim + 0.7 * hot + 0.2 * side, 0.0, 0.92));\n}\n"
+        @label "Glass shader"
+        @description "The WGSL of a see-through vessel."
+        @tier "presentation"
+      streamWgsl : string = "fn shade(px: Pixel) -> vec4<f32> {\n  let t = px.time;\n  let ang = atan2(px.local.x, px.local.z);\n  let s = px.local.y + t * 5.0;\n  let run = 0.5 + 0.25 * sin(s * 9.0 + ang * 2.0) + 0.25 * sin(s * 17.0 - ang * 3.0);\n  let facing = clamp(dot(px.normal, px.view), 0.0, 1.0);\n  let c = mix(px.color.rgb * (0.7 + 0.5 * facing), vec3<f32>(0.93, 0.97, 1.0), run * 0.5);\n  return vec4<f32>(c, 0.62 + 0.3 * run);\n}\n"
+        @label "Stream shader"
+        @description "The WGSL of falling water. `a.x` is its length."
+        @tier "presentation"
+      backdropWgsl : string = "fn er_h(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5); }\nfn er_n(p: vec2<f32>) -> f32 {\n  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);\n  return mix(mix(er_h(i), er_h(i + vec2<f32>(1.0, 0.0)), u.x), mix(er_h(i + vec2<f32>(0.0, 1.0)), er_h(i + vec2<f32>(1.0, 1.0)), u.x), u.y);\n}\nfn er_f(p: vec2<f32>) -> f32 { return er_n(p) * 0.5 + er_n(p * 2.1) * 0.27 + er_n(p * 4.3) * 0.15 + er_n(p * 9.1) * 0.08; }\nfn er_hill(x: f32, s: f32, o: f32) -> f32 { return er_f(vec2<f32>(x * s + o, o)); }\nfn er_blocks(p: vec2<f32>, w: f32, h: f32) -> vec2<f32> {\n  let row = floor(p.y / h);\n  let x = p.x / w + 0.5 * (row - 2.0 * floor(row / 2.0));\n  let f = vec2<f32>(fract(x), fract(p.y / h));\n  let e = min(min(f.x, 1.0 - f.x) * w, min(f.y, 1.0 - f.y) * h);\n  return vec2<f32>(smoothstep(0.0, 0.05, e), er_h(vec2<f32>(floor(x), row)));\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let p = px.local.xy;\n  let y = p.y + px.a.z * 0.5;\n  let t = px.time;\n  let s = px.a.x;\n  var c = vec3<f32>(0.1);\n  if (s < 1.5) {\n    c = mix(vec3<f32>(0.2, 0.15, 0.24), vec3<f32>(0.015, 0.03, 0.1), smoothstep(3.0, 10.0, y));\n    c += vec3<f32>(0.42, 0.2, 0.08) * smoothstep(6.5, 3.2, y) * 0.5;\n    let g = p * 2.6; let cell = floor(g); let seed = er_h(cell);\n    let star = smoothstep(0.11, 0.0, length(fract(g) - vec2<f32>(0.3 + 0.4 * seed, 0.3 + 0.4 * er_h(cell + vec2<f32>(5.0)))));\n    c += vec3<f32>(0.95, 0.93, 0.8) * star * step(0.62, seed) * (0.6 + 0.4 * sin(t * 2.0 + seed * 40.0)) * smoothstep(4.5, 8.0, y);\n    c += vec3<f32>(0.14, 0.15, 0.24) * er_f(p * 0.5 + vec2<f32>(p.y * 0.4)) * smoothstep(5.0, 9.0, y);\n    let dune = 3.5 + 1.5 * er_hill(p.x, 0.16, 3.0);\n    c = mix(c, vec3<f32>(0.1, 0.06, 0.07), smoothstep(0.04, 0.0, y - dune));\n    let pyr = min(6.3 - abs(p.x - 5.4) * 0.82, 5.5 - abs(p.x - 8.3) * 0.85);\n    c = mix(c, vec3<f32>(0.14, 0.085, 0.08) * (1.0 + 0.3 * step(p.x, 5.4)), smoothstep(0.03, 0.0, y - max(5.8 - abs(p.x - 5.9) * 0.85, 0.0)) * step(3.0, y));\n    c = mix(c, vec3<f32>(0.06, 0.035, 0.045), smoothstep(0.04, 0.0, y - (2.9 + 1.0 * er_hill(p.x, 0.23, 9.0))));\n  } else if (s < 2.5) {\n    c = mix(vec3<f32>(0.95, 0.68, 0.42), vec3<f32>(0.3, 0.47, 0.6), smoothstep(3.5, 11.0, y));\n    c += vec3<f32>(0.14) * smoothstep(0.5, 0.75, er_f(p * vec2<f32>(0.25, 0.9) + vec2<f32>(t * 0.02, 0.0)));\n    let m1 = 4.6 + 3.2 * er_hill(p.x, 0.22, 1.0);\n    c = mix(c, vec3<f32>(0.55, 0.42, 0.42), smoothstep(0.05, 0.0, y - m1));\n    let m2 = 3.9 + 1.9 * er_hill(p.x, 0.3, 7.0);\n    c = mix(c, vec3<f32>(0.5, 0.31, 0.2) * (0.8 + 0.4 * er_f(p * 2.0)), smoothstep(0.05, 0.0, y - m2));\n    let tree = 3.6 + 1.0 * er_f(vec2<f32>(p.x * 1.2, 2.0)) + 0.5 * er_n(vec2<f32>(p.x * 6.0, 4.0));\n    c = mix(c, vec3<f32>(0.12, 0.2, 0.09) * (0.7 + 0.7 * er_n(p * 6.0)), smoothstep(0.1, 0.0, y - tree));\n    let b = er_blocks(p, 0.9, 0.34);\n    c = mix(c, vec3<f32>(0.5, 0.33, 0.2) * (0.72 + 0.3 * b.y) * mix(0.6, 1.0, b.x), step(y, 3.3));\n  } else if (s < 3.5) {\n    c = mix(vec3<f32>(0.75, 0.85, 0.9), vec3<f32>(0.2, 0.45, 0.72), smoothstep(5.0, 12.0, y));\n    let sea = vec3<f32>(0.08, 0.3, 0.46) + vec3<f32>(0.12) * er_n(vec2<f32>(p.x * 2.0, y * 16.0 - t * 0.6));\n    c = mix(c, sea, step(y, 5.2));\n    c = mix(c, vec3<f32>(0.46, 0.45, 0.4), smoothstep(0.04, 0.0, y - (4.6 + 1.6 * er_hill(p.x, 0.25, 2.0))) * step(5.0, y));\n    let u = fract(p.x / 3.4 + 0.5) - 0.5;\n    let col = smoothstep(0.17, 0.16, abs(u));\n    let flute = 0.78 + 0.22 * cos(u * 120.0);\n    let round = sqrt(max(1.0 - pow(u / 0.17, 2.0), 0.0));\n    c = mix(c, vec3<f32>(0.86, 0.81, 0.72) * flute * (0.35 + 0.65 * round) * (0.9 + 0.14 * er_f(p * 3.0)), col * step(y, 12.0));\n    let b = er_blocks(p, 2.0, 0.8);\n    c = mix(c, vec3<f32>(0.75, 0.7, 0.62) * (0.86 + 0.12 * b.y) * mix(0.75, 1.0, b.x) * (0.85 + 0.25 * er_f(p * 2.0)), step(y, 4.0));\n  } else if (s < 4.5) {\n    c = mix(vec3<f32>(0.93, 0.82, 0.62), vec3<f32>(0.33, 0.56, 0.76), smoothstep(4.0, 12.0, y));\n    c = mix(c, vec3<f32>(0.97, 0.94, 0.88), smoothstep(0.5, 0.75, er_f(p * vec2<f32>(0.22, 0.6) + vec2<f32>(t * 0.015, 3.0))) * 0.7);\n    c = mix(c, vec3<f32>(0.44, 0.52, 0.5), smoothstep(0.05, 0.0, y - (4.6 + 2.4 * er_hill(p.x, 0.2, 5.0))));\n    let u = (fract(p.x / 2.2) - 0.5) * 2.2;\n    let arch = max(step(0.75, abs(u)), step(6.6, y + (0.75 - sqrt(max(0.5625 - u * u, 0.0)))));\n    let aq = arch * step(y, 7.5) * step(3.0, y);\n    let b = er_blocks(p, 0.6, 0.3);\n    c = mix(c, vec3<f32>(0.66, 0.52, 0.38) * (0.8 + 0.25 * b.y) * mix(0.75, 1.0, b.x), aq);\n    c = mix(c, vec3<f32>(0.36, 0.4, 0.2) * (0.7 + 0.6 * er_f(p * vec2<f32>(2.0, 7.0))), smoothstep(0.05, 0.0, y - (3.7 + 0.9 * er_hill(p.x, 0.3, 8.0))));\n  } else if (s < 5.5) {\n    let g = p * 1.15; let q = fract(g) - 0.5; let cell = er_h(floor(g));\n    let a = max(abs(q.x), abs(q.y)); let d = (abs(q.x) + abs(q.y)) * 0.7071;\n    let star = min(a, d);\n    let edge = max(a, d);\n    c = mix(vec3<f32>(0.05, 0.26, 0.36), vec3<f32>(0.08, 0.4, 0.42), cell);\n    c = mix(c, vec3<f32>(0.82, 0.7, 0.42), smoothstep(0.02, 0.0, abs(star - 0.27)));\n    c = mix(c, vec3<f32>(0.88, 0.86, 0.78), smoothstep(0.2, 0.19, edge));\n    c = mix(c, vec3<f32>(0.62, 0.22, 0.12), smoothstep(0.09, 0.08, edge));\n    c = mix(c, vec3<f32>(0.85, 0.82, 0.74), smoothstep(0.015, 0.0, abs(a - 0.49)));\n    c *= 0.82 + 0.3 * er_n(p * 5.0);\n    let ar = length(vec2<f32>(p.x, max(y - 6.4, 0.0) * 0.8));\n    let inside = step(ar, 5.0);\n    c = mix(c, vec3<f32>(0.75, 0.6, 0.36) * (0.8 + 0.3 * er_f(p * 4.0)), smoothstep(0.35, 0.33, abs(ar - 5.15)));\n    c = mix(c * 0.9, c * 0.42, inside * 0.8);\n  } else if (s < 6.5) {\n    let w = floor(p.x / 0.8);\n    c = vec3<f32>(0.3, 0.2, 0.13) * (0.75 + 0.35 * er_h(vec2<f32>(w, 1.0))) * (0.75 + 0.4 * er_f(vec2<f32>(p.x * 9.0, p.y * 0.8)));\n    c *= smoothstep(0.0, 0.06, abs(fract(p.x / 0.8) - 0.5) * -0.8 + 0.4);\n    let wx = abs(p.x - 4.6); let wy = abs(y - 8.2);\n    let win = step(wx, 1.7) * step(wy, 2.2);\n    let bar = max(smoothstep(0.07, 0.05, abs(fract((p.x - 4.6) / 1.13 + 0.5) - 0.5) * 1.13), smoothstep(0.07, 0.05, abs(fract((y - 8.2) / 1.1 + 0.5) - 0.5) * 1.1));\n    c = mix(c, mix(vec3<f32>(0.95, 0.93, 0.85), vec3<f32>(0.2, 0.14, 0.1), bar), win);\n    let beam = smoothstep(1.5, 0.0, abs((p.x - 4.6) + (y - 8.2) * -0.75)) * smoothstep(10.0, 4.0, y) * step(p.x, 5.6);\n    c += vec3<f32>(0.5, 0.42, 0.28) * beam * 0.3 * (0.8 + 0.3 * er_f(p * 1.5 + vec2<f32>(t * 0.05)));\n  } else if (s < 7.5) {\n    let b = er_blocks(p, 0.72, 0.26);\n    c = vec3<f32>(0.34, 0.16, 0.11) * (0.7 + 0.45 * b.y) * mix(0.55, 1.0, b.x) * (0.8 + 0.35 * er_f(p * 4.0));\n    let lamp = min(length(p - vec2<f32>(-5.2, 1.0)), length(p - vec2<f32>(5.2, 1.0)));\n    c *= 0.4 + 1.5 * exp(-lamp * 0.42);\n    c += vec3<f32>(1.0, 0.75, 0.35) * exp(-lamp * 3.4) * (0.9 + 0.1 * sin(t * 9.0));\n    let panel = step(abs(p.x - 2.9), 3.0) * step(abs(p.y + 1.6), 2.4);\n    let grid = smoothstep(0.03, 0.0, min(abs(fract(p.x * 2.0) - 0.5), abs(fract(p.y * 2.0) - 0.5)) * 0.5);\n    c = mix(c, vec3<f32>(0.08, 0.17, 0.3) + vec3<f32>(0.1, 0.13, 0.16) * grid * 0.5, panel * 0.85);\n  } else if (s < 8.5) {\n    c = vec3<f32>(0.1, 0.15, 0.13) * (0.85 + 0.3 * er_f(p * 1.3));\n    c += vec3<f32>(0.07) * smoothstep(0.5, 0.8, er_f(p * vec2<f32>(0.6, 2.2) + vec2<f32>(4.0)));\n    let g = abs(fract(p * 1.0) - 0.5);\n    c += vec3<f32>(0.1, 0.13, 0.11) * smoothstep(0.48, 0.5, max(g.x, g.y)) * 0.5;\n    c *= 1.15 - 0.09 * length(p * vec2<f32>(0.7, 1.0));\n  } else {\n    let g = vec2<f32>(p.x / 1.5, y / 0.5); let cell = floor(g); let f = fract(g);\n    c = vec3<f32>(0.14, 0.16, 0.17) * (0.8 + 0.3 * er_h(cell));\n    c *= smoothstep(0.0, 0.05, min(f.x, 1.0 - f.x)) * smoothstep(0.0, 0.1, min(f.y, 1.0 - f.y)) * 0.6 + 0.4;\n    let l = vec2<f32>(fract(f.x * 8.0) - 0.5, (f.y - 0.5) * 2.6); let id = er_h(cell * 8.0 + vec2<f32>(floor(f.x * 8.0), 0.0));\n    let on = step(0.5, fract(id * 7.0 + floor(t * (0.5 + id)) * 0.37));\n    let glow = exp(-length(l) * 5.0) * step(0.6, er_h(cell + vec2<f32>(3.0)));\n    c += mix(vec3<f32>(0.9, 0.4, 0.1), vec3<f32>(1.0, 0.65, 0.25), id) * glow * (0.15 + 0.8 * on);\n    c *= 1.2 - 0.07 * length(p);\n  }\n  let calm = step(4.5, s) * step(s, 6.5);\n  c *= 1.0 - 0.5 * calm * smoothstep(6.5, 9.0, y);\n  let dusk = step(1.5, s) * step(s, 4.5);\n  c = mix(c, pow(c, vec3<f32>(1.25)) * 0.5, dusk * smoothstep(3.2, 7.0, y));\n  return vec4<f32>(c, 1.0);\n}\n"
+        @label "Backdrop shader"
+        @description "The WGSL of the wall behind the machine. `a` is the scene number, the width and the height. The scenes are 0 a plain wall, 1 an Egyptian night, 2 a Persian garden, 3 a Greek temple, 4 a Roman road, 5 an Artuqid court, 6 a Lyon workshop, 7 a Victorian study, 8 a blackboard, 9 a valve computer."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmContraptionStart -> RasmContraption
+}
