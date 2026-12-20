@@ -1,7 +1,7 @@
 app std-agent-mcp [
   version: "1.0.0",
   inbound: ["mcp", "agent-wait"],
-  description: "std-agent-mcp — an outside coding agent, connected over MCP, stands where std-llm stands behind std-agent-tool-loop. The MCP endpoint (std-mcp-http, with std-mcp-rpc asking for its tool list) hands each tools/list and tools/call to the bridge AgentMcp, which makes it one turn of the tool loop under the caller's own session: the loop offers only the tools the caller's role may use, so roles are checked on every call. A list answers the loop's offered tools; a call answers the tool's result or error. A tool declared confirm does not run for the agent: the agent is answered at once with `askedNote`, AGENT_CONFIRM_WANTED tells the app a person is asked, and the declined turn is not sent again. AGENT_CONFIRM_YES { askId } (a person's tab) runs the same call in a new turn as that person and reports AGENT_CONFIRM_DONE (never an MCP reply; a yes that arrives while another call runs answers AGENT_CONFIRM_BUSY and keeps the ask, so a confirmed call always runs under the session of the person who said yes); AGENT_CONFIRM_NO { askId } drops it. Never offer these two to the agent in `tools`. A call that does not answer within `callTimeoutMs` is cancelled and answered as an error. Each finished call is reported as AGENT_STEP with the agent's client name from initialize. AgentDesk is the work an agent waits for: the composer's queue hands over REQUEST_PUT { id, personId, text } and REQUEST_DROPPED { id }; the agent calls the tool AgentDesk.NEXT_REQUEST (offered through the composer's `tools`) and gets the oldest request of its own person, or `waitNote` with a curl command that polls the inbound hook agent-wait with a per-person random key until there is work (200 there is work, 503 none, 404 unknown key; the hook never says what the work is). PRESENCE_ASKED is answered with PRESENCE { state, agent, since, waitCommand } for the asking person: never, gone, waiting or working, with the very command NEXT_REQUEST tells that person's agent to run (empty when there is no key to draw or no waitUrl); an anonymous caller gets never. It tells the app AGENT_CONNECTED when a person is first heard and AGENT_GONE after `goneAfterMs` with no call or taken request open (a taken request with no sign for `takenGoneAfterMs` is gone too; REQUEST_CLOSED { id } ends a taken one). The page is boot, so the endpoint and the desk are program-wide; the loop's `tools` are `{ event: ... }` or `{ scope: declared }` as std-agent-tool-loop reads them, each with `roles`."
+  description: "std-agent-mcp — an outside coding agent, connected over MCP, stands where std-llm stands behind std-agent-tool-loop. The MCP endpoint (std-mcp-http, with std-mcp-rpc asking for its tool list) hands each tools/list and tools/call to the bridge AgentMcp, which makes it one turn of the tool loop under the caller's own session: the loop offers only the tools the caller's role may use, so roles are checked on every call. A list answers the loop's offered tools; a call answers the tool's result or error. A tool declared confirm does not run for the agent: the agent is answered at once with `askedNote`, AGENT_CONFIRM_WANTED tells the app a person is asked, and the declined turn is not sent again. AGENT_CONFIRM_YES { askId } (a person's tab) runs the same call in a new turn as that person and reports AGENT_CONFIRM_DONE (never an MCP reply; a yes that arrives while another call runs answers AGENT_CONFIRM_BUSY and keeps the ask, so a confirmed call always runs under the session of the person who said yes); AGENT_CONFIRM_NO { askId } drops it. Never offer these two to the agent in `tools`. A call that arrives while another runs waits its turn and runs as its own caller. A call that does not answer within `callTimeoutMs` is cancelled and answered as an error. Each finished call is reported as AGENT_STEP with the agent's client name from initialize. AgentDesk is the work an agent waits for: the composer's queue hands over REQUEST_PUT { id, personId, text } and REQUEST_DROPPED { id }; the agent calls the tool AgentDesk.NEXT_REQUEST (offered through the composer's `tools`) and gets the oldest request of its own person, or `waitNote` with a curl command that polls the inbound hook agent-wait with a per-person random key until there is work (200 there is work, 503 none, 404 unknown key; the hook never says what the work is). PRESENCE_ASKED is answered with PRESENCE { state, agent, since, waitCommand } for the asking person: never, gone, waiting or working, with the very command NEXT_REQUEST tells that person's agent to run (empty when there is no key to draw or no waitUrl); an anonymous caller gets never. It tells the app AGENT_CONNECTED when a person is first heard and AGENT_GONE after `goneAfterMs` with no call or taken request open (a taken request with no sign for `takenGoneAfterMs` is gone too; REQUEST_CLOSED { id } ends a taken one). The page is boot, so the endpoint and the desk are program-wide; the loop's `tools` are `{ event: ... }` or `{ scope: declared }` as std-agent-tool-loop reads them, each with `roles`."
 ]
 ;; @capabilities "connect a coding agent over MCP, outside agent uses this app's tools, MCP server for an AI agent with role checks, agent waits for work, ask a person to confirm an agent's action"
 
@@ -156,7 +156,7 @@ orbital AgentMcpOrbital {
     callArgs : ToolArguments @description "The arguments of the running call." = {}
     key : string @description "The model-call key the loop announced." = ""
     answered : boolean @description "The agent was already answered for the running call." = false
-    waited : number @description "Milliseconds the running turn has waited." = 0
+    startedAt : instant? @description "When the running turn started; it is given up callTimeoutMs later." = null
     byId : string @description "The person whose agent made the running call." = ""
     byName : string @description "That person's name." = ""
     askId : string @description "The ask a confirmed turn runs." = ""
@@ -242,7 +242,7 @@ orbital AgentMcpOrbital {
       MCP_TOOLS_ASKED -> opening
         (set @entity.op list)
         (set @entity.answered false)
-        (set @entity.waited 0)
+        (set @entity.startedAt (time/now))
         (set @entity.byId (default @user.id ""))
         (set @entity.byName (default @user.name ""))
         (emit CONVERSE { messages: [{ role: user, content: "List the tools you offer." }] })
@@ -254,7 +254,7 @@ orbital AgentMcpOrbital {
         (set @entity.callName ?name)
         (set @entity.callArgs (default (as ?arguments ToolArguments) {}))
         (set @entity.answered false)
-        (set @entity.waited 0)
+        (set @entity.startedAt (time/now))
         (set @entity.byId (default @user.id ""))
         (set @entity.byName (default @user.name ""))
         (emit CONVERSE { messages: [{ role: user, content: (str/concat "Run the tool " ?name ".") }] })
@@ -274,7 +274,7 @@ orbital AgentMcpOrbital {
             (set @entity.byId @a.byId)
             (set @entity.byName @a.byName)
             (set @entity.answered false)
-            (set @entity.waited 0)
+            (set @entity.startedAt (time/now))
             (emit CONVERSE { messages: [{ role: user, content: (str/concat "Run the tool " @a.name ", confirmed by a person.") }] })))
     }
 
@@ -283,7 +283,7 @@ orbital AgentMcpOrbital {
         (set @entity.op none)
       LLM_CALL_TOOLS -> idle when (= @entity.op "list")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit MCP_TOOLS_LISTED { tools: (array/map ?tools (fn t { name: @t.name, description: @t.description, inputSchema: (as @t.parameters McpSchema) })) })
         (emit LLM_CALL_TOOLS_RESULT { reply: "", steps: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelCalls: 0 }, key: (default ?key "") })
       LLM_CALL_TOOLS -> running when (!= @entity.op "list")
@@ -295,47 +295,40 @@ orbital AgentMcpOrbital {
             (emit LLM_TOOLS_REQUESTED { session: @id, key: (default ?key ""), calls: [{ id: @id, name: @entity.callName, arguments: @entity.callArgs }] })))
       ASSISTANT_REPLY_FAILED -> idle when (= @entity.op "list")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit MCP_TOOL_ERROR { error: ?error })
       ASSISTANT_REPLY_FAILED -> idle when (= @entity.op "call")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit MCP_TOOL_ERROR { error: ?error })
         (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: false, text: ?error, at: (time/now) })
       ASSISTANT_REPLY_FAILED -> idle when (= @entity.op "confirmed")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit AGENT_CONFIRM_DONE { askId: @entity.askId, ok: false, text: ?error, byId: @entity.byId, byName: @entity.byName })
       LLM_CANCEL -> opening
         (emit LLM_CANCELLED { key: ?key })
       AGENT_CONFIRM_YES -> opening when (array/some @entity.asks (fn a (= @a.askId @payload.askId)))
         (emit AGENT_CONFIRM_BUSY { askId: ?askId })
-      MCP_TOOLS_ASKED -> opening
-        (emit MCP_TOOL_ERROR { error: "busy: another call is running; send this again in a few seconds" })
-      MCP_TOOL_CALL -> opening
-        (emit MCP_TOOL_ERROR { error: "busy: another call is running; send this again in a few seconds" })
-        (emit AGENT_STEP { personId: (default @user.id ""), personName: (default @user.name ""), agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId (default @user.id "")))) { personId: "", name: "" }))) @c.name), tool: ?name, ok: false, text: "busy: another call is running", at: (time/now) })
       AGENT_CONFIRM_NO -> opening when (array/some @entity.asks (fn a (= @a.askId @payload.askId)))
         (let ((a : AgentMcpAsk (default (array/find @entity.asks (fn x (= @x.askId @payload.askId))) { askId: "", name: "", arguments: {}, tool: "", says: "", summary: "", byId: "", byName: "" })))
           (do
             (set @entity.asks (array/filter @entity.asks (fn x (!= @x.askId @payload.askId))))
             (emit AGENT_CONFIRM_DONE { askId: @a.askId, ok: false, text: "A person chose not to do this.", byId: @a.byId, byName: @a.byName })))
-      CALL_WAITED -> opening when (< (+ @entity.waited 5000) @config.callTimeoutMs)
-        (set @entity.waited (+ @entity.waited 5000))
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "list"))
+      CALL_WAITED -> idle when (= @entity.op "list")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
         (emit MCP_TOOL_ERROR { error: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds.") })
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "call"))
+      CALL_WAITED -> idle when (= @entity.op "call")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
         (emit MCP_TOOL_ERROR { error: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds.") })
         (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: false, text: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds."), at: (time/now) })
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "confirmed"))
+      CALL_WAITED -> idle when (= @entity.op "confirmed")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
         (emit AGENT_CONFIRM_DONE { askId: @entity.askId, ok: false, text: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds."), byId: @entity.byId, byName: @entity.byName })
     }
@@ -359,7 +352,7 @@ orbital AgentMcpOrbital {
         (let ((r : LlmToolOutcome (default (array/first @payload.results) { id: "", tool: "", kind: invalid, success: false, content: "", startedAt: (time/now), endedAt: (time/now) })))
           (do
             (set @entity.op none)
-            (set @entity.waited 0)
+            (set @entity.startedAt null)
             (emit MCP_TOOL_RESULT { result: @r.content })
             (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: true, text: @r.content, at: (time/now) })
             (emit LLM_CALL_TOOLS_RESULT { reply: "", steps: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelCalls: 0 }, key: @entity.key })))
@@ -367,60 +360,53 @@ orbital AgentMcpOrbital {
         (let ((r : LlmToolOutcome (default (array/find @payload.results (fn x (not @x.success))) { id: "", tool: "", kind: invalid, success: false, content: "", startedAt: (time/now), endedAt: (time/now) })))
           (do
             (set @entity.op none)
-            (set @entity.waited 0)
+            (set @entity.startedAt null)
             (emit MCP_TOOL_ERROR { error: (if (!= @r.content "") @r.content (default @r.detail "")) })
             (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: false, text: (if (!= @r.content "") @r.content (default @r.detail "")), at: (time/now) })
             (emit LLM_CALL_TOOLS_RESULT { reply: "", steps: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelCalls: 0 }, key: @entity.key })))
       LLM_TOOLS_ANSWERED -> idle when (and (= @entity.op "call") @entity.answered)
         (set @entity.op none)
         (set @entity.answered false)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit LLM_CALL_TOOLS_RESULT { reply: "", steps: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelCalls: 0 }, key: @entity.key })
       LLM_TOOLS_ANSWERED -> idle when (= @entity.op "confirmed")
         (let ((r : LlmToolOutcome (default (array/first @payload.results) { id: "", tool: "", kind: invalid, success: false, content: "", startedAt: (time/now), endedAt: (time/now) })))
           (do
             (set @entity.op none)
-            (set @entity.waited 0)
+            (set @entity.startedAt null)
             (emit AGENT_CONFIRM_DONE { askId: @entity.askId, ok: (array/every @payload.results (fn x @x.success)), text: (if (!= @r.content "") @r.content (default @r.detail "")), byId: @entity.byId, byName: @entity.byName })
             (emit LLM_CALL_TOOLS_RESULT { reply: "", steps: [], usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0, modelCalls: 0 }, key: @entity.key })))
       LLM_CANCEL -> running
         (emit LLM_CANCELLED { key: ?key })
       AGENT_CONFIRM_YES -> running when (array/some @entity.asks (fn a (= @a.askId @payload.askId)))
         (emit AGENT_CONFIRM_BUSY { askId: ?askId })
-      MCP_TOOLS_ASKED -> running
-        (emit MCP_TOOL_ERROR { error: "busy: another call is running; send this again in a few seconds" })
-      MCP_TOOL_CALL -> running
-        (emit MCP_TOOL_ERROR { error: "busy: another call is running; send this again in a few seconds" })
-        (emit AGENT_STEP { personId: (default @user.id ""), personName: (default @user.name ""), agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId (default @user.id "")))) { personId: "", name: "" }))) @c.name), tool: ?name, ok: false, text: "busy: another call is running", at: (time/now) })
       AGENT_CONFIRM_NO -> running when (array/some @entity.asks (fn a (= @a.askId @payload.askId)))
         (let ((a : AgentMcpAsk (default (array/find @entity.asks (fn x (= @x.askId @payload.askId))) { askId: "", name: "", arguments: {}, tool: "", says: "", summary: "", byId: "", byName: "" })))
           (do
             (set @entity.asks (array/filter @entity.asks (fn x (!= @x.askId @payload.askId))))
             (emit AGENT_CONFIRM_DONE { askId: @a.askId, ok: false, text: "A person chose not to do this.", byId: @a.byId, byName: @a.byName })))
-      CALL_WAITED -> running when (< (+ @entity.waited 5000) @config.callTimeoutMs)
-        (set @entity.waited (+ @entity.waited 5000))
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "call") (not @entity.answered))
+      CALL_WAITED -> idle when (and (= @entity.op "call") (not @entity.answered))
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
         (emit MCP_TOOL_ERROR { error: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds.") })
         (emit AGENT_STEP { personId: @entity.byId, personName: @entity.byName, agent: (let ((c : AgentMcpClient (default (array/find @entity.clients (fn x (= @x.personId @entity.byId))) { personId: "", name: "" }))) @c.name), tool: @entity.callName, ok: false, text: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds."), at: (time/now) })
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "call") @entity.answered)
+      CALL_WAITED -> idle when (and (= @entity.op "call") @entity.answered)
         (set @entity.op none)
         (set @entity.answered false)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
-      CALL_WAITED -> idle when (and (>= (+ @entity.waited 5000) @config.callTimeoutMs) (= @entity.op "confirmed"))
+      CALL_WAITED -> idle when (= @entity.op "confirmed")
         (set @entity.op none)
-        (set @entity.waited 0)
+        (set @entity.startedAt null)
         (emit CANCEL {})
         (emit AGENT_CONFIRM_DONE { askId: @entity.askId, ok: false, text: (str/concat "The tool did not answer in " (/ @config.callTimeoutMs 1000) " seconds."), byId: @entity.byId, byName: @entity.byName })
     }
 
     ticks {
-      openingDeadline every 5s in opening [background]
+      openingDeadline at (time/add @entity.startedAt @config.callTimeoutMs "ms") in opening [background]
         (emit CALL_WAITED { })
-      runningDeadline every 5s in running [background]
+      runningDeadline at (time/add @entity.startedAt @config.callTimeoutMs "ms") in running [background]
         (emit CALL_WAITED { })
     }
 
