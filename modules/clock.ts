@@ -33,7 +33,7 @@ function clockPure(def: { description: string; returnType: OperatorTypeRef; exam
 const READ: OsGrantNeed[] = [{ kind: 'clock', access: 'read' }];
 
 const NEXT = shape({ at: nullable(INT), key: nullable(STRING) });
-const ROW = shape({ key: STRING, at: INT, trait: STRING, kind: STRING });
+const ROW = shape({ key: STRING, at: INT, trait: STRING, kind: STRING, tick: STRING, rows: list(STRING), session: STRING }, ['session']);
 
 const CLOCK_READS: Record<string, StdOperatorMeta> = {
   'clock/next': clockPure({
@@ -43,7 +43,7 @@ const CLOCK_READS: Record<string, StdOperatorMeta> = {
     example: '["clock/next"] // => { at: 1767225600000, key: "Beat.tick" }',
   }),
   'clock/table': clockPure({
-    description: 'Every row the kernel\'s one clock will fire, sorted by instant (the options\' guest names the kernel asked; grant clock: { "introspect": [read] }): key (the row\'s key), at (epoch milliseconds), trait and kind: "interval" or "cron" for a declared tick, "tick" for an armed row of a declared deadline tick (EXEC-TICK-9), "deadline" for an event armed by clock/submit.',
+    description: 'Every row the kernel\'s one clock will fire, sorted by instant (the options\' guest names the kernel asked; grant clock: { "introspect": [read] }): key (the row\'s key), at (epoch milliseconds), trait, tick (the event it fires), rows (the row ids it fires on, empty for an unkeyed trait), session (when a session owns the row) and kind: "interval" or "cron" for a declared tick, "tick" for an armed row of a declared deadline tick (EXEC-TICK-9), "deadline" for an event armed by clock/submit.',
     params: [arg('options', shape({ guest: STRING }, ['guest']), 'Optional: { guest? }', true)],
     returnType: list(ROW),
     example: '["clock/table"] // => [{ key: "Beat.tick", at: 1767225600000, trait: "Beat", kind: "interval" }]',
