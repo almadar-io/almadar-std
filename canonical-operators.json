@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-20T04:18:49.021Z",
+  "generated": "2026-12-20T04:25:15.253Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -15221,7 +15221,7 @@
       "minArity": 2,
       "maxArity": 3,
       "returnType": "void",
-      "description": "Run a list of kernel commands in order as one ask, one completion and one journal entry (grant kernel: { \"guest\": [step], \"queue\": [reorder] }). commands is a list of records each with exactly one key: commit { the commit request } steps the guest and keeps it, as a kernel/submit commit does; queue-front and queue-back with an event name reorder the worklist, as queue-front and queue-back do. snapshot {} seals a deep copy of the named guest's in-memory rows and of every trait instance's state and frame and answers { snapshot: <handle> }; restore { snapshot } puts the guest back exactly as that handle sealed it, so a later kernel/step reads the restored rows and frames (the handle stays valid); drop-snapshot { snapshot } frees it; mount { route, session } records route's page as the guest's session page (the guest's program session when session is absent) with no deliveries, needs step and refuses \"self\", and answers {}. Handles live in a table the guest owns, end with the guest, count in the bytes it holds (EXEC-COST-2), and are refused after a drop or on another guest. A guest whose rows live in its host's store refuses snapshot as invalid. snapshot, restore and drop-snapshot need step, and answer { snapshot } or {}. The guest is the handle program/open answered, or \"self\"; a list of queue commands alone ignores it. The grant is derived from a literal list: a commit, snapshot, restore and drop-snapshot need step, a queue command needs reorder; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order (a commit's is { step }, a queue command's is {}); a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed. A queue command that follows a commit in a call whose answer arrives after the step ended reorders nothing and is refused.",
+      "description": "Run a list of kernel commands in order as one ask, one completion and one journal entry (grant kernel: { \"guest\": [step], \"queue\": [reorder] }). commands is a list of records each with exactly one key: commit { the commit request } steps the guest and keeps it, as a kernel/submit commit does; queue-front and queue-back with an event name reorder the worklist, as queue-front and queue-back do. snapshot {} seals a deep copy of the named guest's in-memory rows and of every trait instance's state and frame and answers { snapshot: <handle> }; restore { snapshot } puts the guest back exactly as that handle sealed it, so a later kernel/step reads the restored rows and frames (the handle stays valid); drop-snapshot { snapshot } frees it; mount { route, session } records route's page as the guest's session page (the guest's program session when session is absent) with no deliveries, needs step and refuses \"self\", and answers {}. hold-mail true makes the guest (or \"self\") hold the mail proc/submit posts to its processes for its .lolo kernel to take, as a guest opened kernel: \"lolo\" does; it needs step and answers {}. Handles live in a table the guest owns, end with the guest, count in the bytes it holds (EXEC-COST-2), and are refused after a drop or on another guest. A guest whose rows live in its host's store refuses snapshot as invalid. snapshot, restore and drop-snapshot need step, and answer { snapshot } or {}. The guest is the handle program/open answered, or \"self\"; a list of queue commands alone ignores it. The grant is derived from a literal list: a commit, snapshot, restore and drop-snapshot need step, a queue command needs reorder; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order (a commit's is { step }, a queue command's is {}); a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed. A queue command that follows a commit in a call whose answer arrives after the step ended reorders nothing and is refused.",
       "module": "kernel",
       "visual": {
         "form": "actuator"
@@ -15398,6 +15398,15 @@
                       "optional": [
                         "session"
                       ]
+                    }
+                  }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "hold-mail": {
+                      "kind": "literal",
+                      "value": true
                     }
                   }
                 }
