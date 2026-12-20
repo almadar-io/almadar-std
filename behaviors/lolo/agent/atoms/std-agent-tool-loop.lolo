@@ -386,6 +386,8 @@ orbital AgentToolLoopOrbital {
         (set @entity.guest "")
       INIT -> idle
         (set @entity.status idle)
+      ;; Without this arm a late cancel waits and ends the next turn (EXEC-QUEUE-14).
+      CANCEL -> idle
       LIST_TOOLS -> idle
         (let ((mine : [AgentToolData] (let ((all : [AgentTool] @config.tools)) (array/filter @all (fn t (or (!= @config.caller "user") (and (not (= @user null)) (array/includes (object/get @t roles []) (default @user.role "")))))))))
           (program/inputs { select: (array/flatten (array/map @mine (fn t (if (object/has @t scope) [] (if (object/has @t read) [] (let ((ev : AgentToolInputData @t)) [(if (object/has @ev payload) { event: @ev.event, payload: @ev.payload } { event: @ev.event })])))))) } { emit: { success: LIST_INPUTS_KNOWN, failure: LIST_INPUTS_FAILED } }))
@@ -580,8 +582,6 @@ orbital AgentToolLoopOrbital {
         (if (= @config.announces "delegate") (emit DELEGATE_REPLY_FAILED { error: ?error, ephemeral: @entity.ephemeral }) (emit ASSISTANT_REPLY_FAILED { error: ?error, ephemeral: @entity.ephemeral }))
       GUEST_INPUTS_FAILED -> idle when @entity.cancelled
         (set @entity.cancelled false)
-      CONVERSE -> thinking when @entity.cancelled
-        (if (= @config.announces "delegate") (emit DELEGATE_REPLY_FAILED { error: "The previous request is still being cancelled; ask again in a moment.", ephemeral: (default ?ephemeral false) }) (emit ASSISTANT_REPLY_FAILED { error: "The previous request is still being cancelled; ask again in a moment.", ephemeral: (default ?ephemeral false) }))
       ToolsStep -> thinking when (and @entity.live (not @entity.cancelled))
         (set @entity.turnSteps (array/append @entity.turnSteps ?activity))
         (emit ASSISTANT_STEP { activity: ?activity })

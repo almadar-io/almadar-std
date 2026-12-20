@@ -7224,6 +7224,108 @@
         }
       ],
       "now": 1700000000000
+    },
+    {
+      "id": "a-late-cancel-with-nothing-running-is-taken-and-the-next-request-still-runs",
+      "note": "EXEC-QUEUE-14: with no arm it would wait and end the next turn.",
+      "config": {
+        "tools": [
+          {
+            "read": "Note",
+            "roles": [
+              "staff"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "CANCEL",
+          "from": "idle",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "show my notes"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-while-a-cancel-settles-has-no-arm-so-a-delivered-one-waits",
+      "note": "A guarded arm would drop it (EXEC-QUEUE-14).",
+      "config": {
+        "tools": [
+          {
+            "read": "Note",
+            "roles": [
+              "staff"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "event": "CONVERSE",
+          "from": "thinking",
+          "entity": {
+            "cancelled": true
+          },
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "show my notes"
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "state": "thinking",
+            "exactEmits": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        }
+      ]
     }
   ]
 }
