@@ -867,6 +867,9 @@
                 "payload": {}
               },
               {
+                "event": "KERNEL_HELD"
+              },
+              {
                 "event": "KERNEL_ROWS"
               },
               {
@@ -11367,6 +11370,9 @@
                 "payload": {}
               },
               {
+                "event": "KERNEL_HELD"
+              },
+              {
                 "event": "KERNEL_ROWS"
               },
               {
@@ -12284,6 +12290,9 @@
               {
                 "event": "KERNEL_OPENER_GUEST",
                 "payload": {}
+              },
+              {
+                "event": "KERNEL_HELD"
               },
               {
                 "event": "KERNEL_ROWS"
@@ -19091,31 +19100,48 @@
       "steps": [
         {
           "trait": "KernelDispatch",
-          "event": "KERNEL_SESSION_END",
+          "event": "KERNEL_LOAD",
           "payload": {
-            "session": "s1"
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
           },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "exactEmits": [
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
               {
-                "event": "KERNEL_SESSION_ENDING",
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
                 "payload": {
-                  "session": "s1"
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
                 }
-              }
-            ],
-            "entity": {
-              "states": {
-                "s1::Ticker": "idle",
-                "s2::Ticker": "idle"
               },
-              "ending": [
-                "s1"
-              ],
-              "mail": [
-                {
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
                   "seq": 1,
                   "owner": "session:s2",
                   "kind": "dispatch",
@@ -19135,6 +19161,54 @@
                     }
                   ]
                 }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_SESSION_END",
+          "payload": {
+            "session": "s1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_POST_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_SESSION_ENDING",
+                "payload": {
+                  "session": "s1"
+                }
+              }
+            ],
+            "entity": {
+              "states": {
+                "s1::Ticker": "idle",
+                "s2::Ticker": "idle"
+              },
+              "ending": [
+                "s1"
               ]
             }
           },
@@ -19153,48 +19227,6 @@
               "s1::Ticker": "idle",
               "s2::Ticker": "idle"
             },
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 2,
             "last": {
               "q": [
@@ -19299,6 +19331,14 @@
       "id": "a-keyed-ask-a-step-leaves-unanswered-is-held-by-its-owner",
       "note": "P-058: the step's effects carry a keyed, routed call-service whose completion did not fire in the step, so the kernel holds it on its owner (a row-class trait's row): key, owner, call site, session and routes, with the run that asked. A render-ui and a cancel-call (a list key) are not asks.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -19421,6 +19461,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -19532,6 +19580,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to. Mine is the trait the send is posted to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_MINE", "name": "Slot", "persistence": "runtime" }, "id": "orb_MINE", "name": "Extra", "traits": [ { "dispatch": "server", "entityRefIds": { "Slot": "ent_MINE" }, "id": "trt_MINE_1", "linkedEntity": "Slot", "linkedEntityId": "ent_MINE", "name": "Mine", "stateMachine": { "events": [ { "id": "evt_MINE_1", "key": "INIT", "name": "Initialize" }, { "id": "evt_MINE_2", "key": "HEARD", "name": "Heard" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_MINE_1", "from": "idle", "to": "idle" }, { "event": "HEARD", "eventId": "evt_MINE_2", "from": "idle", "to": "idle" } ] } } ] }, { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -19634,6 +19690,14 @@
       "id": "a-sent-messages-run-posts-its-own-send-to-another-owner",
       "note": "EXEC-CONC-11: a run of a posted send is detached too (native Deliver), so its own send to another owner is posted as another sent message of that owner's mail.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to. Mine is the trait the send is posted to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_MINE", "name": "Slot", "persistence": "runtime" }, "id": "orb_MINE", "name": "Extra", "traits": [ { "dispatch": "server", "entityRefIds": { "Slot": "ent_MINE" }, "id": "trt_MINE_1", "linkedEntity": "Slot", "linkedEntityId": "ent_MINE", "name": "Mine", "stateMachine": { "events": [ { "id": "evt_MINE_1", "key": "INIT", "name": "Initialize" }, { "id": "evt_MINE_2", "key": "HEARD", "name": "Heard" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_MINE_1", "from": "idle", "to": "idle" }, { "event": "HEARD", "eventId": "evt_MINE_2", "from": "idle", "to": "idle" } ] } } ] }, { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -21076,6 +21140,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_SESSION_END",
           "payload": {
@@ -21182,6 +21254,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_DISPATCH",
           "payload": {
@@ -21249,7 +21329,44 @@
           "expect": {
             "fired": true,
             "state": "ready",
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY",
+                "payload": {
+                  "guest": "guest-1",
+                  "posts": [
+                    {
+                      "id": "session:s1",
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {
+                        "seq": 0,
+                        "owner": "session:s1",
+                        "kind": "dispatch",
+                        "items": [
+                          {
+                            "trait": "Ticker",
+                            "event": "STOP",
+                            "payload": {},
+                            "seen": {},
+                            "at": -1,
+                            "seed": true,
+                            "row": "",
+                            "completion": false,
+                            "src": "",
+                            "session": "s1",
+                            "asker": "u-s1"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -21291,29 +21408,7 @@
                 "paints": [],
                 "navs": [],
                 "directives": []
-              },
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Ticker",
-                      "event": "STOP",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1"
-                    }
-                  ]
-                }
-              ]
+              }
             }
           }
         },
@@ -21330,7 +21425,51 @@
             "session": "s1"
           },
           "expect": {
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY",
+                "payload": {
+                  "guest": "guest-1",
+                  "posts": [
+                    {
+                      "id": "Fetcher#r1",
+                      "trait": "Fetcher",
+                      "event": "$completion:load",
+                      "payload": {
+                        "seq": 1,
+                        "owner": "Fetcher#r1",
+                        "kind": "completion",
+                        "items": [
+                          {
+                            "trait": "Fetcher",
+                            "event": "FAILED",
+                            "payload": {
+                              "error": "down",
+                              "key": "load"
+                            },
+                            "seen": {
+                              "error": "down",
+                              "key": "load"
+                            },
+                            "at": -1,
+                            "seed": true,
+                            "row": "r1",
+                            "completion": true,
+                            "src": "",
+                            "session": "s1",
+                            "asker": "u-s1"
+                          }
+                        ],
+                        "key": "load"
+                      }
+                    }
+                  ]
+                }
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -21342,56 +21481,7 @@
               }
             ],
             "entity": {
-              "asks": [],
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Ticker",
-                      "event": "STOP",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1"
-                    }
-                  ]
-                },
-                {
-                  "seq": 1,
-                  "owner": "Fetcher#r1",
-                  "kind": "completion",
-                  "items": [
-                    {
-                      "trait": "Fetcher",
-                      "event": "FAILED",
-                      "payload": {
-                        "error": "down",
-                        "key": "load"
-                      },
-                      "seen": {
-                        "error": "down",
-                        "key": "load"
-                      },
-                      "at": -1,
-                      "seed": true,
-                      "row": "r1",
-                      "completion": true,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1"
-                    }
-                  ],
-                  "key": "load"
-                }
-              ]
+              "asks": []
             }
           }
         }
@@ -22186,6 +22276,55 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_DISPATCH",
           "payload": {
@@ -22196,32 +22335,17 @@
             "asker": "u-s1"
           },
           "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 1
           },
           "expect": {
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY"
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -23063,6 +23187,107 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 2,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -23071,71 +23296,6 @@
               "session:s3",
               "session:s1"
             ]
-          },
-          "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              },
-              {
-                "seq": 2,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 3
           },
           "expect": {
             "neverEmits": [
@@ -23227,31 +23387,7 @@
                   ]
                 }
               }
-            ],
-            "entity": {
-              "mail": [
-                {
-                  "seq": 2,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Ticker",
-                      "event": "STOP",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1"
-                    }
-                  ]
-                }
-              ]
-            }
+            ]
           }
         }
       ]
@@ -24046,74 +24182,110 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 2,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {},
-          "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              },
-              {
-                "seq": 2,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 3
-          },
           "expect": {
             "neverEmits": [
               "KERNEL_FAILED"
@@ -24149,11 +24321,11 @@
                     {
                       "trait": "Ticker",
                       "event": "STOP",
-                      "from": "idle",
+                      "from": "stopped",
                       "to": "stopped",
-                      "fired": true,
+                      "fired": false,
                       "owner": "session",
-                      "ownerId": "session:s2",
+                      "ownerId": "session:s1",
                       "crossing": false
                     }
                   ]
@@ -24169,11 +24341,11 @@
                     {
                       "trait": "Ticker",
                       "event": "STOP",
-                      "from": "stopped",
+                      "from": "idle",
                       "to": "stopped",
-                      "fired": false,
+                      "fired": true,
                       "owner": "session",
-                      "ownerId": "session:s1",
+                      "ownerId": "session:s2",
                       "crossing": false
                     }
                   ]
@@ -24186,10 +24358,7 @@
                   "mail": []
                 }
               }
-            ],
-            "entity": {
-              "mail": []
-            }
+            ]
           }
         }
       ]
@@ -24984,6 +25153,82 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "completion",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": true,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ],
+                  "key": "k1"
+                }
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -24991,52 +25236,6 @@
               "session:s1",
               "session:s1"
             ]
-          },
-          "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "completion",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": true,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ],
-                "key": "k1"
-              },
-              {
-                "seq": 1,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 2
           },
           "expect": {
             "neverEmits": [
@@ -26024,6 +26223,87 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "program",
+                "trait": "Counter",
+                "event": "$completion:k1",
+                "payload": {
+                  "seq": 0,
+                  "owner": "program",
+                  "kind": "completion",
+                  "items": [
+                    {
+                      "trait": "Counter",
+                      "event": "BEAT",
+                      "payload": {
+                        "n": 1
+                      },
+                      "seen": {
+                        "n": 1
+                      },
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": true,
+                      "src": ""
+                    }
+                  ],
+                  "key": "k1",
+                  "asked": 7
+                }
+              },
+              {
+                "id": "program",
+                "trait": "Counter",
+                "event": "BEAT",
+                "payload": {
+                  "seq": 1,
+                  "owner": "program",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Counter",
+                      "event": "BEAT",
+                      "payload": {
+                        "n": 2
+                      },
+                      "seen": {
+                        "n": 2
+                      },
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "program",
+                    "program"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -26083,55 +26363,13 @@
                 "left": 2000
               }
             ],
-            "mail": [
+            "mailSeq": 2,
+            "waiting": [
               {
-                "seq": 0,
-                "owner": "program",
-                "kind": "completion",
-                "items": [
-                  {
-                    "trait": "Counter",
-                    "event": "BEAT",
-                    "payload": {
-                      "n": 1
-                    },
-                    "seen": {
-                      "n": 1
-                    },
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": true,
-                    "src": ""
-                  }
-                ],
                 "key": "k1",
-                "asked": 7
-              },
-              {
-                "seq": 1,
-                "owner": "program",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Counter",
-                    "event": "BEAT",
-                    "payload": {
-                      "n": 2
-                    },
-                    "seen": {
-                      "n": 2
-                    },
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": ""
-                  }
-                ]
+                "run": 7
               }
-            ],
-            "mailSeq": 2
+            ]
           },
           "expect": {
             "neverEmits": [
@@ -26196,7 +26434,14 @@
             }
           },
           "expect": {
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY"
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -27134,6 +27379,87 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "program",
+                "trait": "Counter",
+                "event": "$completion:k1",
+                "payload": {
+                  "seq": 0,
+                  "owner": "program",
+                  "kind": "completion",
+                  "items": [
+                    {
+                      "trait": "Counter",
+                      "event": "BEAT",
+                      "payload": {
+                        "n": 1
+                      },
+                      "seen": {
+                        "n": 1
+                      },
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": true,
+                      "src": ""
+                    }
+                  ],
+                  "key": "k1",
+                  "asked": 7
+                }
+              },
+              {
+                "id": "program",
+                "trait": "Counter",
+                "event": "BEAT",
+                "payload": {
+                  "seq": 1,
+                  "owner": "program",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Counter",
+                      "event": "BEAT",
+                      "payload": {
+                        "n": 2
+                      },
+                      "seen": {
+                        "n": 2
+                      },
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "program",
+                    "program"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -27188,55 +27514,13 @@
                 "left": 2000
               }
             ],
-            "mail": [
+            "mailSeq": 2,
+            "waiting": [
               {
-                "seq": 0,
-                "owner": "program",
-                "kind": "completion",
-                "items": [
-                  {
-                    "trait": "Counter",
-                    "event": "BEAT",
-                    "payload": {
-                      "n": 1
-                    },
-                    "seen": {
-                      "n": 1
-                    },
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": true,
-                    "src": ""
-                  }
-                ],
                 "key": "k1",
-                "asked": 7
-              },
-              {
-                "seq": 1,
-                "owner": "program",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Counter",
-                    "event": "BEAT",
-                    "payload": {
-                      "n": 2
-                    },
-                    "seen": {
-                      "n": 2
-                    },
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": ""
-                  }
-                ]
+                "run": 7
               }
-            ],
-            "mailSeq": 2
+            ]
           },
           "expect": {
             "emitCounts": {
@@ -27253,54 +27537,6 @@
               }
             ],
             "entity": {
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "program",
-                  "kind": "completion",
-                  "items": [
-                    {
-                      "trait": "Counter",
-                      "event": "BEAT",
-                      "payload": {
-                        "n": 1
-                      },
-                      "seen": {
-                        "n": 1
-                      },
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": true,
-                      "src": ""
-                    }
-                  ],
-                  "key": "k1",
-                  "asked": 7
-                },
-                {
-                  "seq": 1,
-                  "owner": "program",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Counter",
-                      "event": "BEAT",
-                      "payload": {
-                        "n": 2
-                      },
-                      "seen": {
-                        "n": 2
-                      },
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": ""
-                    }
-                  ]
-                }
-              ],
               "scheduling": false
             }
           }
@@ -28191,6 +28427,81 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -28218,51 +28529,6 @@
                 "kind": "unit"
               }
             ]
-          },
-          "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 2
           },
           "expect": {
             "neverEmits": [
@@ -29206,54 +29472,84 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {},
-          "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 2
-          },
           "expect": {
             "neverEmits": [
               "KERNEL_FAILED"
@@ -29340,6 +29636,68 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": {
+            "emitCounts": {
+              "KERNEL_OPENED": 1,
+              "KERNEL_FAILED": 0
+            }
+          }
+        },
+        {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_DISPATCH",
           "payload": {
@@ -29389,28 +29747,6 @@
               "navs": [],
               "directives": []
             },
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 1
           },
           "expect": {
@@ -29438,6 +29774,14 @@
         "askBound": 1
       },
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -41427,90 +41771,41 @@
           }
         },
         {
-          "trait": "KernelDispatch",
-          "event": "KERNEL_SESSION_END",
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
           "payload": {
-            "session": "s1"
-          },
-          "entity": {
-            "mail": [
+            "guest": "guest-1",
+            "posts": [
               {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              },
-              {
-                "seq": 2,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "STOP",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
-            "mailSeq": 3
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "exactEmits": [
-              {
-                "event": "KERNEL_SESSION_ENDED",
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
                 "payload": {
-                  "session": "s1"
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
                 }
-              }
-            ],
-            "entity": {
-              "mail": [
-                {
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
                   "seq": 1,
                   "owner": "session:s2",
                   "kind": "dispatch",
@@ -41530,7 +41825,77 @@
                     }
                   ]
                 }
-              ],
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "STOP",
+                "payload": {
+                  "seq": 2,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "STOP",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_SESSION_END",
+          "payload": {
+            "session": "s1"
+          },
+          "entity": {
+            "mailSeq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_POST_FAILED"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_SESSION_ENDED",
+                "payload": {
+                  "session": "s1"
+                }
+              }
+            ],
+            "entity": {
               "ended": [
                 "s1"
               ]
@@ -56319,6 +56684,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "event": "KERNEL_DISPATCH",
           "from": "ready",
           "payload": {
@@ -56345,7 +56718,6 @@
             "states": {
               "s1::Ticker": "stopped"
             },
-            "mail": [],
             "mailSeq": 0,
             "last": {
               "q": [
@@ -56384,7 +56756,46 @@
           "expect": {
             "fired": true,
             "state": "ready",
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY",
+                "payload": {
+                  "guest": "guest-1",
+                  "posts": [
+                    {
+                      "id": "session:s1",
+                      "trait": "Ticker",
+                      "event": "INIT",
+                      "payload": {
+                        "seq": 0,
+                        "owner": "session:s1",
+                        "kind": "dispatch",
+                        "items": [
+                          {
+                            "trait": "Ticker",
+                            "event": "INIT",
+                            "payload": {},
+                            "seen": {},
+                            "at": -1,
+                            "seed": true,
+                            "row": "",
+                            "completion": false,
+                            "src": "",
+                            "session": "s1",
+                            "asker": "u-s1",
+                            "request": true,
+                            "route": ""
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -56418,6 +56829,9 @@
                     "s1::Ticker"
                   ]
                 }
+              },
+              {
+                "event": "KERNEL_POSTED"
               }
             ],
             "entity": {
@@ -56426,31 +56840,7 @@
               "live": [
                 "s1"
               ],
-              "ending": [],
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Ticker",
-                      "event": "INIT",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1",
-                      "request": true,
-                      "route": ""
-                    }
-                  ]
-                }
-              ]
+              "ending": []
             }
           }
         }
@@ -58687,6 +59077,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -58872,6 +59270,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -59055,225 +59461,18 @@
       "steps": [
         {
           "trait": "KernelDispatch",
-          "from": "ready",
-          "event": "KERNEL_STEPPED",
+          "event": "KERNEL_LOAD",
           "payload": {
-            "value": {
-              "step": {
-                "fired": true,
-                "to": "idle",
-                "delivered": true,
-                "emits": [
-                  {
-                    "event": "WORK",
-                    "payload": {
-                      "n": 1
-                    }
-                  }
-                ]
-              }
-            }
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
           },
-          "entity": {
-            "id": "k",
-            "guest": "guest-1",
-            "runLeft": 5,
-            "unitStop": true,
-            "mailOwner": "session:s1",
-            "mailKind": "dispatch",
-            "runs": 3,
-            "sendsRefused": 0,
-            "postponed": {},
-            "messagesPostponed": 0,
-            "messagesPostponedDropped": 0,
-            "owners": {
-              "Desk": "session",
-              "Hub": "shared"
-            },
-            "orbitals": {
-              "Desk": "Work",
-              "Hub": "Work"
-            },
-            "initial": {
-              "Desk": "idle",
-              "Hub": "idle"
-            },
-            "states": {},
-            "routes": [
-              {
-                "orbital": "Work",
-                "trait": "Hub",
-                "at": 0,
-                "trigger": "WORK",
-                "event": "WORK",
-                "sourceKind": "trait",
-                "sourceOrbital": "Work",
-                "sourceTrait": "Desk",
-                "keyed": false,
-                "guarded": false,
-                "mapped": false
-              },
-              {
-                "orbital": "Work",
-                "trait": "Desk",
-                "at": 1,
-                "trigger": "REJECTED",
-                "event": "DELIVERY_REJECTED",
-                "sourceKind": "trait",
-                "sourceOrbital": "Work",
-                "sourceTrait": "Desk",
-                "keyed": false,
-                "guarded": false,
-                "mapped": false
-              }
-            ],
-            "last": {
-              "q": [
-                {
-                  "trait": "Desk",
-                  "event": "GO",
-                  "payload": {},
-                  "seen": {},
-                  "at": -1,
-                  "seed": true,
-                  "row": "",
-                  "completion": false,
-                  "src": "",
-                  "session": "s1",
-                  "asker": "u-s1",
-                  "now": 1700
-                }
-              ],
-              "states": {},
-              "frames": {},
-              "outcomes": [],
-              "emitted": [],
-              "seen": [],
-              "pending": [],
-              "later": [],
-              "scopes": [],
-              "refused": "",
-              "next": [],
-              "nextPending": [],
-              "held": [],
-              "paints": [],
-              "navs": [],
-              "directives": [],
-              "kids": null
-            },
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "program",
-                "kind": "dispatch",
-                "items": []
-              }
-            ],
-            "mailSeq": 1
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "neverEmits": [
-              "KERNEL_FAILED"
-            ],
-            "entity": {
-              "sendsRefused": 1,
-              "open": [
-                {
-                  "id": 3,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "key": null,
-                  "run": {
-                    "q": [
-                      {
-                        "trait": "Desk",
-                        "event": "REJECTED",
-                        "payload": {
-                          "reason": "mailbox-full",
-                          "to": {
-                            "trait": "Hub",
-                            "orbital": "Work"
-                          },
-                          "event": "WORK"
-                        },
-                        "seen": {
-                          "reason": "mailbox-full",
-                          "to": {
-                            "trait": "Hub",
-                            "orbital": "Work"
-                          },
-                          "event": "WORK"
-                        },
-                        "at": 1,
-                        "seed": false,
-                        "row": "",
-                        "completion": false,
-                        "src": "Desk",
-                        "session": "s1",
-                        "asker": "u-s1",
-                        "viewer": null,
-                        "tier": null,
-                        "now": 1700,
-                        "locale": null,
-                        "theme": null
-                      }
-                    ],
-                    "directives": [],
-                    "later": [],
-                    "scopes": [],
-                    "refused": "",
-                    "next": [],
-                    "nextPending": [],
-                    "held": [],
-                    "states": {
-                      "s1::Desk": "idle"
-                    },
-                    "frames": {},
-                    "outcomes": [
-                      {
-                        "trait": "Desk",
-                        "event": "GO",
-                        "from": "idle",
-                        "to": "idle",
-                        "fired": true,
-                        "owner": "session",
-                        "ownerId": "session:s1",
-                        "crossing": false
-                      }
-                    ],
-                    "emitted": [
-                      {
-                        "trait": "Desk",
-                        "event": "WORK",
-                        "payload": {}
-                      }
-                    ],
-                    "paints": [],
-                    "navs": [],
-                    "seen": [
-                      "[s8:s1::Desks2:GOs4:idle{}{}]",
-                      "[s8:s1::Desks2:GOs4:idle{}s9:!unframed]"
-                    ],
-                    "pending": [],
-                    "kids": null
-                  },
-                  "left": 5
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-send-below-the-mail-bound-is-queued-and-not-counted",
-      "note": "Control: one message below the bound the send is queued for Hub, nothing is refused and nothing is counted.",
-      "config": {
-        "mailBound": 2
-      },
-      "steps": [
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": { "guest": "guest-1", "posts": [ { "id": "program", "trait": "Hub", "event": "WORK", "payload": { "seq": 0, "owner": "program", "kind": "dispatch", "items": [] } } ] },
+          "expect": { "neverEmits": [ "PROCESS_REFUSED" ], "emits": [ { "event": "PROCESS_POSTED_MANY", "payload": { "ids": [ "program" ] } } ] }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -59382,14 +59581,233 @@
               "directives": [],
               "kids": null
             },
-            "mail": [
+            "mailSeq": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "KERNEL_FAILED"
+            ],
+            "entity": {
+              "sendsRefused": 1,
+              "open": [
+                {
+                  "id": 3,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "key": null,
+                  "run": {
+                    "q": [
+                      {
+                        "trait": "Desk",
+                        "event": "REJECTED",
+                        "payload": {
+                          "reason": "mailbox-full",
+                          "to": {
+                            "trait": "Hub",
+                            "orbital": "Work"
+                          },
+                          "event": "WORK"
+                        },
+                        "seen": {
+                          "reason": "mailbox-full",
+                          "to": {
+                            "trait": "Hub",
+                            "orbital": "Work"
+                          },
+                          "event": "WORK"
+                        },
+                        "at": 1,
+                        "seed": false,
+                        "row": "",
+                        "completion": false,
+                        "src": "Desk",
+                        "session": "s1",
+                        "asker": "u-s1",
+                        "viewer": null,
+                        "tier": null,
+                        "now": 1700,
+                        "locale": null,
+                        "theme": null
+                      }
+                    ],
+                    "directives": [],
+                    "later": [],
+                    "scopes": [],
+                    "refused": "",
+                    "next": [],
+                    "nextPending": [],
+                    "held": [],
+                    "states": {
+                      "s1::Desk": "idle"
+                    },
+                    "frames": {},
+                    "outcomes": [
+                      {
+                        "trait": "Desk",
+                        "event": "GO",
+                        "from": "idle",
+                        "to": "idle",
+                        "fired": true,
+                        "owner": "session",
+                        "ownerId": "session:s1",
+                        "crossing": false
+                      }
+                    ],
+                    "emitted": [
+                      {
+                        "trait": "Desk",
+                        "event": "WORK",
+                        "payload": {}
+                      }
+                    ],
+                    "paints": [],
+                    "navs": [],
+                    "seen": [
+                      "[s8:s1::Desks2:GOs4:idle{}{}]",
+                      "[s8:s1::Desks2:GOs4:idle{}s9:!unframed]"
+                    ],
+                    "pending": [],
+                    "kids": null
+                  },
+                  "left": 5
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-send-below-the-mail-bound-is-queued-and-not-counted",
+      "note": "Control: one message below the bound the send is queued for Hub, nothing is refused and nothing is counted.",
+      "config": {
+        "mailBound": 2
+      },
+      "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": { "guest": "guest-1", "posts": [ { "id": "program", "trait": "Hub", "event": "WORK", "payload": { "seq": 0, "owner": "program", "kind": "dispatch", "items": [] } } ] },
+          "expect": { "neverEmits": [ "PROCESS_REFUSED" ], "emits": [ { "event": "PROCESS_POSTED_MANY", "payload": { "ids": [ "program" ] } } ] }
+        },
+        {
+          "trait": "KernelDispatch",
+          "from": "ready",
+          "event": "KERNEL_STEPPED",
+          "payload": {
+            "value": {
+              "step": {
+                "fired": true,
+                "to": "idle",
+                "delivered": true,
+                "emits": [
+                  {
+                    "event": "WORK",
+                    "payload": {
+                      "n": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "entity": {
+            "id": "k",
+            "guest": "guest-1",
+            "runLeft": 5,
+            "unitStop": true,
+            "mailOwner": "session:s1",
+            "mailKind": "dispatch",
+            "runs": 3,
+            "sendsRefused": 0,
+            "postponed": {},
+            "messagesPostponed": 0,
+            "messagesPostponedDropped": 0,
+            "owners": {
+              "Desk": "session",
+              "Hub": "shared"
+            },
+            "orbitals": {
+              "Desk": "Work",
+              "Hub": "Work"
+            },
+            "initial": {
+              "Desk": "idle",
+              "Hub": "idle"
+            },
+            "states": {},
+            "routes": [
               {
-                "seq": 0,
-                "owner": "program",
-                "kind": "dispatch",
-                "items": []
+                "orbital": "Work",
+                "trait": "Hub",
+                "at": 0,
+                "trigger": "WORK",
+                "event": "WORK",
+                "sourceKind": "trait",
+                "sourceOrbital": "Work",
+                "sourceTrait": "Desk",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
+              },
+              {
+                "orbital": "Work",
+                "trait": "Desk",
+                "at": 1,
+                "trigger": "REJECTED",
+                "event": "DELIVERY_REJECTED",
+                "sourceKind": "trait",
+                "sourceOrbital": "Work",
+                "sourceTrait": "Desk",
+                "keyed": false,
+                "guarded": false,
+                "mapped": false
               }
             ],
+            "last": {
+              "q": [
+                {
+                  "trait": "Desk",
+                  "event": "GO",
+                  "payload": {},
+                  "seen": {},
+                  "at": -1,
+                  "seed": true,
+                  "row": "",
+                  "completion": false,
+                  "src": "",
+                  "session": "s1",
+                  "asker": "u-s1",
+                  "now": 1700
+                }
+              ],
+              "states": {},
+              "frames": {},
+              "outcomes": [],
+              "emitted": [],
+              "seen": [],
+              "pending": [],
+              "later": [],
+              "scopes": [],
+              "refused": "",
+              "next": [],
+              "nextPending": [],
+              "held": [],
+              "paints": [],
+              "navs": [],
+              "directives": [],
+              "kids": null
+            },
             "mailSeq": 1
           },
           "expect": {
@@ -59483,6 +59901,20 @@
         "mailBound": 1
       },
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": { "guest": "guest-1", "posts": [ { "id": "session:s1", "trait": "Desk", "event": "GO", "payload": { "seq": 0, "owner": "session:s1", "kind": "dispatch", "items": [] } } ] },
+          "expect": { "neverEmits": [ "PROCESS_REFUSED" ], "emits": [ { "event": "PROCESS_POSTED_MANY", "payload": { "ids": [ "session:s1" ] } } ] }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -59591,14 +60023,6 @@
               "directives": [],
               "kids": null
             },
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": []
-              }
-            ],
             "mailSeq": 1
           },
           "expect": {
@@ -59689,6 +60113,14 @@
       "id": "postponed-a-delivery-with-no-transition-in-the-instances-state-waits-for-its-next-state-change",
       "note": "EXEC-QUEUE-12 (owner ruling 2026-12-01): a delivery from another trait that reaches an instance with no transition for its event in its state is postponed for that instance, held in arrival order and counted (messagesPostponed).",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -59799,6 +60231,14 @@
       "id": "postponed-deliveries-are-re-offered-in-arrival-order-after-the-instances-state-changes",
       "note": "EXEC-QUEUE-12: the instance's next state change re-offers its postponed deliveries, in arrival order, behind what the step queued; the held list is emptied.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -60155,6 +60595,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -60303,6 +60751,14 @@
         "postponedBound": 3
       },
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -61004,6 +61460,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_STEPPED",
           "payload": {
@@ -61188,6 +61652,14 @@
       "id": "control-run-keeps-the-locale-and-theme-it-started-with",
       "note": "Control: a step that sets neither leaves its later steps on the locale and theme the run started with.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -61375,6 +61847,14 @@
       "steps": [
         {
           "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
+        {
+          "trait": "KernelDispatch",
           "from": "ready",
           "event": "KERNEL_DISPATCH",
           "payload": {
@@ -61463,7 +61943,47 @@
           "expect": {
             "fired": true,
             "state": "ready",
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY",
+                "payload": {
+                  "guest": "guest-1",
+                  "posts": [
+                    {
+                      "id": "session:s1",
+                      "trait": "Desk",
+                      "event": "GO",
+                      "payload": {
+                        "seq": 0,
+                        "owner": "session:s1",
+                        "kind": "dispatch",
+                        "items": [
+                          {
+                            "trait": "Desk",
+                            "event": "GO",
+                            "payload": {},
+                            "seen": {},
+                            "at": -1,
+                            "seed": true,
+                            "row": "",
+                            "completion": false,
+                            "src": "",
+                            "session": "s1",
+                            "asker": "u-s1",
+                            "now": 1700,
+                            "locale": "ar",
+                            "theme": "dark"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -61472,34 +61992,7 @@
                   "seq": 0
                 }
               }
-            ],
-            "entity": {
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Desk",
-                      "event": "GO",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1",
-                      "now": 1700,
-                      "locale": "ar",
-                      "theme": "dark"
-                    }
-                  ]
-                }
-              ]
-            }
+            ]
           }
         }
       ]
@@ -61508,6 +62001,14 @@
       "id": "control-run-with-no-locale-theme-or-instant-carries-none",
       "note": "Control: a dispatch that names no instant, locale or theme queues a seed that names none.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -61595,7 +62096,44 @@
           "expect": {
             "fired": true,
             "state": "ready",
-            "exactEmits": [
+            "neverEmits": [
+              "KERNEL_FAILED",
+              "KERNEL_RUN"
+            ],
+            "emits": [
+              {
+                "event": "KERNEL_PROCESS_POST_MANY",
+                "payload": {
+                  "guest": "guest-1",
+                  "posts": [
+                    {
+                      "id": "session:s1",
+                      "trait": "Desk",
+                      "event": "GO",
+                      "payload": {
+                        "seq": 0,
+                        "owner": "session:s1",
+                        "kind": "dispatch",
+                        "items": [
+                          {
+                            "trait": "Desk",
+                            "event": "GO",
+                            "payload": {},
+                            "seen": {},
+                            "at": -1,
+                            "seed": true,
+                            "row": "",
+                            "completion": false,
+                            "src": "",
+                            "session": "s1",
+                            "asker": "u-s1"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
               {
                 "event": "KERNEL_QUEUED",
                 "payload": {
@@ -61604,31 +62142,7 @@
                   "seq": 0
                 }
               }
-            ],
-            "entity": {
-              "mail": [
-                {
-                  "seq": 0,
-                  "owner": "session:s1",
-                  "kind": "dispatch",
-                  "items": [
-                    {
-                      "trait": "Desk",
-                      "event": "GO",
-                      "payload": {},
-                      "seen": {},
-                      "at": -1,
-                      "seed": true,
-                      "row": "",
-                      "completion": false,
-                      "src": "",
-                      "session": "s1",
-                      "asker": "u-s1"
-                    }
-                  ]
-                }
-              ]
-            }
+            ]
           }
         }
       ]
@@ -61637,6 +62151,14 @@
       "id": "postponed-deliveries-are-dropped-with-the-instance-they-waited-for",
       "note": "EXEC-QUEUE-12: a postponed delivery goes with its instance; a session's end drops the postponed deliveries of the session's instances and keeps a program-wide instance's.",
       "steps": [
+        {
+          "trait": "KernelDispatch",
+          "event": "KERNEL_LOAD",
+          "payload": {
+            "program": { "description": "Anchor fixture: bare traits that only open, so a real guest holds the mailboxes the seeded run state that follows posts to.", "ledger": { "entries": {}, "schemaVersion": 1 }, "name": "anchor", "orbitals": [ { "entity": { "fields": [ { "name": "id", "nullable": false, "required": true, "type": "string" } ], "id": "ent_ANCHOR", "name": "Cell", "persistence": "runtime" }, "id": "orb_ANCHOR", "name": "Main", "pages": [ { "id": "pag_ANCHOR", "name": "Start", "path": "", "protocol": "boot", "traits": [ { "ref": "Ticker", "refId": "trt_ANCHOR_1" }, { "ref": "Fetcher", "refId": "trt_ANCHOR_2" }, { "ref": "Hub", "refId": "trt_ANCHOR_3" }, { "ref": "Desk", "refId": "trt_ANCHOR_4" } ] } ], "traits": [ { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_1", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Ticker", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_2", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Fetcher", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_3", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Hub", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } }, { "dispatch": "server", "entityRefIds": { "Cell": "ent_ANCHOR" }, "id": "trt_ANCHOR_4", "linkedEntity": "Cell", "linkedEntityId": "ent_ANCHOR", "name": "Desk", "stateMachine": { "events": [ { "id": "evt_ANCHOR", "key": "INIT", "name": "Initialize" } ], "states": [ { "isInitial": true, "name": "idle" } ], "transitions": [ { "event": "INIT", "eventId": "evt_ANCHOR", "from": "idle", "to": "idle" } ] } } ] } ], "resolved": { "orb": "19.0.0", "typeContractVersion": 2 }, "schemaVersion": 1, "typeContractVersion": 1, "version": "1.0.0" }
+          },
+          "expect": { "emitCounts": { "KERNEL_OPENED": 1, "KERNEL_FAILED": 0 } }
+        },
         {
           "trait": "KernelDispatch",
           "from": "ready",
@@ -62635,6 +63157,81 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s2",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -62649,48 +63246,6 @@
             ]
           },
           "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 2
           },
           "expect": {
@@ -63721,52 +64276,85 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s2",
+                    "session:s1"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {},
           "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 2
           },
           "expect": {
@@ -64754,6 +65342,81 @@
           }
         },
         {
+          "trait": "KernelProcess",
+          "event": "PROCESS_POST_MANY",
+          "payload": {
+            "guest": "guest-1",
+            "posts": [
+              {
+                "id": "session:s1",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 0,
+                  "owner": "session:s1",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s1",
+                      "asker": "u-s1"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "session:s2",
+                "trait": "Ticker",
+                "event": "PING",
+                "payload": {
+                  "seq": 1,
+                  "owner": "session:s2",
+                  "kind": "dispatch",
+                  "items": [
+                    {
+                      "trait": "Ticker",
+                      "event": "PING",
+                      "payload": {},
+                      "seen": {},
+                      "at": -1,
+                      "seed": true,
+                      "row": "",
+                      "completion": false,
+                      "src": "",
+                      "session": "s2",
+                      "asker": "u-s2"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "PROCESS_REFUSED"
+            ],
+            "emits": [
+              {
+                "event": "PROCESS_POSTED_MANY",
+                "payload": {
+                  "ids": [
+                    "session:s1",
+                    "session:s2"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
           "trait": "KernelDispatch",
           "event": "KERNEL_SCHEDULE",
           "payload": {
@@ -64775,48 +65438,6 @@
             ]
           },
           "entity": {
-            "mail": [
-              {
-                "seq": 0,
-                "owner": "session:s1",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s1",
-                    "asker": "u-s1"
-                  }
-                ]
-              },
-              {
-                "seq": 1,
-                "owner": "session:s2",
-                "kind": "dispatch",
-                "items": [
-                  {
-                    "trait": "Ticker",
-                    "event": "PING",
-                    "payload": {},
-                    "seen": {},
-                    "at": -1,
-                    "seed": true,
-                    "row": "",
-                    "completion": false,
-                    "src": "",
-                    "session": "s2",
-                    "asker": "u-s2"
-                  }
-                ]
-              }
-            ],
             "mailSeq": 2
           },
           "expect": {

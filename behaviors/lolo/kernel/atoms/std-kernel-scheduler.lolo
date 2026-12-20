@@ -83,7 +83,7 @@ orbital SchedulerOrbital {
                 (set @entity.yielded (array/unique (array/append @entity.yielded ?id))))))
       SCHED_TAKE -> taking
         (set @entity.takeId ?id)
-        (proc/submit [{ take: { id: ?id, guest: (default ?guest @config.guest) } }] { emit: { success: SCHED_TAKE_ANSWER, failure: SCHED_TAKE_ASK_FAILED } })
+        (proc/submit [{ take: (object/merge { id: ?id, guest: (default ?guest @config.guest) } (if (= ?except null) {} { except: ?except })) }] { emit: { success: SCHED_TAKE_ANSWER, failure: SCHED_TAKE_ASK_FAILED } })
       SCHED_PICK -> idle
         (set @entity.guest (default ?guest @config.guest))
         (set @entity.runnable (array/filter (array/flatten (array/map (sched/queues) (fn q (array/map @q.entries (fn e { queue: @q.queue, process: @e.process, rank: @e.rank, arrival: @e.arrival }))))) (fn r (!= @r.process ""))))
@@ -144,7 +144,7 @@ orbital SchedulerOrbital {
       SCHED_TAKE_ANSWER -> idle when (!= (default ?value.failed null) null)
         (emit SCHED_TAKE_FAILED { id: @entity.takeId, reason: "the take was refused" })
       SCHED_TAKE_ANSWER -> idle when (= (default (array/first ?value.answers) null) null)
-        (emit SCHED_TAKE_FAILED { id: @entity.takeId, reason: "nothing to take" })
+        (emit SCHED_TAKE_EMPTY { id: @entity.takeId })
       SCHED_TAKE_ANSWER -> idle
         (let ((t : STaken (default (as (array/first ?value.answers) STaken) { event: "", payload: {} })))
           (emit SCHED_TAKEN { id: @entity.takeId, event: @t.event, payload: @t.payload }))
@@ -172,7 +172,9 @@ orbital SchedulerOrbital {
       SCHED_TAKEN -> external { id : string!, event : string!, payload : SExpr }
         @description "One message taken from the process mailbox."
       SCHED_TAKE_FAILED -> external { id : string!, reason : string! }
-        @description "The take answered nothing or was refused."
+        @description "The take was refused or failed."
+      SCHED_TAKE_EMPTY -> external { id : string! }
+        @description "The mailbox held nothing to take outside except."
       SCHED_CHOOSE -> internal { }
         @description "Choose the runnable to run from the queues just read."
       SCHED_STEAL_CHOOSE -> internal { }
@@ -196,8 +198,8 @@ orbital SchedulerOrbital {
         @description "Pick and run one runnable across the run queues."
       SCHED_NEXT -> input { guest : string?, open : [string]!, plan : [string]? }
         @description "Choose the next process to take from the process table, skipping open ones, without running it; the plan's first entry wins when it has mail."
-      SCHED_TAKE -> input { guest : string?, id : string! }
-        @description "Take one message from the mailbox of id."
+      SCHED_TAKE -> input { guest : string?, id : string!, except : [string]? }
+        @description "Take one message from the mailbox of id; except lists event labels whose messages stay in place, so the first message outside it is taken (none left answers nothing to take)."
       SCHED_TURN_USED -> input { id : string!, units : number! }
         @description "Count units a process used this turn; at unitsPerTurn it yields."
       SCHED_TAKE_ANSWER { value : STakeSubmitted! }

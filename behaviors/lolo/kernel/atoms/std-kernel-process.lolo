@@ -65,7 +65,8 @@ orbital ProcessOrbital {
       PROCESS_CHOOSE -> ready
         (emit PROCESS_PLAN { many: false, posts: [{ id: ?id, trait: ?trait, event: ?event, message: { payload: ?payload, context: ?context } }] })
       PROCESS_POST_MANY -> ready
-        (set @entity.table (proc/table { guest: @entity.guest }))
+        (set @entity.guest (default ?guest @entity.guest))
+        (set @entity.table (proc/table { guest: (default ?guest @entity.guest) }))
         (emit PROCESS_PLAN { many: true, posts: (array/map (as ?posts KProcPosts) (fn p { id: @p.id, trait: @p.trait, event: @p.event, message: { payload: @p.payload } })) })
       ;; one list: each post is preceded by its create only when neither the table nor an earlier post of the list has the id
       PROCESS_PLAN -> ready
@@ -119,7 +120,7 @@ orbital ProcessOrbital {
         @description "Read the guest's declared row traits."
       PROCESS_POST -> input { id : string!, trait : string, event : string!, payload : SExpr, context : SExpr }
         @description "Post one message to a process, making a missing session, row or store-call process first; trait is required for program and session ids."
-      PROCESS_POST_MANY -> input { posts : [KProcPost]! }
+      PROCESS_POST_MANY -> input { posts : [KProcPost]!, guest : string? }
         @description "Post messages in order as one submit, making each missing process first (never program)."
       PROCESS_WATCH -> input { id : string! }
         @description "Be told when the process ends or crashes."
