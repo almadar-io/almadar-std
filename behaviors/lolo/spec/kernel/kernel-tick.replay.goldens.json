@@ -30,13 +30,17 @@
         "key": "A.tick",
         "at": 1000,
         "trait": "A",
-        "kind": "cron"
+        "kind": "cron",
+        "tick": "A_TICK",
+        "rows": []
        },
        {
         "key": "B.tick",
         "at": 2000,
         "trait": "B",
-        "kind": "interval"
+        "kind": "interval",
+        "tick": "B_TICK",
+        "rows": []
        }
       ],
       "key": "",
@@ -88,7 +92,9 @@
         "key": "B.tick",
         "at": 2000,
         "trait": "B",
-        "kind": "interval"
+        "kind": "interval",
+        "tick": "B_TICK",
+        "rows": []
        }
       ],
       "key": "",
@@ -579,6 +585,141 @@
    ]
   },
   {
+   "id": "due-map-carries-tick-rows-and-session",
+   "note": "hand-fed table: the row at or before now is mapped with its tick, rows and session, and next is the later row's instant.",
+   "config": {
+    "guest": "self",
+    "boundedStates": []
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_DUE_MAP",
+     "payload": {
+      "now": 1500
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [
+       {
+        "key": "Beat.tick",
+        "at": 1000,
+        "trait": "Beat",
+        "kind": "tick",
+        "tick": "BEAT",
+        "rows": [
+         "r1",
+         "r2"
+        ],
+        "session": "s1"
+       },
+       {
+        "key": "Late.tick",
+        "at": 2000,
+        "trait": "Late",
+        "kind": "interval",
+        "tick": "LATE",
+        "rows": []
+       }
+      ],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [
+          {
+           "trait": "Beat",
+           "tick": "BEAT",
+           "rows": [
+            "r1",
+            "r2"
+           ],
+           "session": "s1",
+           "key": "Beat.tick"
+          }
+         ],
+         "next": 2000
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-due-map-nothing-due-yet",
+   "note": "control: an earlier now leaves nothing due and next is the first row's instant.",
+   "config": {
+    "guest": "self",
+    "boundedStates": []
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_DUE_MAP",
+     "payload": {
+      "now": 500
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [
+       {
+        "key": "Beat.tick",
+        "at": 1000,
+        "trait": "Beat",
+        "kind": "tick",
+        "tick": "BEAT",
+        "rows": [
+         "r1",
+         "r2"
+        ],
+        "session": "s1"
+       },
+       {
+        "key": "Late.tick",
+        "at": 2000,
+        "trait": "Late",
+        "kind": "interval",
+        "tick": "LATE",
+        "rows": []
+       }
+      ],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [],
+         "next": 1000
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "due-lists-rows-at-or-before-now",
    "note": "clock/table is empty in a replay, so the list is empty and next is null; the due split is pinned by the guest-ticker twin.",
    "config": {
@@ -613,6 +754,12 @@
       "fired": true,
       "state": "idle",
       "exactEmits": [
+       {
+        "event": "TICK_DUE_MAP",
+        "payload": {
+         "now": 1500
+        }
+       },
        {
         "event": "TICK_DUE_LIST",
         "payload": {
@@ -660,6 +807,12 @@
       "fired": true,
       "state": "idle",
       "exactEmits": [
+       {
+        "event": "TICK_DUE_MAP",
+        "payload": {
+         "now": 9999
+        }
+       },
        {
         "event": "TICK_DUE_LIST",
         "payload": {
@@ -709,6 +862,12 @@
       "state": "idle",
       "exactEmits": [
        {
+        "event": "TICK_DUE_MAP",
+        "payload": {
+         "now": 1500
+        }
+       },
+       {
         "event": "TICK_DUE_LIST",
         "payload": {
          "ticks": [],
@@ -756,6 +915,12 @@
       "fired": true,
       "state": "idle",
       "exactEmits": [
+       {
+        "event": "TICK_DUE_MAP",
+        "payload": {
+         "now": 0
+        }
+       },
        {
         "event": "TICK_DUE_LIST",
         "payload": {

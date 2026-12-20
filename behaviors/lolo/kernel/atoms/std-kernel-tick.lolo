@@ -5,7 +5,7 @@ app std-kernel-tick [
 ]
 ;; @capabilities "kernel clock table, next wake instant, bounded state deadlines"
 
-type TickRow = { key : string!, at : number!, trait : string!, kind : string! }
+type TickRow = { key : string!, at : number!, trait : string!, kind : string!, tick : string!, rows : [string]!, session : string? }
 type TickBound = { state : string!, seconds : number!, event : string! }
 type TickRows = [TickRow]
 type KDueTick = { trait : string!, tick : string!, rows : [string]!, session : string?, key : string! }
@@ -45,21 +45,22 @@ orbital TickOrbital {
         (set @entity.rows (clock/table { guest: @entity.guest }))
         (emit TICK_PLAN {})
       TICK_DUE -> idle
-        (let ((table : TickRows (default (clock/table { guest: (default ?guest @config.guest) }) [])))
-          (let ((due : TickRows (array/filter @table (fn r (<= @r.at ?now))))
-                (later : TickRows (array/filter @table (fn r (> @r.at ?now)))))
-            (let ((f : TickRow (default (array/first @later) { key: "", at: -1, trait: "", kind: "" })))
-              (emit TICK_DUE_LIST { ticks: (array/map @due (fn r { trait: @r.trait, tick: @r.key, rows: [], session: null, key: @r.key })), next: (if (= @f.at -1) null @f.at) }))))
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.rows (clock/table { guest: @entity.guest }))
+        (emit TICK_DUE_MAP { now: ?now })
       TICK_GUEST -> idle
-        (let ((table : TickRows (default (clock/table { guest: ?guest }) [])))
-          (let ((due : TickRows (array/filter @table (fn r (<= @r.at ?now))))
-                (later : TickRows (array/filter @table (fn r (> @r.at ?now)))))
-            (let ((f : TickRow (default (array/first @later) { key: "", at: -1, trait: "", kind: "" })))
-              (emit TICK_DUE_LIST { ticks: (array/map @due (fn r { trait: @r.trait, tick: @r.key, rows: [], session: null, key: @r.key })), next: (if (= @f.at -1) null @f.at) }))))
+        (set @entity.guest ?guest)
+        (set @entity.rows (clock/table { guest: @entity.guest }))
+        (emit TICK_DUE_MAP { now: ?now })
+      TICK_DUE_MAP -> idle
+        (let ((due : TickRows (array/filter @entity.rows (fn r (<= @r.at ?now))))
+              (later : TickRows (array/filter @entity.rows (fn r (> @r.at ?now)))))
+          (let ((f : TickRow (default (array/first @later) { key: "", at: -1, trait: "", kind: "", tick: "", rows: [] })))
+            (emit TICK_DUE_LIST { ticks: (array/map @due (fn r { trait: @r.trait, tick: @r.tick, rows: @r.rows, session: @r.session, key: @r.key })), next: (if (= @f.at -1) null @f.at) })))
       TICK_PLAN -> idle when (= (array/len @entity.rows) 0)
         (emit TICK_IDLE {})
       TICK_PLAN -> idle
-        (let ((first : TickRow (default (array/nth @entity.rows 0) { key: "", at: 0, trait: "", kind: "" })))
+        (let ((first : TickRow (default (array/nth @entity.rows 0) { key: "", at: 0, trait: "", kind: "", tick: "", rows: [] })))
           (emit TICK_NEXT { at: @first.at, key: @first.key }))
       TICK_ENTERED -> idle
         (set @entity.guest (default ?guest @config.guest))
@@ -104,6 +105,8 @@ orbital TickOrbital {
         @description "Plan the earliest row from the table just read."
       TICK_ARM_CHOOSE -> internal { }
         @description "Arm the bounded state's deadline, or do nothing for an unbounded state."
+      TICK_DUE_MAP -> internal { now : number! }
+        @description "Map the table just read to the rows due at now."
       TICK_NEXT -> external { at : number!, key : string! }
         @description "The earliest row on the kernel's clock."
       TICK_IDLE -> external { }
@@ -125,6 +128,8 @@ orbital TickOrbital {
         @description "Which rows of the clock table are due at now."
       TICK_GUEST -> input { guest : string!, now : number! }
         @description "TICK_DUE for an opened guest's table, the handle program/open answered."
+      TICK_DUE_MAP -> input { now : number! }
+        @description "The mapping step of TICK_DUE and TICK_GUEST over the rows already read."
       TICK_ENTERED -> input { trait : string!, state : string!, at : number!, guest : string? }
         @description "A trait entered a state at the instant at."
       TICK_LEFT -> input { trait : string!, state : string!, guest : string? }
