@@ -5613,6 +5613,73 @@
           }
         }
       ]
+    },
+    {
+      "id": "a git step stopped at its limit is answered as timed out",
+      "steps": [
+        {
+          "event": "GIT_STEPS_FAILED",
+          "from": "running",
+          "payload": {
+            "requestId": "r1",
+            "index": 0,
+            "code": "cli_timed_out",
+            "stderr": "took longer than 60 seconds",
+            "stdout": ""
+          },
+          "entity": {
+            "requestId": "r1",
+            "op": "filesWith"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "GIT_FAILED",
+                "payload": {
+                  "requestId": "r1",
+                  "op": "filesWith",
+                  "code": "git_timed_out",
+                  "stderr": "took longer than 60 seconds"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: git that could not start is still answered as not started",
+      "steps": [
+        {
+          "event": "GIT_STEPS_FAILED",
+          "from": "running",
+          "payload": {
+            "requestId": "r1",
+            "index": 0,
+            "code": "cli_spawn_failed",
+            "stderr": "no such file",
+            "stdout": ""
+          },
+          "entity": {
+            "requestId": "r1",
+            "op": "head"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "GIT_FAILED",
+                "payload": {
+                  "requestId": "r1",
+                  "op": "head",
+                  "code": "git_spawn_failed"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

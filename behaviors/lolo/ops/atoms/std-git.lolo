@@ -203,7 +203,7 @@ orbital GitOrbital {
       GIT_STEPS_FAILED -> idle when (== @payload.code "step_failed")
         (emit GIT_FAILED { requestId: @entity.requestId, op: @entity.op, code: (if (or (str/includes @payload.stderr "CONFLICT (") (str/includes @payload.stdout "CONFLICT (")) "git_conflict" (if (or (str/includes (str/lower @payload.stderr) "authentication failed") (str/includes (str/lower @payload.stderr) "could not read username") (str/includes (str/lower @payload.stderr) "terminal prompts disabled") (str/includes (str/lower @payload.stderr) "permission denied") (str/includes (str/lower @payload.stderr) "error: 403")) "git_auth" (if (str/includes (str/lower @payload.stderr) "already exists") "git_tag_exists" (if (or (str/includes (str/lower @payload.stderr) "non-fast-forward") (str/includes (str/lower @payload.stderr) "fetch first") (str/includes (str/lower @payload.stderr) "[rejected]")) "git_behind_remote" (if (str/includes (str/lower @payload.stderr) ".lock") "git_locked" (if (or (str/includes (str/lower @payload.stdout) "nothing to commit") (str/includes (str/lower @payload.stdout) "nothing added to commit")) "git_nothing_to_commit" "git_failed")))))), stderr: @payload.stderr })
       GIT_STEPS_FAILED -> idle when (!= @payload.code "step_failed")
-        (emit GIT_FAILED { requestId: @entity.requestId, op: @entity.op, code: "git_spawn_failed", stderr: @payload.stderr })
+        (emit GIT_FAILED { requestId: @entity.requestId, op: @entity.op, code: (if (= @payload.code "cli_timed_out") "git_timed_out" "git_spawn_failed"), stderr: @payload.stderr })
     }
 
     emits {
@@ -223,7 +223,7 @@ orbital GitOrbital {
         code : string!
         stderr : string!
       }
-        @description "The step failed: git_conflict (git's output says CONFLICT: a merge stays in progress for the caller to finish or mergeAbort), git_auth, git_tag_exists, git_behind_remote, git_conflict, git_locked, git_nothing_to_commit, git_failed, git_spawn_failed, git_unknown_op or git_busy."
+        @description "The step failed: git_conflict (git's output says CONFLICT: a merge stays in progress for the caller to finish or mergeAbort), git_auth, git_tag_exists, git_behind_remote, git_conflict, git_locked, git_nothing_to_commit, git_failed, git_spawn_failed, git_timed_out (the GitCli's limitMs passed), git_unknown_op or git_busy."
         @tier "primary"
       GIT_STEPS_RUN {
         requestId : string!

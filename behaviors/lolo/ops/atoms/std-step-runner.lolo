@@ -106,7 +106,7 @@ orbital StepRunnerOrbital {
         (emit STEPS_DONE { requestId: @entity.requestId, outputs: @entity.outputs, rawOuts: @entity.rawOuts, codes: @entity.codes, failures: @entity.failures })
 
       STEP_CLI_FAILED -> idle
-        (emit STEPS_FAILED { requestId: @entity.requestId, index: @entity.cursor, code: "cli_spawn_failed", stderr: @payload.error, stdout: "" })
+        (emit STEPS_FAILED { requestId: @entity.requestId, index: @entity.cursor, code: (if (= @payload.code "cli_timed_out") "cli_timed_out" "cli_spawn_failed"), stderr: @payload.error, stdout: "" })
     }
 
     emits {

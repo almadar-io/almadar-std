@@ -15,14 +15,18 @@
             "value": {
               "pid": 4242
             },
-            "key": "spawn"
+            "key": "spawn-0"
           },
           "expect": {
             "state": "running",
             "effects": [
               {
                 "type": "os/wait",
-                "key": "wait",
+                "key": [
+                  "str/concat",
+                  "wait-",
+                  "@entity.gen"
+                ],
                 "optionsAt": 1
               }
             ]
@@ -45,14 +49,18 @@
               "stdout": 5,
               "stderr": 6
             },
-            "key": "spawn"
+            "key": "spawn-0"
           },
           "expect": {
             "state": "running",
             "effects": [
               {
                 "type": "os/read",
-                "key": "out",
+                "key": [
+                  "str/concat",
+                  "out-",
+                  "@entity.gen"
+                ],
                 "optionsAt": 2
               }
             ]
@@ -89,7 +97,7 @@
               "code": 0,
               "signal": 0
             },
-            "key": "wait"
+            "key": "wait-0"
           },
           "expect": {
             "state": "idle",
@@ -148,7 +156,7 @@
           "payload": {
             "error": "read failed",
             "kind": "io",
-            "key": "out"
+            "key": "out-0"
           },
           "expect": {
             "state": "idle",
@@ -182,7 +190,7 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "key": "err",
+            "key": "err-0",
             "value": {
               "data": "YQpiCmM=",
               "eof": false
@@ -227,7 +235,7 @@
           "event": "CLI_OUT_CHUNK",
           "from": "running",
           "payload": {
-            "key": "out",
+            "key": "out-0",
             "value": {
               "data": "ZAo=",
               "eof": false
@@ -271,7 +279,7 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "key": "err",
+            "key": "err-0",
             "value": {
               "data": "YWI=",
               "eof": false
@@ -306,7 +314,7 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "key": "err",
+            "key": "err-0",
             "value": {
               "data": "",
               "eof": true
@@ -350,7 +358,7 @@
           "payload": {
             "data": "YQpiCg==",
             "eof": false,
-            "key": "err"
+            "key": "err-0"
           },
           "entity": {
             "id": "c",
@@ -396,7 +404,8 @@
             ],
             "entity": {
               "stage": "",
-              "cancelRequested": false
+              "cancelRequested": false,
+              "gen": 1
             }
           }
         }
@@ -428,7 +437,23 @@
             ],
             "entity": {
               "pid": 0
-            }
+            },
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/kill",
+                    "key": [
+                      "str/concat",
+                      "kill-late-",
+                      "@entity.gen"
+                    ],
+                    "optionsAt": 2
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -470,7 +495,7 @@
               "stdout": 5,
               "stderr": 6
             },
-            "key": "spawn"
+            "key": "spawn-0"
           },
           "entity": {
             "stage": ""
@@ -480,7 +505,11 @@
             "effects": [
               {
                 "type": "os/kill",
-                "key": "kill-late",
+                "key": [
+                  "str/concat",
+                  "kill-late-",
+                  "@entity.gen"
+                ],
                 "optionsAt": 2
               }
             ]
@@ -508,14 +537,18 @@
           "payload": {
             "error": "os/write: fd: Broken pipe (os error 32)",
             "kind": "closed",
-            "key": "stdin"
+            "key": "stdin-0"
           },
           "expect": {
             "state": "running",
             "effects": [
               {
                 "type": "os/close",
-                "key": "close-in",
+                "key": [
+                  "str/concat",
+                  "close-in-",
+                  "@entity.gen"
+                ],
                 "optionsAt": 1
               }
             ]
@@ -543,7 +576,7 @@
           "payload": {
             "error": "os/write: fd: no space",
             "kind": "io",
-            "key": "stdin"
+            "key": "stdin-0"
           },
           "expect": {
             "state": "running",
@@ -552,6 +585,524 @@
                 "event": "CLI_HOST_FAILED",
                 "payload": {
                   "error": "os/write: fd: no space"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a run over its limit asks the child to stop",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 1000
+      },
+      "steps": [
+        {
+          "event": "CLI_LIMIT",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 4242,
+            "limitMs": 1000
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/kill",
+                "key": [
+                  "str/concat",
+                  "kill-",
+                  "@entity.gen"
+                ],
+                "optionsAt": 2
+              }
+            ],
+            "entity": {
+              "limited": true
+            },
+            "neverEmits": [
+              "CLI_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a run over its limit whose child has not started is stopped as soon as it starts",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 1000
+      },
+      "steps": [
+        {
+          "event": "CLI_LIMIT",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 0,
+            "limitMs": 1000
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "limited": true,
+              "cancelRequested": true
+            },
+            "neverEmits": [
+              "CLI_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a child that stops at the limit is answered as timed out, with the time it was given",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 90000
+      },
+      "steps": [
+        {
+          "event": "CLI_EXITED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "code": null,
+              "signal": 15
+            },
+            "key": "wait-0"
+          },
+          "entity": {
+            "stage": "s1",
+            "pid": 4242,
+            "limited": true,
+            "limitMs": 90000,
+            "outDone": true,
+            "errDone": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLI_FAILED",
+                "payload": {
+                  "stage": "s1",
+                  "error": "took longer than 90 seconds",
+                  "code": "cli_timed_out"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CLI_DONE"
+            ],
+            "entity": {
+              "stage": "",
+              "pid": 0,
+              "limited": false,
+              "limitMs": 0,
+              "startedAt": null,
+              "stoppedAt": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a child that ignores the stop at the limit is killed and answered as timed out",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 90000,
+        "stopMs": 5000
+      },
+      "steps": [
+        {
+          "event": "CLI_STOP_LOST",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 4242,
+            "limited": true,
+            "limitMs": 90000
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/kill",
+                    "key": [
+                      "str/concat",
+                      "kill-late-",
+                      "@entity.gen"
+                    ],
+                    "optionsAt": 2
+                  }
+                ]
+              }
+            ],
+            "emits": [
+              {
+                "event": "CLI_FAILED",
+                "payload": {
+                  "stage": "s1",
+                  "error": "took longer than 90 seconds",
+                  "code": "cli_timed_out"
+                }
+              }
+            ],
+            "entity": {
+              "stage": "",
+              "pid": 0,
+              "limited": false,
+              "stoppedAt": null,
+              "gen": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a child that ignores a cancel is killed and answered as given up",
+      "config": {
+        "stdio": "pipe",
+        "stopMs": 5000
+      },
+      "steps": [
+        {
+          "event": "CLI_STOP_LOST",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 4242
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/kill",
+                    "key": [
+                      "str/concat",
+                      "kill-late-",
+                      "@entity.gen"
+                    ],
+                    "optionsAt": 2
+                  }
+                ]
+              }
+            ],
+            "emits": [
+              {
+                "event": "CLI_FAILED",
+                "payload": {
+                  "stage": "s1",
+                  "code": "cli_abandoned"
+                }
+              }
+            ],
+            "entity": {
+              "pid": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a run's own limit replaces the knob",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 1000
+      },
+      "steps": [
+        {
+          "event": "CLI_RUN",
+          "from": "idle",
+          "payload": {
+            "stage": "s1",
+            "argv": [
+              "x"
+            ],
+            "limitMs": 180000
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "limitMs": 180000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a run with no limit of its own has the knob's",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 1000
+      },
+      "steps": [
+        {
+          "event": "CLI_RUN",
+          "from": "idle",
+          "payload": {
+            "stage": "s1",
+            "argv": [
+              "x"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "limitMs": 1000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a run has no limit unless one is given",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_RUN",
+          "from": "idle",
+          "payload": {
+            "stage": "s1",
+            "argv": [
+              "x"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "limitMs": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a child that ends in time is answered as done",
+      "config": {
+        "stdio": "pipe",
+        "limitMs": 90000
+      },
+      "steps": [
+        {
+          "event": "CLI_EXITED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "code": 0,
+              "signal": 0
+            },
+            "key": "wait-0"
+          },
+          "entity": {
+            "stage": "s1",
+            "pid": 4242,
+            "limitMs": 90000,
+            "outDone": true,
+            "errDone": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLI_DONE",
+                "payload": {
+                  "stage": "s1",
+                  "exitCode": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "CLI_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a read left open by a run that was given up does not reach the next run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_OUT_CHUNK",
+          "from": "running",
+          "payload": {
+            "value": {
+              "data": "b2xk",
+              "eof": true
+            },
+            "key": "out-0"
+          },
+          "entity": {
+            "stage": "s2",
+            "pid": 77,
+            "gen": 1
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "outDone": false
+            },
+            "neverEmits": [
+              "CLI_LINES"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failure of a run that was given up does not end the next run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_HOST_FAILED",
+          "from": "running",
+          "payload": {
+            "error": "closed",
+            "kind": "closed",
+            "key": "err-0"
+          },
+          "entity": {
+            "stage": "s2",
+            "pid": 77,
+            "gen": 1
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "CLI_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the exit of a run that was given up does not end the next run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_EXITED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "code": 0,
+              "signal": 0
+            },
+            "key": "wait-0"
+          },
+          "entity": {
+            "stage": "s2",
+            "pid": 77,
+            "gen": 1
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "CLI_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a child of a run that was given up is killed when it starts during the next run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_SPAWNED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "pid": 4242,
+              "stdout": 5,
+              "stderr": 6
+            },
+            "key": "spawn-0"
+          },
+          "entity": {
+            "stage": "s2",
+            "pid": 0,
+            "gen": 1
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/kill",
+                "key": [
+                  "str/concat",
+                  "kill-late-",
+                  [
+                    "-",
+                    "@entity.gen",
+                    1
+                  ]
+                ],
+                "optionsAt": 2
+              }
+            ],
+            "entity": {
+              "pid": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the next run's own exit ends it",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_EXITED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "code": 0,
+              "signal": 0
+            },
+            "key": "wait-1"
+          },
+          "entity": {
+            "stage": "s2",
+            "pid": 77,
+            "gen": 1,
+            "outDone": true,
+            "errDone": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLI_DONE",
+                "payload": {
+                  "stage": "s2",
+                  "exitCode": 0
                 }
               }
             ]

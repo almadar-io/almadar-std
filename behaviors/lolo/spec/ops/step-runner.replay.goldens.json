@@ -1323,7 +1323,7 @@
                 "payload": {
                   "requestId": "r1",
                   "outputs": [
-                    "quotes \" slash \\ line\n\u0646\u0648\u0631 \ud83c\udf0d"
+                    "quotes \" slash \\ line\nنور 🌍"
                   ],
                   "rawOuts": [
                     "cXVvdGVzICIgc2xhc2ggXCBsaW5lCtmG2YjYsSDwn4yN"
@@ -1978,6 +1978,66 @@
               {
                 "event": "STEP_EXEC",
                 "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step stopped at its limit fails the run as timed out",
+      "steps": [
+        {
+          "event": "STEP_CLI_FAILED",
+          "from": "running",
+          "payload": {
+            "stage": "r1",
+            "error": "took longer than 60 seconds",
+            "code": "cli_timed_out"
+          },
+          "entity": {
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "STEPS_FAILED",
+                "payload": {
+                  "requestId": "r1",
+                  "code": "cli_timed_out",
+                  "stderr": "took longer than 60 seconds"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a step that could not start still fails the run as not started",
+      "steps": [
+        {
+          "event": "STEP_CLI_FAILED",
+          "from": "running",
+          "payload": {
+            "stage": "r1",
+            "error": "no such file",
+            "code": "cli_spawn_failed"
+          },
+          "entity": {
+            "requestId": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "STEPS_FAILED",
+                "payload": {
+                  "requestId": "r1",
+                  "code": "cli_spawn_failed",
+                  "stderr": "no such file"
+                }
               }
             ]
           }
