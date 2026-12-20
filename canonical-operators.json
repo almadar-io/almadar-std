@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-19T14:41:47.666Z",
+  "generated": "2026-12-20T03:35:29.485Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -29264,10 +29264,12 @@
           },
           "mailbox": "int",
           "held": "boolean",
-          "asking": "boolean"
+          "asking": "boolean",
+          "arrival": "int",
+          "rank": "int"
         }
       },
-      "description": "The process the running step belongs to (grant proc: { \"introspect\": [read] }): id (program, session:<id>, <trait>#<row> or store-call:<key>), kind, mailbox (messages waiting), held (a turn of it is parked on a call) and asking (a turn of it waits on a host ask).",
+      "description": "The process the running step belongs to (grant proc: { \"introspect\": [read] }): id (program, session:<id>, <trait>#<row> or store-call:<key>), kind, mailbox (messages waiting), held (a turn of it is parked on a call), asking (a turn of it waits on a host ask), arrival (when its mailbox last went from empty to holding mail, the order the pick rule breaks rank ties by; 0 with no mail) and rank (its mailbox's pick rank: 0 while it holds a call or a resume, 1 otherwise).",
       "module": "proc",
       "visual": {
         "form": "block"
@@ -29291,7 +29293,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Run a list of process commands in order as one ask, one completion and one journal entry (grant proc: { \"lifecycle\": [create, drop], \"mailbox\": [post, take, hold, release, monitor] }; EXEC-METAL-8). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"; absent: the asking kernel, and a guest's own processes never reach the opener's, EXEC-CONC-7). create { kind: \"row\" | \"session\" | \"store-call\", key } makes the process record the kernel makes when that process first runs, answers { id } and refuses a kind it cannot make; drop { id } removes a process the kernel holds, as the end of a session or the deletion of a row does; post { id, message: { event, payload? } } puts the message last in that process's mailbox (FIFO per sender and receiver, refused as mailbox-full when the mailbox holds its bound, EXEC-CONC-11); take { id, kind? } answers the first message of the process's mail that the asker may receive (kind \"call\" or \"resume\" names the kernel's own rank-0 messages and is refused) as { from, event, payload }, or null when there is none; hold { id } and release { id } take and give back one hold on the process, as a turn parked on a call does (a release with no hold of the list's kind is invalid); monitor { id } registers the asking process to be told when that process ends or crashes. A grant is derived from a literal list: create and drop need lifecycle, every other command needs mailbox; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
+      "description": "Run a list of process commands in order as one ask, one completion and one journal entry (grant proc: { \"lifecycle\": [create, drop], \"mailbox\": [post, take, hold, release, monitor] }; EXEC-METAL-8). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"; absent: the asking kernel, and a guest's own processes never reach the opener's, EXEC-CONC-7). create { kind: \"row\" | \"session\" | \"store-call\", key } makes the process record the kernel makes when that process first runs, answers { id } and refuses a kind it cannot make; drop { id } removes a process the kernel holds, as the end of a session or the deletion of a row does; post { id, trait?, message: { event, payload? } } puts the message last in that process's mailbox (a row's id names its trait; the program and a session take trait, the program-wide or per-session trait the event is for) (FIFO per sender and receiver, refused as mailbox-full when the mailbox holds its bound, EXEC-CONC-11); take { id, kind? } answers the first message of the process's mail that the asker may receive (kind \"call\" or \"resume\" names the kernel's own rank-0 messages and is refused) as { from, event, payload }, or null when there is none; hold { id } and release { id } take and give back one hold on the process, as a turn parked on a call does (a release with no hold of the list's kind is invalid); monitor { id } registers the asking process to be told when that process ends or crashes. A grant is derived from a literal list: create and drop need lifecycle, every other command needs mailbox; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
       "module": "proc",
       "visual": {
         "form": "actuator"
@@ -29397,6 +29399,7 @@
                       "kind": "object",
                       "fields": {
                         "id": "string",
+                        "trait": "string",
                         "message": {
                           "kind": "object",
                           "fields": {
@@ -29412,6 +29415,7 @@
                         "guest": "string"
                       },
                       "optional": [
+                        "trait",
                         "guest"
                       ]
                     }
@@ -29563,7 +29567,9 @@
             },
             "mailbox": "int",
             "held": "boolean",
-            "asking": "boolean"
+            "asking": "boolean",
+            "arrival": "int",
+            "rank": "int"
           }
         }
       },
