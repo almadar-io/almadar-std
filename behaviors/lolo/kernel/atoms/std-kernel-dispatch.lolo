@@ -8,6 +8,7 @@ app std-kernel-dispatch [
 
 uses ProcessAtom from "std/behaviors/std-kernel-process"
 uses SchedulerAtom from "std/behaviors/std-kernel-scheduler"
+uses TickAtom from "std/behaviors/std-kernel-tick"
 
 type KFrame = { row : SExpr? }
 type KItem = { trait : string!, event : string!, payload : SExpr, at : number!, seed : boolean!, row : string!, completion : boolean!, src : string!, run : string?, runRow : string?, seen : SExpr, session : string?, asker : string?, fresh : boolean?, viewer : string?, tier : number?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? , entered : boolean? }
@@ -45,7 +46,8 @@ type KRun = { q : [KItem]!, states : Map string string!, frames : Map string KFr
 type KChild = { items : [KItem]! }
 type KStepEmit = { event : string!, payload : SExpr?, completion : boolean?, seen : SExpr? }
 type KScriptStep = { trait : string!, event : string!, payload : SExpr, tickPass : boolean?, session : string?, now : number | string, request : boolean?, route : string?, mount : [KSeed]?, end : boolean? }
-type KTickRan = { trait : string!, tick : string!, rows : [string], session : string? }
+type KDueTick = { trait : string!, tick : string!, rows : [string]!, session : string?, key : string! }
+type KTickRan = {trait : string!, tick : string!, rows : [string], session : string? }
 type KNativeTick = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], ran : [KTickRan]!, rendered : [KPaint] }
 type KNativeOutcome = { trait : string!, event : string, from : string!, to : string!, fired : boolean!, owner : string?, crossing : boolean?, ownerId : string?, session : string? }
 type KNative = { states : Map string string!, outcomes : [KNativeOutcome]!, emitted : [KNativeEmit], rendered : [KPaint] }
@@ -133,6 +135,7 @@ orbital KernelDispatchOrbital {
     host : [string]! @description "Traits the host runs, never this kernel (KERNEL_ATTACH host): with stepFacts, each delivery or seed to one is answered as a delivered step that did not fire and moved nothing, marked hostRun, so a client run reads what reached the host without stepping its trait (EXEC-DIST-1, -17). Empty: every trait is stepped." = []
     asks : [KHeldAsk]! @description "Keyed, routed asks a step left unanswered, each held by its owner until KERNEL_COMPLETE answers it (EXEC-CONC-1)." = []
     mailSeq : number! = 0
+    wakeAt : number! @description "The instant of the clock wake in hand (KERNEL_WAKE), the now of the ticks the tick table answers due." = 0
     waiting : [KWaiting]! @description "Completions posted behind the run that asked them (key and asking run): while that run is open the schedule's take leaves their label $completion:<key> in the mailbox (selective receive)." = []
     blocked : [string]! @description "Owners whose only mail is held back this schedule: a take of them answered nothing, so the pick skips them until a run ends." = []
     takeFor : string! @description "The owner whose mailbox a take in flight reads." = ""
@@ -210,6 +213,8 @@ orbital KernelDispatchOrbital {
       KERNEL_DISPATCH -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
       KERNEL_TICK -> idle
+        (emit KERNEL_FAILED { error: "no program is open" })
+      KERNEL_WAKE -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
       KERNEL_LEG -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
@@ -341,6 +346,11 @@ orbital KernelDispatchOrbital {
                   (array/concat
                     (array/map (array/take (default @t.rows []) 1) (fn row (object/merge { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session, fresh: true } (if (= (default ?now null) null) {} { now: ?now }))))
                     (array/map (array/drop (default @t.rows []) 1) (fn row (object/merge { trait: @t.trait, event: @t.tick, payload: {}, seen: {}, at: -2, seed: false, row: @row, completion: false, src: "", session: @t.session } (if (= (default ?now null) null) {} { now: ?now })))))))) })
+      KERNEL_WAKE -> ready
+        (set @entity.wakeAt ?now)
+        (emit KERNEL_TICK_ASK { guest: @entity.guest, now: ?now })
+      KERNEL_TICKS_DUE -> ready
+        (emit KERNEL_TICK { ticks: (array/map ?ticks (fn t { trait: @t.trait, tick: @t.tick, rows: @t.rows, session: @t.session })), now: @entity.wakeAt })
       KERNEL_LEG -> ready
         (set @entity.runs (+ @entity.runs 1))
         (when (= ?run.kind "mount") (set @entity.ended (array/filter @entity.ended (fn e (!= @e (default ?run.session ""))))))
@@ -995,6 +1005,8 @@ orbital KernelDispatchOrbital {
       KERNEL_PROCESS_POST_MANY -> internal { posts : [KProcPost]!, guest : string! }
       KERNEL_SCHED_NEXT -> internal { guest : string, open : [string]!, plan : [string]! }
       KERNEL_SCHED_TAKE -> internal { guest : string, id : string!, except : [string]? }
+      KERNEL_TICK_ASK -> internal { guest : string!, now : number! }
+      KERNEL_TICK -> internal { ticks : [KTickRan]!, now : number? }
       KERNEL_PARK -> internal { left : number! }
       KERNEL_QUEUED -> external { owner : string!, kind : "dispatch" | "completion" | "sent", seq : number!, key : string? }
         @description "A message waits in its owner's mail (a run was in flight, or the owner had earlier mail): owner is session:<id>, a keyed row <trait>#<row>, or program; seq is its arrival number."
@@ -1030,6 +1042,10 @@ orbital KernelDispatchOrbital {
         @description "Run a split guest's server leg (what program/dispatch { lolo: \"begin\" } answered for the attached guest): its states first, then the run as KERNEL_DISPATCH (targeted), KERNEL_MOUNT_SEEDS (mount), one seed per trait (discover), or a completion the guest's host held (completion: its route event as a seed; a run its kernel refuses, by the payload or by an emit, runs the completion's failure route instead with { error, kind: invalid, key }, EXEC-QUEUE-10), or a tick the guest's host held (tick: one run per row its begin named, as KERNEL_TICK runs one), every step committed into the leg (a kernel/submit commit { leg }); answers KERNEL_DISPATCHED, and program/dispatch { lolo: \"finish\", leg } answers the leg."
       KERNEL_TICK -> input { ticks : [KTickRan]!, now : number? }
         @description "Run ticks: each named tick of its trait, in order, each as its own run, once per row the host named in rows (an empty id runs on no row); a keyed trait's state is held per row, another's on the trait; the host's clock decides which ticks are due (EXEC-TICK-5)."
+      KERNEL_WAKE -> input { now : number! }
+        @description "The host's clock woke at now: the composed tick table answers which ticks are due (KERNEL_TICK_ASK, TICK_DUE_LIST), and they run as KERNEL_TICK runs them (EXEC-TICK-5)."
+      KernelTicker.TICK_DUE_LIST -> KERNEL_TICKS_DUE
+      KERNEL_TICKS_DUE { ticks : [KDueTick]!, next : number? }
       KERNEL_FRAMES_READ -> input { step : number? }
         @description "Answer KERNEL_FRAMES: the rows the .lolo kernel holds (a session's instance names its session). step names the asker's read, so a second read in one dispatch with nothing stepped between is its own delivery (EXEC-QUEUE-4)."
       KERNEL_SESSION_END -> input { session : string! }
@@ -1097,6 +1113,27 @@ orbital KernelDispatchOrbital {
       }
       PROCESS_DOWN_HEARD { id : string!, reason : string! }
       $PROC_DOWN -> PROCESS_DOWN_HEARD with { id: ?id, reason: ?reason }
+    }
+  }
+
+  trait KernelTicker = TickAtom.traits.Tick {
+    listens {
+      KernelDispatch.KERNEL_TICK_ASK -> TICK_GUEST
+      TICK_READ -> input { guest : string? }
+        @description "Read the clock table and plan the earliest row."
+      TICK_DUE -> input { guest : string?, now : number! }
+        @description "Which rows of the clock table are due at now."
+      TICK_DUE_MAP -> input { now : number! }
+        @description "The mapping step of TICK_DUE and TICK_GUEST over the rows already read."
+      TICK_ENTERED -> input { trait : string!, state : string!, at : number!, guest : string? }
+        @description "A trait entered a state at the instant at."
+      TICK_LEFT -> input { trait : string!, state : string!, guest : string? }
+        @description "A trait left a state."
+      TICK_ANSWER { value : KSubmitted! }
+      TICK_ASK_FAILED {
+        error : string
+        kind : string
+      }
     }
   }
 
@@ -1573,5 +1610,5 @@ orbital KernelDispatchOrbital {
     }
   }
 
-  page boot as KernelDispatchStart -> KernelDispatch, KernelOpener, KernelSettler, KernelParity, KernelProcess, KernelScheduler
+  page boot as KernelDispatchStart -> KernelDispatch, KernelOpener, KernelSettler, KernelParity, KernelProcess, KernelScheduler, KernelTicker
 }
