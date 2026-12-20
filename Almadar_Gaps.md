@@ -266,7 +266,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **G-STD-769** [mechanical] — Class: after the 2026-12-20 main→erlang merge (std 2c1dacc29, orb-erlang 19.8.0), 75 std replay golden cases (and one file) fail on the native kernel alone, so T7 reports them as "native half fails the golden" rather than as kernel divergences. Occurrences (cases per file): cli/orb-release 25, cli/orb-validate 21, kernel/listen-rename-probe (the whole file: its atom uses the retired `[optimistic]`, ORB_T_OPTIMISTIC_RETIRED) (REL_INFLIGHT_SAVE now precedes the expected emit, and GitSteps/StepCargo/StepNode run on unseeded defaults), ops/ci-run-logs 5 and ops/ci-status 2 (`cli_busy` "another run is in flight"), ui/core/quick-search 4 and quick-search-model 4 (an extra QUICK_SEARCH_SCENE or PAINT emit, so `exactEmits` fails), ui/core/modal-submit-label 2, ui/core/browse-model 2, and one each in ui/rasm/page-tablet-grid, ml/ml-infer (G-STD-758), kernel/kernel-dispatch (G-STD-768), dev/film-recorder, connect/chrome, codec/mesh-colour-fit (G-STD-765), cli/orb-launchpad, agent/agent-suggestions-model and agent/agent-suggestion-history-model. Owner: almadar-std, each atom's goldens against the merged atoms. Reproduce: `orb-erlang goldens <file>`. Prevention rung: (3) goldens. The merge ran only the codec goldens, so a full std goldens pass belongs in the merge gate.
   Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 
-Next code: `G-STD-771`
+- **G-STD-771** [mechanical] — Product facts sit in std: std-review-pins fixes paths under `/srv/orb` (the Almadar box layout) as defaults, and std-guest-session names products in its texts. A std atom should take these from its composer's config. Owner: almadar-std (`dev/atoms/std-review-pins.lolo`, `dev/atoms/std-guest-session.lolo`). Reproduce: `grep -n '/srv/orb' dev/atoms/std-review-pins.lolo`. Prevention rung: (2) a lint that refuses a product name or a box path in a std default.
+  Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+
+Next code: `G-STD-772`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
