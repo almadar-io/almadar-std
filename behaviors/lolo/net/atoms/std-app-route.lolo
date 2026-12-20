@@ -5,7 +5,8 @@ app std-app-route [
 type AppRouteHeader = { name : string!, value : string! }
 type AppRouteHttpRequest = { method : string!, path : string!, query : string!, headers : Map string string!, body : bytes!, peer : string! }
 type AppRouteJson = string | number | boolean | [AppRouteJson?] | Map string AppRouteJson?
-type AppRouteBody = { event : string, targetTrait : string, entityId : string, payload : AppRouteJson, clientId : string, locale : string, traits : [AppRouteJson], mount : [AppRouteJson], unmount : [string], route : string, crumb : string, delivery : AppRouteJson, dispatchLog : AppRouteJson, entityByTrait : AppRouteJson, framesSince : number }
+type AppRouteBody = { event : string, targetTrait : string, entityId : string, payload : AppRouteJson, clientId : string, locale : string, traits : [AppRouteJson], mount : [AppRouteJson], unmount : [string], route : string, crumb : string, delivery : AppRouteJson, dispatchLog : AppRouteJson, entityByTrait : AppRouteJson, framesSince : number, framesProtocol : number, tick : string }
+type AppRouteFramed = { framed : bytes }
 type AppRouteOptions = Map string AppRouteJson?
 type AppRouteRejection = { code : string, trait : string, event : string, error : string }
 type AppRouteRejected = { rejections : [AppRouteRejection] }
@@ -151,7 +152,10 @@ orbital AppRouteOrbital {
                   delivery: (object/get @b "delivery" {}),
                   dispatchLog: (object/get @b "dispatchLog" {}),
                   entityByTrait: (object/get @b "entityByTrait" {}),
-                  framesSince: (object/get @b "framesSince" null)
+                  framesSince: (object/get @b "framesSince" null),
+                  framesProtocol: (object/get @b "framesProtocol" null),
+                  tick: (object/get @b "tick" null),
+                  framed: (str/includes (default (object/get (default @entity.req.hookHeaders {}) "accept") "") "application/vnd.almadar.framed")
                 }
               } }) AppRoutePending)))
                 (do
@@ -263,7 +267,7 @@ orbital AppRouteOrbital {
         (set @entity.req null)
 
       APP_ANSWERED -> serving when (and (!= @entity.req null) (default @entity.req.valid false) (= @entity.req.key @payload.key))
-        (emit RESPOND { requestId: @entity.req.requestId, status: (if (array/some (default (object/get (default (as @payload.result AppRouteRejected) { rejections: [] }) "rejections") []) (fn r (or (= @r.code "not-an-external-input") (= @r.code "inbound-only-event") (= @r.code "not-client-sendable")))) 403 200), headers: (array/append @entity.req.responseHeaders { name: "content-type", value: "application/json" }), body: (bytes/from-string (json/stringify @payload.result)) })
+        (emit RESPOND { requestId: @entity.req.requestId, status: (if (array/some (default (object/get (default (as @payload.result AppRouteRejected) { rejections: [] }) "rejections") []) (fn r (or (= @r.code "not-an-external-input") (= @r.code "inbound-only-event") (= @r.code "not-client-sendable")))) 403 200), headers: (array/append @entity.req.responseHeaders { name: "content-type", value: (if (!= (object/get (default (as @payload.result AppRouteFramed) {}) "framed" null) null) "application/vnd.almadar.framed" "application/json") }), body: (default (object/get (default (as @payload.result AppRouteFramed) {}) "framed" null) (bytes/from-string (json/stringify @payload.result))) })
         (set @entity.req null)
 
       APP_FAILED -> serving when (and (!= @entity.req null) (default @entity.req.valid false) (= @entity.req.key @payload.key))
