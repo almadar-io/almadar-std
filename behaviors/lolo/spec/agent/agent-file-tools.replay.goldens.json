@@ -2952,6 +2952,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "content": "x"
           },
@@ -2994,6 +2995,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3037,6 +3039,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3079,6 +3082,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "content": "x"
           },
@@ -3120,6 +3124,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3153,6 +3158,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3188,6 +3194,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "c/other.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3224,6 +3231,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3259,6 +3267,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "c/other.lolo",
             "content": "x"
           },
@@ -3303,6 +3312,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3354,6 +3364,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "b/x.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3386,6 +3397,7 @@
           "event": "READ_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "c/other.lolo"
           },
           "entity": {
@@ -3421,6 +3433,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3458,6 +3471,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "content": "x"
           },
@@ -3494,6 +3508,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a/app.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3538,6 +3553,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "c/other.lolo",
             "content": "x"
           },
@@ -3586,6 +3602,7 @@
           "event": "READ_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "app/.git/config"
           },
           "entity": {
@@ -3629,6 +3646,7 @@
           "event": "READ_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "app/.gitignore"
           },
           "entity": {
@@ -3649,6 +3667,303 @@
                 }
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "READ_FILE from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "READ_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "WRITE_FILE from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "WRITE_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo",
+            "content": "x"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "GLOB from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "GLOB",
+          "payload": {
+            "key": "tool-call:c1",
+            "pattern": "*"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "READ_FILE from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "READ_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "WRITE_FILE from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "WRITE_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo",
+            "content": "x"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "GLOB from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "GLOB",
+          "payload": {
+            "key": "tool-call:c1",
+            "pattern": "*"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "READ_FILE from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "READ_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FILE_FAILED"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "WRITE_FILE from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "WRITE_FILE",
+          "payload": {
+            "key": "tool-call:c1",
+            "path": "a.lolo",
+            "content": "x"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FILE_FAILED"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "GLOB from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ],
+        "rootDir": ""
+      },
+      "steps": [
+        {
+          "trait": "AgentFileTools",
+          "from": "ready",
+          "event": "GLOB",
+          "payload": {
+            "key": "tool-call:c1",
+            "pattern": "*"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FILE_FAILED"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
           }
         }
       ]

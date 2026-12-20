@@ -2,7 +2,7 @@ app std-agent-edit-gate [
   version: "1.0.0",
   exec: ["git"],
   env: ["PATH", "HOME"],
-  description: "std-agent-edit-gate — stands in front of std-agent-file-tools and enforces editing rules on an agent. It offers the agent two tools in place of the file tools' own: EDIT_FILE { path, oldText, newText, reason?, lookedAt? } and WRITE_FILE { path, content, reason?, lookedAt? }. It hears the loop's TOOL_PENDING and keeps the call id when the tool is one of its own; it answers a call only to refuse it, with TOOL_FAILED. When a call is allowed it emits SCOPE_ALLOWED { paths: [path] } and then EDIT_ALLOWED { path, oldText, newText } or WRITE_ALLOWED { path, content }; the composer maps those onto the file tools' SCOPE_SET, EDIT_FILE and WRITE_FILE, and the file tools answer the call. GATE_OPENED { personId, folders, shared, program? } from the composer says whose work is open and the path prefixes they may write (folders, and shared: code other apps use); GATE_SHUT ends it. Rules, first one wins: 1 no open gate, or the caller is not personId: noWorkText. 2 a path with .., absolute, or outside folders and shared: outsideText naming the allowed folders. 3 a suffix not in suffixes, a path holding /registry/, /.orbital/, /node_modules/ or /dist/, or a .json catalog outside a /locales/<lang>/ or /spec/ folder: refused as generated or not yours. 4 refusedText: an edit under `under` whose new text holds `text` is refused with `why`. 5 a WRITE_FILE to a file that does not exist, or a new text that declares one of newNames (orbital, trait, entity at a line start) that the old text, or for a write the file now, does not: needs lookedAt and reason, both not blank, else newText. 6 a path under shared with no reason given for that file since the gate opened and none now: the files that use it are listed (git grep in usersCwd) and the call is refused with sharedText; a failed lookup still refuses with usersFailedText. An allowed shared edit or new thing is kept: GATE_NOTED { path, kind, names, lookedAt, reason, users, personId } for the composer's commit text. A call that arrives while a check of an earlier call runs is refused as busy. The fs grant for the root and the exec grant for git are the composer's to declare."
+  description: "std-agent-edit-gate — stands in front of std-agent-file-tools and enforces editing rules on an agent. It offers the agent two tools in place of the file tools' own: EDIT_FILE { path, oldText, newText, reason?, lookedAt? } and WRITE_FILE { path, content, reason?, lookedAt? }. It takes the call id from the key the loop fills in (a CallKey field) and passes the same key on with EDIT_ALLOWED and WRITE_ALLOWED; it answers a call only to refuse it, with TOOL_FAILED. When a call is allowed it emits SCOPE_ALLOWED { paths: [path] } and then EDIT_ALLOWED { path, oldText, newText } or WRITE_ALLOWED { path, content }; the composer maps those onto the file tools' SCOPE_SET, EDIT_FILE and WRITE_FILE, and the file tools answer the call. GATE_OPENED { personId, folders, shared, program? } from the composer says whose work is open and the path prefixes they may write (folders, and shared: code other apps use); GATE_SHUT ends it. Rules, first one wins: 1 no open gate, or the caller is not personId: noWorkText. 2 a path with .., absolute, or outside folders and shared: outsideText naming the allowed folders. 3 a suffix not in suffixes, a path holding /registry/, /.orbital/, /node_modules/ or /dist/, or a .json catalog outside a /locales/<lang>/ or /spec/ folder: refused as generated or not yours. 4 refusedText: an edit under `under` whose new text holds `text` is refused with `why`. 5 a WRITE_FILE to a file that does not exist, or a new text that declares one of newNames (orbital, trait, entity at a line start) that the old text, or for a write the file now, does not: needs lookedAt and reason, both not blank, else newText. 6 a path under shared with no reason given for that file since the gate opened and none now: the files that use it are listed (git grep in usersCwd) and the call is refused with sharedText; a failed lookup still refuses with usersFailedText. An allowed shared edit or new thing is kept: GATE_NOTED { path, kind, names, lookedAt, reason, users, personId } for the composer's commit text. A call that arrives while a check of an earlier call runs is refused as busy. The fs grant for the root and the exec grant for git are the composer's to declare."
 ]
 ;; @capabilities "gate an agent's file edits: who may edit, which folders, generated files, shared code and new things need a reason"
 uses Cli from "std/behaviors/std-cli"
@@ -49,7 +49,11 @@ orbital AgentEditGateOrbital {
 
   trait AgentEditGate -> EditGateRun {
     config {
-      rootDir : string
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
+        @tier "policy"
+      rootDir : string!
         @label "Workspace root"
         @description "A directory under the working directory, ending with /, that every path is relative to; the same root as the file tools'. Empty is the working directory itself."
         @tier "policy"
@@ -94,8 +98,6 @@ orbital AgentEditGateOrbital {
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready when (str/includes @payload.tool "AgentEditGate")
-        (set @entity.callId ?callId)
       GATE_OPENED -> ready
         (set @entity.open true)
         (set @entity.personId ?personId)
@@ -108,6 +110,7 @@ orbital AgentEditGateOrbital {
         (set @entity.op none)
 
       EDIT_FILE -> ready
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op edit)
         (set @entity.path ?path)
         (set @entity.oldText ?oldText)
@@ -116,6 +119,7 @@ orbital AgentEditGateOrbital {
         (set @entity.lookedAt (array/filter (default ?lookedAt []) (fn x (!= (str/trim @x) ""))))
         (emit GATE_RULES { })
       WRITE_FILE -> ready
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op write)
         (set @entity.path ?path)
         (set @entity.oldText "")
@@ -166,8 +170,8 @@ orbital AgentEditGateOrbital {
         (set @entity.reasoned (if @entity.isShared (array/append (array/filter @entity.reasoned (fn p (!= @p @entity.path))) @entity.path) @entity.reasoned))
         (emit SCOPE_ALLOWED { paths: [@entity.path] })
         (if (= @entity.op "edit")
-          (emit EDIT_ALLOWED { path: @entity.path, oldText: @entity.oldText, newText: @entity.newText })
-          (emit WRITE_ALLOWED { path: @entity.path, content: @entity.newText }))
+          (emit EDIT_ALLOWED { key: (as (str/concat @config.callKeyPrefix @entity.callId) CallKey), path: @entity.path, oldText: @entity.oldText, newText: @entity.newText })
+          (emit WRITE_ALLOWED { key: (as (str/concat @config.callKeyPrefix @entity.callId) CallKey), path: @entity.path, content: @entity.newText }))
         (when (and (!= @entity.reason "") (or @entity.isNew @entity.isShared)) (emit GATE_NOTED { path: @entity.path, kind: (if @entity.isNew "new" "shared"), names: (if @entity.isNew @entity.names []), lookedAt: @entity.lookedAt, reason: @entity.reason, users: ?users, usersKnown: ?listed, personId: @entity.personId }))
         (set @entity.op none)
     }
@@ -175,16 +179,16 @@ orbital AgentEditGateOrbital {
     state reading {
       INIT -> ready
       FILE_NOW -> ready
-        (emit GATE_NEWNESS { exists: true, before: (default (bytes/to-string @payload.data) "") })
+        (emit GATE_NEWNESS { exists: true, before: (default (bytes/to-string @payload.value.data) "") })
       FILE_MISSING -> ready
         (emit GATE_NEWNESS { exists: false, before: "" })
       GATE_SHUT -> ready
         (set @entity.open false)
         (set @entity.op none)
       EDIT_FILE -> reading
-        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: "busy: a check of an earlier call is running; send this again in a few seconds" })
       WRITE_FILE -> reading
-        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: "busy: a check of an earlier call is running; send this again in a few seconds" })
     }
 
     state asking {
@@ -210,9 +214,9 @@ orbital AgentEditGateOrbital {
         (set @entity.open false)
         (set @entity.op none)
       EDIT_FILE -> asking
-        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: "busy: a check of an earlier call is running; send this again in a few seconds" })
       WRITE_FILE -> asking
-        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+        (emit TOOL_FAILED { callId: (str/slice @payload.key (str/len @config.callKeyPrefix)), error: "busy: a check of an earlier call is running; send this again in a few seconds" })
     }
 
     emits {
@@ -228,6 +232,7 @@ orbital AgentEditGateOrbital {
         @description "The call is allowed: the composer maps this onto the file tools' SCOPE_SET so only these files may be written."
         @tier "domain"
       EDIT_ALLOWED -> external {
+        key : CallKey! @description "The call's key, as the file tools read it."
         path : string!
         oldText : string!
         newText : string!
@@ -235,6 +240,7 @@ orbital AgentEditGateOrbital {
         @description "The edit is allowed: the composer maps this onto the file tools' EDIT_FILE, which answers the call."
         @tier "domain"
       WRITE_ALLOWED -> external {
+        key : CallKey! @description "The call's key, as the file tools read it."
         path : string!
         content : string!
       }
@@ -283,7 +289,7 @@ orbital AgentEditGateOrbital {
         @description "Internal: the call passed every rule; users are the files that use the shared file it touches, listed is false when they could not be found."
         @tier "internal"
       FILE_NOW -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: the os/read-file answer for the file a write replaces."
         @tier "internal"
@@ -296,6 +302,7 @@ orbital AgentEditGateOrbital {
 
     listens {
       EDIT_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         oldText : string!
         newText : string!
@@ -305,6 +312,7 @@ orbital AgentEditGateOrbital {
         @description "Replace one exact text in a file. The text must be found exactly once. A change that adds an orbital, trait or entity needs lookedAt (the existing behaviors you searched) and reason (why none fits); a change to shared code needs reason."
         @synonyms "replace text, change a line, patch file"
       WRITE_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         content : string!
         reason : string?
@@ -324,11 +332,6 @@ orbital AgentEditGateOrbital {
       }
         @description "The open work ended: nothing may be written until a gate opens again."
         @tier "domain"
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       UsersCli.CLI_DONE -> USERS_LISTED
       UsersCli.CLI_FAILED -> USERS_FAILED
       USERS_LISTED {

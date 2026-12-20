@@ -464,19 +464,9 @@
       "id": "where-asks-the-lookup-under-the-call-id-with-the-five-arguments",
       "steps": [
         {
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "w1",
-            "tool": "AgentOrbTools.ORB_WHERE"
-          },
-          "expect": {
-            "state": "ready"
-          }
-        },
-        {
           "event": "ORB_WHERE",
           "payload": {
+            "key": "tool-call:w1",
             "file": "shop.lolo",
             "trait": "Cart",
             "orbital": "Shop",
@@ -513,19 +503,9 @@
       "id": "control-where-with-only-the-required-arguments-asks-the-lookup",
       "steps": [
         {
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "w2",
-            "tool": "AgentOrbTools.ORB_WHERE"
-          },
-          "expect": {
-            "state": "ready"
-          }
-        },
-        {
           "event": "ORB_WHERE",
           "payload": {
+            "key": "tool-call:w2",
             "file": "shop.lolo",
             "trait": "Cart"
           },
@@ -552,19 +532,9 @@
       "id": "edge-where-with-an-empty-file-fails-the-call-without-a-lookup",
       "steps": [
         {
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "w3",
-            "tool": "AgentOrbTools.ORB_WHERE"
-          },
-          "expect": {
-            "state": "ready"
-          }
-        },
-        {
           "event": "ORB_WHERE",
           "payload": {
+            "key": "tool-call:w3",
             "file": "  ",
             "trait": "Cart"
           },
@@ -590,19 +560,9 @@
       "id": "edge-where-with-an-empty-trait-fails-the-call-without-a-lookup",
       "steps": [
         {
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "w4",
-            "tool": "AgentOrbTools.ORB_WHERE"
-          },
-          "expect": {
-            "state": "ready"
-          }
-        },
-        {
           "event": "ORB_WHERE",
           "payload": {
+            "key": "tool-call:w4",
             "file": "shop.lolo",
             "trait": ""
           },
@@ -675,6 +635,193 @@
             "neverEmits": [
               "TOOL_RESULT"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_OPERATORS from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_OPERATORS",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_VALIDATE from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_VALIDATE",
+          "payload": {
+            "key": "tool-call:c1",
+            "source": "app a []"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_OPERATORS from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_OPERATORS",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_VALIDATE from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_VALIDATE",
+          "payload": {
+            "key": "tool-call:c1",
+            "source": "app a []"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "error": "your role may not use this"
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_OPERATORS from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_OPERATORS",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ORB_LOOKUP"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ORB_VALIDATE from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentOrbTools",
+          "from": "ready",
+          "event": "ORB_VALIDATE",
+          "payload": {
+            "key": "tool-call:c1",
+            "source": "app a []"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ORB_LOOKUP"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
           }
         }
       ]

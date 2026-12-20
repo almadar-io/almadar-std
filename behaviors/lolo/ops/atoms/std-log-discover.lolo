@@ -146,6 +146,11 @@ orbital LogDiscoverOrbital {
 
   trait LogDiscover -> LogDiscoverRun [server] {
     config {
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
       boxes : [string] = ["local", "mac"]
         @label "Boxes"
         @description "The boxes searched, in order: local (127.0.0.1:8088), mac (this launchpad, 127.0.0.1:4790) and remote (the LdRemoteHttp client's host)."
@@ -173,7 +178,9 @@ orbital LogDiscoverOrbital {
       INIT -> idle
         (fetch LogSavedSearch { limit: @config.savedLimit, emit: { success: LD_SAVED_LOADED, failure: LD_SAVED_UNREAD } })
 
-      LD_RUN -> idle
+      LD_RUN -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_RUN -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.query (if (= (str/trim ?query) "") "true" ?query))
         (set @entity.preset ?preset)
         (set @entity.levels ?levels)
@@ -246,25 +253,35 @@ orbital LogDiscoverOrbital {
       LD_ELAPSED -> idle when (not (or (= @entity.phase "polling") (and (= @entity.phase "done") @entity.tail)))
       LD_RUN_AGAIN -> idle
         (emit LD_RUN_SELF { query: @entity.query, preset: @entity.preset, levels: @entity.levels, from: null, to: null, append: false })
-      LD_TAIL -> idle
+      LD_TAIL -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_TAIL -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.tail ?on)
         (when (and ?on (= @entity.phase "done")) (emit LD_RUN_AGAIN {}))
 
-      LD_SAVE -> idle
+      LD_SAVE -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_SAVE -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (persist upsert LogSavedSearch { id: ?name, name: ?name, query: @entity.query, preset: @entity.preset, levels: @entity.levels } { emit: { success: LD_SAVED, failure: LD_SAVE_FAILED } })
-      LD_LIST_SAVED -> idle
+      LD_LIST_SAVED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_LIST_SAVED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (fetch LogSavedSearch { limit: @config.savedLimit, emit: { success: LD_SAVED_LOADED, failure: LD_SAVED_UNREAD } })
       LD_SAVED -> idle
         (fetch LogSavedSearch { limit: @config.savedLimit, emit: { success: LD_SAVED_LOADED, failure: LD_SAVED_UNREAD } })
       LD_SAVE_FAILED -> idle
         (notify error (str/concat "The search could not be saved: " (default ?error "")))
-      LD_DELETE_SAVED -> idle
+      LD_DELETE_SAVED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_DELETE_SAVED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (persist delete LogSavedSearch ?name { emit: { success: LD_SAVED, failure: LD_SAVE_FAILED } })
       LD_SAVED_LOADED -> idle
         (emit LD_SHOW_SAVED { saved: ?data })
       LD_SAVED_UNREAD -> idle
         (emit LD_SHOW_SAVED { saved: [] })
-      LD_OPEN_SAVED -> idle
+      LD_OPEN_SAVED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      LD_OPEN_SAVED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (fetch LogSavedSearch { id: ?name, emit: { success: LD_SAVED_ONE, failure: LD_SAVED_MISSING } })
       LD_SAVED_ONE -> idle
         (emit LD_RUN_SELF { query: ?data.query, preset: (if (array/includes ["15m", "1h", "24h", "7d"] ?data.preset) ?data.preset "1h"), levels: ?data.levels, from: null, to: null, append: false })

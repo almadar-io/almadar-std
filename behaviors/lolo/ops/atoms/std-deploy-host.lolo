@@ -1075,7 +1075,7 @@ orbital DeployHostOrbital {
       HostSh.CLI_FAILED -> DH_REMOTE_FAILED when (str/startsWith @payload.stage "#")
       HostCurl.CLI_DONE -> DH_CURL_DONE
       HostCurl.CLI_FAILED -> DH_CURL_FAILED
-      DEPLOY_APP -> input {
+      DEPLOY_APP {
         app : string!
         localDir : string!
         dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
@@ -1084,7 +1084,7 @@ orbital DeployHostOrbital {
       }
         @description "Upload localDir as the app's next release, copy its data folder when it names one, and switch current to it; other apps deploy at the same time."
         @synonyms "deploy app, push app, release app"
-      PUBLISH_CLIENT -> input {
+      PUBLISH_CLIENT {
         app : string!
         dir : string!
         shellDir : string? @description "A local folder of shell builds (<build>/ folders) the client's pages name: copied into <root>/public/_shell/ before the client, never replacing a file already there (a build folder is named by its content); empty or absent: none."
@@ -1094,14 +1094,14 @@ orbital DeployHostOrbital {
       }
         @description "Copy the shell builds in shellDir, when given, to <root>/public/_shell/ without replacing a published file, then the built web client in dir to <root>/public/<app>/releases/<n> (the next number), write __/auth.json or __/firebase/init.json into it, and switch <root>/public/<app>/current to it by one rename, keeping the newest releases; answers CLIENT_RELEASED or CLIENT_RELEASE_FAILED."
         @synonyms "publish client, release web client, serve client from disk"
-      DEPLOY_FLEET -> input {
+      DEPLOY_FLEET {
         apps : [FleetAppSpec]!
         only : [string]!
         replaceUnreadable : boolean? @description "Replace a stored program the kernel cannot read as if there were none; absent or false: such a deploy fails."
       }
         @description "Build and deploy every app listed (or only the names in only, when not empty), each in parallel: resolve it, ship its release to the server, compile its web client against the central host (apiOrigin) and hand it to the publisher (CLIENT_PUBLISH), and hand its store indexes over (INDEXES_PUBLISH); answered once with FLEET_DONE."
         @synonyms "deploy all apps, release apps, ship fleet"
-      DEPLOY_RUNTIME -> input {
+      DEPLOY_RUNTIME {
         contextDir : string!
         stackDir : string!
         tag : string!
@@ -1109,25 +1109,25 @@ orbital DeployHostOrbital {
       }
         @description "Build the orb image from contextDir on the server, update the stack files from stackDir, write each env key as one KEY=value line of the stack's .env (a key not capital letters, digits and underscore, or a value with a single quote, newline or backslash, is refused as config), start the new image and roll back when it is unhealthy; a rollback also restores the .env as it was."
         @synonyms "deploy orb, update runtime, new image"
-      DEPLOY_BINARY -> input {
+      DEPLOY_BINARY {
         localPath : string!
       }
         @description "Replace the orb binary on the server, restart the unit and roll back when it is unhealthy."
         @synonyms "deploy orb binary, update binary"
-      ROLLBACK_APP -> input {
+      ROLLBACK_APP {
         app : string!
         version : number!
       }
         @description "Point the app's current at an earlier release folder, after the same stored-row check a deploy runs: rows that no longer fit that release (a migration ran since) refuse the rollback, naming the fields."
         @synonyms "roll back app, revert release"
-      DB_SEED -> input {
+      DB_SEED {
         app : string!
         database : string!
         reset : boolean!
       }
         @description "Seed the app's Postgres database from its declared mock data with orb store seed, run in the server's orb container; with reset, first back the database up under <root>/data/db-backups, drop it and create it again empty, and after the seed copy the current release to a new release number and point current at it, so the host opens the app afresh on the new data."
         @synonyms "seed database, reset database, reseed app"
-      SET_STACK_ENV -> input {
+      SET_STACK_ENV {
         name : string!
         value : string!
         apply : boolean!

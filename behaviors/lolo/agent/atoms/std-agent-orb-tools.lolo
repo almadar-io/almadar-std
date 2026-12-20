@@ -19,6 +19,11 @@ orbital AgentOrbToolsOrbital {
 
   trait AgentOrbTools -> AgentOrbCall [server] {
     config {
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
       callKeyPrefix : string = "tool-call:"
         @label "Call key prefix"
         @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
@@ -35,42 +40,66 @@ orbital AgentOrbToolsOrbital {
       ORB_TOOLS_CWD -> ready
         (set @entity.cwd ?cwd)
 
-      ORB_REFERENCE -> waiting
+      ORB_REFERENCE -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_REFERENCE -> waiting when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_OPERATORS -> waiting
+      ORB_OPERATORS -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_OPERATORS -> waiting when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_PATTERNS -> waiting
+      ORB_PATTERNS -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_PATTERNS -> waiting when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_BEHAVIORS -> waiting
+      ORB_BEHAVIORS -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_BEHAVIORS -> waiting when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_DESCRIBE_BEHAVIOR -> ready when (= (str/trim ?spec) "")
+      ORB_DESCRIBE_BEHAVIOR -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_DESCRIBE_BEHAVIOR -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (= (str/trim ?spec) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
-      ORB_DESCRIBE_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
+      ORB_DESCRIBE_BEHAVIOR -> waiting when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (!= (str/trim ?spec) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_READ_BEHAVIOR -> ready when (= (str/trim ?spec) "")
+      ORB_READ_BEHAVIOR -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_READ_BEHAVIOR -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (= (str/trim ?spec) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
-      ORB_READ_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
+      ORB_READ_BEHAVIOR -> waiting when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (!= (str/trim ?spec) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (set @entity.fromLine (default ?from 0))
         (set @entity.toLine (default ?to 0))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_VALIDATE -> ready when (= (str/trim ?source) "")
+      ORB_VALIDATE -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_VALIDATE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (= (str/trim ?source) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the program text is empty" })
-      ORB_VALIDATE -> waiting when (!= (str/trim ?source) "")
+      ORB_VALIDATE -> waiting when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (!= (str/trim ?source) ""))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
-      ORB_WHERE -> ready when (or (= (str/trim (default ?file "")) "") (= (str/trim (default ?trait "")) ""))
+      ORB_WHERE -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "your role may not use this" })
+      ORB_WHERE -> ready when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (or (= (str/trim (default ?file "")) "") (= (str/trim (default ?trait "")) "")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "where needs a file and a trait" })
-      ORB_WHERE -> waiting when (and (!= (str/trim (default ?file "")) "") (!= (str/trim (default ?trait "")) ""))
+      ORB_WHERE -> waiting when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (!= (str/trim (default ?file "")) "") (!= (str/trim (default ?trait "")) "")))
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit ORB_LOOKUP { key: @entity.callId, tool: "where", args: { file: ?file, trait: ?trait, orbital: ?orbital, state: ?state, event: ?event }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
     }

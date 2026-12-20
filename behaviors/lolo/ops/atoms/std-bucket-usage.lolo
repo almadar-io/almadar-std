@@ -29,6 +29,11 @@ orbital BucketUsageOrbital {
   trait BucketUsage -> BucketUsageRun [server] {
     config {
       stepOwner : "viewer" | "program" | "row" = program
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
       buckets : [string] = []
         @label "Buckets"
         @description "The buckets to read, in turn."
@@ -47,7 +52,9 @@ orbital BucketUsageOrbital {
     state ready {
       INIT -> ready
         (emit BU_START {})
-      BUCKET_USAGE_READ -> ready
+      BUCKET_USAGE_READ -> ready when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit BUCKET_USAGE_SHOWN { readAt: @now, buckets: [(let ((b : BuBucket { bucket: "", objects: 0, bytes: 0, prefixes: [], error: "your role may not use this" })) @b)] })
+      BUCKET_USAGE_READ -> ready when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (emit BU_START {})
       BU_START -> ready when (and (not @entity.reading) (> (array/len @config.buckets) 0))
         (set @entity.reading true)

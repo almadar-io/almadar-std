@@ -1,0 +1,128 @@
+{
+  "atom": "ops/atoms/std-db-board.lolo",
+  "trait": "DbBoard",
+  "note": "The roles knob of the database board: a viewer whose role is not listed runs nothing.",
+  "cases": [
+    {
+      "id": "DBB_ASK from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "DbBoard",
+          "from": "idle",
+          "event": "DBB_ASK",
+          "payload": {
+            "box": "local",
+            "kind": "databases",
+            "database": "",
+            "table": "",
+            "schema": "",
+            "sql": "",
+            "limit": 1,
+            "offset": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_SHOW_FAILED",
+                "payload": {
+                  "kind": "databases",
+                  "error": "your role may not use this"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DBB_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "DBB_ASK from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "DbBoard",
+          "from": "idle",
+          "event": "DBB_ASK",
+          "payload": {
+            "box": "local",
+            "kind": "databases",
+            "database": "",
+            "table": "",
+            "schema": "",
+            "sql": "",
+            "limit": 1,
+            "offset": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_SHOW_FAILED",
+                "payload": {
+                  "kind": "databases",
+                  "error": "your role may not use this"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DBB_START"
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "DBB_ASK from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "DbBoard",
+          "from": "idle",
+          "event": "DBB_ASK",
+          "payload": {
+            "box": "local",
+            "kind": "databases",
+            "database": "",
+            "table": "",
+            "schema": "",
+            "sql": "",
+            "limit": 1,
+            "offset": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DBB_START"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
+    }
+  ]
+}

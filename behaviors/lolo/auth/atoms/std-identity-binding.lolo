@@ -11,6 +11,7 @@ orbital IdentityBindingOrbital {
     requestId : number @description "The ask's request id." = 0
     session : string @description "The client session the sign-in or sign-out binds; empty for a self ask." = ""
     self : boolean @description "The ask binds the session the step runs in." = false
+    delegated : boolean @description "Whether the door that asked lets in a token issued to an OAuth client." = false
     authorization : string @description "The header the ask presented." = ""
     stage : string @description "verifying, signing, signing-out or creating; empty while the row is quiet." = ""
     reason : string @description "Why the ask is being refused; empty answers anonymous." = ""
@@ -49,11 +50,15 @@ orbital IdentityBindingOrbital {
         (set @entity.requestId (default @payload.requestId 0))
         (set @entity.session (if (default @payload.self false) "" (default @payload.clientId "")))
         (set @entity.self (default @payload.self false))
+        (set @entity.delegated (and (default @payload.delegated false) (not (default @payload.self false))))
         (set @entity.authorization (default @payload.authorization ""))
         (set @entity.stage "verifying")
         (emit BEARER_VERIFY { requestId: (default @payload.requestId 0), authorization: (default @payload.authorization "") })
 
-      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") (not @entity.self))
+      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") (and (not @entity.delegated) (array/some @payload.verified.claims (fn c (= @c.name "client_id")))))
+        (log "identity.refused: a token issued to an OAuth client was presented as a page sign-in" warn)
+        (emit SIGN_OUT_ASKED { requestId: @entity.requestId, reason: "client-token" })
+      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") (not @entity.self) (not (and (not @entity.delegated) (array/some @payload.verified.claims (fn c (= @c.name "client_id"))))))
         (do
           (set @entity.stage "signing")
           (set @entity.subject @payload.verified.subject)
@@ -61,7 +66,7 @@ orbital IdentityBindingOrbital {
           (set @entity.name (let ((f (array/find @payload.verified.claims (fn c (= @c.name "name"))))) (if (= @f null) "" (default (as @f.value string) ""))))
           (set @entity.emailVerified (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email_verified"))))) (if (= @f null) false (default (as @f.value boolean) false))))
           (identity/sign-in @payload.verified @entity.session { emit: { success: IDENTITY_SIGNED_IN, failure: IDENTITY_SIGN_IN_FAILED } }))
-      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") @entity.self)
+      BEARER_VERIFIED -> idle when (and (= @entity.stage "verifying") @entity.self (not (and (not @entity.delegated) (array/some @payload.verified.claims (fn c (= @c.name "client_id"))))))
         (set @entity.stage "signing")
         (set @entity.subject @payload.verified.subject)
         (set @entity.email (let ((f (array/find @payload.verified.claims (fn c (= @c.name "email"))))) (if (= @f null) "" (default (as @f.value string) ""))))
@@ -320,6 +325,7 @@ orbital IdentityBindingOrbital {
         authorization : string
         clientId : string
         self : boolean?
+        delegated : boolean? @description "The door lets in a program acting for the person: a token issued to an OAuth client signs in. Anywhere else such a token is refused client-token, so it never works as the person's own page."
       }
         @description "Internal: a consumer asks for the request's credential to be signed in to its client session (or, with self, to the session the step runs in)."
       BEARER_VERIFIED {

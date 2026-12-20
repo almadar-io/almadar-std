@@ -4,141 +4,6 @@
   "note": "rooted under cwd; the file read of a write and the users lookup are host asks that fail at once in a replay, so the ask is asserted as an effect or an emit and each answer is played as its own step; the chain EDIT_FILE -> GATE_RULES -> GATE_RULED -> GATE_NEWNESS -> GATE_DECIDE is played one step per event",
   "cases": [
     {
-      "id": "an own tool call keeps the call id the refusal carries",
-      "steps": [
-        {
-          "trait": "AgentEditGate",
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "c9",
-            "tool": "AgentEditGate.EDIT_FILE"
-          },
-          "entity": {
-            "id": "g",
-            "callId": "",
-            "open": false,
-            "personId": "u1",
-            "folders": [
-              "behaviors/lolo/"
-            ],
-            "shared": [
-              "std/"
-            ],
-            "program": "",
-            "reasoned": [],
-            "op": "none",
-            "path": "",
-            "oldText": "",
-            "newText": "",
-            "reason": "",
-            "lookedAt": [],
-            "refusal": "",
-            "isShared": false,
-            "isNew": false,
-            "names": []
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "entity": {
-              "callId": "c9"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a call of the file tools' own tool does not change the call id",
-      "steps": [
-        {
-          "trait": "AgentEditGate",
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "c9",
-            "tool": "AgentFileTools.EDIT_FILE"
-          },
-          "entity": {
-            "id": "g",
-            "callId": "c1",
-            "open": false,
-            "personId": "u1",
-            "folders": [
-              "behaviors/lolo/"
-            ],
-            "shared": [
-              "std/"
-            ],
-            "program": "",
-            "reasoned": [],
-            "op": "none",
-            "path": "",
-            "oldText": "",
-            "newText": "",
-            "reason": "",
-            "lookedAt": [],
-            "refusal": "",
-            "isShared": false,
-            "isNew": false,
-            "names": []
-          },
-          "expect": {
-            "fired": false,
-            "state": "ready",
-            "entity": {
-              "callId": "c1"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a composed tool name through the orbital keeps the call id",
-      "steps": [
-        {
-          "trait": "AgentEditGate",
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "c8",
-            "tool": "AgentEditGateOrbital__AgentEditGate__WRITE_FILE"
-          },
-          "entity": {
-            "id": "g",
-            "callId": "",
-            "open": false,
-            "personId": "u1",
-            "folders": [
-              "behaviors/lolo/"
-            ],
-            "shared": [
-              "std/"
-            ],
-            "program": "",
-            "reasoned": [],
-            "op": "none",
-            "path": "",
-            "oldText": "",
-            "newText": "",
-            "reason": "",
-            "lookedAt": [],
-            "refusal": "",
-            "isShared": false,
-            "isNew": false,
-            "names": []
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "entity": {
-              "callId": "c8"
-            }
-          }
-        }
-      ]
-    },
-    {
       "id": "GATE_OPENED opens the gate for a person and forgets earlier reasons",
       "steps": [
         {
@@ -251,6 +116,7 @@
           "event": "EDIT_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "behaviors/lolo/a.lolo",
             "oldText": "x",
             "newText": "y",
@@ -318,6 +184,7 @@
           "event": "WRITE_FILE",
           "from": "ready",
           "payload": {
+            "key": "tool-call:c1",
             "path": "behaviors/lolo/a.lolo",
             "content": "body"
           },
@@ -1809,7 +1676,9 @@
           "event": "FILE_NOW",
           "from": "reading",
           "payload": {
-            "data": "b3JiaXRhbCBBIHs="
+            "value": {
+              "data": "b3JiaXRhbCBBIHs="
+            }
           },
           "entity": {
             "id": "g",
@@ -1908,6 +1777,7 @@
           "event": "EDIT_FILE",
           "from": "reading",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a.lolo",
             "oldText": "x",
             "newText": "y"
@@ -1957,6 +1827,7 @@
           "event": "WRITE_FILE",
           "from": "reading",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a.lolo",
             "content": "y"
           },
@@ -3468,6 +3339,7 @@
           "event": "EDIT_FILE",
           "from": "asking",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a.lolo",
             "oldText": "x",
             "newText": "y"
@@ -3517,6 +3389,7 @@
           "event": "WRITE_FILE",
           "from": "asking",
           "payload": {
+            "key": "tool-call:c1",
             "path": "a.lolo",
             "content": "y"
           },
@@ -3893,6 +3766,116 @@
               "reasoned": [
                 "behaviors/lolo/a.lolo"
               ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a call sent while a check runs (reading) is refused under its own call id, and the running call keeps its own",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "EDIT_FILE",
+          "from": "reading",
+          "payload": {
+            "key": "tool-call:c9",
+            "path": "a.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c9"
+                }
+              }
+            ],
+            "entity": {
+              "callId": "c1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a call sent while a check runs (asking) is refused under its own call id, and the running call keeps its own",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "EDIT_FILE",
+          "from": "asking",
+          "payload": {
+            "key": "tool-call:c9",
+            "path": "a.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c9"
+                }
+              }
+            ],
+            "entity": {
+              "callId": "c1"
             }
           }
         }

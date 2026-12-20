@@ -422,6 +422,11 @@ orbital FleetBoardOrbital {
 
   trait FleetBoard -> FleetBoardRun [server] {
     config {
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
       localLabel : string = "Local box"
         @label "Local box label"
         @tier "domain"
@@ -449,7 +454,9 @@ orbital FleetBoardOrbital {
 
     state idle {
       INIT -> idle
-      FB_LOAD -> idle
+      FB_LOAD -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      FB_LOAD -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (emit FB_READ {})
       FB_READ -> idle when (and (> @entity.waiting 0) (< (time/diff @now @entity.readAt "ms") 30000))
       FB_READ -> idle when (or (<= @entity.waiting 0) (>= (time/diff @now @entity.readAt "ms") 30000))
@@ -516,7 +523,9 @@ orbital FleetBoardOrbital {
         (when (!= @entity.logAsk null) (emit FB_LOG_ASK {}))
         (emit FB_VIEW_SHOW { boxes: @entity.boxes, fetchedAt: @now, previewPrefix: @config.previewPrefix, previewOrigin: @config.previewOrigin })
 
-      FB_LOG_OPENED -> idle
+      FB_LOG_OPENED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit FB_VIEW_LOG { phase: "failed", text: "", error: "your role may not use this" })
+      FB_LOG_OPENED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.logAsk { box: ?box, rowId: (str/concat ?box "|" ?level "|" ?day), level: ?level, day: ?day, tries: 0 })
         (emit FB_VIEW_LOG { phase: "loading", text: "", error: "" })
         (emit FB_LOG_ASK {})
@@ -546,13 +555,17 @@ orbital FleetBoardOrbital {
             (set @entity.logAsk null)
             (emit FB_VIEW_LOG { phase: "failed", text: "", error: (str/concat "The box could not be reached: " ?error) })))
 
-      FB_STOP_ASKED -> idle when (and (= ?box "local") (str/startsWith ?name @config.previewPrefix))
+      FB_STOP_ASKED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (notify error "your role may not use this")
+      FB_STOP_ASKED -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (and (= ?box "local") (str/startsWith ?name @config.previewPrefix)))
         (emit FB_CLI_RUN { stage: "stop", argv: ["fleet", "stop", (str/slice ?name (str/len @config.previewPrefix))] })
-      FB_STOP_ASKED -> idle when (not (and (= ?box "local") (str/startsWith ?name @config.previewPrefix)))
-      FB_PREVIEW_ASKED -> idle when (= @entity.deploying "")
+      FB_STOP_ASKED -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (not (and (= ?box "local") (str/startsWith ?name @config.previewPrefix))))
+      FB_PREVIEW_ASKED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit FB_PREVIEW_ANSWERED { ok: false, link: "", error: "your role may not use this" })
+      FB_PREVIEW_ASKED -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (= @entity.deploying ""))
         (set @entity.deploying (default (array/last (str/split ?behavior "/")) ""))
         (behavior/resolve ?value { path: true } { emit: { success: FB_PREVIEW_PATH, failure: FB_PREVIEW_UNRESOLVED } })
-      FB_PREVIEW_ASKED -> idle when (!= @entity.deploying "")
+      FB_PREVIEW_ASKED -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (!= @entity.deploying ""))
         (emit FB_PREVIEW_ANSWERED { ok: false, link: "", error: (str/concat "a deploy of " @entity.deploying " is still running") })
       FB_PREVIEW_PATH -> idle
         (emit FB_CLI_RUN { stage: "preview", argv: ["fleet", "preview", ?value.path, "--name", @entity.deploying, "--target", "local"] })

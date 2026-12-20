@@ -99,6 +99,11 @@ orbital DbBoardOrbital {
 
   trait DbBoard -> DbBoardRun [server] {
     config {
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
       pollMs : number = 400
         @label "Poll interval"
         @description "Milliseconds between polls of a running job; a box's /api is rate limited per client, so a job polls at most about 150 times a minute."
@@ -109,9 +114,11 @@ orbital DbBoardOrbital {
     state idle {
       INIT -> idle
 
-      DBB_ASK -> idle when @entity.inFlight
+      DBB_ASK -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit DBB_SHOW_FAILED { kind: ?kind, error: "your role may not use this", code: "" })
+      DBB_ASK -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) @entity.inFlight)
         (set @entity.waiting { box: ?box, kind: ?kind, database: ?database, table: ?table, schema: ?schema, sql: ?sql, limit: ?limit, offset: ?offset })
-      DBB_ASK -> idle when (not @entity.inFlight)
+      DBB_ASK -> idle when (and (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))) (not @entity.inFlight))
         (emit DBB_START { box: ?box, kind: ?kind, database: ?database, table: ?table, schema: ?schema, sql: ?sql, limit: ?limit, offset: ?offset })
 
       DBB_START -> idle

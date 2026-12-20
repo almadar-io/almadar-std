@@ -1,2488 +1,2480 @@
 {
- "atom": "agent/atoms/std-agent-mcp.lolo",
- "trait": "AgentDesk",
- "note": "the desk of a connected agent: the loop's TOOL_PENDING gives the call id, NEXT_REQUEST answers through TOOL_RESULT; a host answer (random bytes) is played as the next step's event; times are fixed by now",
- "cases": [
-  {
-   "id": "the loop's call id is what NEXT_REQUEST answers",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
+  "atom": "agent/atoms/std-agent-mcp.lolo",
+  "trait": "AgentDesk",
+  "note": "the desk of a connected agent: the loop's TOOL_PENDING gives the call id, NEXT_REQUEST answers through TOOL_RESULT; a host answer (random bytes) is played as the next step's event; times are fixed by now",
+  "cases": [
     {
-     "trait": "AgentDesk",
-     "event": "TOOL_PENDING",
-     "from": "serving",
-     "payload": {
-      "callId": "c9",
-      "tool": "AgentDesk.NEXT_REQUEST"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "callId": "c9"
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c9",
-         "result": "Fix the bug"
+      "id": "the loop's call id is what NEXT_REQUEST answers",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c9",
+                  "result": "Fix the bug"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c9",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       }
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c9",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "a request put before the agent connects is handed over once, oldest first, and removed",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "REQUEST_PUT",
-     "from": "serving",
-     "payload": {
-      "id": "r1",
-      "personId": "p1",
-      "text": "Fix the bug"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "requests": [
-        {
-         "id": "r1",
-         "personId": "p1",
-         "text": "Fix the bug"
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "REQUEST_PUT",
-     "from": "serving",
-     "payload": {
-      "id": "r3",
-      "personId": "p1",
-      "text": "Then this"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "requests": [
+      "id": "a request put before the agent connects is handed over once, oldest first, and removed",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "id": "r1",
-         "personId": "p1",
-         "text": "Fix the bug"
+          "trait": "AgentDesk",
+          "event": "REQUEST_PUT",
+          "from": "serving",
+          "payload": {
+            "id": "r1",
+            "personId": "p1",
+            "text": "Fix the bug"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "requests": [
+                {
+                  "id": "r1",
+                  "personId": "p1",
+                  "text": "Fix the bug"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
         },
         {
-         "id": "r3",
-         "personId": "p1",
-         "text": "Then this"
+          "trait": "AgentDesk",
+          "event": "REQUEST_PUT",
+          "from": "serving",
+          "payload": {
+            "id": "r3",
+            "personId": "p1",
+            "text": "Then this"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "requests": [
+                {
+                  "id": "r1",
+                  "personId": "p1",
+                  "text": "Fix the bug"
+                },
+                {
+                  "id": "r3",
+                  "personId": "p1",
+                  "text": "Then this"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "REQUEST_TAKEN",
+                "payload": {
+                  "id": "r1",
+                  "personId": "p1"
+                }
+              },
+              {
+                "event": "DESK_SEEN",
+                "payload": {
+                  "personId": "p1"
+                }
+              },
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Fix the bug"
+                }
+              }
+            ],
+            "entity": {
+              "requests": [
+                {
+                  "id": "r3",
+                  "personId": "p1",
+                  "text": "Then this"
+                }
+              ],
+              "taken": [
+                {
+                  "id": "r1",
+                  "personId": "p1"
+                }
+              ]
+            },
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              },
+              {
+                "id": "r3",
+                "personId": "p1",
+                "text": "Then this"
+              }
+            ],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
+      ]
     },
     {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "REQUEST_TAKEN",
-        "payload": {
-         "id": "r1",
-         "personId": "p1"
-        }
-       },
-       {
-        "event": "DESK_SEEN",
-        "payload": {
-         "personId": "p1"
-        }
-       },
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "Fix the bug"
-        }
-       }
-      ],
-      "entity": {
-       "requests": [
-        {
-         "id": "r3",
-         "personId": "p1",
-         "text": "Then this"
-        }
-       ],
-       "taken": [
-        {
-         "id": "r1",
-         "personId": "p1"
-        }
-       ]
+      "id": "two agents of one person: the request is taken once, the second gets the wait note",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "neverEmits": [
-       "TOOL_FAILED"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       },
-       {
-        "id": "r3",
-        "personId": "p1",
-        "text": "Then this"
-       }
-      ],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "two agents of one person: the request is taken once, the second gets the wait note",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "Fix the bug"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c2",
-         "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ],
-      "neverEmits": [
-       "REQUEST_TAKEN"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c2",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r1",
-        "personId": "p1"
-       }
-      ],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "another person's work is not given: the agent waits, with the key made for its person",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "DESK_SEEN",
-        "payload": {
-         "personId": "p2"
-        }
-       },
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K2\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ],
-      "neverEmits": [
-       "REQUEST_TAKEN",
-       "TOOL_FAILED"
-      ],
-      "entity": {
-       "requests": [
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "id": "r1",
-         "personId": "p1",
-         "text": "Fix the bug"
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Fix the bug"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c2",
+                  "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REQUEST_TAKEN"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c2",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r1",
+                "personId": "p1"
+              }
+            ],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       },
-       {
-        "key": "K2",
-        "personId": "p2"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p2",
-      "role": "agent"
-     }
+      ]
     },
     {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "Other work"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       },
-       {
-        "id": "r2",
-        "personId": "p2",
-        "text": "Other work"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p2",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "the wait command carries the configured retries",
-   "config": {
-    "waitUrl": "https://app.example/h",
-    "waitTries": 7,
-    "waitNote": "Wait: {{command}}"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "Wait: curl -sf -X POST --retry 7 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/h"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "a person with no key yet has one drawn at random and kept",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "effects": [
-       {
-        "type": "random-bytes",
-        "arg0": 16
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED"
-      ],
-      "entity": {
-       "drawFor": "p1"
+      "id": "another person's work is not given: the agent waits, with the key made for its person",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "emits": [
-       {
-        "event": "KEY_DRAWN"
-       },
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "KEY_DRAWN",
-     "from": "serving",
-     "payload": {
-      "value": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ],
-      "entity": {
-       "keys": [
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "key": "K1",
-         "personId": "p1"
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "DESK_SEEN",
+                "payload": {
+                  "personId": "p2"
+                }
+              },
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K2\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REQUEST_TAKEN",
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "requests": [
+                {
+                  "id": "r1",
+                  "personId": "p1",
+                  "text": "Fix the bug"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              },
+              {
+                "key": "K2",
+                "personId": "p2"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p2",
+            "role": "agent"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Other work"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              },
+              {
+                "id": "r2",
+                "personId": "p2",
+                "text": "Other work"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p2",
+            "role": "agent"
+          }
         }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "p1"
-     }
+      ]
     },
     {
-     "trait": "AgentDesk",
-     "event": "KEY_FAILED",
-     "from": "serving",
-     "payload": {
-      "error": "no entropy"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "A wait key could not be made: no entropy"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "p1"
-     }
-    }
-   ]
-  },
-  {
-   "id": "an anonymous caller is refused before anything is read",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "NEXT_REQUEST",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_FAILED",
-        "payload": {
-         "callId": "c1",
-         "error": "Sign in first."
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT",
-       "REQUEST_TAKEN"
-      ],
-      "effects": []
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "the wait hook answers 200 when its person has work, 503 when not, 404 for an unknown key, and never says what the work is",
-   "config": {},
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "WAIT_CALLED",
-     "from": "serving",
-     "payload": {
-      "headers": {
-       "x-agent-wait": "K1"
+      "id": "the wait command carries the configured retries",
+      "config": {
+        "waitUrl": "https://app.example/h",
+        "waitTries": 7,
+        "waitNote": "Wait: {{command}}"
       },
-      "rawBody": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "DESK_SEEN",
-        "payload": {
-         "personId": "p1"
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "Wait: curl -sf -X POST --retry 7 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/h"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       },
-       {
-        "event": "WAIT_ANSWERED",
-        "payload": {
-         "status": 200,
-         "body": "There is work: call next_request."
-        }
-       }
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "WAIT_CALLED",
-     "from": "serving",
-     "payload": {
-      "headers": {
-       "x-agent-wait": "K1"
+      "id": "a person with no key yet has one drawn at random and kept",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "rawBody": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "DESK_SEEN",
-        "payload": {
-         "personId": "p1"
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "effects": [
+              {
+                "type": "random-bytes",
+                "arg0": 16
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "drawFor": "p1"
+            },
+            "emits": [
+              {
+                "event": "KEY_DRAWN"
+              },
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "KEY_DRAWN",
+          "from": "serving",
+          "payload": {
+            "value": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ],
+            "entity": {
+              "keys": [
+                {
+                  "key": "K1",
+                  "personId": "p1"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "p1"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "KEY_FAILED",
+          "from": "serving",
+          "payload": {
+            "error": "no entropy"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "A wait key could not be made: no entropy"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "p1"
+          }
         }
-       },
-       {
-        "event": "WAIT_ANSWERED",
-        "payload": {
-         "status": 503,
-         "body": "No work yet."
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r2",
-        "personId": "p2",
-        "text": "Other work"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "WAIT_CALLED",
-     "from": "serving",
-     "payload": {
-      "headers": {
-       "x-agent-wait": "nope"
+      "id": "an anonymous caller is refused before anything is read",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "rawBody": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "WAIT_ANSWERED",
-        "payload": {
-         "status": 404,
-         "body": "Unknown key."
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "NEXT_REQUEST",
+          "from": "serving",
+          "payload": {
+            "key": "tool-call:c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "Sign in first."
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "REQUEST_TAKEN"
+            ],
+            "effects": []
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "DESK_SEEN"
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "WAIT_CALLED",
-     "from": "serving",
-     "payload": {
-      "headers": {},
-      "rawBody": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "WAIT_ANSWERED",
-        "payload": {
-         "status": 404
+      "id": "the wait hook answers 200 when its person has work, 503 when not, 404 for an unknown key, and never says what the work is",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "WAIT_CALLED",
+          "from": "serving",
+          "payload": {
+            "headers": {
+              "x-agent-wait": "K1"
+            },
+            "rawBody": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "DESK_SEEN",
+                "payload": {
+                  "personId": "p1"
+                }
+              },
+              {
+                "event": "WAIT_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "There is work: call next_request."
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "WAIT_CALLED",
+          "from": "serving",
+          "payload": {
+            "headers": {
+              "x-agent-wait": "K1"
+            },
+            "rawBody": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "DESK_SEEN",
+                "payload": {
+                  "personId": "p1"
+                }
+              },
+              {
+                "event": "WAIT_ANSWERED",
+                "payload": {
+                  "status": 503,
+                  "body": "No work yet."
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r2",
+                "personId": "p2",
+                "text": "Other work"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "WAIT_CALLED",
+          "from": "serving",
+          "payload": {
+            "headers": {
+              "x-agent-wait": "nope"
+            },
+            "rawBody": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "WAIT_ANSWERED",
+                "payload": {
+                  "status": 404,
+                  "body": "Unknown key."
+                }
+              }
+            ],
+            "neverEmits": [
+              "DESK_SEEN"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "WAIT_CALLED",
+          "from": "serving",
+          "payload": {
+            "headers": {},
+            "rawBody": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "WAIT_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "WAIT_CALLED",
+          "from": "serving",
+          "payload": {
+            "headers": {
+              "x-agent-wait": "K1"
+            },
+            "rawBody": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "WAIT_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              }
+            ],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
         }
-       }
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "WAIT_CALLED",
-     "from": "serving",
-     "payload": {
-      "headers": {
-       "x-agent-wait": "K1"
+      "id": "a request dropped before it was taken is gone; a taken one stays open until closed",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "REQUEST_DROPPED",
+          "from": "serving",
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "requests": [
+                {
+                  "id": "r2",
+                  "personId": "p2",
+                  "text": "Other work"
+                }
+              ],
+              "taken": [
+                {
+                  "id": "r9",
+                  "personId": "p1"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r1",
+                "personId": "p1",
+                "text": "Fix the bug"
+              },
+              {
+                "id": "r2",
+                "personId": "p2",
+                "text": "Other work"
+              }
+            ],
+            "taken": [
+              {
+                "id": "r9",
+                "personId": "p1"
+              }
+            ],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "REQUEST_CLOSED",
+          "from": "serving",
+          "payload": {
+            "id": "r9"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "requests": [
+                {
+                  "id": "r2",
+                  "personId": "p2",
+                  "text": "Other work"
+                }
+              ],
+              "taken": []
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [
+              {
+                "id": "r2",
+                "personId": "p2",
+                "text": "Other work"
+              }
+            ],
+            "taken": [
+              {
+                "id": "r9",
+                "personId": "p1"
+              }
+            ],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "REQUEST_CLOSED",
+          "from": "serving",
+          "payload": {
+            "id": "zz"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "taken": [
+                {
+                  "id": "r9",
+                  "personId": "p1"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r9",
+                "personId": "p1"
+              }
+            ],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "a person heard for the first time is connected once; heard again it is not announced again, and its time is renewed",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "DESK_SEEN",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "agent": "claude-code"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_CONNECTED",
+                "payload": {
+                  "personId": "p1",
+                  "agent": "claude-code"
+                }
+              }
+            ],
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "claude-code",
+                  "at": "2023-11-14T22:13:20.000Z",
+                  "present": true
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "DESK_SEEN",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "agent": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_CONNECTED",
+                "payload": {
+                  "personId": "p1",
+                  "agent": "cursor"
+                }
+              }
+            ],
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "cursor",
+                  "at": "2023-11-14T22:13:20.000Z",
+                  "present": true
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "cursor",
+                "at": "2023-11-14T22:00:00.000Z",
+                "present": false
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "DESK_SEEN",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "agent": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "cursor",
+                  "at": "2023-11-14T22:13:20.000Z",
+                  "present": true
+                }
+              ]
+            },
+            "neverEmits": [
+              "AGENT_CONNECTED"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "cursor",
+                "at": "2023-11-14T22:13:00.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "a client name given on initialize is kept for the person without making it connected",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "MCP_CLIENT",
+          "from": "serving",
+          "payload": {
+            "name": "claude-code",
+            "version": "2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "claude-code",
+                  "present": false,
+                  "at": "2023-11-14T22:13:20.000Z"
+                }
+              ]
+            },
+            "neverEmits": [
+              "AGENT_CONNECTED"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "MCP_CLIENT",
+          "from": "serving",
+          "payload": {
+            "name": "claude-code",
+            "version": "2"
+          },
+          "expect": {
+            "fired": false,
+            "state": "serving"
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished call marks its person seen, closes the open call and carries the client name",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "AGENT_STEP",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "personName": "Ann",
+            "agent": "claude-code",
+            "tool": "X",
+            "ok": true,
+            "text": "t",
+            "at": "2023-11-14T22:13:20.000Z"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "DESK_SEEN",
+                "payload": {
+                  "personId": "p1",
+                  "agent": "claude-code"
+                }
+              }
+            ],
+            "entity": {
+              "openCall": ""
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "p1",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "CALL_OPENED",
+          "from": "serving",
+          "payload": {
+            "name": "X",
+            "arguments": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "entity": {
+              "openCall": "p1"
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a person silent for 30 s with nothing open is gone",
+      "config": {
+        "goneAfterMs": 30000
       },
-      "rawBody": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "WAIT_ANSWERED",
-        "payload": {
-         "status": 404
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_GONE",
+                "payload": {
+                  "personId": "p1"
+                }
+              }
+            ],
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "c",
+                  "at": "2023-11-14T22:12:40.000Z",
+                  "present": false
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "serving",
+            "neverEmits": [
+              "AGENT_GONE"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:13:00.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "serving",
+            "neverEmits": [
+              "AGENT_GONE"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": false
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "serving",
+            "neverEmits": [
+              "AGENT_GONE"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "p1",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_GONE",
+                "payload": {
+                  "personId": "p1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "p2",
+            "drawFor": ""
+          }
         }
-       }
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       }
-      ],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a request dropped before it was taken is gone; a taken one stays open until closed",
-   "config": {},
-   "defaults": [],
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "REQUEST_DROPPED",
-     "from": "serving",
-     "payload": {
-      "id": "r1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "requests": [
-        {
-         "id": "r2",
-         "personId": "p2",
-         "text": "Other work"
-        }
-       ],
-       "taken": [
-        {
-         "id": "r9",
-         "personId": "p1"
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r1",
-        "personId": "p1",
-        "text": "Fix the bug"
-       },
-       {
-        "id": "r2",
-        "personId": "p2",
-        "text": "Other work"
-       }
-      ],
-      "taken": [
-       {
-        "id": "r9",
-        "personId": "p1"
-       }
-      ],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "REQUEST_CLOSED",
-     "from": "serving",
-     "payload": {
-      "id": "r9"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "requests": [
-        {
-         "id": "r2",
-         "personId": "p2",
-         "text": "Other work"
-        }
-       ],
-       "taken": []
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [
-       {
-        "id": "r2",
-        "personId": "p2",
-        "text": "Other work"
-       }
-      ],
-      "taken": [
-       {
-        "id": "r9",
-        "personId": "p1"
-       }
-      ],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "REQUEST_CLOSED",
-     "from": "serving",
-     "payload": {
-      "id": "zz"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "taken": [
-        {
-         "id": "r9",
-         "personId": "p1"
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r9",
-        "personId": "p1"
-       }
-      ],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a person heard for the first time is connected once; heard again it is not announced again, and its time is renewed",
-   "config": {},
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "DESK_SEEN",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "agent": "claude-code"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_CONNECTED",
-        "payload": {
-         "personId": "p1",
-         "agent": "claude-code"
-        }
-       }
-      ],
-      "entity": {
-       "seen": [
-        {
-         "personId": "p1",
-         "agent": "claude-code",
-         "at": "2023-11-14T22:13:20.000Z",
-         "present": true
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "DESK_SEEN",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "agent": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_CONNECTED",
-        "payload": {
-         "personId": "p1",
-         "agent": "cursor"
-        }
-       }
-      ],
-      "entity": {
-       "seen": [
-        {
-         "personId": "p1",
-         "agent": "cursor",
-         "at": "2023-11-14T22:13:20.000Z",
-         "present": true
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "cursor",
-        "at": "2023-11-14T22:00:00.000Z",
-        "present": false
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "DESK_SEEN",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "agent": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "seen": [
-        {
-         "personId": "p1",
-         "agent": "cursor",
-         "at": "2023-11-14T22:13:20.000Z",
-         "present": true
-        }
-       ]
+      "id": "a person with a taken request is not gone until it has been silent for the longer limit; then its taken requests are dropped",
+      "config": {
+        "goneAfterMs": 30000,
+        "takenGoneAfterMs": 600000
       },
-      "neverEmits": [
-       "AGENT_CONNECTED"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "cursor",
-        "at": "2023-11-14T22:13:00.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a client name given on initialize is kept for the person without making it connected",
-   "config": {},
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "MCP_CLIENT",
-     "from": "serving",
-     "payload": {
-      "name": "claude-code",
-      "version": "2"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "seen": [
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "personId": "p1",
-         "agent": "claude-code",
-         "present": false,
-         "at": "2023-11-14T22:13:20.000Z"
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "serving",
+            "neverEmits": [
+              "AGENT_GONE"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r1",
+                "personId": "p1"
+              }
+            ],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_GONE",
+                "payload": {
+                  "personId": "p1"
+                }
+              }
+            ],
+            "entity": {
+              "taken": [
+                {
+                  "id": "r2",
+                  "personId": "p2"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r1",
+                "personId": "p1"
+              },
+              {
+                "id": "r2",
+                "personId": "p2"
+              }
+            ],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:03:20.000Z",
+                "present": true
+              },
+              {
+                "personId": "p2",
+                "agent": "d",
+                "at": "2023-11-14T22:13:00.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_TICK",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": false,
+            "state": "serving",
+            "neverEmits": [
+              "AGENT_GONE"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r1",
+                "personId": "p1"
+              }
+            ],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:03:21.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
         }
-       ]
+      ]
+    },
+    {
+      "id": "a gone person heard again is connected again",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "DESK_SEEN",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "agent": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "AGENT_CONNECTED",
+                "payload": {
+                  "personId": "p1",
+                  "agent": "c"
+                }
+              }
+            ],
+            "entity": {
+              "seen": [
+                {
+                  "personId": "p1",
+                  "agent": "c",
+                  "at": "2023-11-14T22:13:20.000Z",
+                  "present": true
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "c",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": false
+              }
+            ],
+            "openCall": "",
+            "drawFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: no seen row is never, with the command of its key",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "neverEmits": [
-       "AGENT_CONNECTED"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "MCP_CLIENT",
-     "from": "serving",
-     "payload": {
-      "name": "claude-code",
-      "version": "2"
-     },
-     "expect": {
-      "fired": false,
-      "state": "serving"
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a finished call marks its person seen, closes the open call and carries the client name",
-   "config": {},
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "AGENT_STEP",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "personName": "Ann",
-      "agent": "claude-code",
-      "tool": "X",
-      "ok": true,
-      "text": "t",
-      "at": "2023-11-14T22:13:20.000Z"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "DESK_SEEN",
-        "payload": {
-         "personId": "p1",
-         "agent": "claude-code"
-        }
-       }
-      ],
-      "entity": {
-       "openCall": ""
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "p1",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "CALL_OPENED",
-     "from": "serving",
-     "payload": {
-      "name": "X",
-      "arguments": {}
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "entity": {
-       "openCall": "p1"
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "a person silent for 30 s with nothing open is gone",
-   "config": {
-    "goneAfterMs": 30000
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_GONE",
-        "payload": {
-         "personId": "p1"
-        }
-       }
-      ],
-      "entity": {
-       "seen": [
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "personId": "p1",
-         "agent": "c",
-         "at": "2023-11-14T22:12:40.000Z",
-         "present": false
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "never",
+                  "agent": "",
+                  "since": "",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
+      ]
     },
     {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": false,
-      "state": "serving",
-      "neverEmits": [
-       "AGENT_GONE"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:13:00.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": false,
-      "state": "serving",
-      "neverEmits": [
-       "AGENT_GONE"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": false
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": false,
-      "state": "serving",
-      "neverEmits": [
-       "AGENT_GONE"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "p1",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_GONE",
-        "payload": {
-         "personId": "p1"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "p2",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a person with a taken request is not gone until it has been silent for the longer limit; then its taken requests are dropped",
-   "config": {
-    "goneAfterMs": 30000,
-    "takenGoneAfterMs": 600000
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": false,
-      "state": "serving",
-      "neverEmits": [
-       "AGENT_GONE"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r1",
-        "personId": "p1"
-       }
-      ],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_GONE",
-        "payload": {
-         "personId": "p1"
-        }
-       }
-      ],
-      "entity": {
-       "taken": [
-        {
-         "id": "r2",
-         "personId": "p2"
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r1",
-        "personId": "p1"
-       },
-       {
-        "id": "r2",
-        "personId": "p2"
-       }
-      ],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:03:20.000Z",
-        "present": true
-       },
-       {
-        "personId": "p2",
-        "agent": "d",
-        "at": "2023-11-14T22:13:00.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_TICK",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": false,
-      "state": "serving",
-      "neverEmits": [
-       "AGENT_GONE"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r1",
-        "personId": "p1"
-       }
-      ],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:03:21.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "a gone person heard again is connected again",
-   "config": {},
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "DESK_SEEN",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "agent": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "AGENT_CONNECTED",
-        "payload": {
-         "personId": "p1",
-         "agent": "c"
-        }
-       }
-      ],
-      "entity": {
-       "seen": [
-        {
-         "personId": "p1",
-         "agent": "c",
-         "at": "2023-11-14T22:13:20.000Z",
-         "present": true
-        }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "c",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": false
-       }
-      ],
-      "openCall": "",
-      "drawFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: no seen row is never, with the command of its key",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "never",
-         "agent": "",
-         "since": "",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: seen and present with nothing open is waiting",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "waiting",
-         "agent": "claude-code",
-         "since": "2023-11-14 22:12",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: a taken request makes it working",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "working",
-         "agent": "claude-code",
-         "since": "2023-11-14 22:12",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r1",
-        "personId": "p1"
-       }
-      ],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: an open call makes it working",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "working",
-         "agent": "claude-code",
-         "since": "2023-11-14 22:12",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "p1",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: seen and not present is gone",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "gone",
-         "agent": "claude-code",
-         "since": "2023-11-14 22:12",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": false
-       }
-      ],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: another person's agent is not leaked, the asker is never",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "never",
-         "agent": "",
-         "since": "",
-         "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [
-       {
-        "id": "r9",
-        "personId": "p2"
-       }
-      ],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p2",
-        "agent": "other-agent",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "p2",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: no key made means an empty command",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_READY",
-     "from": "serving",
-     "payload": {
-      "personId": "p1",
-      "key": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "waiting",
-         "agent": "claude-code",
-         "since": "2023-11-14 22:12",
-         "waitCommand": ""
-        }
-       }
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: an anonymous caller gets never and no command",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_ASKED",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE",
-        "payload": {
-         "state": "never",
-         "agent": "",
-         "since": "",
-         "waitCommand": ""
-        }
-       }
-      ],
-      "neverEmits": [
-       "PRESENCE_READY"
-      ],
-      "effects": []
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [
-       {
-        "personId": "p1",
-        "agent": "claude-code",
-        "at": "2023-11-14T22:12:40.000Z",
-        "present": true
-       }
-      ],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: a person with a key is answered at once",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_ASKED",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE_READY",
-        "payload": {
-         "personId": "p1",
-         "key": "K1"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT"
-      ],
-      "effects": []
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [
-       {
-        "key": "K1",
-        "personId": "p1"
-       }
-      ],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: a person with no key has one drawn by its own events, then answered",
-   "config": {
-    "waitUrl": "https://app.example/api/hooks/agent-wait"
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_ASKED",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "effects": [
-       {
-        "type": "random-bytes",
-        "arg0": 16
-       }
-      ],
-      "entity": {
-       "presenceFor": "p1",
-       "drawFor": ""
+      "id": "presence: seen and present with nothing open is waiting",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
       },
-      "neverEmits": [
-       "TOOL_RESULT"
-      ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_KEY_DRAWN",
-     "from": "serving",
-     "payload": {
-      "value": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE_READY",
-        "payload": {
-         "personId": "p1",
-         "key": "K1"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_RESULT",
-       "TOOL_FAILED"
-      ],
-      "entity": {
-       "keys": [
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
         {
-         "key": "K1",
-         "personId": "p1"
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "waiting",
+                  "agent": "claude-code",
+                  "since": "2023-11-14 22:12",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       ]
-      }
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": "p1"
-     }
-    },
-    {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_KEY_FAILED",
-     "from": "serving",
-     "payload": {
-      "error": "no entropy"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE_READY",
-        "payload": {
-         "personId": "p1",
-         "key": ""
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOOL_FAILED",
-       "TOOL_RESULT"
       ]
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": "p1"
-     }
     },
     {
-     "trait": "AgentDesk",
-     "event": "KEY_DRAWN",
-     "from": "serving",
-     "payload": {
-      "value": "K1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "TOOL_RESULT",
-        "payload": {
-         "callId": "c1",
-         "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+      "id": "presence: a taken request makes it working",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "working",
+                  "agent": "claude-code",
+                  "since": "2023-11-14 22:12",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r1",
+                "personId": "p1"
+              }
+            ],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       }
-      ],
-      "neverEmits": []
-     },
-     "entity": {
-      "id": "d",
-      "callId": "c1",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "p1",
-      "presenceFor": ""
-     }
-    }
-   ]
-  },
-  {
-   "id": "presence: an empty wait URL asks for no key and answers with no command",
-   "config": {
-    "waitUrl": ""
-   },
-   "defaults": [],
-   "now": 1700000000000,
-   "steps": [
+      ]
+    },
     {
-     "trait": "AgentDesk",
-     "event": "PRESENCE_ASKED",
-     "from": "serving",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "serving",
-      "emits": [
-       {
-        "event": "PRESENCE_READY",
-        "payload": {
-         "personId": "p1",
-         "key": ""
+      "id": "presence: an open call makes it working",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "working",
+                  "agent": "claude-code",
+                  "since": "2023-11-14 22:12",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "p1",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
         }
-       }
-      ],
-      "effects": []
-     },
-     "entity": {
-      "id": "d",
-      "callId": "",
-      "requests": [],
-      "taken": [],
-      "keys": [],
-      "seen": [],
-      "openCall": "",
-      "drawFor": "",
-      "presenceFor": ""
-     },
-     "identity": {
-      "id": "p1",
-      "role": "agent"
-     }
+      ]
+    },
+    {
+      "id": "presence: seen and not present is gone",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "gone",
+                  "agent": "claude-code",
+                  "since": "2023-11-14 22:12",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": false
+              }
+            ],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: another person's agent is not leaked, the asker is never",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "never",
+                  "agent": "",
+                  "since": "",
+                  "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [
+              {
+                "id": "r9",
+                "personId": "p2"
+              }
+            ],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p2",
+                "agent": "other-agent",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "p2",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: no key made means an empty command",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_READY",
+          "from": "serving",
+          "payload": {
+            "personId": "p1",
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "waiting",
+                  "agent": "claude-code",
+                  "since": "2023-11-14 22:12",
+                  "waitCommand": ""
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: an anonymous caller gets never and no command",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_ASKED",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE",
+                "payload": {
+                  "state": "never",
+                  "agent": "",
+                  "since": "",
+                  "waitCommand": ""
+                }
+              }
+            ],
+            "neverEmits": [
+              "PRESENCE_READY"
+            ],
+            "effects": []
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [
+              {
+                "personId": "p1",
+                "agent": "claude-code",
+                "at": "2023-11-14T22:12:40.000Z",
+                "present": true
+              }
+            ],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: a person with a key is answered at once",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_ASKED",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE_READY",
+                "payload": {
+                  "personId": "p1",
+                  "key": "K1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT"
+            ],
+            "effects": []
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [
+              {
+                "key": "K1",
+                "personId": "p1"
+              }
+            ],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: a person with no key has one drawn by its own events, then answered",
+      "config": {
+        "waitUrl": "https://app.example/api/hooks/agent-wait"
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_ASKED",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "effects": [
+              {
+                "type": "random-bytes",
+                "arg0": 16
+              }
+            ],
+            "entity": {
+              "presenceFor": "p1",
+              "drawFor": ""
+            },
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_KEY_DRAWN",
+          "from": "serving",
+          "payload": {
+            "value": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE_READY",
+                "payload": {
+                  "personId": "p1",
+                  "key": "K1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "keys": [
+                {
+                  "key": "K1",
+                  "personId": "p1"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": "p1"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_KEY_FAILED",
+          "from": "serving",
+          "payload": {
+            "error": "no entropy"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE_READY",
+                "payload": {
+                  "personId": "p1",
+                  "key": ""
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "TOOL_RESULT"
+            ]
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": "p1"
+          }
+        },
+        {
+          "trait": "AgentDesk",
+          "event": "KEY_DRAWN",
+          "from": "serving",
+          "payload": {
+            "value": "K1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "c1",
+                  "result": "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+                }
+              }
+            ],
+            "neverEmits": []
+          },
+          "entity": {
+            "id": "d",
+            "callId": "c1",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "p1",
+            "presenceFor": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "presence: an empty wait URL asks for no key and answers with no command",
+      "config": {
+        "waitUrl": ""
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentDesk",
+          "event": "PRESENCE_ASKED",
+          "from": "serving",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "serving",
+            "emits": [
+              {
+                "event": "PRESENCE_READY",
+                "payload": {
+                  "personId": "p1",
+                  "key": ""
+                }
+              }
+            ],
+            "effects": []
+          },
+          "entity": {
+            "id": "d",
+            "callId": "",
+            "requests": [],
+            "taken": [],
+            "keys": [],
+            "seen": [],
+            "openCall": "",
+            "drawFor": "",
+            "presenceFor": ""
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent"
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

@@ -417,6 +417,207 @@
       "defaults": [
         "PersonaBinding"
       ]
+    },
+    {
+      "id": "control-a-persons-own-token-signed-by-this-key-signs-the-session-in",
+      "steps": [
+        {
+          "trait": "PersonaBearerKeys",
+          "from": "idle",
+          "event": "HELD_DRAIN",
+          "payload": {
+            "asks": []
+          },
+          "entity": {
+            "id": "bearer",
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+                "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+                "kid": "k1",
+                "alg": "ES256",
+                "use": "sig"
+              }
+            ],
+            "expiresAt": "2100-01-01T00:00:00.000Z",
+            "issuer": "http://auth-dev.localhost:8088",
+            "audience": "almadar-dev",
+            "held": [],
+            "ready": true,
+            "reading": true,
+            "pendingReads": 0,
+            "keysEnabled": false
+          },
+          "expect": {}
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "ada",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            },
+            "key": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwOi8vYXV0aC1kZXYubG9jYWxob3N0OjgwODgiLCJhdWQiOiJhbG1hZGFyLWRldiIsInN1YiI6ImFkYSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.q6U2EUn_TzySj7M5ny8qj3Sd8FIyYQWDeJVKly47tNmaLEbSa5GF4k8pPjXJnXbE9mwGkwLev2xirh8ikp7cWw"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_SIGNED_IN",
+                "payload": {
+                  "subject": "ada"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "ada",
+                  "role": "member"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "PersonaBinding"
+      ],
+      "note": "the same key and claims as the next case, without client_id"
+    },
+    {
+      "id": "an-oauth-clients-token-signs-no-page-session-in",
+      "steps": [
+        {
+          "trait": "PersonaBearerKeys",
+          "from": "idle",
+          "event": "HELD_DRAIN",
+          "payload": {
+            "asks": []
+          },
+          "entity": {
+            "id": "bearer",
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+                "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+                "kid": "k1",
+                "alg": "ES256",
+                "use": "sig"
+              }
+            ],
+            "expiresAt": "2100-01-01T00:00:00.000Z",
+            "issuer": "http://auth-dev.localhost:8088",
+            "audience": "almadar-dev",
+            "held": [],
+            "ready": true,
+            "reading": true,
+            "pendingReads": 0,
+            "keysEnabled": false
+          },
+          "expect": {}
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "ada",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": {
+              "value": "http://auth-dev.localhost:8088"
+            },
+            "key": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwOi8vYXV0aC1kZXYubG9jYWxob3N0OjgwODgiLCJhdWQiOiJhbG1hZGFyLWRldiIsInN1YiI6ImFkYSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwLCJjbGllbnRfaWQiOiJjbGktMSJ9.Agqd182eT3HVIs56aA2YYuin8aDHXpsLX6YDq-fpChYviDp8epgSS7Itj3Lb9ZLbCuiDQe4kPZN7n9IA4GKM-A"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED"
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGNED_IN"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "anonymous",
+                  "role": "anonymous"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "PersonaBinding"
+      ],
+      "note": "genuine signature, issuer and audience; client_id says it was issued to a client acting for the person, so the page stays anonymous"
     }
   ]
 }

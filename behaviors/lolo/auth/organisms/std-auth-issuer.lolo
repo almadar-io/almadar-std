@@ -96,6 +96,7 @@ orbital AuthIssuerOrbital {
     expiresAt : instant @description "When the refresh token stops working."
     uid : string @description "The account the token signs in." = ""
     app : string @description "The app the token was issued for." = ""
+    clientId : string @description "The OAuth client the token was issued to; empty for a page's own session." = ""
   }
 
   trait AuthIssuer -> IssuerRun {
@@ -348,6 +349,7 @@ orbital AuthIssuerOrbital {
         (emit CODE_RESOLVE { key: @entity.id, token: @payload.ask.code })
       OAUTH_TOKEN_RUN -> busy when (= @payload.ask.grantType "refresh_token")
         (set @entity.flow "oauth-refresh")
+        (set @entity.clientId @payload.ask.clientId)
         (emit REFRESH_RESOLVE { key: @entity.id, token: @payload.ask.refreshToken })
 
       SIGN_OUT_RUN -> busy
@@ -504,12 +506,15 @@ orbital AuthIssuerOrbital {
         (random-bytes 24 { emit: { success: UID_DRAWN, failure: UID_FAILED } })
       REFRESH_TAKEN -> idle when (= @entity.flow "sign-out")
         (emit RUN_FINISH { status: 200, body: (json/stringify { ok: true }) })
-      REFRESH_TAKEN -> busy when (and (= @entity.flow "refresh") (= @payload.row.app @entity.app))
+      REFRESH_TAKEN -> busy when (and (= @entity.flow "refresh") (= @payload.row.app @entity.app) (= (default @payload.row.clientId "") ""))
         (fetch AuthAccount { id: @payload.row.uid, emit: { success: REFRESH_ACCOUNT_READ, failure: REFRESH_ACCOUNT_ABSENT } })
-      REFRESH_TAKEN -> busy when (= @entity.flow "oauth-refresh")
+      REFRESH_TAKEN -> idle when (and (= @entity.flow "oauth-refresh") (or (= (default @payload.row.clientId "") "") (not (array/includes ["", (default @payload.row.clientId "")] @entity.clientId))))
+        (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
+      REFRESH_TAKEN -> busy when (and (= @entity.flow "oauth-refresh") (!= (default @payload.row.clientId "") "") (array/includes ["", (default @payload.row.clientId "")] @entity.clientId))
         (set @entity.app @payload.row.app)
+        (set @entity.clientId (default @payload.row.clientId ""))
         (fetch AuthAccount { id: @payload.row.uid, emit: { success: REFRESH_ACCOUNT_READ, failure: REFRESH_ACCOUNT_ABSENT } })
-      REFRESH_TAKEN -> idle when (and (!= @entity.flow "sign-out") (!= @entity.flow "oauth-refresh") (not (and (= @entity.flow "refresh") (= @payload.row.app @entity.app))))
+      REFRESH_TAKEN -> idle when (and (!= @entity.flow "sign-out") (!= @entity.flow "oauth-refresh") (not (and (= @entity.flow "refresh") (= @payload.row.app @entity.app) (= (default @payload.row.clientId "") ""))))
         (emit RUN_FINISH { status: 401, body: (json/stringify { error: "invalid-refresh-token" }) })
       REFRESH_REFUSED -> idle when (= @entity.flow "sign-out")
         (emit RUN_FINISH { status: 200, body: (json/stringify { ok: true }) })
@@ -525,7 +530,7 @@ orbital AuthIssuerOrbital {
         (set @entity.emailVerified (default @payload.data.emailVerified false))
         (set @entity.name (default @payload.data.name ""))
         (set @entity.picture (default @payload.data.picture ""))
-        (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @payload.data.id }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
+        (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @payload.data.id }, { name: "app", value: @entity.app }, { name: "clientId", value: @entity.clientId }], ttlMs: @config.refreshMs })
       REFRESH_ACCOUNT_ABSENT -> idle when (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh"))
         (emit RUN_FINISH { status: 400, body: (json/stringify { error: "invalid_grant" }) })
       REFRESH_ACCOUNT_ABSENT -> idle when (not (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh")))
@@ -541,7 +546,7 @@ orbital AuthIssuerOrbital {
                 (emit RUN_FINISH { status: 200, body: (json/stringify { idToken: (str/concat @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), refreshToken: @payload.token, expiresIn: @config.idTokenSeconds, user: (object/merge { uid: @entity.uid, email: @entity.email, emailVerified: @entity.emailVerified } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {})) }) })))))
       REFRESH_MINTED -> idle when (or (= @entity.flow "oauth-token") (= @entity.flow "oauth-refresh"))
         (let ((iat (time/diff @now @config.epoch "second")))
-          (let ((signingInput (str/concat (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify { alg: "ES256", kid: @config.keyId, typ: "JWT" }))) "+" "-") "/" "_") "=" "") "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify (object/merge { iss: @config.issuer, aud: @entity.app, sub: @entity.uid, email: @entity.email, email_verified: @entity.emailVerified, auth_time: @iat, iat: @iat, exp: (+ @iat @config.idTokenSeconds) } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {}))))) "+" "-") "/" "_") "=" ""))))
+          (let ((signingInput (str/concat (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify { alg: "ES256", kid: @config.keyId, typ: "at+jwt" }))) "+" "-") "/" "_") "=" "") "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (bytes/from-string (json/stringify (object/merge { iss: @config.issuer, aud: @entity.app, client_id: @entity.clientId, sub: @entity.uid, email: @entity.email, email_verified: @entity.emailVerified, auth_time: @iat, iat: @iat, exp: (+ @iat @config.idTokenSeconds) } (if (!= @entity.name "") { name: @entity.name } {}) (if (!= @entity.picture "") { picture: @entity.picture } {}))))) "+" "-") "/" "_") "=" ""))))
             (let ((signature (ecdsa/p256-sign @config.signingKey @signingInput)))
               (if (= @signature null)
                 (emit RUN_FINISH { status: 500, body: (json/stringify { error: "signing-key" }) })

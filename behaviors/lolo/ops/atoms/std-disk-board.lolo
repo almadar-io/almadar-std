@@ -245,17 +245,30 @@ orbital DiskBoardOrbital {
   }
 
   trait DiskBoard -> DiskBoardRun [server] {
+    config {
+      roles : [string] = []
+        @label "Who may use this"
+        @description "Roles whose requests run; any other viewer, the signed-out one included, is refused. Empty lets everyone who can reach the program use it."
+        @synonyms "allowed roles, access, permission"
+        @tier "policy"
+    }
     initial: idle
 
     state idle {
       INIT -> idle
-      DB_SCAN_ASKED -> idle
+      DB_SCAN_ASKED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit DB_VIEW_FAILED { error: "your role may not use this" })
+      DB_SCAN_ASKED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (emit DB_VIEW_LOADING {})
         (emit DB_CLI_RUN { stage: "scan", argv: (array/concat ["disk", "--top"] (if (= ?folder "") [] [?folder]) (if (= ?min "") [] ["--min", ?min]) ["--json"]) })
-      DB_CHECK_ASKED -> idle
+      DB_CHECK_ASKED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit DB_VIEW_CHECK { path: ?path, ok: false, bytes: 0, error: "your role may not use this" })
+      DB_CHECK_ASKED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.path ?path)
         (emit DB_CLI_RUN { stage: "check", argv: ["disk", "--delete", ?path, "--json"] })
-      DB_DELETE_ASKED -> idle
+      DB_DELETE_ASKED -> idle when (not (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous"))))
+        (emit DB_VIEW_DELETED { path: ?path, ok: false, df: null, error: "your role may not use this" })
+      DB_DELETE_ASKED -> idle when (or (= (array/len @config.roles) 0) (array/includes @config.roles (default @user.role "anonymous")))
         (set @entity.path ?path)
         (emit DB_CLI_RUN { stage: "delete", argv: ["disk", "--delete", ?path, "--yes", "--json"] })
 

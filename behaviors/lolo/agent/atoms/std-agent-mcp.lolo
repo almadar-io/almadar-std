@@ -547,8 +547,6 @@ orbital AgentMcpOrbital {
 
     state serving {
       INIT -> serving
-      TOOL_PENDING -> serving
-        (set @entity.callId ?callId)
       REQUEST_PUT -> serving
         (set @entity.requests (array/append (array/filter @entity.requests (fn r (!= @r.id @payload.id))) { id: ?id, personId: ?personId, text: ?text }))
       REQUEST_DROPPED -> serving
@@ -577,8 +575,10 @@ orbital AgentMcpOrbital {
             (emit AGENT_CONNECTED { personId: @pid, agent: @agent })))
 
       NEXT_REQUEST -> serving when (= @user.role "anonymous")
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "Sign in first." })
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (array/some @entity.requests (fn r (= @r.personId @user.id))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (let ((q : DeskRequest (default (array/find @entity.requests (fn r (= @r.personId @user.id))) { id: "", personId: "", text: "" })))
           (do
             (set @entity.requests (array/filter @entity.requests (fn r (!= @r.id @q.id))))
@@ -587,11 +587,13 @@ orbital AgentMcpOrbital {
             (emit DESK_SEEN { personId: @q.personId, agent: "" })
             (emit TOOL_RESULT { callId: @entity.callId, result: @q.text })))
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (not (array/some @entity.requests (fn r (= @r.personId @user.id)))) (array/some @entity.keys (fn k (= @k.personId @user.id))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (let ((mine : DeskKey (default (array/find @entity.keys (fn k (= @k.personId @user.id))) { key: "", personId: "" })))
           (do
             (emit DESK_SEEN { personId: @user.id, agent: "" })
             (emit TOOL_RESULT { callId: @entity.callId, result: (str/replace @config.waitNote "{{command}}" (str/replace (str/replace (str/replace @config.waitCommand "{{tries}}" (str/concat "" @config.waitTries)) "{{url}}" @config.waitUrl) "{{key}}" @mine.key)) })))
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (not (array/some @entity.requests (fn r (= @r.personId @user.id)))) (not (array/some @entity.keys (fn k (= @k.personId @user.id)))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.drawFor @user.id)
         (emit DESK_SEEN { personId: @user.id, agent: "" })
         (random-bytes 16 { emit: { success: KEY_DRAWN, failure: KEY_FAILED } })
@@ -700,7 +702,7 @@ orbital AgentMcpOrbital {
     }
 
     listens {
-      NEXT_REQUEST -> input { }
+      NEXT_REQUEST -> input { key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id" }
         @description "Ask for your next request. It answers the oldest request waiting for you, or tells you how to wait for one."
         @synonyms "next request, get my work, what should I do, wait for work"
         @tier "domain"
@@ -729,9 +731,6 @@ orbital AgentMcpOrbital {
       REQUEST_CLOSED { id : string! }
         @description "The agent finished the request it took."
         @tier "domain"
-      McpLoop.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING { callId : string! tool : string! }
-        @description "The loop started a tool call that waits: keep its id to answer it."
       McpProtocol.MCP_CLIENT -> MCP_CLIENT
       MCP_CLIENT { name : string! version : string! }
         @description "An agent's client name, from initialize."
@@ -754,6 +753,10 @@ orbital AgentMcpOrbital {
     }
 
     config {
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
+        @tier "policy"
       waitNote : string = "There is no work for you yet. Wait for it with this command, then call next_request again when it ends: {{command}}"
         @label "What an agent with no work is told"
         @description "The answer to NEXT_REQUEST when its person has no request; {{command}} is replaced by the curl command that waits on the agent-wait hook."

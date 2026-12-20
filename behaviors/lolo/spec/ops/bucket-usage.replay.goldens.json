@@ -841,6 +841,92 @@
         "StorageCall",
         "StorageRetry"
       ]
+    },
+    {
+      "id": "BUCKET_USAGE_READ from a signed-out visitor is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BUCKET_USAGE_READ",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUCKET_USAGE_SHOWN"
+              }
+            ],
+            "neverEmits": [
+              "BU_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "BUCKET_USAGE_READ from a role that is not listed is refused",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BUCKET_USAGE_READ",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUCKET_USAGE_SHOWN"
+              }
+            ],
+            "neverEmits": [
+              "BU_START"
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "reviewer"
+          }
+        }
+      ]
+    },
+    {
+      "id": "BUCKET_USAGE_READ from a listed role runs",
+      "config": {
+        "roles": [
+          "owner"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BucketUsage",
+          "from": "ready",
+          "event": "BUCKET_USAGE_READ",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BU_START"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "owner"
+          }
+        }
+      ]
     }
   ]
 }
