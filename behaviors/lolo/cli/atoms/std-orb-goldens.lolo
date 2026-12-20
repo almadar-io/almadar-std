@@ -435,8 +435,12 @@ orbital GoldensOrbital {
                       (fn i (str/concat "step " (array/len @acc) ": rendered " @i " " (json/stringify (array/nth @wantR @i)) " not found; actual rendered: " (json/stringify @gotR))))))
                 (let ((wantN (default (as (object/get @ex "entity" {}) GoldenPayload) @nx)) (gotN (default (as (object/get @rr "entityAfter" null) GoldenPayload) @nx)))
                   (array/map
-                    (array/filter (object/keys @wantN) (fn key (not (and (object/has @gotN @key) (let ((av (object/get @gotN @key)) (xv (object/get @wantN @key))) (= @av @xv))))))
-                    (fn key (str/concat "step " (array/len @acc) ": entity." @key " expected " (json/stringify (object/get @wantN @key)) " got " (if (object/has @gotN @key) (json/stringify (object/get @gotN @key)) "nothing")))))
+                    (array/filter (object/keys @wantN) (fn key (if (str/includes @key ".")
+                      (not (= (array/reduce (str/split @key ".") @gotN (fn pv seg (if (== @pv null) null (object/get @pv @seg null)))) (object/get @wantN @key)))
+                      (not (and (object/has @gotN @key) (let ((av (object/get @gotN @key)) (xv (object/get @wantN @key))) (= @av @xv)))))))
+                    (fn key (str/concat "step " (array/len @acc) ": entity." @key " expected " (json/stringify (object/get @wantN @key)) " got " (if (str/includes @key ".")
+                      (json/stringify (array/reduce (str/split @key ".") @gotN (fn pv seg (if (== @pv null) null (object/get @pv @seg null)))))
+                      (if (object/has @gotN @key) (json/stringify (object/get @gotN @key)) "nothing"))))))
                 (let ((wantX (object/get @ex "exactEmits" null)))
                   (if (== @wantX null)
                     []
