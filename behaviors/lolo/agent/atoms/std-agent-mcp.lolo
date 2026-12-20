@@ -572,7 +572,8 @@ orbital AgentMcpOrbital {
               (agent : string (if (!= (default ?agent "") "") ?agent @prior.agent)))
           (do
             (set @entity.seen (array/append (array/filter @entity.seen (fn s (!= @s.personId @pid))) { personId: @pid, agent: @agent, at: (time/now), present: true }))
-            (emit AGENT_CONNECTED { personId: @pid, agent: @agent })))
+            (emit AGENT_CONNECTED { personId: @pid, agent: @agent })
+            (emit PRESENCE_MOVED { })))
 
       NEXT_REQUEST -> serving when (= @user.role "anonymous")
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
@@ -649,11 +650,12 @@ orbital AgentMcpOrbital {
           (do
             (set @entity.seen (array/map @entity.seen (fn s (if (= @s.personId @g.personId) (object/set @s present false) @s))))
             (set @entity.taken (array/filter @entity.taken (fn t (!= @t.personId @g.personId))))
-            (emit AGENT_GONE { personId: @g.personId })))
+            (emit AGENT_GONE { personId: @g.personId })
+            (emit PRESENCE_MOVED { })))
     }
 
     ticks {
-      presence every 5s in serving [background]
+      presence at (array/first (array/sort (array/map (array/filter @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId)))) (fn s (time/add @s.at (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) @config.takenGoneAfterMs @config.goneAfterMs) "ms"))))) in serving [background]
         (emit PRESENCE_TICK { })
     }
 
@@ -672,6 +674,9 @@ orbital AgentMcpOrbital {
         @tier "domain"
       AGENT_GONE -> external { personId : string! }
         @description "A person's agent went quiet: nothing heard for goneAfterMs with no call or taken request open."
+        @tier "domain"
+      PRESENCE_MOVED -> external { }
+        @description "Some person's agent connected or went quiet: a page that shows presence asks again with PRESENCE_ASKED. It names nobody, since every open page hears it."
         @tier "domain"
       PRESENCE -> external { askId : string? state : "never" | "gone" | "waiting" | "working"! agent : string! since : string! waitCommand : string! }
         @description "The answer to PRESENCE_ASKED for the asking person, with the askId of the ask. Every open page hears every answer, so a page with more than one visitor takes only the answer to its own ask: never (no agent was ever heard), gone (heard, silent now), working (present with a taken request or a call open) or waiting (present otherwise). agent is its client name, since the time it was last heard (empty when never), waitCommand the exact command that waits for work (empty when the person has no key, the wait URL is empty or the anonymous caller asked)."
