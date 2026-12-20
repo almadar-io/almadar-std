@@ -24,7 +24,7 @@ orbital McpRpcOrbital {
     prompts : [McpPrompt] = []
     callable : [string] = []
     rid : McpJson? = 0
-    waited : number @description "Milliseconds the running tool call has waited." = 0
+    startedAt : instant? @description "When the running tool call or tool list started; it is given up toolTimeoutMs later." = null
   }
 
   trait McpRpc -> McpRpcSession {
@@ -32,6 +32,9 @@ orbital McpRpcOrbital {
 
     state ready {
       INIT -> ready
+      MCP_TOOL_RESULT -> ready
+      MCP_TOOL_ERROR -> ready
+      MCP_TOOLS_LISTED -> ready
       MCP_SERVE -> ready
         (set @entity.name @payload.name)
         (set @entity.version @payload.version)
@@ -58,7 +61,7 @@ orbital McpRpcOrbital {
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { tools: @entity.tools } }) notification: false })
       MCP_ROUTE -> listing when (and @payload.hasId (= @payload.message.method "tools/list") (= @config.toolList "asked"))
         (set @entity.rid @payload.message.id)
-        (set @entity.waited 0)
+        (set @entity.startedAt (time/now))
         (emit MCP_TOOLS_ASKED { })
       MCP_ROUTE -> ready when (and @payload.hasId (= @payload.message.method "prompts/list"))
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { prompts: (array/map @entity.prompts (fn p { name: @p.name description: @p.description arguments: (array/map @p.arguments (fn a { name: @a.name description: @a.description required: @a.required })) })) } }) notification: false })
@@ -74,7 +77,7 @@ orbital McpRpcOrbital {
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @payload.message.id result: { content: [{ type: "text" text: (str/concat @entity.name " has no tool `" (default (object/get (default @payload.message.params {}) "name") "") "`") }] isError: true } }) notification: false })
       MCP_ROUTE -> calling when (and @payload.hasId (= @payload.message.method "tools/call") (or (and (= @config.toolList "served") (array/includes @entity.callable (object/get (default @payload.message.params {}) "name"))) (and (= @config.toolList "asked") (!= (object/get (default @payload.message.params {}) "name") null))))
         (set @entity.rid @payload.message.id)
-        (set @entity.waited 0)
+        (set @entity.startedAt (time/now))
         (emit MCP_TOOL_CALL { name: (default (object/get (default @payload.message.params {}) "name") "") arguments: (default (object/get (default @payload.message.params {}) "arguments") {}) })
     }
 
@@ -84,13 +87,9 @@ orbital McpRpcOrbital {
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { tools: @payload.tools } }) notification: false })
       MCP_TOOL_ERROR -> ready
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid error: { code: -32000 message: @payload.error } }) notification: false })
-      CALL_WAITED -> listing when (< (+ @entity.waited 5000) @config.toolTimeoutMs)
-        (set @entity.waited (+ @entity.waited 5000))
-      CALL_WAITED -> ready when (>= (+ @entity.waited 5000) @config.toolTimeoutMs)
+      CALL_WAITED -> ready
         (log (str/concat "mcp.tool-timeout: " @entity.name " answered no tool list in " (/ @config.toolTimeoutMs 1000) " s") warn)
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid error: { code: -32000 message: (str/concat "The tool list did not arrive in " (/ @config.toolTimeoutMs 1000) " seconds.") } }) notification: false })
-      MCP_MESSAGE -> listing
-        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: (object/get (default (json/parse @payload.text McpMessage) {}) "id") error: { code: -32000 message: "busy: one tool call runs at a time; send this again when the last one answers" } }) notification: false })
     }
 
     state calling {
@@ -99,17 +98,13 @@ orbital McpRpcOrbital {
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: (object/merge { content: (default @payload.content [{ type: "text" text: (if (validate/string @payload.result) (default (as @payload.result string) "") (json/stringify @payload.result)) }]) } (if (validate/object @payload.result) { structuredContent: @payload.result isError: false } { isError: false })) }) notification: false })
       MCP_TOOL_ERROR -> ready
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: [{ type: "text" text: @payload.error }] isError: true } }) notification: false })
-      CALL_WAITED -> calling when (< (+ @entity.waited 5000) @config.toolTimeoutMs)
-        (set @entity.waited (+ @entity.waited 5000))
-      CALL_WAITED -> ready when (>= (+ @entity.waited 5000) @config.toolTimeoutMs)
+      CALL_WAITED -> ready
         (log (str/concat "mcp.tool-timeout: " @entity.name " answered no tool call in " (/ @config.toolTimeoutMs 1000) " s") warn)
         (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: @entity.rid result: { content: [{ type: "text" text: (str/concat "The tool did not answer in " (/ @config.toolTimeoutMs 1000) " seconds.") }] isError: true } }) notification: false })
-      MCP_MESSAGE -> calling
-        (emit MCP_REPLY { text: (json/stringify { jsonrpc: "2.0" id: (object/get (default (json/parse @payload.text McpMessage) {}) "id") error: { code: -32000 message: "busy: one tool call runs at a time; send this again when the last one answers" } }) notification: false })
     }
 
     ticks {
-      callDeadline every 5s in calling, listing [background]
+      callDeadline at (if (!= @entity.startedAt null) (time/add @entity.startedAt @config.toolTimeoutMs "ms") null) in calling, listing [background]
         (emit CALL_WAITED { })
     }
 
@@ -126,7 +121,7 @@ orbital McpRpcOrbital {
         @description "Internal: a parsed message, routed by its method."
         @tier "internal"
       CALL_WAITED {}
-        @description "Internal: five more seconds passed while a tool call runs."
+        @description "Internal: the running tool call or tool list ran past its time limit."
         @tier "internal"
     }
 
@@ -143,7 +138,7 @@ orbital McpRpcOrbital {
         @description "The tool list the running tools/list answers with, when toolList is asked."
       MCP_ROUTE { message : McpMessage! hasId : boolean! }
       CALL_WAITED {}
-        @description "Internal: five more seconds passed while a tool call or tool list runs."
+        @description "Internal: the running tool call or tool list ran past its time limit."
         @tier "internal"
     }
     config {

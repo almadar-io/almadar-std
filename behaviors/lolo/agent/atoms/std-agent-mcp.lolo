@@ -236,6 +236,7 @@ orbital AgentMcpOrbital {
     state idle {
       INIT -> idle
         (set @entity.op none)
+      LLM_TOOLS_ANSWERED -> idle
       MCP_CLIENT -> idle
         (let ((pid : string (default @user.id "")))
           (set @entity.clients (array/append (array/filter @entity.clients (fn c (!= @c.personId @pid))) { personId: @pid, name: ?name })))
@@ -281,6 +282,7 @@ orbital AgentMcpOrbital {
     state opening {
       INIT -> idle
         (set @entity.op none)
+      LLM_TOOLS_ANSWERED -> opening
       LLM_CALL_TOOLS -> idle when (= @entity.op "list")
         (set @entity.op none)
         (set @entity.startedAt null)
@@ -336,6 +338,7 @@ orbital AgentMcpOrbital {
     state running {
       INIT -> idle
         (set @entity.op none)
+      LLM_TOOLS_ANSWERED -> running when (!= @payload.session @entity.callId)
       ASSISTANT_CONFIRM_REQUESTED -> running when (= @entity.op "confirmed")
         (emit TOOL_CONFIRMED { callId: ?callId })
       ASSISTANT_CONFIRM_REQUESTED -> running when (= @entity.op "call")

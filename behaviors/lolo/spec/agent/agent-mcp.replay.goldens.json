@@ -566,7 +566,7 @@
             "id": "m",
             "op": "call",
             "seq": 0,
-            "callId": "",
+            "callId": "mcp-1",
             "callName": "x",
             "callArgs": {},
             "key": "k",
@@ -1409,7 +1409,7 @@
             "id": "m",
             "op": "call",
             "seq": 0,
-            "callId": "",
+            "callId": "mcp-1",
             "callName": "WRITE_FILE_1",
             "callArgs": {},
             "key": "agent-tool-loop",
@@ -1671,7 +1671,7 @@
             "id": "m",
             "op": "confirmed",
             "seq": 0,
-            "callId": "",
+            "callId": "mcp-1",
             "callName": "read_file",
             "callArgs": {},
             "key": "agent-tool-loop",
@@ -1729,7 +1729,7 @@
             "id": "m",
             "op": "confirmed",
             "seq": 0,
-            "callId": "",
+            "callId": "mcp-1",
             "callName": "",
             "callArgs": {},
             "key": "agent-tool-loop",
@@ -2423,6 +2423,140 @@
                 "event": "CONVERSE"
               }
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the late answer of a call already given up never answers the running call",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-0",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "WRITE_FILE",
+                "kind": "input",
+                "success": true,
+                "content": "written",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "MCP_TOOL_RESULT",
+              "MCP_TOOL_ERROR",
+              "LLM_CALL_TOOLS_RESULT",
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "mcp-1",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": [
+              {
+                "personId": "p1",
+                "name": "claude-code"
+              },
+              {
+                "personId": "p2",
+                "name": "other"
+              }
+            ],
+            "startedAt": "2023-11-14T22:12:00.000Z"
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a late answer with no call running is dropped, so it never waits for the next call",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "idle",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "WRITE_FILE",
+                "kind": "input",
+                "success": true,
+                "content": "written",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "MCP_TOOL_RESULT",
+              "MCP_TOOL_ERROR",
+              "LLM_CALL_TOOLS_RESULT",
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "mcp-1",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": [
+              {
+                "personId": "p1",
+                "name": "claude-code"
+              },
+              {
+                "personId": "p2",
+                "name": "other"
+              }
+            ],
+            "startedAt": "2023-11-14T22:12:00.000Z"
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
           }
         }
       ]
