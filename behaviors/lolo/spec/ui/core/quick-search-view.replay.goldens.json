@@ -4,13 +4,20 @@
  "cases": [
   {
    "id": "typing is handed to the model as QUICK_SEARCH_TYPED_PRESSED with the text",
+   "defaults": ["QuickSearchModel","QuickSearchRasm"],
    "entity": { "id": "v" },
    "steps": [
     {
      "from": "idle",
      "event": "QUICK_SEARCH_INPUT",
      "payload": { "searchTerm": "acme" },
-     "expect": { "fired": true, "exactEmits": [{ "event": "QUICK_SEARCH_TYPED_PRESSED", "payload": { "searchTerm": "acme" } }] }
+     "expect": { "fired": true, "exactEmits": [
+      { "event": "QUICK_SEARCH_TYPED_PRESSED", "payload": {"searchTerm":"acme"} },
+      { "event": "QUICK_SEARCH_LOAD", "payload": {"searchTerm":""} },
+      { "event": "QUICK_SEARCH_PAINT", "payload": {} },
+      { "event": "QUICK_SEARCH_SCENE", "payload": {"scene":{"enabled":true,"query":"acme","resultsValue":"/search/acme","scopeActive":false,"scopeKind":"","scopeLabel":"","routeQuery":"","suggestions":[]}} },
+      { "event": "RASM_LIST_ROWS", "payload": {"id":"quickSearchList","rows":[{"id":"/search/acme","title":"acme","subtitle":"","mark":"","trailing":"","selected":false}]} }
+     ] }
     }
    ]
   },

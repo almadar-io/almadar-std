@@ -1,6 +1,6 @@
 app std-rasm-art-bake [
   version: "0.1.0",
-  description: "std-rasm-art-bake — the page a game's bake step photographs: it takes a std-rasm-board-art kit's RASM_BOARD_ART (every kind's material, each with the `sheet` its bakedBase names) and paints one kind's whole sprite sheet at a time on a transparent canvas the sheet's size, one cell per state row and frame, each cell the kind's shader frozen at its instant (`material.at` = frame / frames of the state's period) with the board's state index, facing 1 and the board's art bleed, exactly as a std-rasm-board actor draws it. It sweeps the declared `terrains` in order: on placement it sends RASM_BOARD_TERRAIN for the first, takes that kit's RASM_BOARD_ART, and a tap moves to the next kind with a sheet in the order the kit's map lists them, then to the next terrain. The painted sheet is one semantic image labelled with its sheet url, read by the bake driver from the accessibility tree; past the last terrain the page paints one image labelled `bake:done`. The bake driver drives it through std-chrome: navigate, read the label, element-shot the canvas, tap, repeat."
+  description: "std-rasm-art-bake — the page a game's bake step photographs: it takes a std-rasm-board-art kit's RASM_BOARD_ART (every kind's material, each with the `sheet` its bakedBase names) and paints one kind's whole sprite sheet at a time on a transparent canvas the sheet's size, one cell per state row and frame, each cell the kind's shader frozen at its instant (`material.at` = frame / frames of the state's period) with the board's state index, facing 1 and the board's art bleed, exactly as a std-rasm-board actor draws it. It sweeps the declared `terrains` in order: on placement it sends RASM_BOARD_TERRAIN for the first, takes that kit's RASM_BOARD_ART, and a tap moves to the next kind with a sheet in the order the kit's map lists them, then to the next terrain. The painted sheet is one semantic image labelled with its sheet url, read by the bake driver from the accessibility tree; past the last terrain the page paints one image labelled `bake:done`. The bake driver drives it through std-chrome: navigate, read the label, element-shot the canvas, tap, repeat. Last step of converting a game, after the asset run has written the generated cast and the game's theme and art atoms exist: the game composes this page in its own bake page atom (copy the worked example in the platformer family of almadar-behaviors) together with its art kit and the std-art-bake-driver composed in its bake atom (copy the same example) stores each sheet it paints under assets/<game>/art/. The kit's bakedBase then points at that bucket folder."
 ]
 ;; @capabilities "art bake, sprite sheet, shader to image"
 
@@ -8,8 +8,10 @@ type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
 type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
-type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]! }
+type RasmFacing = { face : number!, turn : number! }
+type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]? }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
+type RasmBakeFacing = { face : number!, turn : number! }
 
 orbital RasmArtBakeOrbital {
   entity RasmArtBakeRun [runtime] {
@@ -18,6 +20,7 @@ orbital RasmArtBakeOrbital {
     index : number @description "Which kind with a sheet is painted, in the kit map's order." = 0
     terrainAt : number @description "Which of the declared terrains is being baked." = 0
     started : boolean @description "Whether the first terrain was asked for." = false
+    facings : [RasmBakeFacing] @description "The compass facings the sheet's RASM_COMPASS sent, used when the `facings` knob is empty." = []
     taps : number @description "How many taps the page has taken; every sheet paint shows it in a status node, so a driver knows the page moved." = 0
   }
 
@@ -31,6 +34,8 @@ orbital RasmArtBakeOrbital {
         (set @entity.index 0)
         (emit BAKE_PAINT { n: 0 })
       RASM_BOARD_ART -> ready when (not (and (= ?id @config.boardId) (= ?terrain (default (array/nth @config.terrains @entity.terrainAt) ""))))
+      RASM_COMPASS -> ready
+        (set @entity.facings ?facings)
       RASM_PLACE -> ready when (not @entity.started)
         (set @entity.started true)
         (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains 0) "") })
@@ -52,8 +57,8 @@ orbital RasmArtBakeOrbital {
         (let ((baked : [string] (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))
           (if (>= @entity.terrainAt (array/len @config.terrains))
             (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] })
-            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })))
-              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @sh.frames @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @sh.frames) (fn f { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @f @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), 1, 0, 0, @config.bleed, 0, 0, 0] } }))))))) }))))
+            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fl : [RasmBakeFacing] (if (> (array/len @config.facings) 0) @config.facings @entity.facings)) (nf : number (array/len @fl)) (cols : number (if (> @nf 0) (+ @nf 1) @sh.frames)))
+              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @cols @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }, { type: draw-shape, id: (str/concat @config.id ":kind"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "kind:" (default (array/nth @baked @entity.index) "")) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @cols) (fn f (let ((fr : number (if (> @nf 0) (if (< @f @nf) 0 1) @f)) (fc : RasmBakeFacing (if (> @nf 0) (default (array/nth @fl (if (< @f @nf) @f @config.walkFacing)) { face: 1, turn: 0 }) { face: 1, turn: 0 })) (face : number @fc.face)) { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @fr @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), @face, @fc.turn, 0, @config.bleed, 0, 0, 0] } })))))))) }))))
     }
 
     emits {
@@ -76,6 +81,8 @@ orbital RasmArtBakeOrbital {
     listens {
       RASM_BOARD_ART { id : string!  terrain : string!  art : Map string RasmMaterial! }
         @description "The kit's kinds to bake."
+      RASM_COMPASS { facings : [RasmBakeFacing]! }
+        @description "The compass facings from std-rasm-asset-sheet, the one owner of the list: used when the `facings` knob is empty."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "The canvas is placed: paint the current sheet."
       RASM_POINTER { kind : string!  id : string!  x : number!  y : number!  index : number }
@@ -97,9 +104,17 @@ orbital RasmArtBakeOrbital {
         @label "Paint id"
         @description "The surface paint the sheet is drawn as."
         @tier "presentation"
-      states : [string] = ["idle", "walk", "attack", "hit", "death", "jump"]
+      states : [string] = ["idle", "walk", "attack", "hit", "death", "jump", "run", "sprint", "jump_takeoff", "jump_rise", "jump_fall", "jump_land", "attack_light", "attack_heavy", "block", "dodge", "cast", "knockback", "idle_look", "idle_stretch", "crouch", "climb", "push", "interact", "victory", "get_up", "flap", "glide", "hover", "dive", "wing_strike"]
         @label "Board states"
         @description "The board's states knob, in its order: a row's state is drawn with its index here as px.a.x, as the board's actor does."
+        @tier "presentation"
+      facings : [RasmBakeFacing] = []
+        @label "Facings"
+        @description "Facings (face 1 right or -1 left, turn -1 away to 1 toward the viewer: px.a.y and px.a.z, as a std-rasm-asset-sheet pose sets them), one cell each per state row, then one extra cell copying facings[walkFacing] on frame 1, so a bake audit can compare how the kind turns; empty takes the compass facings std-rasm-asset-sheet sends as RASM_COMPASS, and paints the kit sheet frames as before when none arrived."
+        @tier "presentation"
+      walkFacing : number = 2
+        @label "Walk facing"
+        @description "The index into facings of the extra walking-frame cell the facings layout ends each row with."
         @tier "presentation"
       bleed : number = 1.5
         @label "Art bleed"

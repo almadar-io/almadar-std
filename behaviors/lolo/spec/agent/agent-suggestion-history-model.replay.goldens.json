@@ -4,9 +4,36 @@
  "cases": [
   {
    "id": "mounting announces a loading scene",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "INIT", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "" } } }] } }
+    {
+     "from": "browsing",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "loading",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": ""
+         }
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
@@ -30,30 +57,166 @@
   },
   {
    "id": "a failed load announces a failed scene with the error",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SuggestionsLoadFailed", "payload": { "error": "offline" }, "expect": { "exactEmits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "offline" } } }] } }
+    {
+     "from": "browsing",
+     "event": "SuggestionsLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "exactEmits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "failed",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": "offline"
+         }
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "suggestionHistoryState",
+         "kind": "error",
+         "body": "offline"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentSuggestionHistory",
+    "AgentSuggestionHistoryRasm"
    ]
   },
   {
    "id": "control: a successful load announces no failed scene",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SuggestionsLoaded", "payload": { "totalCount": 0, "data": [] }, "expect": { "emits": [{ "event": "HISTORY_SCENE", "payload": { "scene": { "phase": "ready", "rows": [], "pages": 0, "page": 1, "expanded": [], "error": "" } } }], "neverEmits": [] } }
+    {
+     "from": "browsing",
+     "event": "SuggestionsLoaded",
+     "payload": {
+      "totalCount": 0,
+      "data": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "HISTORY_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "ready",
+          "rows": [],
+          "pages": 0,
+          "page": 1,
+          "expanded": [],
+          "error": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": []
+     }
+    }
    ]
   },
   {
    "id": "picking a suggestion with an href opens it and navigates",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SUGGESTION_PICK", "payload": { "id": "s1", "row": { "id": "s1", "ownerId": "u1", "kind": "tip", "href": "/paths/p1" } }, "expect": { "fired": true, "effects": [{ "type": "navigate" }], "emits": [{ "event": "SUGGESTION_OPENED", "payload": { "id": "s1", "href": "/paths/p1" } }] } }
+    {
+     "from": "browsing",
+     "event": "SUGGESTION_PICK",
+     "payload": {
+      "id": "s1",
+      "row": {
+       "id": "s1",
+       "ownerId": "u1",
+       "kind": "tip",
+       "href": "/paths/p1"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "navigate"
+       }
+      ],
+      "emits": [
+       {
+        "event": "SUGGESTION_OPENED",
+        "payload": {
+         "id": "s1",
+         "href": "/paths/p1"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: picking a suggestion with no href opens it without navigating",
-   "entity": { "id": "h", "ownerId": "u1", "page": 1, "expanded": [] },
+   "entity": {
+    "id": "h",
+    "ownerId": "u1",
+    "page": 1,
+    "expanded": []
+   },
    "steps": [
-    { "from": "browsing", "event": "SUGGESTION_PICK", "payload": { "id": "s1", "row": { "id": "s1", "ownerId": "u1", "kind": "tip", "action": "open-path" } }, "expect": { "fired": true, "neverEffects": ["navigate"], "emits": [{ "event": "SUGGESTION_OPENED", "payload": { "id": "s1", "action": "open-path" } }] } }
+    {
+     "from": "browsing",
+     "event": "SUGGESTION_PICK",
+     "payload": {
+      "id": "s1",
+      "row": {
+       "id": "s1",
+       "ownerId": "u1",
+       "kind": "tip",
+       "action": "open-path"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEffects": [
+       "navigate"
+      ],
+      "emits": [
+       {
+        "event": "SUGGESTION_OPENED",
+        "payload": {
+         "id": "s1",
+         "action": "open-path"
+        }
+       }
+      ]
+     }
+    }
    ]
   }
  ]

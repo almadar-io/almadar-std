@@ -4,7 +4,9 @@ app std-rasm-board-cast [
 ]
 ;; @capabilities "game cast, game subjects, shader sprites, board pieces"
 
-type RasmArtKind = { kind : string!, parts : [string]!, shade : string! }
+type RasmFacing = { face : number!, turn : number! }
+type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
+type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]? }
 
 orbital RasmBoardCastOrbital {
   entity RasmBoardCastRun [runtime] {
@@ -50,7 +52,7 @@ orbital RasmBoardCastOrbital {
         @tier "domain"
       cast : [RasmArtKind] = []
         @label "Cast"
-        @description "The game's own subjects: each a kind name, the library parts it composes and its `shade` source."
+        @description "The game's own subjects: each a kind name, then either the library parts it composes and its `shade` source, or a `sheet` URL of a baked sprite sheet drawn instead of a shader; with `facings` (the compass order of std-rasm-asset-sheet: N, NE, E, SE, S, SW, W, NW, each a {face, turn}) the sheet holds one block of the kit's state rows per facing, the board picks the block from the actor face and turn, and never mirrors."
         @tier "domain"
     }
   }

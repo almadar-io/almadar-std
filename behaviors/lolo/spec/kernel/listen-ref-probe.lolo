@@ -1,0 +1,31 @@
+app listen-ref-probe [
+  version: "1.0.0",
+  description: "A composed atom trait's emit reaches a sibling trait's renamed, mapped listen (SelectAtom RASM_SELECTED -> CHOSEN with { clip: ?value })."
+]
+
+uses SelectAtom from "std/behaviors/std-rasm-select"
+uses Board3DAtom from "std/behaviors/std-rasm-board-3d"
+
+orbital ListenRefOrbital {
+  entity Slot [runtime] {
+    id : string!
+    clip : string = ""
+  }
+
+  trait Pick = SelectAtom.traits.RasmSelect {
+    config {
+      id: "clip"
+      options: [{ value: "idle", label: "idle" }, { value: "walk", label: "walk" }]
+      value: "idle"
+      triggerId: "t"
+      overlayId: "o"
+      listId: "l"
+    }
+  }
+
+  trait Board = Board3DAtom.traits.RasmBoard3D {
+    listens {
+      Pick.RASM_SELECTED -> RASM_BOARD3D_CLIP with { clip: ?value }
+    }
+  }
+}

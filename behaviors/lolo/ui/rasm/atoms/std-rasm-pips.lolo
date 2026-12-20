@@ -1,0 +1,130 @@
+app std-rasm-pips [
+  version: "0.1.0",
+  description: "std-rasm-pips — a row of `max` identical icons in its placed rect, the first `value` filled and the rest empty: lives, charges, stars, steps. The icon is `set:name` from Iconify, fetched as the SVG https://api.iconify.design/<set>/<name>.svg and painted as a tinted sprite. A filled pip is tinted with the textColor of the look pips/default/filled; an empty pip is the `emptyIcon` (the same icon when it is empty) tinted with the textColor of pips/default/empty, so a theme dims it. The row starts at the start edge of the reading direction (the right edge under rtl, where the pips also run right to left). RASM_PIPS_SET { id, value, max? } for its id sets the filled count, clamped to 0..max, and a max above 0 changes how many pips are drawn."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string? }
+
+orbital RasmPipsOrbital {
+  entity RasmPipsRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the row, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced: the row starts at its start edge." = "ltr"
+    value : number @description "How many pips are filled." = 0
+    max : number @description "How many pips are drawn: the max knob, then the last RASM_PIPS_SET that gave one above 0." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPips -> RasmPipsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.max @config.max)
+        (set @entity.value @config.max)
+      RASM_PIPS_SET -> ready when (= ?id @config.id)
+        (set @entity.max (if (> (default ?max 0) 0) ?max @entity.max))
+        (set @entity.value (math/clamp ?value 0 @entity.max))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPS_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PIPS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      PIPS_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fl (default (object/get @entity.looks @config.filledLook null) {})) (el (default (object/get @entity.looks @config.emptyLook null) {})) (rtl (= @entity.dir "rtl")) (step (+ @config.size @config.gap)))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: [],
+            nodes: (array/map (array/range @entity.max) (fn i (let ((on (< @i @entity.value)) (name (if (or @on (= @config.emptyIcon "")) @config.icon @config.emptyIcon))) { type: draw-sprite, id: (str/concat @config.id ":" @i), asset: { url: (str/concat "https://api.iconify.design/" (default (array/nth (str/split @name ":") 0) "") "/" (default (array/nth (str/split @name ":") 1) "") ".svg") }, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @config.size) (* @i @step)) (+ @r.x (* @i @step))), y: (+ @r.y (/ (- @r.h @config.size) 2)), z: @config.z }, width: @config.size, height: @config.size, tint: (if @on @fl.textColor @el.textColor), hit: false })))
+          }))
+      PIPS_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      PIPS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the row from the stored rect, looks, direction, value and max."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The pips as tinted icon sprites for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: the row starts at its start edge and runs the way the text does."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the row's rect when it is placed."
+      RASM_PIPS_SET { id : string!  value : number!  max : number }
+        @description "Set the filled count of the row whose id this is, clamped to 0..max; a max above 0 also sets how many pips are drawn."
+    }
+
+    config {
+      id : string = "pips"
+        @label "Id"
+        @description "The row's RASM_PLACE key and paint id; each pip paints as <id>:<index>."
+        @tier "presentation"
+      icon : string = "game-icons:heart-plus"
+        @label "Icon"
+        @description "The filled pip as an Iconify set:name."
+        @tier "domain"
+      emptyIcon : string = ""
+        @label "Empty icon"
+        @description "The empty pip as an Iconify set:name; empty uses the same icon, which the empty look dims."
+        @tier "domain"
+      max : number = 3
+        @label "Max"
+        @description "How many pips are drawn at first; RASM_PIPS_SET with a max replaces it. All start filled."
+        @tier "domain"
+      size : number = 24
+        @label "Size"
+        @description "The side in px of each pip."
+        @tier "presentation"
+      gap : number = 4
+        @label "Gap"
+        @description "The px between neighbouring pips."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      filledLook : string = "pips/default/filled"
+        @label "Filled look"
+        @description "The theme look key whose textColor tints a filled pip."
+        @tier "presentation"
+      emptyLook : string = "pips/default/empty"
+        @label "Empty look"
+        @description "The theme look key whose textColor tints an empty pip."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmPipsStart -> RasmPips
+}

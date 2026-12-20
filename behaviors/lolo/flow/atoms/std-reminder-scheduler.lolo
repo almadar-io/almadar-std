@@ -8,6 +8,7 @@ orbital ReminderSchedulerOrbital {
     type ScanFailed = Event { error : string, code : string } "Internal: scan fetch / persist failed."
 
     type ReminderStepped = Event { id : string } "Internal: one record's mark is written; announces it, then drives the next loop pass."
+    type ReminderCleared = Event { id : string } "Internal: one record's mark is cleared because the rule stopped holding; drives the next loop pass."
 
     type ReminderMatch = { field : string!, value : string! }
 
@@ -33,10 +34,15 @@ orbital ReminderSchedulerOrbital {
 
     state idle {
       INIT -> idle
-      ScanRecordsLoaded -> scanning when (and @config.enabled (> (array/len ?data) 0))
+      ScanRecordsLoaded -> scanning when (and @config.enabled (> (array/len ?data) 0) (== (object/get (array/first ?data) @config.markField) null))
         (set @entity.headId (object/get (array/first ?data) id))
         (persist update @config.targetEntity (object/set { id: @entity.headId } @config.markField @now) {
           emit: { failure: ScanFailed, success: ReminderStepped }
+        })
+      ScanRecordsLoaded -> scanning when (and @config.enabled @config.clearWhenGuardFails (> (array/len ?data) 0) (not (== (object/get (array/first ?data) @config.markField) null)))
+        (set @entity.headId (object/get (array/first ?data) id))
+        (persist update @config.targetEntity (object/set { id: @entity.headId } @config.markField null) {
+          emit: { failure: ScanFailed, success: ReminderCleared }
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ;; A disabled scan acknowledges the batch without marking anything —
@@ -57,13 +63,24 @@ orbital ReminderSchedulerOrbital {
         })
         (fetch @config.targetEntity {
           emit: { failure: ScanFailed, success: ScanRecordsLoaded }
-          filter: (and (== (object/get @entity @config.markField) null) (array/every @config.matches (fn m (= (object/get @entity @m.field) @m.value))) (or (and (= @config.rule "threshold") (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))) (and (!= @config.rule "threshold") (or (and (= @config.direction "future") (validate/required (object/get @entity @config.dateField)) (> (time/toInstant (object/get @entity @config.dateField)) @now) (< (time/toInstant (object/get @entity @config.dateField)) (time/add @now @config.offsetHours "hour"))) (and (= @config.direction "past") (validate/required (object/get @entity @config.dateField)) (< (time/toInstant (object/get @entity @config.dateField)) (time/subtract @now @config.offsetHours "hour")))))))
+          filter: (and (array/every @config.matches (fn m (= (object/get @entity @m.field) @m.value))) (if (== (object/get @entity @config.markField) null) (or (and (= @config.rule "threshold") (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))) (and (!= @config.rule "threshold") (or (and (= @config.direction "future") (validate/required (object/get @entity @config.dateField)) (> (time/toInstant (object/get @entity @config.dateField)) @now) (< (time/toInstant (object/get @entity @config.dateField)) (time/add @now @config.offsetHours "hour"))) (and (= @config.direction "past") (validate/required (object/get @entity @config.dateField)) (< (time/toInstant (object/get @entity @config.dateField)) (time/subtract @now @config.offsetHours "hour")))))) (and @config.clearWhenGuardFails (= @config.rule "threshold") (not (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))))))
           limit: 1
         })
-      ScanRecordsLoaded -> scanning when (> (array/len ?data) 0)
+      ReminderCleared -> scanning
+        (fetch @config.targetEntity {
+          emit: { failure: ScanFailed, success: ScanRecordsLoaded }
+          filter: (and (array/every @config.matches (fn m (= (object/get @entity @m.field) @m.value))) (if (== (object/get @entity @config.markField) null) (or (and (= @config.rule "threshold") (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))) (and (!= @config.rule "threshold") (or (and (= @config.direction "future") (validate/required (object/get @entity @config.dateField)) (> (time/toInstant (object/get @entity @config.dateField)) @now) (< (time/toInstant (object/get @entity @config.dateField)) (time/add @now @config.offsetHours "hour"))) (and (= @config.direction "past") (validate/required (object/get @entity @config.dateField)) (< (time/toInstant (object/get @entity @config.dateField)) (time/subtract @now @config.offsetHours "hour")))))) (and @config.clearWhenGuardFails (= @config.rule "threshold") (not (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))))))
+          limit: 1
+        })
+      ScanRecordsLoaded -> scanning when (and (> (array/len ?data) 0) (== (object/get (array/first ?data) @config.markField) null))
         (set @entity.headId (object/get (array/first ?data) id))
         (persist update @config.targetEntity (object/set { id: @entity.headId } @config.markField @now) {
           emit: { failure: ScanFailed, success: ReminderStepped }
+        })
+      ScanRecordsLoaded -> scanning when (and @config.clearWhenGuardFails (> (array/len ?data) 0) (not (== (object/get (array/first ?data) @config.markField) null)))
+        (set @entity.headId (object/get (array/first ?data) id))
+        (persist update @config.targetEntity (object/set { id: @entity.headId } @config.markField null) {
+          emit: { failure: ScanFailed, success: ReminderCleared }
         })
       ScanRecordsLoaded -> idle when (= (array/len ?data) 0)
       ScanFailed -> idle
@@ -91,6 +108,9 @@ orbital ReminderSchedulerOrbital {
       ReminderStepped {
         id : string
       }
+      ReminderCleared {
+        id : string
+      }
     }
 
     listens {
@@ -104,13 +124,16 @@ orbital ReminderSchedulerOrbital {
       ReminderStepped {
         id : string
       }
+      ReminderCleared {
+        id : string
+      }
     }
 
     ticks {
       scanCycle every "*/15 * * * *" [background]
         (fetch @config.targetEntity {
           emit: { failure: ScanFailed, success: ScanRecordsLoaded }
-          filter: (and (== (object/get @entity @config.markField) null) (array/every @config.matches (fn m (= (object/get @entity @m.field) @m.value))) (or (and (= @config.rule "threshold") (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))) (and (!= @config.rule "threshold") (or (and (= @config.direction "future") (validate/required (object/get @entity @config.dateField)) (> (time/toInstant (object/get @entity @config.dateField)) @now) (< (time/toInstant (object/get @entity @config.dateField)) (time/add @now @config.offsetHours "hour"))) (and (= @config.direction "past") (validate/required (object/get @entity @config.dateField)) (< (time/toInstant (object/get @entity @config.dateField)) (time/subtract @now @config.offsetHours "hour")))))))
+          filter: (and (array/every @config.matches (fn m (= (object/get @entity @m.field) @m.value))) (if (== (object/get @entity @config.markField) null) (or (and (= @config.rule "threshold") (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))) (and (!= @config.rule "threshold") (or (and (= @config.direction "future") (validate/required (object/get @entity @config.dateField)) (> (time/toInstant (object/get @entity @config.dateField)) @now) (< (time/toInstant (object/get @entity @config.dateField)) (time/add @now @config.offsetHours "hour"))) (and (= @config.direction "past") (validate/required (object/get @entity @config.dateField)) (< (time/toInstant (object/get @entity @config.dateField)) (time/subtract @now @config.offsetHours "hour")))))) (and @config.clearWhenGuardFails (= @config.rule "threshold") (not (or (and (= @config.guardOp "present") (> (array/len (default (object/get @entity @config.guardField) [])) 0)) (and (= @config.guardOp "gte") (>= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)) (and (= @config.guardOp "lte") (<= (let ((part (default (object/get @entity @config.guardField) 0)) (whole (default (object/get @entity @config.divisorField) 0))) (if (= @config.divisorField "") @part (if (> @whole 0) (* (/ @part @whole) 100) 0))) @config.guardValue)))))))
           limit: 1
         })
       
@@ -171,6 +194,10 @@ orbital ReminderSchedulerOrbital {
         @label "Which field marks a record as done?"
         @description "The record field the scan stamps with the time once it fires, so a record fires once per rule; give each rule over one entity its own field (alerted90At, alerted100At) so every threshold fires once."
         @synonyms "dedup field, fired at, reminded at"
+      clearWhenGuardFails : boolean = false
+        @label "Clear the mark when the rule stops holding?"
+        @description "For a threshold rule: when true, the scan also finds records already stamped in markField whose measure no longer passes the guard (hours corrected, estimate raised, threshold raised) and writes markField back to empty, one write per record, so the rule can fire again later. Records the guard still holds for are never touched. Off by default: a stamp stays until something else clears it."
+        @synonyms "reset mark, unflag, re-arm, clear stale alert"
       severity : string = info
         @label "How urgent are the reminders?"
         @description "Severity passed to the notifier: info / warning / error."

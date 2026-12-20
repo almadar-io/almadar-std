@@ -1,10 +1,10 @@
 app std-agent-orb-tools [
   version: "1.0.0",
-  description: "std-agent-orb-tools — the Orb language's read-only lookups as tools an agent loop offers, for an assistant that teaches or checks the language. Each tool is a declared input std-agent-tool-loop dispatches; the atom reads the call id from the key the loop dispatches the input with, asks std-orb-lookup under that call id (ORB_LOOKUP { key, tool, args, cwd }, cwd the one ORB_TOOLS_CWD { cwd } set, empty until then) and ends the call with TOOL_RESULT (the lookup's answer as JSON text) or TOOL_FAILED (its reason). ORB_REFERENCE { topic } reads the language reference; ORB_OPERATORS and ORB_PATTERNS { name, category } list the operators or UI patterns, or give one entry; ORB_BEHAVIORS { scopes } lists the installed behaviors (scopes narrow it to registry folders); ORB_DESCRIBE_BEHAVIOR { spec } gives one behavior's contract; ORB_READ_BEHAVIOR { spec, from?, to? } gives its source, a worked example (a documentation page is a behavior too), as JSON, or with from and to the file path, its line count and those lines numbered like read_lines; ORB_VALIDATE { source } checks .lolo program text and answers its errors and warnings. Nothing is written: validate reads only the text it is given. An answer under another key is ignored. Headless: the composer composes std-orb-lookup and wires ORB_LOOKUP to it and ORB_LOOKUP_FOUND, ORB_LOOKUP_FAILED back."
+  description: "std-agent-orb-tools — the Orb language's read-only lookups as tools an agent loop offers, for an assistant that teaches or checks the language. Each tool is a declared input std-agent-tool-loop dispatches; the atom reads the call id from the key the loop dispatches the input with, asks std-orb-lookup under that call id (ORB_LOOKUP { key, tool, args, cwd }, cwd the one ORB_TOOLS_CWD { cwd } set, empty until then) and ends the call with TOOL_RESULT (the lookup's answer as JSON text) or TOOL_FAILED (its reason). ORB_REFERENCE { topic } reads the language reference; ORB_OPERATORS and ORB_PATTERNS { name, category } list the operators or UI patterns, or give one entry; ORB_BEHAVIORS { scopes } lists the installed behaviors (scopes narrow it to registry folders); ORB_DESCRIBE_BEHAVIOR { spec } gives one behavior's contract; ORB_READ_BEHAVIOR { spec, from?, to? } gives its source, a worked example (a documentation page is a behavior too), as JSON, or with from and to the file path, its line count and those lines numbered like read_lines; ORB_VALIDATE { source } checks .lolo program text and answers its errors and warnings; ORB_WHERE { file, trait, orbital?, state?, event? } answers where that trait (or, with state and event, that transition) is written in the program file, as { matches: [{ orbital, trait, from, event, path, line, endLine, composedAt }], exact, note? } (exact false when the transition is not found and the trait's own row is answered; no matches and a note when the file holds no such trait), and fails the call without a lookup when file or trait is empty. Nothing is written: validate reads only the text it is given. An answer under another key is ignored. Headless: the composer composes std-orb-lookup and wires ORB_LOOKUP to it and ORB_LOOKUP_FOUND, ORB_LOOKUP_FAILED back."
 ]
-;; @capabilities "read the Orb language reference, list operators, patterns and installed behaviors, describe or read a behavior, check .lolo program text, as agent tools"
+;; @capabilities "read the Orb language reference, list operators, patterns and installed behaviors, describe or read a behavior, check .lolo program text, find where a trait or transition is written in a program file, as agent tools"
 
-type OrbToolLookupArgs = { source : string?, name : string?, category : string?, scopes : [string]?, spec : string?, topic : string? }
+type OrbToolLookupArgs = { source : string?, name : string?, category : string?, scopes : [string]?, spec : string?, topic : string?, file : string?, orbital : string?, trait : string?, state : string?, event : string? }
 type OrbSourceFile = { path : string!, source : string! }
 type OrbToolJson = string | number | boolean | [OrbToolJson?] | Map string OrbToolJson?
 
@@ -23,8 +23,11 @@ orbital AgentOrbToolsOrbital {
         @label "Call key prefix"
         @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
         @tier "policy"
+      cwd : string = ""
+        @label "Lookup folder"
+        @description "The working directory each lookup runs in until ORB_TOOLS_CWD names another: it decides which installed behaviors and language tables are read. Empty lets the lookup read its own."
+        @tier "infra"
     }
-
     initial: ready
 
     state ready {
@@ -34,22 +37,22 @@ orbital AgentOrbToolsOrbital {
 
       ORB_REFERENCE -> waiting
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_OPERATORS -> waiting
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_PATTERNS -> waiting
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_BEHAVIORS -> waiting
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_DESCRIBE_BEHAVIOR -> ready when (= (str/trim ?spec) "")
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
       ORB_DESCRIBE_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_READ_BEHAVIOR -> ready when (= (str/trim ?spec) "")
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
@@ -57,13 +60,19 @@ orbital AgentOrbToolsOrbital {
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (set @entity.fromLine (default ?from 0))
         (set @entity.toLine (default ?to 0))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
       ORB_VALIDATE -> ready when (= (str/trim ?source) "")
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the program text is empty" })
       ORB_VALIDATE -> waiting when (!= (str/trim ?source) "")
         (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source }, cwd: @entity.cwd })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
+      ORB_WHERE -> ready when (or (= (str/trim (default ?file "")) "") (= (str/trim (default ?trait "")) ""))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "where needs a file and a trait" })
+      ORB_WHERE -> waiting when (and (!= (str/trim (default ?file "")) "") (!= (str/trim (default ?trait "")) ""))
+        (set @entity.callId (str/slice ?key (str/len @config.callKeyPrefix)))
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "where", args: { file: ?file, trait: ?trait, orbital: ?orbital, state: ?state, event: ?event }, cwd: (if (= @entity.cwd "") @config.cwd @entity.cwd) })
     }
 
     state waiting {
@@ -150,6 +159,16 @@ orbital AgentOrbToolsOrbital {
       }
         @description "Check .lolo program text and answer its errors and warnings, each with a code and a suggested fix. Nothing is saved."
         @synonyms "validate, check my program, lint, why does this fail"
+      ORB_WHERE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
+        file : string! @description "The program file, absolute or relative to the working directory, for example apps/shop/shop.lolo"
+        trait : string! @description "The trait's name"
+        orbital : string? @description "The orbital holding the trait, when the file holds several traits of that name"
+        state : string? @description "The transition's from state; with event, the answer is that transition's rows"
+        event : string? @description "The transition's event; with state, the answer is that transition's rows"
+      }
+        @description "Find where a trait (or one of its transitions) is written: its file and lines, and the line that composes it when it comes from another file. Answers the trait's own row with exact false when the transition is not found, and no matches with a note when the file holds no such trait."
+        @synonyms "where is this trait written, find trait, find transition, source location, which file and line"
       *.ORB_LOOKUP_FOUND -> OrbLookupFound
       *.ORB_LOOKUP_FAILED -> OrbLookupFailed
       OrbLookupFound { key : string!  result : OrbToolJson! }

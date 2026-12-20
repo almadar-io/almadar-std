@@ -328,7 +328,9 @@ orbital CalendarEventOrbital {
           (render-ui main @config.agendaListBodyContent)
           (if (= @config.calendarLook week-timeline)
             (render-ui main @config.weekTimelineBodyContent)
-            (render-ui main @config.bodyContent)))
+            (if (= @config.narrowLook agenda-list)
+              (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full @container", children: [{ type: box, className: "hidden @md:block", children: [@config.bodyContent] }, { type: box, className: "w-full @md:hidden", children: [@config.agendaListBodyContent] }] })
+              (render-ui main @config.bodyContent))))
       CALENDAR_SCENE -> ready when (= ?phase "failed")
         (render-ui main @config.errorContent)
     }
@@ -346,7 +348,9 @@ orbital CalendarEventOrbital {
           (render-ui main @config.agendaListBodyContent)
           (if (= @config.calendarLook week-timeline)
             (render-ui main @config.weekTimelineBodyContent)
-            (render-ui main @config.bodyContent)))
+            (if (= @config.narrowLook agenda-list)
+              (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full @container", children: [{ type: box, className: "hidden @md:block", children: [@config.bodyContent] }, { type: box, className: "w-full @md:hidden", children: [@config.agendaListBodyContent] }] })
+              (render-ui main @config.bodyContent))))
       CALENDAR_SCENE -> ready when (= ?phase "failed")
         (render-ui main @config.errorContent)
       SELECT_DAY -> ready
@@ -513,6 +517,10 @@ orbital CalendarEventOrbital {
       calendarLook : "month" | "agenda-list" | "week-timeline" = month
         @label "Calendar look"
         @description "Layer 3 body layout: default month-grid + upcoming-events list ('month'), day-grouped agenda list ('agenda-list'), or 7-column week timeline ('week-timeline')."
+        @tier "presentation"
+      narrowLook : "" | "agenda-list" = ""
+        @label "Narrow look"
+        @description "When 'agenda-list' and calendarLook is 'month', the month body shows from the md container width up and the day-grouped agenda list shows below it, both reading the same events. Empty (the default) draws the month body at every width."
         @tier "presentation"
       title : string = (i18n/t "calendar")
         @label "Title"

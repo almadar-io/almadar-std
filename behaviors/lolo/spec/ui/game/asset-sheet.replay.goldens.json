@@ -458,6 +458,53 @@
       ]
     },
     {
+      "id": "stage-down-with-a-reference-keeps-the-view-and-captions-the-reference",
+      "config": {
+        "references": {
+          "ally": "https://cdn.test/ref/ally.png"
+        },
+        "compare": true
+      },
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "cast": [],
+        "cycle": 0,
+        "shown": 2,
+        "view": 3
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STAGE_DOWN",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "view": 3,
+              "at": 1,
+              "shown": 2
+            },
+            "emits": [
+              {
+                "event": "RASM_IMAGE",
+                "payload": {
+                  "id": "reference",
+                  "url": "https://cdn.test/ref/ally.png"
+                }
+              },
+              {
+                "event": "RASM_TEXT_KEY",
+                "payload": {
+                  "id": "reference-label"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control-stage-down-keeps-the-view",
       "config": {},
       "entity": {
@@ -477,11 +524,1807 @@
             "state": "ready",
             "entity": {
               "view": 3,
-              "at": 1
+              "at": 1,
+              "shown": 2
             },
             "neverEmits": [
               "RASM_TEXT_KEY"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-cast-adds-its-kinds-and-keeps-the-first",
+      "config": {},
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BOARD_CAST",
+          "payload": {
+            "id": "board",
+            "terrain": "grass",
+            "cast": [
+              {
+                "kind": "sprite-a",
+                "parts": [],
+                "shade": ""
+              },
+              {
+                "kind": "sprite-b",
+                "parts": [],
+                "shade": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cast": [
+                "sprite-a",
+                "sprite-b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_BOARD_CAST",
+          "payload": {
+            "id": "board",
+            "terrain": "grass",
+            "cast": [
+              {
+                "kind": "sprite-c",
+                "parts": [],
+                "shade": ""
+              },
+              {
+                "kind": "sprite-d",
+                "parts": [],
+                "shade": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cast": [
+                "sprite-a",
+                "sprite-b",
+                "sprite-c",
+                "sprite-d"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "STAGE_UP",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "at": 26
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-kind-arriving-twice-is-listed-once",
+      "config": {},
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BOARD_CAST",
+          "payload": {
+            "id": "board",
+            "terrain": "grass",
+            "cast": [
+              {
+                "kind": "sprite-a",
+                "parts": [],
+                "shade": ""
+              },
+              {
+                "kind": "sprite-b",
+                "parts": [],
+                "shade": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cast": [
+                "sprite-a",
+                "sprite-b"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_BOARD_CAST",
+          "payload": {
+            "id": "board",
+            "terrain": "grass",
+            "cast": [
+              {
+                "kind": "sprite-b",
+                "parts": [],
+                "shade": ""
+              },
+              {
+                "kind": "sprite-c",
+                "parts": [],
+                "shade": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cast": [
+                "sprite-a",
+                "sprite-b",
+                "sprite-c"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "STAGE_UP",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "at": 25
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rig-on-marks-every-character-cell-with-the-rig-lane",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SHEET_RIG",
+          "payload": {
+            "on": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rig": true
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 2,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rig-off-leaves-the-face-lane-at-one",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SHEET_RIG",
+          "payload": {
+            "on": false
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rig": false
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 1,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "frame-freezes-the-cells-at-that-frame-of-the-state",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_FRAME",
+          "payload": {
+            "frame": 5
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "frame": 5
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 8,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-frame-minus-one-plays",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true,
+        "frame": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_FRAME",
+          "payload": {
+            "frame": -1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "frame": -1
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 2,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -2,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 2,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "onion-draws-the-two-previous-frames-under-each-cell",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true,
+        "frame": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_ONION",
+          "payload": {
+            "on": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "onion": true
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0:o1",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 72,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1:o1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 72,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2:o1",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 72,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3:o1",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 72,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4:o1",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 72,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5:o1",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -72,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6:o1",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -72,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7:o1",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -72,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8:o1",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 72,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:0:o2",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 136,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1:o2",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 136,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2:o2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 136,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3:o2",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 136,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4:o2",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 136,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5:o2",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -136,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6:o2",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -136,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7:o2",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -136,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8:o2",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 136,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 8,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-onion-off-draws-no-ghost-cells",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true,
+        "frame": 5,
+        "onion": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_ONION",
+          "payload": {
+            "on": false
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "onion": false
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 8,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -8,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 8,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-onion-without-the-rig-draws-no-ghost-cells",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_ONION",
+          "payload": {
+            "on": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "onion": true
+            },
+            "emits": [
+              {
+                "event": "RASM_BOARD",
+                "payload": {
+                  "id": "board",
+                  "actors": [
+                    {
+                      "id": "sheet:hero:0",
+                      "x": 2.6666666666666665,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "hero · N",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": -1
+                    },
+                    {
+                      "id": "sheet:hero:1",
+                      "x": 8,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:2",
+                      "x": 13.333333333333332,
+                      "y": 10,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:3",
+                      "x": 2.6666666666666665,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SE",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:4",
+                      "x": 8,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "S",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": 1,
+                      "turn": 1
+                    },
+                    {
+                      "id": "sheet:hero:5",
+                      "x": 13.333333333333332,
+                      "y": 6,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "SW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": 0.5
+                    },
+                    {
+                      "id": "sheet:hero:6",
+                      "x": 2.6666666666666665,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "W",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": 0
+                    },
+                    {
+                      "id": "sheet:hero:7",
+                      "x": 8,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "NW",
+                      "art": "hero",
+                      "state": "idle",
+                      "face": -1,
+                      "turn": -0.5
+                    },
+                    {
+                      "id": "sheet:hero:8",
+                      "x": 13.333333333333332,
+                      "y": 2,
+                      "w": 2.48,
+                      "h": 2.48,
+                      "tone": "ally",
+                      "shape": "rect",
+                      "label": "E walk",
+                      "art": "hero",
+                      "state": "walk",
+                      "face": 1,
+                      "turn": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "boot-sends-the-eight-idle-compass-facings-and-not-the-walking-cell",
+      "config": {},
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BOOT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_COMPASS",
+                "payload": {
+                  "facings": [
+                    {
+                      "face": 1,
+                      "turn": -1
+                    },
+                    {
+                      "face": 1,
+                      "turn": -0.5
+                    },
+                    {
+                      "face": 1,
+                      "turn": 0
+                    },
+                    {
+                      "face": 1,
+                      "turn": 0.5
+                    },
+                    {
+                      "face": 1,
+                      "turn": 1
+                    },
+                    {
+                      "face": -1,
+                      "turn": 0.5
+                    },
+                    {
+                      "face": -1,
+                      "turn": 0
+                    },
+                    {
+                      "face": -1,
+                      "turn": -0.5
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rig-toggle-turns-the-overlay-on",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_RIG_TOGGLE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rig": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rig-toggle-turns-the-overlay-off-again",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "rig": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_RIG_TOGGLE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rig": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "onion-toggle-turns-the-onion-skin-on",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_ONION_TOGGLE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "onion": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-onion-toggle-turns-it-off-again",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "onion": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_ONION_TOGGLE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "onion": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "frame-step-from-play-goes-to-frame-zero",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_FRAME_STEP",
+          "payload": {
+            "by": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "frame": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-frame-step-past-the-last-frame-returns-to-play",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0,
+        "frame": 23
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_FRAME_STEP",
+          "payload": {
+            "by": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "frame": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "frame-step-back-from-play-wraps-to-the-last-frame",
+      "config": {},
+      "entity": {
+        "id": "g",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHEET_FRAME_STEP",
+          "payload": {
+            "by": -1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "frame": 23
+            }
           }
         }
       ]

@@ -1057,6 +1057,668 @@
           }
         }
       ]
+    },
+    {
+      "id": "where-asks-std-orb-uses-for-the-places-of-the-file",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "LOOKUP_USES_START",
+                "payload": {
+                  "file": "shop.lolo",
+                  "cwd": "/w",
+                  "located": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-without-a-trait-is-refused-before-any-ask",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "where needs a file and a trait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LOOKUP_USES_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-without-a-file-is-refused-before-any-ask",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LOOKUP_RUN",
+          "payload": {},
+          "entity": {
+            "tool": "where",
+            "args": {
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "where needs a file and a trait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LOOKUP_USES_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-with-state-and-event-answers-only-that-transition",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart",
+              "state": "idle",
+              "event": "ADD"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "idle",
+                        "event": "ADD",
+                        "path": "/w/a.lolo",
+                        "line": 14,
+                        "endLine": 17,
+                        "composedAt": null
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-with-the-trait-only-answers-the-trait-row",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-passes-the-composing-line-through-unchanged",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-with-an-orbital-leaves-out-a-same-named-trait-of-another-orbital",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Other\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/b.lolo\",\"line\":3,\"endLine\":20,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart",
+              "orbital": "Shop"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-without-an-orbital-answers-both-same-named-traits",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Other\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/b.lolo\",\"line\":3,\"endLine\":20,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      },
+                      {
+                        "orbital": "Other",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/b.lolo",
+                        "line": 3,
+                        "endLine": 20,
+                        "composedAt": null
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-with-a-transition-that-is-not-found-answers-the-trait-row-and-says-so",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart",
+              "state": "idle",
+              "event": "CLEAR"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      }
+                    ],
+                    "exact": false,
+                    "note": "no transition CLEAR from idle in trait Cart; the trait's own row is answered"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-with-an-event-but-no-state-answers-the-trait-row",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart",
+              "event": "ADD"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [
+                      {
+                        "orbital": "Shop",
+                        "trait": "Cart",
+                        "from": "",
+                        "event": "",
+                        "path": "/w/a.lolo",
+                        "line": 10,
+                        "endLine": 40,
+                        "composedAt": {
+                          "path": "/w/p.lolo",
+                          "line": 6,
+                          "endLine": 9
+                        }
+                      }
+                    ],
+                    "exact": true
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-for-a-trait-the-file-does-not-hold-answers-no-matches-with-a-note",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "[{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":10,\"endLine\":40,\"composedAt\":{\"path\":\"/w/p.lolo\",\"line\":6,\"endLine\":9}},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"ADD\",\"path\":\"/w/a.lolo\",\"line\":14,\"endLine\":17,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Cart\",\"from\":\"idle\",\"event\":\"REMOVE\",\"path\":\"/w/a.lolo\",\"line\":18,\"endLine\":21,\"composedAt\":null},{\"orbital\":\"Shop\",\"trait\":\"Header\",\"from\":\"\",\"event\":\"\",\"path\":\"/w/a.lolo\",\"line\":50,\"endLine\":60,\"composedAt\":null}]"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Missing"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FOUND",
+                "payload": {
+                  "key": "k1",
+                  "result": {
+                    "matches": [],
+                    "note": "no trait Missing in shop.lolo"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-engine-failure-is-a-lookup-failure",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 500,
+            "body": "",
+            "stderr": "Error: orb uses: the program does not resolve"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "Error: orb uses: the program does not resolve"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FOUND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-answer-200-that-is-not-places-is-a-lookup-failure",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "LookupUsesAnswered",
+          "payload": {
+            "status": 200,
+            "body": "not json"
+          },
+          "entity": {
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "key": "k1",
+            "cwd": "/w"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k1",
+                  "error": "the places of shop.lolo could not be read"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP_FOUND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-lookup-asked-while-a-where-runs-is-refused-under-its-own-key",
+      "steps": [
+        {
+          "trait": "OrbLookup",
+          "from": "working",
+          "event": "ORB_LOOKUP",
+          "payload": {
+            "key": "k2",
+            "tool": "where",
+            "args": {
+              "file": "shop.lolo",
+              "trait": "Cart"
+            },
+            "cwd": "/w"
+          },
+          "entity": {
+            "tool": "where",
+            "key": "k1"
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP_FAILED",
+                "payload": {
+                  "key": "k2",
+                  "error": "another lookup is running"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

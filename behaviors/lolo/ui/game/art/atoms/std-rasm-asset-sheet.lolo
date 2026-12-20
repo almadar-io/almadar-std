@@ -1,12 +1,13 @@
 app std-rasm-asset-sheet [
   locales: [en, ar, sl],
   version: "0.1.0",
-  description: "std-rasm-asset-sheet — a game's art bible on its own std-rasm-board, one kind at a time. A character (the terrain kit's `characters`, then the game's own cast from RASM_BOARD_CAST) fills a 3 by 3 sheet: its turnaround (facing right, left, toward and away from the viewer) and its animations (walk, jump, attack, hit, death), the hit and death cells restarting every 1.8 s. A `props` kind shows once, large; a `ground` kind is laid 3 by 3 edge to edge so its seams show. STAGE_UP and STAGE_DOWN step to the previous or next kind; STAGE_GO steps through the projections (`views`: flat, side-on, 2.5D depth, isometric diamonds, hexagons), its name on the `sectionId` text, so tiles and figures are seen the way each kind of game draws them; the terrain switch (RASM_BOARD_TERRAIN) restyles the sheet live and its style name shows on the `styleId` text."
+  description: "std-rasm-asset-sheet — a game's art bible on its own std-rasm-board, one kind at a time, used to check the output of a game asset run. The kinds on show are the terrain kit's characters, then the game's own cast (from RASM_BOARD_CAST: the hand cast and the run's generated cast are merged, since each arrives as a cast), then the props, then the ground. A character fills a 3 by 3 sheet of poses (by default the eight compass facings N to NW at idle and one walking cell; the poses knob sets them, each with a board state, facing and turn), the hit and death states restarting every 1.8 s when a pose uses them. A props kind shows once, large; a ground kind is laid 3 by 3 edge to edge so its seams show. STAGE_UP and STAGE_DOWN step to the previous or next kind; STAGE_GO steps through the projections (views: flat, side-on, 2.5D depth, isometric diamonds, hexagons), its name on the sectionId text, so tiles and figures are seen the way each kind of game draws them; SHEET_STATE plays one board state (idle, walk, attack, hit, death, jump) in every character cell, the state picker; the terrain switch (RASM_BOARD_TERRAIN) restyles the sheet live and its style name shows on the styleId text. With references (kind to the public url of its style board reference, assets/game-refs/<game>/<id>.png) and compare on, a character is drawn in the right two thirds of the board and its reference image is emitted for the page to show on the left third, so the fitted figure can be judged against the reference."
 ]
 ;; @capabilities "art bible, style guide, model sheet, turnaround, animation sheet, sprite sheet, asset board, style picker"
 
 type RasmAssetActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, cut : "square" | "diamond" | "hex", groundX : number, groundY : number }
 type RasmAssetPose = { state : string!, face : number!, turn : number!, label : string! }
+type RasmCompassFacing = { face : number!, turn : number! }
 type RasmAssetKind = { kind : string!, parts : [string]!, shade : string! }
 
 orbital RasmAssetSheetOrbital {
@@ -17,6 +18,10 @@ orbital RasmAssetSheetOrbital {
     view : number @description "The index, in `views`, of the projection the sheet is laid out in." = 0
     cycle : number @description "Counts the replay ticks: the hit and death cells take it into their ids, so their animation starts over." = 0
     shown : number @description "Counts the text messages, so each is a distinct delivery." = 0
+    play : string @description "The board state every character cell plays, from SHEET_STATE; empty plays each pose's own state." = ""
+    rig : boolean @description "Whether the character cells draw the rig overlay (bones, pivots, part boxes, pins), from RASM_SHEET_RIG." = false
+    frame : number @description "The frame of the state every character cell is frozen at, from SHEET_FRAME; -1 plays." = -1
+    onion : boolean @description "Whether the two frames before the shown one are drawn faintly under each cell, from SHEET_ONION." = false
   }
 
   trait RasmAssetSheet -> RasmAssetSheetRun [client] {
@@ -29,9 +34,10 @@ orbital RasmAssetSheetOrbital {
         (emit RASM_TEXT_KEY { id: @config.sectionId, key: (if (< @entity.view 0) @config.viewKeys.0 (default (array/nth @config.viewKeys @entity.view) @config.viewKeys.0)), n: @entity.shown })
         (set @entity.shown (+ @entity.shown 1))
         (emit RASM_TEXT_KEY { id: @config.styleId, key: @config.styleKeys.0, n: @entity.shown })
+        (emit RASM_COMPASS { facings: (array/map (array/filter @config.poses (fn p (= @p.state "idle"))) (fn p { face: @p.face, turn: @p.turn })) })
         (emit SHEET_PAINT { })
       RASM_BOARD_CAST -> ready when (= ?id @config.boardId)
-        (set @entity.cast (let ((kinds : [RasmAssetKind] ?cast)) (array/map @kinds (fn k @k.kind))))
+        (set @entity.cast (let ((kinds : [RasmAssetKind] ?cast)) (array/unique (array/concat @entity.cast (array/map @kinds (fn k @k.kind))))))
         (emit SHEET_PAINT { })
       RASM_BOARD_CAST -> ready when (!= ?id @config.boardId)
       RASM_BOARD_TERRAIN -> ready when (= ?id @config.boardId)
@@ -39,10 +45,32 @@ orbital RasmAssetSheetOrbital {
         (emit RASM_TEXT_KEY { id: @config.styleId, key: (let ((at (array/indexOf @config.terrains ?terrain))) (if (< @at 0) @config.styleKeys.0 (default (array/nth @config.styleKeys @at) @config.styleKeys.0))), n: @entity.shown })
       RASM_BOARD_TERRAIN -> ready when (!= ?id @config.boardId)
       STAGE_UP -> ready
-        (set @entity.at (let ((count (math/max 1 (+ (array/len @config.characters) (+ (array/len @entity.cast) (+ (array/len @config.props) (array/len @config.ground))))))) (default (% (+ @entity.at (- @count 1)) @count) 0)))
+        (set @entity.at (let ((count (math/max 1 (array/len (array/unique (array/concat @config.characters (array/concat @entity.cast (array/concat @config.props @config.ground)))))))) (default (% (+ @entity.at (- @count 1)) @count) 0)))
         (emit SHEET_PAINT { })
       STAGE_DOWN -> ready
-        (set @entity.at (let ((count (math/max 1 (+ (array/len @config.characters) (+ (array/len @entity.cast) (+ (array/len @config.props) (array/len @config.ground))))))) (default (% (+ @entity.at 1) @count) 0)))
+        (set @entity.at (let ((count (math/max 1 (array/len (array/unique (array/concat @config.characters (array/concat @entity.cast (array/concat @config.props @config.ground)))))))) (default (% (+ @entity.at 1) @count) 0)))
+        (emit SHEET_PAINT { })
+      SHEET_STATE -> ready
+        (set @entity.play ?state)
+        (set @entity.cycle (+ @entity.cycle 1))
+        (emit SHEET_PAINT { })
+      RASM_SHEET_RIG -> ready
+        (set @entity.rig ?on)
+        (emit SHEET_PAINT { })
+      SHEET_FRAME -> ready
+        (set @entity.frame ?frame)
+        (emit SHEET_PAINT { })
+      SHEET_ONION -> ready
+        (set @entity.onion ?on)
+        (emit SHEET_PAINT { })
+      SHEET_RIG_TOGGLE -> ready
+        (set @entity.rig (not @entity.rig))
+        (emit SHEET_PAINT { })
+      SHEET_ONION_TOGGLE -> ready
+        (set @entity.onion (not @entity.onion))
+        (emit SHEET_PAINT { })
+      SHEET_FRAME_STEP -> ready
+        (set @entity.frame (- (% (+ (+ @entity.frame 1) (+ ?by 25)) 25) 1))
         (emit SHEET_PAINT { })
       STAGE_GO -> ready
         (set @entity.view (default (% (+ @entity.view 1) (math/max 1 (array/len @config.views))) 0))
@@ -50,14 +78,18 @@ orbital RasmAssetSheetOrbital {
         (emit RASM_TEXT_KEY { id: @config.sectionId, key: (if (< @entity.view 0) @config.viewKeys.0 (default (array/nth @config.viewKeys @entity.view) @config.viewKeys.0)), n: @entity.shown })
         (emit SHEET_PAINT { })
       SHEET_PAINT -> ready
-        (let ((all : [string] (array/concat @config.characters (array/concat @entity.cast (array/concat @config.props @config.ground))))
+        (let ((all : [string] (array/unique (array/concat @config.characters (array/concat @entity.cast (array/concat @config.props @config.ground)))))
               (k (default (array/nth @all @entity.at) ""))
               (tile (array/includes @config.ground @k))
               (prop (array/includes @config.props @k))
-              (cw (/ @config.width 3))
+              (ref : string (default (object/get @config.references @k null) ""))
+              (cmp (and @config.compare (and (!= @ref "") (not (or @tile @prop)))))
+              (ox (if @cmp (/ @config.width 3) 0))
+              (cw (if @cmp (/ (* @config.width 2) 9) (/ @config.width 3)))
               (ch (/ @config.height 3))
               (side (* (math/min @cw @ch) @config.fill))
-              (posed : [RasmAssetActor] (array/map (array/range 0 (math/min 9 (array/len @config.poses))) (fn c (let ((p : RasmAssetPose (default (array/nth @config.poses @c) { state: "idle", face: 1, turn: 0, label: "" })) (col (default (% @c 3) 0)) (row (math/floor (/ @c 3)))) { id: (if (or (= @p.state "hit") (= @p.state "death")) (str/concat "sheet:" @k ":" @c ":" @entity.cycle) (str/concat "sheet:" @k ":" @c)), x: (* (+ @col 0.5) @cw), y: (- @config.height (* (+ @row @config.lift) @ch)), w: @side, h: @side, tone: "ally", shape: "rect", label: (if (= @c 0) (str/concat @k " · " @p.label) @p.label), art: @k, state: @p.state, face: @p.face, turn: @p.turn }))))
+              (posed : [RasmAssetActor] (array/map (array/range 0 (math/min 9 (array/len @config.poses))) (fn c (let ((p0 : RasmAssetPose (default (array/nth @config.poses @c) { state: "idle", face: 1, turn: 0, label: "" })) (p : RasmAssetPose { state: (if (= @entity.play "") @p0.state @entity.play), face: @p0.face, turn: @p0.turn, label: @p0.label }) (col (default (% @c 3) 0)) (row (math/floor (/ @c 3)))) { id: (if (or (= @p.state "hit") (= @p.state "death")) (str/concat "sheet:" @k ":" @c ":" @entity.cycle) (str/concat "sheet:" @k ":" @c)), x: (+ @ox (* (+ @col 0.5) @cw)), y: (- @config.height (* (+ @row @config.lift) @ch)), w: @side, h: @side, tone: "ally", shape: "rect", label: (if (= @c 0) (str/concat @k " · " @p.label) @p.label), art: @k, state: @p.state, face: (* (if (< @p.face 0) -1 1) (if @entity.rig (+ 2 (if (>= @entity.frame 0) (+ @entity.frame 1) 0)) 1)), turn: @p.turn }))))
+              (ghosts : [RasmAssetActor] (if (and @entity.rig @entity.onion) (array/flatten (array/map (array/range 1 3) (fn g (array/map @posed (fn a (object/merge @a { id: (str/concat @a.id ":o" @g), face: (* (if (< (default @a.face 1) 0) -1 1) (+ 2 (+ (if (>= @entity.frame 0) (+ @entity.frame 1) 0) (* 64 @g)))) })))))) []))
               (tiled : [RasmAssetActor] (array/map (array/range 0 9) (fn c (let ((col (default (% @c 3) 0)) (row (math/floor (/ @c 3)))) { id: (str/concat "sheet:" @k ":" @c), x: (+ (/ @config.width 2) (* (- @col 1) @ch)), y: (- (/ @config.height 2) (* (- @row 1) @ch)), w: @ch, h: @ch, tone: "ally", shape: "rect", label: (if (= @c 7) @k ""), art: @k, state: "idle", face: 1, turn: 0, cut: "square" }))))
               (single : [RasmAssetActor] [{ id: (str/concat "sheet:" @k), x: (/ @config.width 2), y: (* @config.height 0.4), w: (* @config.height 0.6), h: (* @config.height 0.6), tone: "ally", shape: "rect", label: @k, art: @k, state: "idle", face: 1, turn: 0 }])
               (v (default (array/nth @config.views @entity.view) "flat"))
@@ -73,7 +105,14 @@ orbital RasmAssetSheetOrbital {
               (isoFigs : [RasmAssetActor] (array/map (array/range 0 3) (fn c (let ((p : RasmAssetPose (default (array/nth @figs @c) { state: "idle", face: 1, turn: 0, label: "" })) (i (* 2 @c)) (j (+ 1 @c))) { id: (str/concat "sheet:" @k ":iso:f" @c), x: (* (+ 8 (* (- @i @j) 1.5)) @ux), y: (* (+ (- 9 (* (+ @i @j) 0.75)) 1.3) @uy), w: (* 2.6 @ux), h: (* 2.6 @uy), tone: "ally", shape: "rect", label: (if (= @c 2) @k @p.label), art: @k, state: @p.state, face: @p.face, turn: @p.turn }))))
               (hexTiles : [RasmAssetActor] (array/map (array/range 0 42) (fn c (let ((col (% @c 7)) (row (- 5 (math/floor (/ @c 7))))) { id: (str/concat "sheet:" @gk ":hex:" @c), x: (* (+ 8 (* (+ (- @col 3.25) (* 0.5 (% @row 2))) 1.992)) @ux), y: (* (+ 1.6 (* @row 1.725)) @uy), w: (* 1.992 @ux), h: (* 2.3 @uy), tone: "ally", shape: "rect", label: (if (and @tile (= @c 38)) @k ""), art: @gk, state: "idle", face: 1, turn: 0, cut: "hex" }))))
               (hexFigs : [RasmAssetActor] (array/map (array/range 0 3) (fn c (let ((p : RasmAssetPose (default (array/nth @figs @c) { state: "idle", face: 1, turn: 0, label: "" })) (col (- 5 (* 2 @c))) (row (- 4 (* 2 @c)))) { id: (str/concat "sheet:" @k ":hex:f" @c), x: (* (+ 8 (* (+ (- @col 3.25) (* 0.5 (% @row 2))) 1.992)) @ux), y: (* (+ (+ 1.6 (* @row 1.725)) 1.2) @uy), w: (* 2.4 @ux), h: (* 2.4 @uy), tone: "ally", shape: "rect", label: (if (= @c 2) @k @p.label), art: @k, state: @p.state, face: @p.face, turn: @p.turn })))))
-          (emit RASM_BOARD { id: @config.boardId, actors: (if (= @v "side") (array/concat @sideTiles (if @tile [] @sideFigs)) (if (= @v "depth") (array/concat @depthTiles (if @tile [] @depthFigs)) (if (= @v "iso") (array/concat @isoTiles (if @tile [] @isoFigs)) (if (= @v "hex") (array/concat @hexTiles (if @tile [] @hexFigs)) (if @tile @tiled (if @prop @single @posed)))))) }))
+          (emit RASM_BOARD { id: @config.boardId, actors: (if (= @v "side") (array/concat @sideTiles (if @tile [] @sideFigs)) (if (= @v "depth") (array/concat @depthTiles (if @tile [] @depthFigs)) (if (= @v "iso") (array/concat @isoTiles (if @tile [] @isoFigs)) (if (= @v "hex") (array/concat @hexTiles (if @tile [] @hexFigs)) (if @tile @tiled (if @prop @single (array/concat @ghosts @posed))))))) }))
+        (let ((all2 : [string] (array/unique (array/concat @config.characters (array/concat @entity.cast (array/concat @config.props @config.ground)))))
+              (k2 (default (array/nth @all2 @entity.at) ""))
+              (ref2 : string (default (object/get @config.references @k2 null) ""))
+              (cmp2 (and @config.compare (and (!= @ref2 "") (not (or (array/includes @config.ground @k2) (array/includes @config.props @k2)))))))
+          (do
+            (emit RASM_IMAGE { id: @config.referenceId, url: (if @cmp2 @ref2 "") })
+            (when (> (array/len (object/keys @config.references)) 0) (emit RASM_TEXT_KEY { id: @config.referenceTextId, key: (if @cmp2 @config.referenceKey @config.referenceNoneKey), n: (+ @entity.cycle (* 1000 @entity.at)) }))))
     }
 
     ticks {
@@ -89,6 +128,12 @@ orbital RasmAssetSheetOrbital {
       RASM_BOARD -> external { id : string!  actors : [RasmAssetActor]! }
         @description "The sheet's cells as board actors."
         @tier "primary"
+      RASM_COMPASS -> external { facings : [RasmCompassFacing]! }
+        @description "The compass facings (face and turn of each idle pose in `poses`), sent on boot: the one owner of the facing list, which std-rasm-art-bake takes when its own `facings` is empty."
+        @tier "primary"
+      RASM_IMAGE -> external { id : string!  url : string! }
+        @description "The reference image on show for the kind, empty when none."
+        @tier "presentation"
       RASM_TEXT_KEY -> external { id : string!  key : MessageKey!  n : number }
         @description "The sheet's title, or the style's name."
         @tier "presentation"
@@ -98,7 +143,7 @@ orbital RasmAssetSheetOrbital {
       RASM_BOOT { }
         @description "Lay the sheet out."
       RASM_BOARD_CAST { id : string!  terrain : string!  cast : [RasmAssetKind]! }
-        @description "The game's own kinds: they fill the cast sheets."
+        @description "The game's own kinds, from a hand cast or the run's generated cast (each std-rasm-board-cast sends one): they are added to the sheets after the kit's characters."
       RASM_BOARD_TERRAIN { id : string!  terrain : string! }
         @description "The style changed: show its name."
       STAGE_UP { }
@@ -107,6 +152,20 @@ orbital RasmAssetSheetOrbital {
         @description "Show the next kind."
       STAGE_GO { }
         @description "Lay the sheet out in the next projection."
+      RASM_SHEET_RIG { on : boolean! }
+        @description "Turn the rig overlay on or off in every character cell: bones, joint pivots, part boxes and pinned-prop rings, each in its own flat colour, read-only."
+      SHEET_FRAME { frame : number! }
+        @description "Freeze every character cell at this frame of the state on show (0 to 23); -1 plays."
+      SHEET_ONION { on : boolean! }
+        @description "With the rig on, draw the two frames before the shown one faintly under each character cell."
+      SHEET_RIG_TOGGLE { }
+        @description "Flip the rig overlay (a button's press)."
+      SHEET_ONION_TOGGLE { }
+        @description "Flip the onion skin (a button's press)."
+      SHEET_FRAME_STEP { by : number! }
+        @description "Step the frozen frame by this many frames, wrapping through -1 (play) and 0 to 23."
+      SHEET_STATE { state : string! }
+        @description "Play this board state (idle, walk, attack, hit, death, jump) in every character cell, the state picker: it shows how each fitted state reads; an empty state plays each pose's own."
     }
 
     config {
@@ -130,7 +189,7 @@ orbital RasmAssetSheetOrbital {
         @label "Cell fill"
         @description "The share of a cell a drawing takes, leaving room for its label and the board's art scale."
         @tier "presentation"
-      poses : [RasmAssetPose] = [{ state: "idle", face: 1, turn: 0, label: "right" }, { state: "idle", face: -1, turn: 0, label: "left" }, { state: "idle", face: 1, turn: 1, label: "front" }, { state: "idle", face: 1, turn: -1, label: "back" }, { state: "walk", face: 1, turn: 0, label: "walk" }, { state: "jump", face: 1, turn: 0, label: "jump" }, { state: "attack", face: 1, turn: 0, label: "attack" }, { state: "hit", face: 1, turn: 0, label: "hit" }, { state: "death", face: 1, turn: 0, label: "death" }]
+      poses : [RasmAssetPose] = [{ state: "idle", face: 1, turn: -1, label: "N" }, { state: "idle", face: 1, turn: -0.5, label: "NE" }, { state: "idle", face: 1, turn: 0, label: "E" }, { state: "idle", face: 1, turn: 0.5, label: "SE" }, { state: "idle", face: 1, turn: 1, label: "S" }, { state: "idle", face: -1, turn: 0.5, label: "SW" }, { state: "idle", face: -1, turn: 0, label: "W" }, { state: "idle", face: -1, turn: -0.5, label: "NW" }, { state: "walk", face: 1, turn: 0, label: "E walk" }]
         @label "Columns"
         @description "A character row's cells in order: the turnaround first, then the animation strip. Each names the board state, the facing (1 right, -1 left) and the turn (1 toward the viewer, -1 away)."
         @tier "domain"
@@ -165,6 +224,30 @@ orbital RasmAssetSheetOrbital {
       viewKeys : [MessageKey] = ["view_flat", "view_side", "view_depth", "view_iso", "view_hex"]
         @label "Projection names"
         @description "The message naming each projection, one per `views` entry, shown on the `sectionId` text."
+        @tier "presentation"
+      references : Map string string = {}
+        @label "Reference images"
+        @description "Kind to public image URL: the artist's reference for that kind, normally the style board image the kind was fitted from (publicBase/assets/game-refs/<game>/<character>-<view>.png). Shown beside the kind when compare is on."
+        @tier "presentation"
+      compare : boolean = false
+        @label "Compare to reference"
+        @description "On, a character kind that has a reference lays its poses out in the right two thirds of the board and emits RASM_IMAGE { id: `referenceId`, url } and the `referenceTextId` label. The composing page places a std-rasm-image with id `referenceId` over the left third of the board (for example a layer stack beside the board); the sheet never places it. Kinds without a reference render as usual."
+        @tier "presentation"
+      referenceId : string = "reference"
+        @label "Reference image id"
+        @description "The std-rasm-image id that paints the reference."
+        @tier "presentation"
+      referenceKey : MessageKey = "reference_label"
+        @label "Reference label"
+        @description "The message labelling the reference image."
+        @tier "presentation"
+      referenceNoneKey : MessageKey = "reference_none"
+        @label "No reference label"
+        @description "The message shown when the kind on show has no reference: empty clears the label."
+        @tier "presentation"
+      referenceTextId : string = "reference-label"
+        @label "Reference label text id"
+        @description "The std-rasm-text that carries the label over the reference image."
         @tier "presentation"
       styleId : string = "banner"
         @label "Style text id"

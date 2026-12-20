@@ -97,12 +97,12 @@ orbital AppLayoutOrbital {
             homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [{
+              children: [(if (validate/required @config.viewerRole) {
                 description: @config.accessDeniedDescription
                 icon: lock
                 title: @config.accessDeniedTitle
                 type: empty-state
-              }]
+              } { type: loading-state })]
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -182,12 +182,12 @@ orbital AppLayoutOrbital {
             homeHref: @config.homeHref
             logo: (if (== @config.logoSrc "") null { type: image, src: @config.logoSrc, alt: "", fit: contain, className: "h-8 w-8" })
             children: [{
-              children: [{
+              children: [(if (validate/required @config.viewerRole) {
                 description: @config.accessDeniedDescription
                 icon: lock
                 title: @config.accessDeniedTitle
                 type: empty-state
-              }]
+              } { type: loading-state })]
               className: (if @config.fitWindow @config.fitContentClassName @config.contentClassName)
               direction: vertical
               gap: lg
@@ -709,7 +709,7 @@ orbital AppLayoutOrbital {
         @tier "internal"
       viewerRole : string = ""
         @label "Viewer's role"
-        @description "The signed-in viewer's role that allowedRoles and each nav item's / top-bar action's `roles` are checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only items with no `roles` show and a page with allowedRoles is denied."
+        @description "The signed-in viewer's role that allowedRoles and each nav item's / top-bar action's `roles` are checked against. While it is empty (identity not read yet) a page with allowedRoles shows a loading state, never the access-denied page. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only items with no `roles` show and a page with allowedRoles is denied."
         @tier "policy"
       allowedRoles : [string] = []
         @label "Who may open this page?"

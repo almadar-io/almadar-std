@@ -172,6 +172,221 @@
           }
         }
       ]
+    },
+    {
+      "id": "the same word twice is written once",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s",
+            "states": [
+              {
+                "pin": "p1",
+                "status": "done",
+                "label": "done",
+                "detail": "",
+                "actions": [
+                  "good"
+                ]
+              }
+            ]
+          },
+          "event": "PIN_STATES",
+          "payload": {
+            "states": [
+              {
+                "pin": "p1",
+                "status": "done",
+                "label": "done",
+                "detail": "",
+                "actions": [
+                  "good"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a changed word is written",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s",
+            "states": []
+          },
+          "event": "PIN_STATES",
+          "payload": {
+            "states": [
+              {
+                "pin": "p1",
+                "status": "done",
+                "label": "done",
+                "detail": "",
+                "actions": [
+                  "good"
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answer is written as a reply on its pin",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PIN_REPLY",
+          "payload": {
+            "pin": "p1",
+            "subject": "s/1",
+            "route": "/a",
+            "body": " Done. "
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty answer writes nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PIN_REPLY",
+          "payload": {
+            "pin": "p1",
+            "subject": "s/1",
+            "route": "/a",
+            "body": "  "
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "closed pins are marked resolved",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_CLOSED",
+          "payload": {
+            "pins": [
+              "p1",
+              "p2"
+            ],
+            "byName": "Ana"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": [
+              {
+                "type": "persist"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: closing none writes nothing",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s"
+          },
+          "event": "PINS_CLOSED",
+          "payload": {
+            "pins": [],
+            "byName": "Ana"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a state that could not be written is written again at the next word",
+      "steps": [
+        {
+          "trait": "ReviewPinStateStore",
+          "from": "ready",
+          "entity": {
+            "id": "s",
+            "states": [
+              {
+                "pin": "p1",
+                "status": "done",
+                "label": "done",
+                "detail": "",
+                "actions": [
+                  "good"
+                ]
+              }
+            ]
+          },
+          "event": "STATES_NOT_STORED",
+          "payload": {
+            "error": "e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "states": []
+            }
+          }
+        }
+      ]
     }
   ]
 }

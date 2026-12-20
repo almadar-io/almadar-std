@@ -56,6 +56,7 @@ orbital PlatformerBodyOrbital {
     hazardId : string = ""
     curveMods : [CurveMod] = []
     goalId : string = ""
+    steer : number @description "Last STEER direction (-1, 0, 1); PLACE restores the run velocity from it so a key held through a respawn keeps running." = 0
     skating : boolean = false
     tuning : PlatformerTuning = {}
     platforms : [PlatformerPlatform] = []
@@ -73,12 +74,14 @@ orbital PlatformerBodyOrbital {
         (set @entity.fell false)
         (set @entity.hazardId "")
         (set @entity.goalId "")
+        (set @entity.steer 0)
         (set @entity.skating false)
         (set @entity.platforms @config.platforms)
         (set @entity.skateCurve @config.skateCurve)
         (set @entity.driftRegions @config.driftRegions)
 
       STEER -> active when @config.running
+        (set @entity.steer @payload.dir)
         (set @entity.body (object/merge @entity.body { vx: (* @payload.dir (if (== (object/get @entity.tuning moveSpeed null) null) @config.moveSpeed (object/get @entity.tuning moveSpeed null))), facingRight: (if (!= @payload.dir 0) (> @payload.dir 0) @entity.body.facingRight) }))
 
       JUMP -> active when (and @config.running (== @entity.body.grounded true))
@@ -86,7 +89,7 @@ orbital PlatformerBodyOrbital {
         (emit BODY_JUMPED { x: @entity.body.x, y: @entity.body.y })
 
       PLACE -> active
-        (set @entity.body (object/merge @entity.body { x: @payload.x, y: @payload.y, vx: 0, vy: 0, grounded: false }))
+        (set @entity.body (object/merge @entity.body { x: @payload.x, y: @payload.y, vx: (* @entity.steer (if (== (object/get @entity.tuning moveSpeed null) null) @config.moveSpeed (object/get @entity.tuning moveSpeed null))), vy: 0, grounded: false }))
         (set @entity.fell false)
         (set @entity.hazardId "")
         (set @entity.skating false)
@@ -120,6 +123,7 @@ orbital PlatformerBodyOrbital {
         (set @entity.paused false)
       RESTART -> active
         (set @entity.body @config.spawn)
+        (set @entity.steer 0)
         (set @entity.curveMods [])
         (set @entity.fell false)
         (set @entity.hazardId "")
@@ -131,7 +135,7 @@ orbital PlatformerBodyOrbital {
     ticks {
       physicsTick every 33ms
         when (and @config.running (not @entity.paused) (> @entity.body.width 0))
-        (let ((eg (if (== (object/get @entity.tuning gravity null) null) @config.gravity (object/get @entity.tuning gravity null))))
+        (let ((eg (if (== (object/get @entity.tuning gravity null) null) @config.gravity (object/get @entity.tuning gravity null))) (wasAir (== @entity.body.grounded false)))
         (let ((gdir (if (> @eg 0) 1 -1)))
         (let ((bcx (+ (object/get @entity.body x) (/ (object/get @entity.body width) 2))) (bcy (+ (object/get @entity.body y) (/ (object/get @entity.body height) 2))))
         (let ((drift (array/find @entity.driftRegions (fn r (and (>= @bcx (object/get @r x0)) (and (<= @bcx (object/get @r x1)) (and (>= @bcy (object/get @r y0)) (<= @bcy (object/get @r y1)))))))))
@@ -185,7 +189,7 @@ orbital PlatformerBodyOrbital {
             (if (and (== @skateNow false) (== @entity.skating true))
               (emit BODY_SKATE_END { x: @nx, y: @fy })
               null)
-            (if (and @landed (== @entity.body.grounded false))
+            (if (and @landed @wasAir)
               (emit BODY_LANDED { x: @nx, y: @fy, impact: (* @vy1 @gdir) })
               null)
             (if (!= @hazardHit null)

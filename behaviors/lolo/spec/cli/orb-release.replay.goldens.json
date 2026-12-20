@@ -4286,13 +4286,16 @@
           },
           "expect": {
             "state": "running",
-            "effects": [
-              {
-                "type": "os/write-file"
-              }
-            ],
             "neverEmits": [
               "REL_FAIL"
+            ],
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVE",
+                "payload": {
+                  "then": "text"
+                }
+              }
             ]
           },
           "entity": {
@@ -4797,7 +4800,12 @@
             ],
             "effects": [
               {
-                "type": "os/read-file"
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/read-file"
+                  }
+                ]
               }
             ]
           }
@@ -5008,7 +5016,12 @@
             ],
             "effects": [
               {
-                "type": "os/read-file"
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/read-file"
+                  }
+                ]
               }
             ]
           }
@@ -5046,7 +5059,12 @@
             ],
             "effects": [
               {
-                "type": "os/read-file"
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/read-file"
+                  }
+                ]
               }
             ]
           }
@@ -5115,7 +5133,12 @@
             ],
             "effects": [
               {
-                "type": "os/read-file"
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/read-file"
+                  }
+                ]
               }
             ]
           }
@@ -18285,6 +18308,2086 @@
         "GitCli",
         "GitSteps",
         "GitStepRunner"
+      ]
+    },
+    {
+      "id": "the run key hashes the planned versions, so a resumed run finds the stop mark its stopped run wrote",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_FP_REPO",
+          "payload": {},
+          "entity": {
+            "root": "/w",
+            "bump": "minor",
+            "severity": "normal",
+            "advisory": "",
+            "fixes": "",
+            "only": [],
+            "langMajor": false,
+            "entries": [
+              {
+                "repo": "core",
+                "package": "@almadar/core",
+                "file": "package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "fpRepos": [
+              "core"
+            ],
+            "fpAt": 1,
+            "fpParts": [
+              "core p1"
+            ],
+            "fpFor": "start",
+            "news": {},
+            "planNews": {
+              "@almadar/core": "11.0.0"
+            }
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/mkdir"
+              }
+            ],
+            "entity": {
+              "runKey": "bb73dbc22cc8d4001c4fd50817d12fffbd8516d004df0feafc8f1f312a7be3a4"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the versions the second pass is filling do not enter the run key",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_FP_REPO",
+          "payload": {},
+          "entity": {
+            "root": "/w",
+            "bump": "minor",
+            "severity": "normal",
+            "advisory": "",
+            "fixes": "",
+            "only": [],
+            "langMajor": false,
+            "entries": [
+              {
+                "repo": "core",
+                "package": "@almadar/core",
+                "file": "package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "fpRepos": [
+              "core"
+            ],
+            "fpAt": 1,
+            "fpParts": [
+              "core p1"
+            ],
+            "fpFor": "start",
+            "news": {
+              "@almadar/core": "99.0.0"
+            },
+            "planNews": {
+              "@almadar/core": "11.0.0"
+            }
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "runKey": "bb73dbc22cc8d4001c4fd50817d12fffbd8516d004df0feafc8f1f312a7be3a4"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file fingerprintIgnore names is left out of its repo's fingerprint, so a ledger line added mid-release does not rebuild",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_FP_PART",
+          "payload": {
+            "hashes": []
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "core",
+                "package": "@almadar/core",
+                "file": "package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "fpRepos": [
+              "core"
+            ],
+            "fpAt": 0,
+            "fpParts": [],
+            "fpRemoved": [],
+            "fpRehash": [],
+            "fpFor": "start",
+            "fpStaged": "100644 b1 0\tsrc/a.ts\n100644 g1 0\tAlmadar_Gaps.md\n",
+            "fpIgnore": [
+              "Almadar_Gaps.md"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FP_REPO",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "fpParts": [
+                "core b60997d7a42cd0201dc3fd8cb3c4fb242df2aba9cb32cbfeba3bc15502516f2d"
+              ],
+              "fpAt": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without fingerprintIgnore every file of the repo is fingerprinted",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_FP_PART",
+          "payload": {
+            "hashes": []
+          },
+          "entity": {
+            "root": "/w",
+            "entries": [
+              {
+                "repo": "core",
+                "package": "@almadar/core",
+                "file": "package.json",
+                "tag": "core-v",
+                "registry": "npmjs"
+              }
+            ],
+            "fpRepos": [
+              "core"
+            ],
+            "fpAt": 0,
+            "fpParts": [],
+            "fpRemoved": [],
+            "fpRehash": [],
+            "fpFor": "start",
+            "fpStaged": "100644 b1 0\tsrc/a.ts\n100644 g1 0\tAlmadar_Gaps.md\n",
+            "fpIgnore": []
+          },
+          "expect": {
+            "state": "running",
+            "entity": {
+              "fpParts": [
+                "core 74c2b3eb54a1ea1db54ea0c0873dea2230a00950fb030455443911d3e68a1a70"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "npmUserconfig: a publish starts the preflight before any file is written",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PRE_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_WRITE",
+              "REL_WRITE_TEXT",
+              "REL_STEPS_START"
+            ],
+            "entity": {
+              "preAt": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "npmUserconfig: the preflight asks npm whoami of the first shipping registry with the release config",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PRE_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_NPM_RUN",
+                "payload": {
+                  "stage": "whoami",
+                  "argv": [
+                    "whoami",
+                    "--registry",
+                    "https://registry.npmjs.org"
+                  ],
+                  "env": {
+                    "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_WRITE_TEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0
+          }
+        }
+      ],
+      "defaults": [
+        "NpmCli"
+      ]
+    },
+    {
+      "id": "npmUserconfig: a signed-in answer goes on to the next shipping registry",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NPM_DONE",
+          "payload": {
+            "stage": "whoami",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "releaser\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PRE_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_LOOKED",
+              "REL_FAIL"
+            ],
+            "entity": {
+              "preAt": 1
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "npmUserconfig: the preflight asks npm whoami of the second distinct shipping registry",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PRE_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_NPM_RUN",
+                "payload": {
+                  "stage": "whoami",
+                  "argv": [
+                    "whoami",
+                    "--registry",
+                    "https://npm.pkg.github.com"
+                  ],
+                  "env": {
+                    "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY",
+              "REL_WRITE_TEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 1
+          }
+        }
+      ],
+      "defaults": [
+        "NpmCli"
+      ]
+    },
+    {
+      "id": "npmUserconfig: once every shipping registry answered signed in, the write pass starts",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NPM_DONE",
+          "payload": {
+            "stage": "whoami",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "releaser\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PRE_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_LOOKED",
+              "REL_FAIL"
+            ],
+            "entity": {
+              "preAt": 2
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 1
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PRE_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_NPM_RUN",
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failed whoami stops the run before any write, naming the registry, the config file and npm's stderr",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NPM_DONE",
+          "payload": {
+            "stage": "whoami",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "npm error code E401\nnpm error Unable to authenticate\n"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "npm is not signed in to https://registry.npmjs.org with ~/.almadar/release/release.npmrc (npm error code E401\nnpm error Unable to authenticate); nothing was written"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_ENTRY",
+              "REL_LOOKED",
+              "REL_REFUSED"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NPM_DONE",
+          "payload": {
+            "stage": "whoami",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "npm error code E403"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "npm is not signed in to https://npm.pkg.github.com with ~/.almadar/release/release.npmrc (npm error code E403); nothing was written"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_ENTRY"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: npm that does not start for whoami stops the run the same way",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_NPM_FAILED",
+          "payload": {
+            "stage": "whoami",
+            "code": "ENOENT",
+            "error": "no such file"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "npm is not signed in to https://registry.npmjs.org with ~/.almadar/release/release.npmrc (npm did not run (ENOENT): no such file); nothing was written"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_ENTRY",
+              "REL_REFUSED"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: --check runs no preflight and goes on to the write pass",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_NPM_RUN"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": false,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ],
+            "preAt": 0,
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: no npmUserconfig runs no preflight and goes on to the write pass",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_NPM_RUN"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": "",
+            "npmrcPath": "",
+            "npmEnv": {},
+            "shipRegs": [
+              "npmjs"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_PREFLIGHT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_PRE_NEXT",
+              "REL_NPM_RUN"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "npmUser": ".almadar/release/release.npmrc",
+            "npmrcPath": "/h/.almadar/release/release.npmrc",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "shipRegs": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "npmUserconfig is read from release.json and anchored at HOME once, before the first entry is taken",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_HOME_ASK",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/getenv"
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "npmUser": ".almadar/release/release.npmrc"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_HOME_READ",
+          "payload": {
+            "value": "/h"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
+            "entity": {
+              "npmrcPath": "/h/.almadar/release/release.npmrc",
+              "npmEnv": {
+                "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+              }
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "npmUser": ".almadar/release/release.npmrc"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_HOME_READ",
+          "payload": {
+            "value": ""
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "release.json names npmUserconfig .almadar/release/release.npmrc but HOME is not set"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_ENTRY"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "npmUser": ".almadar/release/release.npmrc"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a release.json without npmUserconfig leaves the npm environment empty",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_HOME_ASK",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_ENTRY",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
+            "entity": {
+              "npmrcPath": "",
+              "npmEnv": {}
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "npmUser": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "an npm or pnpm step carries NPM_CONFIG_USERCONFIG with its own env, and a registry poll and a lockfile refresh carry it too",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_GO",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_LOG",
+                "payload": {
+                  "line": "[orb release] build @almadar/x step 1/1: npm run build\n"
+                }
+              },
+              {
+                "event": "REL_STEP_NPM",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "run",
+                    "build"
+                  ],
+                  "env": {
+                    "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc",
+                    "A": "1"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/x",
+            "target": "1.0.1",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "npm",
+                "args": [
+                  "run",
+                  "build"
+                ],
+                "env": {
+                  "A": "1"
+                }
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "npm",
+              "args": [
+                "run",
+                "build"
+              ],
+              "env": {
+                "A": "1"
+              }
+            },
+            "journal": {
+              "steps": {}
+            },
+            "scopeKey": "s",
+            "runKey": "r",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "npmrcPath": "/h/.almadar/release/release.npmrc"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_GO",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_LOG",
+                "payload": {
+                  "line": "[orb release] build @almadar/x step 1/1: pnpm run build\n"
+                }
+              },
+              {
+                "event": "REL_STEP_PNPM",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "run",
+                    "build"
+                  ],
+                  "env": {
+                    "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc",
+                    "A": "1"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/x",
+            "target": "1.0.1",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "pnpm",
+                "args": [
+                  "run",
+                  "build"
+                ],
+                "env": {
+                  "A": "1"
+                }
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "pnpm",
+              "args": [
+                "run",
+                "build"
+              ],
+              "env": {
+                "A": "1"
+              }
+            },
+            "journal": {
+              "steps": {}
+            },
+            "scopeKey": "s",
+            "runKey": "r",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "npmrcPath": "/h/.almadar/release/release.npmrc"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_REG_ASK",
+          "payload": {
+            "requestId": "wait"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_NPM_RUN",
+                "payload": {
+                  "stage": "wait",
+                  "argv": [
+                    "view",
+                    "@almadar/x",
+                    "versions",
+                    "--json",
+                    "--registry",
+                    "https://registry.npmjs.org"
+                  ],
+                  "env": {
+                    "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/x",
+            "registry": "npmjs",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a bash or node step carries no npm config, and with no npmUserconfig an npm step's env is its own",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_GO",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_LOG",
+                "payload": {
+                  "line": "[orb release] build @almadar/x step 1/1: bash run build\n"
+                }
+              },
+              {
+                "event": "REL_STEP_BASH",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "run",
+                    "build"
+                  ],
+                  "env": {
+                    "A": "1"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/x",
+            "target": "1.0.1",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "bash",
+                "args": [
+                  "run",
+                  "build"
+                ],
+                "env": {
+                  "A": "1"
+                }
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "bash",
+              "args": [
+                "run",
+                "build"
+              ],
+              "env": {
+                "A": "1"
+              }
+            },
+            "journal": {
+              "steps": {}
+            },
+            "scopeKey": "s",
+            "runKey": "r",
+            "npmEnv": {
+              "NPM_CONFIG_USERCONFIG": "/h/.almadar/release/release.npmrc"
+            },
+            "npmrcPath": "/h/.almadar/release/release.npmrc"
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_STEP_GO",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_LOG",
+                "payload": {
+                  "line": "[orb release] build @almadar/x step 1/1: npm run build\n"
+                }
+              },
+              {
+                "event": "REL_STEP_NPM",
+                "payload": {
+                  "stage": "step:0",
+                  "argv": [
+                    "run",
+                    "build"
+                  ],
+                  "env": {
+                    "A": "1"
+                  }
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "name": "@almadar/x",
+            "target": "1.0.1",
+            "stepPhase": "build",
+            "stepAt": 0,
+            "steps": [
+              {
+                "phase": "build",
+                "tool": "npm",
+                "args": [
+                  "run",
+                  "build"
+                ],
+                "env": {
+                  "A": "1"
+                }
+              }
+            ],
+            "step": {
+              "phase": "build",
+              "tool": "npm",
+              "args": [
+                "run",
+                "build"
+              ],
+              "env": {
+                "A": "1"
+              }
+            },
+            "journal": {
+              "steps": {}
+            },
+            "scopeKey": "s",
+            "runKey": "r",
+            "npmEnv": {},
+            "npmrcPath": ""
+          }
+        }
+      ]
+    },
+    {
+      "id": "the plan notes each distinct registry an entry that will ship uses; a released or held entry adds none",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "release",
+            "shipRegs": []
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs",
+                "github"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "github",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "pending",
+            "shipRegs": [
+              "npmjs"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs",
+                "github"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "npmjs",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "release",
+            "shipRegs": [
+              "npmjs",
+              "github"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "github",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "released",
+            "shipRegs": [
+              "npmjs"
+            ]
+          }
+        },
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": true,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "github",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "held",
+            "shipRegs": [
+              "npmjs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the second pass notes no registry, so the preflight list is the plan's",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_ROW",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_PIN_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "shipRegs": [
+                "npmjs"
+              ]
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "planning": false,
+            "cursor": 0,
+            "repo": "r",
+            "name": "@almadar/x",
+            "file": "package.json",
+            "tagPrefix": "v",
+            "registry": "github",
+            "version": "1.0.0",
+            "target": "1.0.1",
+            "mode": "release",
+            "shipRegs": [
+              "npmjs"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inflight: a restore appended during a publish persists the record before the version file is written",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVE",
+          "payload": {
+            "then": "text"
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "inflight"
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
+            "entity": {
+              "inflightThen": "text"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "journalKey": "k1",
+            "restores": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inflight: the record is written during a check too",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVE",
+          "payload": {
+            "then": "text"
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "inflight"
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "check": true,
+            "journalKey": "k1",
+            "restores": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain plan never writes the record",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVE",
+          "payload": {
+            "then": "text"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_INFLIGHT_SAVED",
+                "payload": {
+                  "bytes": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "inflight: restores emptied writes an empty record",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVE",
+          "payload": {
+            "then": "restored"
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "inflight"
+              }
+            ],
+            "entity": {
+              "inflightThen": "restored"
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "journalKey": "k1",
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "inflight: once the record holds the new text, the version file is written",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": {
+            "bytes": 10
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "write"
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "repo": "orbital-rust",
+            "file": "core/package.json",
+            "inflightThen": "text",
+            "textOut": "NEW"
+          }
+        }
+      ]
+    },
+    {
+      "id": "inflight: once the record is cleared by a put back, the next put back goes on",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_INFLIGHT_SAVED",
+          "payload": {
+            "bytes": 10
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RESTORE_NEXT",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "publish": true,
+            "inflightThen": "restored",
+            "restores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a file that still holds what the run wrote is put back",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_CUR",
+          "payload": {
+            "data": "Vw=="
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "inflight-put"
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 0,
+            "recoverPut": 0,
+            "publish": false,
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file already holding its original is skipped, nothing is written",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_CUR",
+          "payload": {
+            "data": "VA=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL"
+            ],
+            "entity": {
+              "recoverAt": 1,
+              "recoverPut": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 0,
+            "recoverPut": 0,
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file that holds neither the original nor what the run wrote stops the run and nothing is written",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_CUR",
+          "payload": {
+            "data": "WA=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "core/package.json changed since an interrupted run wrote it; put it back by hand or commit it, then delete ~/.almadar/release/journal/inflight-k1.json"
+                }
+              }
+            ],
+            "neverEmits": [
+              "REL_RECOVER_NEXT",
+              "REL_RECOVER_PUT"
+            ],
+            "entity": {
+              "recoverAt": 0,
+              "recoverPut": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 0,
+            "recoverPut": 0,
+            "check": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: after a put back the next file is looked at",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_PUT",
+          "payload": {
+            "bytes": 1
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_NEXT",
+                "payload": {}
+              }
+            ],
+            "entity": {
+              "recoverAt": 1,
+              "recoverPut": 1
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 0,
+            "recoverPut": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: with every file looked at the record is cleared",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_NEXT",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/write-file",
+                "key": "inflight"
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 1,
+            "recoverPut": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a cleared record logs the count and the run goes on to the plan",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_CLEARED",
+          "payload": {
+            "bytes": 20
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_LOG",
+                "payload": {
+                  "line": "[orb release] put back 1 files an interrupted run left written\n"
+                }
+              },
+              {
+                "event": "REL_RECOVER_DONE",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1",
+            "recoverFiles": [
+              {
+                "path": "core/package.json",
+                "text": "T",
+                "written": "W"
+              }
+            ],
+            "recoverAt": 1,
+            "recoverPut": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a settled record lets the plan read release.json",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_DONE",
+          "payload": {},
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/read-file"
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a record of this root with files is walked file by file",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_READ",
+          "payload": {
+            "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W3sicGF0aCI6ImNvcmUvcGFja2FnZS5qc29uIiwidGV4dCI6IlQiLCJ3cml0dGVuIjoiVyJ9XX0="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_NEXT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_FAIL",
+              "REL_RECOVER_DONE"
+            ],
+            "entity": {
+              "recoverAt": 0
+            }
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a record of another root is ignored",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_READ",
+          "payload": {
+            "data": "eyJyb290IjoiL2Vsc2V3aGVyZSIsImZpbGVzIjpbeyJwYXRoIjoiY29yZS9wYWNrYWdlLmpzb24iLCJ0ZXh0IjoiVCIsIndyaXR0ZW4iOiJXIn1dfQ=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_RECOVER_NEXT",
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty record is ignored",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_READ",
+          "payload": {
+            "data": "eyJyb290IjoiL3ciLCJmaWxlcyI6W119"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_RECOVER_NEXT",
+              "REL_FAIL"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: an unreadable record stops the run",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_READ",
+          "payload": {
+            "data": "bm9wZQ=="
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_FAIL",
+                "payload": {
+                  "why": "~/.almadar/release/journal/inflight-k1.json is not { root, files }; delete it once the tree is as you want it"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: no record means the plan goes on",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "running",
+          "event": "REL_RECOVER_EXISTS",
+          "payload": {
+            "ok": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER_DONE",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "REL_RECOVER_NEXT"
+            ]
+          },
+          "entity": {
+            "root": "/w",
+            "journalKey": "k1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a check looks for the record before reading release.json",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {
+              "check": []
+            },
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "recover: a publish looks for the record before reading release.json",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {
+              "publish": []
+            },
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "REL_RECOVER",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain plan never looks for the record",
+      "steps": [
+        {
+          "trait": "OrbRelease",
+          "from": "parsing",
+          "event": "REL_ARGS_DONE",
+          "payload": {
+            "stage": "release",
+            "flags": {},
+            "positionals": [],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "REL_RECOVER"
+            ],
+            "effects": [
+              {
+                "type": "when",
+                "nested": [
+                  {
+                    "type": "os/read-file"
+                  }
+                ]
+              }
+            ]
+          },
+          "entity": {
+            "root": "/w"
+          }
+        }
       ]
     }
   ]

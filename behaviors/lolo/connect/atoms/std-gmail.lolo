@@ -1,6 +1,6 @@
 app std-gmail [
   version: "1.0.0",
-  description: "std-gmail — the morning inbox connector over the Gmail REST API (gmail.googleapis.com/gmail/v1): read recent inbox messages and create reply drafts, never send. The access token is minted by the host credential store (a refresh_token grant for the user, scopes gmail.readonly and gmail.compose granted with the refresh token) and carried by one keyed HTTP client, never by an event. Every call runs on its own row under its own key, so concurrent calls never share state; an inbox listing reads its messages one at a time. A request may carry a tag, the caller's own mark, which every answer to it carries back (empty when the caller gave none), so a caller tells its answers from another's. A failure answers GMAIL_FAILED with the provider's message.",
+  description: "std-gmail — the morning inbox connector over the Gmail REST API (gmail.googleapis.com/gmail/v1): read recent inbox messages and create reply drafts, never send. The access token is minted by the host credential store (a refresh_token grant for the user, scopes gmail.readonly and gmail.compose granted with the refresh token) and carried by one keyed HTTP client, never by an event. Every call runs on its own row under its own key, so concurrent calls never share state; an inbox listing reads its messages one at a time. A request may carry a tag, the caller's own mark, which every answer to it carries back (empty when the caller gave none), so a caller tells its answers from another's. A failure answers GMAIL_FAILED with a closed code (not_configured, expired or unavailable) the caller switches on, and the raw message for logs.",
   egress: ["https://gmail.googleapis.com", "https://oauth2.googleapis.com"],
   net: { "gmail.googleapis.com:443": [tcp] }
 ]
@@ -95,7 +95,7 @@ orbital GmailOrbital {
         (let ((q (if (!= (default @payload.query "") "") (default @payload.query "") "in:inbox newer_than:1d")) (n (if (= (default @payload.maxResults 0) 0) 20 @payload.maxResults)))
           (emit GMAIL_READY { key: (str/concat "inbox:" @q "|" @n "#" @entity.seq), op: "list", tag: (default @payload.tag ""), method: "GET", target: (str/concat "/gmail/v1/users/me/messages?q=" (str/encode-uri-component @q) "&maxResults=" @n), contentType: "", body: (bytes/from-string ""), retry: true }))
       CREATE_DRAFT -> idle when (not (and (validate/pattern @payload.to "^[^\\r\\n]*$") (validate/pattern @payload.subject "^[^\\r\\n]*$") (validate/pattern (default @payload.inReplyTo "") "^[^\\r\\n]*$")))
-        (emit GMAIL_FAILED { tag: (default @payload.tag ""), message: "A draft header value must be a single line" })
+        (emit GMAIL_FAILED { tag: (default @payload.tag ""), code: "unavailable", message: "A draft header value must be a single line" })
       CREATE_DRAFT -> idle when (and (validate/pattern @payload.to "^[^\\r\\n]*$") (validate/pattern @payload.subject "^[^\\r\\n]*$") (validate/pattern (default @payload.inReplyTo "") "^[^\\r\\n]*$"))
         (set @entity.seq (+ @entity.seq 1))
         (let ((raw (str/replaceAll (str/replaceAll (base64/encode (str/concat "To: " @payload.to "\r\nSubject: =?UTF-8?B?" (base64/encode @payload.subject) "?=\r\n" (if (!= (default @payload.inReplyTo "") "") (str/concat "In-Reply-To: " @payload.inReplyTo "\r\nReferences: " @payload.inReplyTo "\r\n") "") "Content-Type: text/plain; charset=UTF-8\r\n\r\n" @payload.body)) "+" "-") "/" "_")))
@@ -105,10 +105,10 @@ orbital GmailOrbital {
     emits {
       GMAIL_FAILED -> external {
         tag : string!
-        code : string
+        code : string!
         message : string!
       }
-        @description "A Gmail action failed: the provider's error message, NOT_CONFIGURED when no credential is set."
+        @description "A Gmail action failed. code is closed: not_configured (no credential is set), expired (the credential is held but Gmail or Google refused it: an HTTP 401, or a refresh token the token request found unusable) or unavailable (anything else); callers switch on code and never show message, which is the provider's raw text for logs. A refusal Google does not mark by status 401 is unavailable."
         @synonyms "gmail error, gmail failure"
         @tier "primary"
       GMAIL_READY {
@@ -183,7 +183,7 @@ orbital GmailOrbital {
         (emit GMAIL_HTTP_SEND { key: @entity.id, method: @entity.method, target: @entity.target, headers: (if (= @entity.contentType "") [{ name: "accept", value: "*/*" }] [{ name: "accept", value: "*/*" }, { name: "content-type", value: @entity.contentType }]), body: @entity.body, stream: "none" })
 
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "list") (= (json/parse @payload.body GmailListReply) null))
-        (emit GMAIL_FAIL { message: "The Gmail answer could not be read" })
+        (emit GMAIL_FAIL { code: "unavailable", message: "The Gmail answer could not be read" })
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "list") (!= (json/parse @payload.body GmailListReply) null) (= (array/len (object/get (json/parse @payload.body GmailListReply) messages [])) 0))
         (emit INBOX_LISTED { tag: @entity.tag, messages: [] })
         (emit GMAIL_CLEAR {})
@@ -199,7 +199,7 @@ orbital GmailOrbital {
         (set @entity.stepReady false)
         (emit GMAIL_RETRY_START { key: (as @entity.id CallKey) })
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "get") (= (json/parse @payload.body GmailMessageReply) null))
-        (emit GMAIL_FAIL { message: "The Gmail answer could not be read" })
+        (emit GMAIL_FAIL { code: "unavailable", message: "The Gmail answer could not be read" })
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "get") (!= (json/parse @payload.body GmailMessageReply) null))
         (let ((m (json/parse @payload.body GmailMessageReply)))
           (let ((hs (object/get @m "payload.headers" [])) (level1 (object/get @m "payload.parts" [])))
@@ -208,7 +208,7 @@ orbital GmailOrbital {
                 (let ((d (str/replaceAll (str/replaceAll (if (> (array/len @level1) 0) @plain (default (object/get @m "payload.body.data" "") "")) "-" "+") "_" "/")))
                   (emit GMAIL_MESSAGE_READ { id: (default (object/get @m id "") ""), threadId: (default (object/get @m threadId "") ""), from: (default (array/first (array/map (array/filter @hs (fn h (= (str/lower (object/get @h name "")) "from"))) (fn h (object/get @h value "")))) ""), to: (default (array/first (array/map (array/filter @hs (fn h (= (str/lower (object/get @h name "")) "to"))) (fn h (object/get @h value "")))) ""), subject: (default (array/first (array/map (array/filter @hs (fn h (= (str/lower (object/get @h name "")) "subject"))) (fn h (object/get @h value "")))) ""), date: (default (array/first (array/map (array/filter @hs (fn h (= (str/lower (object/get @h name "")) "date"))) (fn h (object/get @h value "")))) ""), messageId: (default (array/first (array/map (array/filter @hs (fn h (= (str/lower (object/get @h name "")) "message-id"))) (fn h (object/get @h value "")))) ""), snippet: (default (object/get @m snippet "") ""), data: (str/concat @d (str/repeat "=" (math/mod (- 4 (math/mod (str/len @d) 4)) 4))) }))))))
       GMAIL_MESSAGE_READ -> idle when (not (base64/valid @payload.data))
-        (emit GMAIL_FAIL { message: "The Gmail message body could not be decoded" })
+        (emit GMAIL_FAIL { code: "unavailable", message: "The Gmail message body could not be decoded" })
       GMAIL_MESSAGE_READ -> idle when (and (base64/valid @payload.data) (> (array/len @entity.pending) 1))
         (set @entity.collected (array/append @entity.collected { id: @payload.id, threadId: @payload.threadId, from: @payload.from, to: @payload.to, subject: @payload.subject, date: @payload.date, messageId: @payload.messageId, snippet: @payload.snippet, body: (base64/decode @payload.data) }))
         (set @entity.pending (array/drop @entity.pending 1))
@@ -217,7 +217,7 @@ orbital GmailOrbital {
         (emit INBOX_LISTED { tag: @entity.tag, messages: (array/append @entity.collected { id: @payload.id, threadId: @payload.threadId, from: @payload.from, to: @payload.to, subject: @payload.subject, date: @payload.date, messageId: @payload.messageId, snippet: @payload.snippet, body: (base64/decode @payload.data) }) })
         (emit GMAIL_CLEAR {})
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "draft") (= (json/parse @payload.body GmailDraftReply) null))
-        (emit GMAIL_FAIL { message: "The Gmail answer could not be read" })
+        (emit GMAIL_FAIL { code: "unavailable", message: "The Gmail answer could not be read" })
       GMAIL_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (= @entity.op "draft") (!= (json/parse @payload.body GmailDraftReply) null))
         (let ((r (json/parse @payload.body GmailDraftReply)))
           (emit DRAFT_CREATED { tag: @entity.tag, draftId: (default (object/get @r id "") ""), messageId: (default (object/get @r "message.id" "") ""), threadId: (default (object/get @r "message.threadId" "") "") }))
@@ -227,9 +227,9 @@ orbital GmailOrbital {
       GMAIL_REPLY_ERROR -> idle when (and @entity.retrying (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600))))
         (emit GMAIL_RETRY_FAILED { key: (as @entity.id CallKey), error: @payload.message })
       GMAIL_REPLY_ERROR -> idle when (not (and @entity.retrying (or (and (>= @payload.status 100) (< @payload.status 200)) (= @payload.status 408) (= @payload.status 429) (and (>= @payload.status 500) (< @payload.status 600)))))
-        (emit GMAIL_FAIL { message: @payload.message })
+        (emit GMAIL_FAIL { code: (if (= @payload.status 401) "expired" "unavailable"), message: @payload.message })
       GMAIL_GAVE_UP -> idle
-        (emit GMAIL_FAIL { message: (default @payload.error "") })
+        (emit GMAIL_FAIL { code: "unavailable", message: (default @payload.error "") })
 
       GMAIL_REQUEST_FAILED -> idle when (and (= @payload.kind "denied") (= @entity.mintTried false))
         (set @entity.mintTried true)
@@ -239,7 +239,7 @@ orbital GmailOrbital {
       GMAIL_REQUEST_FAILED -> idle when (and (!= @payload.kind "denied") @entity.retrying (< @entity.attempt 3))
         (emit GMAIL_RETRY_FAILED { key: (as @payload.key CallKey), error: (if (= @payload.kind "timeout") "network timeout" @payload.error) })
       GMAIL_REQUEST_FAILED -> idle when (and (!= @payload.kind "denied") (not (and @entity.retrying (< @entity.attempt 3))))
-        (emit GMAIL_FAIL { message: (if (= @payload.kind "timeout") "network timeout" @payload.error) })
+        (emit GMAIL_FAIL { code: "unavailable", message: (if (= @payload.kind "timeout") "network timeout" @payload.error) })
 
       GMAIL_CONNECTED -> idle when (= @payload.connected true)
         (emit GMAIL_DISPATCH {})
@@ -248,31 +248,24 @@ orbital GmailOrbital {
       GMAIL_CONNECT_FAILED -> idle when (= @payload.kind "unavailable")
         (emit GMAIL_NOT_CONFIGURED {})
       GMAIL_CONNECT_FAILED -> idle when (!= @payload.kind "unavailable")
-        (emit GMAIL_FAIL { message: (str/concat "Google token request failed: " @payload.error) })
+        (emit GMAIL_FAIL { code: "unavailable", message: (str/concat "Google token request failed: " @payload.error) })
 
       GMAIL_UNCONFIGURED -> idle
         (credential-status { credential: @config.refreshToken, scope: app } { emit: { success: GMAIL_REFRESH_PROBED, failure: GMAIL_PROBE_FAILED } })
       GMAIL_REFRESH_PROBED -> idle when @payload.connected
-        (emit GMAIL_FAIL { message: (str/concat "Gmail not configured — the Google token request found no usable credential; check GOOGLE_GMAIL_REFRESH_TOKEN, OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET, and that the refresh token was granted " @config.scope) })
+        (emit GMAIL_FAIL { code: "expired", message: (str/concat "Gmail credential refused — the refresh token is held but the Google token request found no usable credential; check GOOGLE_GMAIL_REFRESH_TOKEN, OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET, and that the refresh token was granted " @config.scope) })
       GMAIL_REFRESH_PROBED -> idle when (not @payload.connected)
         (emit GMAIL_NOT_CONFIGURED {})
       GMAIL_PROBE_FAILED -> idle
         (emit GMAIL_NOT_CONFIGURED {})
       GMAIL_NOT_CONFIGURED -> idle
-        (emit GMAIL_FAIL { code: "NOT_CONFIGURED", message: "Integration not configured: gmail. Set GOOGLE_GMAIL_REFRESH_TOKEN, OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET." })
+        (emit GMAIL_FAIL { code: "not_configured", message: "Integration not configured: gmail. Set GOOGLE_GMAIL_REFRESH_TOKEN, OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET." })
 
-      GMAIL_FAIL -> idle when (and @entity.retrying (= (default @payload.code "") ""))
-        (emit GMAIL_RETRY_CANCEL { key: (as @entity.id CallKey) })
-        (emit GMAIL_FAILED { tag: @entity.tag, message: @payload.message })
-        (emit GMAIL_CLEAR {})
-      GMAIL_FAIL -> idle when (and @entity.retrying (!= (default @payload.code "") ""))
+      GMAIL_FAIL -> idle when @entity.retrying
         (emit GMAIL_RETRY_CANCEL { key: (as @entity.id CallKey) })
         (emit GMAIL_FAILED { tag: @entity.tag, code: @payload.code, message: @payload.message })
         (emit GMAIL_CLEAR {})
-      GMAIL_FAIL -> idle when (and (not @entity.retrying) (= (default @payload.code "") ""))
-        (emit GMAIL_FAILED { tag: @entity.tag, message: @payload.message })
-        (emit GMAIL_CLEAR {})
-      GMAIL_FAIL -> idle when (and (not @entity.retrying) (!= (default @payload.code "") ""))
+      GMAIL_FAIL -> idle when (not @entity.retrying)
         (emit GMAIL_FAILED { tag: @entity.tag, code: @payload.code, message: @payload.message })
         (emit GMAIL_CLEAR {})
 
@@ -310,10 +303,10 @@ orbital GmailOrbital {
         @tier "primary"
       GMAIL_FAILED -> external {
         tag : string!
-        code : string
+        code : string!
         message : string!
       }
-        @description "A Gmail action failed: the provider's error message, NOT_CONFIGURED when no credential is set."
+        @description "A Gmail action failed. code is closed: not_configured (no credential is set), expired (the credential is held but Gmail or Google refused it: an HTTP 401, or a refresh token the token request found unusable) or unavailable (anything else); callers switch on code and never show message, which is the provider's raw text for logs. A refusal Google does not mark by status 401 is unavailable."
         @synonyms "gmail error, gmail failure"
         @tier "primary"
       GMAIL_HTTP_SEND {
@@ -364,7 +357,7 @@ orbital GmailOrbital {
         @description "Internal: no Gmail credential is configured."
         @tier "secondary"
       GMAIL_FAIL -> internal {
-        code : string
+        code : string!
         message : string!
       }
         @description "Internal: end the request in flight with a failure, cancelling its std-retry run."
@@ -441,7 +434,7 @@ orbital GmailOrbital {
       GMAIL_UNCONFIGURED
       GMAIL_NOT_CONFIGURED
       GMAIL_FAIL {
-        code : string
+        code : string!
         message : string!
       }
       GMAIL_CONNECTED {

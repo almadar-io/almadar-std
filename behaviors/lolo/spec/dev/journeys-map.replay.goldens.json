@@ -1,0 +1,512 @@
+{
+  "atom": "dev/atoms/std-journeys-map.lolo",
+  "trait": "JourneysMap",
+  "note": "A journey map loads the program once, picks the first persona, draws that persona's steps on a grid and opens a screen's page on double-click.",
+  "cases": [
+    {
+      "id": "starting in the loading state shows the loading line and asks for the map",
+      "config": {
+        "loadingLabel": "Loading the journeys"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "m"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "LOAD_MAP",
+                "payload": {}
+              }
+            ],
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "typography",
+                  "content": "Loading the journeys"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "asking for the map reads the loaded program",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "LOAD_MAP",
+          "payload": {},
+          "entity": {
+            "id": "m"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "program/self"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a known map moves to shown, keeps the program and picks the first persona",
+      "config": {
+        "personas": [
+          {
+            "id": "owner",
+            "label": "Owner",
+            "steps": []
+          },
+          {
+            "id": "guest",
+            "label": "Guest",
+            "steps": []
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "MAP_KNOWN",
+          "payload": {
+            "result": {
+              "name": "friday",
+              "orbitals": []
+            }
+          },
+          "entity": {
+            "id": "m"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "entity": {
+              "program": {
+                "name": "friday",
+                "orbitals": []
+              }
+            },
+            "emits": [
+              {
+                "event": "PERSONA_PICKED",
+                "payload": {
+                  "id": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a known map with no personas picks the empty persona",
+      "config": {
+        "personas": []
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "MAP_KNOWN",
+          "payload": {
+            "result": {
+              "name": "friday",
+              "orbitals": []
+            }
+          },
+          "entity": {
+            "id": "m"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "emits": [
+              {
+                "event": "PERSONA_PICKED",
+                "payload": {
+                  "id": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed map shows the failure title with the error and a retry",
+      "config": {
+        "failedTitle": "No map today"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "MAP_FAILED",
+          "payload": {
+            "error": "program is missing"
+          },
+          "entity": {
+            "id": "m"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "error-state",
+                  "title": "No map today",
+                  "message": "program is missing",
+                  "onRetry": "LOAD_MAP"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting over from the shown state goes back to loading and asks for the map",
+      "steps": [
+        {
+          "from": "shown",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "m"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "LOAD_MAP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking a persona stores its steps and draws its screens on a grid",
+      "config": {
+        "perRow": 2,
+        "stepWidth": 100,
+        "stepHeight": 200,
+        "hint": "Double-click a screen",
+        "personas": [
+          {
+            "id": "owner",
+            "label": "Owner",
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              },
+              {
+                "orbital": "OrbB",
+                "path": "/b"
+              },
+              {
+                "orbital": "OrbC",
+                "path": "/c"
+              }
+            ]
+          },
+          {
+            "id": "guest",
+            "label": "Guest",
+            "steps": [
+              {
+                "orbital": "OrbB",
+                "path": "/b"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "PERSONA_PICKED",
+          "payload": {
+            "id": "owner"
+          },
+          "entity": {
+            "id": "m",
+            "program": {
+              "name": "friday",
+              "orbitals": [
+                {
+                  "name": "OrbA"
+                },
+                {
+                  "name": "Other"
+                },
+                {
+                  "name": "OrbB"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "entity": {
+              "personaId": "owner",
+              "steps": [
+                {
+                  "orbital": "OrbA",
+                  "path": "/a"
+                },
+                {
+                  "orbital": "OrbB",
+                  "path": "/b"
+                },
+                {
+                  "orbital": "OrbC",
+                  "path": "/c"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking the second persona highlights it and keeps only its own screens",
+      "config": {
+        "perRow": 2,
+        "stepWidth": 100,
+        "stepHeight": 200,
+        "personas": [
+          {
+            "id": "owner",
+            "label": "Owner",
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              }
+            ]
+          },
+          {
+            "id": "guest",
+            "label": "Guest",
+            "steps": [
+              {
+                "orbital": "OrbB",
+                "path": "/b"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "PERSONA_PICKED",
+          "payload": {
+            "id": "guest"
+          },
+          "entity": {
+            "id": "m",
+            "program": {
+              "name": "friday",
+              "orbitals": [
+                {
+                  "name": "OrbA"
+                },
+                {
+                  "name": "OrbB"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "entity": {
+              "personaId": "guest",
+              "steps": [
+                {
+                  "orbital": "OrbB",
+                  "path": "/b"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "picking an unknown persona leaves no steps",
+      "config": {
+        "personas": [
+          {
+            "id": "owner",
+            "label": "Owner",
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "PERSONA_PICKED",
+          "payload": {
+            "id": "ghost"
+          },
+          "entity": {
+            "id": "m",
+            "program": {
+              "name": "friday",
+              "orbitals": []
+            },
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "entity": {
+              "personaId": "ghost",
+              "steps": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a persona picked while the map is still loading changes nothing",
+      "config": {
+        "personas": [
+          {
+            "id": "owner",
+            "label": "Owner",
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "PERSONA_PICKED",
+          "payload": {
+            "id": "owner"
+          },
+          "entity": {
+            "id": "m",
+            "personaId": ""
+          },
+          "expect": {
+            "fired": false,
+            "state": "loading",
+            "entity": {
+              "personaId": ""
+            },
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "double-clicking a screen opens its page",
+      "steps": [
+        {
+          "from": "shown",
+          "event": "OPEN_STEP",
+          "payload": {
+            "orbital": "OrbB"
+          },
+          "entity": {
+            "id": "m",
+            "steps": [
+              {
+                "orbital": "OrbA",
+                "path": "/a"
+              },
+              {
+                "orbital": "OrbB",
+                "path": "/b"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": [
+              {
+                "type": "navigate"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL a screen opened while the map is loading goes nowhere",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "OPEN_STEP",
+          "payload": {
+            "orbital": "OrbB"
+          },
+          "entity": {
+            "id": "m",
+            "steps": [
+              {
+                "orbital": "OrbB",
+                "path": "/b"
+              }
+            ]
+          },
+          "expect": {
+            "fired": false,
+            "state": "loading",
+            "neverEffects": [
+              "navigate"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

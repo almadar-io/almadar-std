@@ -1,0 +1,206 @@
+app std-fal [
+  version: "1.0.0",
+  description: "std-fal — a generic client for fal.ai model endpoints: FAL_RUN posts a model's typed input JSON (null fields omitted) to https://<host>/<model> with the `Key <token>` authorization and answers FAL_DONE with every top-level output field that is a file object (key, url, content type, file name, size) plus the raw response text. The key is a credential the host fills from an environment variable, never read into .lolo text. A fetch failure, timeout or 5xx is retried up to the retries knob; any other non-200 reply (a locked or exhausted account answers a detail message) or a 200 whose body is not JSON ends in FAL_FAILED without a retry.",
+  net: { "fal.run:443": [tcp] }
+]
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses Timeout from "std/behaviors/std-timeout"
+uses Delay from "std/behaviors/std-delay"
+type HttpHeader = { name : string!, value : string! }
+type FalInput = { image_url : string?, image_urls : [string]?, input_image_url : string?, back_image_url : string?, left_image_url : string?, right_image_url : string?, textured_mesh : boolean?, texture_size : number?, mesh_simplify : number?, enable_pbr : boolean?, face_count : number?, generate_type : string?, seed : number? }
+type FalFile = { key : string!, url : string!, contentType : string, fileName : string, size : number }
+type FalRawFile = { url : string!, content_type : string?, file_name : string?, file_size : number? }
+type FalReply = { model_mesh : FalRawFile?, model_glb : FalRawFile?, texture : FalRawFile?, thumbnail : FalRawFile?, material_mtl : FalRawFile? }
+type FalJob = { tag : string!, model : string!, body : string!, attempt : number! }
+orbital FalOrbital {
+
+  entity FalCall [runtime] {
+    id : string!
+  }
+
+  trait FalHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      FalHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait FalHttp = Http.traits.HttpClient {
+    config {
+      host: "fal.run"
+      port: 443
+      tls: true
+      serverName: "fal.run"
+      dynamicHost: true
+      credential: "FAL_AI_API_KEY"
+      credentialHeader: "authorization"
+      credentialPrefix: "Key "
+    }
+    listens {
+      FalClient.FAL_SEND -> HTTP_SEND
+      FalTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
+      FalHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      FalHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      FalHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait FalTimeout = Timeout.traits.Timeout {
+    config {
+      timeoutMs: 300000
+      cancelOnDeadline: false
+    }
+    listens {
+      FalClient.FAL_SEND -> START with { key: (as ?key CallKey) }
+      FalHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
+      FalHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
+    }
+  }
+
+  trait FalDelay = Delay.traits.Delay {
+    listens {
+      FalClient.FAL_DELAY_START -> START with { key: ?key, delayMs: ?delayMs }
+    }
+  }
+
+  trait FalClient -> FalCall [optimistic] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      FAL_RUN -> idle
+        (emit FAL_DISPATCH {
+          job: (json/stringify {
+            tag: @payload.tag,
+            model: @payload.model,
+            body: (json/stringify (object/filter @payload.input (fn (k v) (!= @v null)))),
+            attempt: 0
+          })
+        })
+
+      FAL_DISPATCH -> idle
+        (let ((j (default (json/parse @payload.job FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_SEND {
+            key: @payload.job,
+            method: "POST",
+            target: (str/concat "/" @j.model),
+            headers: [{ name: "accept", value: "application/json" }, { name: "content-type", value: "application/json" }],
+            body: (bytes/from-string @j.body),
+            stream: "none",
+            host: @config.host
+          }))
+
+      FAL_DELAY_ELAPSED -> idle
+        (emit FAL_DISPATCH { job: @payload.key })
+
+      FAL_HTTP_FAILED -> idle when (< (object/get (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 }) attempt 0) @config.retries)
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_DELAY_START {
+            key: (json/stringify { tag: @j.tag, model: @j.model, body: @j.body, attempt: (+ @j.attempt 1) }),
+            delayMs: 2000
+          }))
+      FAL_HTTP_FAILED -> idle when (>= (object/get (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 }) attempt 0) @config.retries)
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_FAILED { tag: @j.tag, model: @j.model, status: 0, message: (str/concat "fal request failed: " @payload.error) }))
+
+      FAL_HTTP_OK -> idle when (and (>= @payload.status 500) (< (object/get (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 }) attempt 0) @config.retries))
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_DELAY_START {
+            key: (json/stringify { tag: @j.tag, model: @j.model, body: @j.body, attempt: (+ @j.attempt 1) }),
+            delayMs: 2000
+          }))
+      FAL_HTTP_OK -> idle when (and (!= @payload.status 200) (not (and (>= @payload.status 500) (< (object/get (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 }) attempt 0) @config.retries))))
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_FAILED { tag: @j.tag, model: @j.model, status: @payload.status, message: @payload.body }))
+      FAL_HTTP_OK -> idle when (and (= @payload.status 200) (= (json/parse @payload.body FalReply) null))
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
+          (emit FAL_FAILED { tag: @j.tag, model: @j.model, status: 200, message: (str/concat "fal returned a body that is not a JSON object: " @payload.body) }))
+      FAL_HTTP_OK -> idle when (and (= @payload.status 200) (!= (json/parse @payload.body FalReply) null))
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })) (r (json/parse @payload.body FalReply)))
+          (emit FAL_DONE {
+            tag: @j.tag,
+            model: @j.model,
+            files: (array/map
+              (array/filter [{ key: "model_mesh", f: (object/get @r model_mesh null) }, { key: "model_glb", f: (object/get @r model_glb null) }, { key: "texture", f: (object/get @r texture null) }, { key: "thumbnail", f: (object/get @r thumbnail null) }, { key: "material_mtl", f: (object/get @r material_mtl null) }] (fn (e) (!= @e.f null)))
+              (fn (e) (let ((g (default @e.f { url: "" }))) { key: @e.key, url: @g.url, contentType: (default @g.content_type ""), fileName: (default @g.file_name ""), size: (default @g.file_size 0) }))),
+            raw: @payload.body
+          }))
+    }
+
+    emits {
+      FAL_DONE -> external {
+        tag : string!
+        model : string!
+        files : [FalFile]!
+        raw : string!
+      }
+        @description "The generation finished: every top-level output field that is a file object (for example model_mesh, model_glb, texture, thumbnail) as key, url, content type, file name and size, plus the response body text."
+        @synonyms "fal result, generation done, model output"
+        @tier "primary"
+      FAL_FAILED -> external {
+        tag : string!
+        model : string!
+        status : number!
+        message : string!
+      }
+        @description "The call produced no output: a non-200 reply with its body (a locked or exhausted account is one, never retried), a body that is not JSON, or a transport failure or timeout after the retries (status 0)."
+        @synonyms "fal error, generation failed, fal request failed"
+        @tier "primary"
+      FAL_SEND {
+        key : string!
+        method : string!
+        target : string!
+        headers : [HttpHeader]!
+        body : bytes!
+        stream : string!
+        host : string
+      }
+        @description "Internal: the request, for the HTTP client."
+        @tier "secondary"
+      FAL_DISPATCH {
+        job : string!
+      }
+        @description "Internal: one attempt to send the job."
+        @tier "secondary"
+      FAL_DELAY_START {
+        key : string!
+        delayMs : number!
+      }
+        @description "Internal: wait before the next attempt; the key is the job."
+        @tier "secondary"
+    }
+
+    listens {
+      FAL_RUN -> input {
+        tag : string!
+        model : string!
+        input : FalInput!
+      }
+        @description "Run a fal.ai model: the caller's tag, the model id (for example fal-ai/hunyuan3d-v21), and its typed input; null fields are not sent."
+        @synonyms "call fal, run model, generate with fal, fal.ai request"
+      FAL_HTTP_OK { status : number!  headers : Map string string  body : string!  key : string! }
+      FAL_HTTP_FAILED { error : string!  kind : string!  key : string! }
+      FAL_DELAY_ELAPSED { key : string!  waitedMs : number! }
+      FalHttp.HTTP_REPLIED -> FAL_HTTP_OK with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
+      FalHttp.HTTP_FAILED -> FAL_HTTP_FAILED with { error: ?error, kind: ?kind, key: ?key }
+      FalTimeout.TIMED_OUT -> FAL_HTTP_FAILED with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
+      FalDelay.ELAPSED -> FAL_DELAY_ELAPSED with { key: ?key, waitedMs: ?waitedMs }
+    }
+
+    config {
+      host : string = "fal.run"
+        @label "fal host"
+        @description "The synchronous fal endpoint host; it must be granted in net."
+        @synonyms "fal origin, api host"
+        @tier "infra"
+      retries : number = 1
+        @label "Retries"
+        @description "Extra attempts after a fetch failure, timeout or 5xx; a 4xx is never retried."
+        @synonyms "retry count, attempts"
+        @tier "infra"
+    }
+  }
+
+  page boot as FalPage -> FalClient, FalHttp, FalHttpFrame, FalTimeout, FalDelay
+}

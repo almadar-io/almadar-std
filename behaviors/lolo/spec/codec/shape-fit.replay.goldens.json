@@ -1,0 +1,315 @@
+{
+ "atom": "codec/atoms/std-shape-fit.lolo",
+ "trait": "ShapeFit",
+ "note": "The quality gate: SHAPE_FIT_DONE carries reached, true when the silhouette overlap and the colour agreement are both at least the minimums the request carried.",
+ "cases": [
+  {
+   "id": "both scores at the minimum: reached",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FINISHED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "tag": "v",
+      "score": [
+       100,
+       98,
+       97
+      ],
+      "minIou": 0.95,
+      "minAgree": 0.95,
+      "s": 2,
+      "fx": 1,
+      "fy": 3,
+      "scene": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SHAPE_FIT_DONE",
+        "payload": {
+         "tag": "v",
+         "scene": [],
+         "s": 2,
+         "fx": 1,
+         "fy": 3,
+         "iou": 0.98,
+         "agree": 0.97,
+         "reached": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "overlap below the minimum: not reached",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FINISHED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "tag": "v",
+      "score": [
+       100,
+       90,
+       97
+      ],
+      "minIou": 0.95,
+      "minAgree": 0.95,
+      "s": 2,
+      "fx": 1,
+      "fy": 3,
+      "scene": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SHAPE_FIT_DONE",
+        "payload": {
+         "tag": "v",
+         "scene": [],
+         "s": 2,
+         "fx": 1,
+         "fy": 3,
+         "iou": 0.9,
+         "agree": 0.97,
+         "reached": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "agreement below the minimum: not reached",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FINISHED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "tag": "v",
+      "score": [
+       100,
+       98,
+       90
+      ],
+      "minIou": 0.95,
+      "minAgree": 0.95,
+      "s": 2,
+      "fx": 1,
+      "fy": 3,
+      "scene": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SHAPE_FIT_DONE",
+        "payload": {
+         "tag": "v",
+         "scene": [],
+         "s": 2,
+         "fx": 1,
+         "fy": 3,
+         "iou": 0.98,
+         "agree": 0.9,
+         "reached": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "no minimums in the request: reached",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FINISHED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "tag": "v",
+      "score": [
+       100,
+       10,
+       5
+      ],
+      "minIou": 0,
+      "minAgree": 0,
+      "s": 2,
+      "fx": 1,
+      "fy": 3,
+      "scene": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SHAPE_FIT_DONE",
+        "payload": {
+         "tag": "v",
+         "scene": [],
+         "s": 2,
+         "fx": 1,
+         "fy": 3,
+         "iou": 0.1,
+         "agree": 0.05,
+         "reached": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "tile: the frame is the swatch itself, s = height and the feet below the tile",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FRAMED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "width": 4,
+      "height": 8,
+      "tile": 1,
+      "pts": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       30,
+       31
+      ],
+      "err": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "s": 8,
+       "fx": 0,
+       "fy": 7.52
+      },
+      "emits": [
+       {
+        "event": "SF_FRAMED2",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a figure frame takes its scale from the silhouette height",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SF_FRAMED",
+     "payload": {},
+     "entity": {
+      "id": "r",
+      "width": 4,
+      "height": 8,
+      "tile": 0,
+      "pts": [
+       0,
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10,
+       11,
+       12,
+       13,
+       14,
+       15,
+       16,
+       17,
+       18,
+       19,
+       20,
+       21,
+       22,
+       23,
+       24,
+       25,
+       26,
+       27,
+       28,
+       29,
+       30,
+       31
+      ],
+      "err": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "s": 4.022988505747127,
+       "fx": 1.5,
+       "fy": 7
+      },
+      "emits": [
+       {
+        "event": "SF_FRAMED2",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -146,6 +146,32 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-stamped-record-that-now-fails-the-guard-is-cleared-when-clear-when-guard-fails",
+      "config": { "enabled": true, "rule": "threshold", "guardField": "usedHours", "divisorField": "contractedHours", "guardOp": "gte", "guardValue": 90, "markField": "alerted90At", "clearWhenGuardFails": true },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ScanRecordsLoaded",
+          "payload": { "data": [{ "id": "b1", "usedHours": 20, "contractedHours": 40, "alerted90At": "2026-12-01T00:00:00Z" }] },
+          "expect": { "state": "scanning", "neverEmits": ["ReminderDue"], "effects": [{ "type": "set" }, { "type": "persist", "arg0": "update" }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-stamped-record-is-not-cleared-when-clear-when-guard-fails-is-off",
+      "config": { "enabled": true, "rule": "threshold", "guardField": "usedHours", "divisorField": "contractedHours", "guardOp": "gte", "guardValue": 90, "markField": "alerted90At" },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ScanRecordsLoaded",
+          "payload": { "data": [{ "id": "b1", "usedHours": 20, "contractedHours": 40, "alerted90At": "2026-12-01T00:00:00Z" }] },
+          "expect": { "state": "idle", "neverEmits": ["ReminderDue"] }
+        }
+      ]
     }
   ]
 }

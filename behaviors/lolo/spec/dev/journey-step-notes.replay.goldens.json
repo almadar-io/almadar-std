@@ -1,0 +1,229 @@
+{
+  "atom": "dev/atoms/std-journey-step.lolo",
+  "trait": "JourneyStepNotes",
+  "note": "The notes button floats while closed; opening shows a modal with the persona, moment, badges and notes and hides the button; closing brings the button back.",
+  "cases": [
+    {
+      "id": "a closed step shows the floating notes button with its label",
+      "config": {
+        "notesLabel": "Read the notes"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "rendered": [
+              {
+                "slot": "floating",
+                "props": {
+                  "type": "floating-action-button",
+                  "label": "Read the notes",
+                  "action": "SHOW_NOTES",
+                  "position": "bottom-left"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening the notes shows the modal with title, moment, badges and notes",
+      "config": {
+        "persona": "Ana the owner",
+        "moment": "After sign-in",
+        "badges": [
+          "R-1",
+          "R-2"
+        ],
+        "notes": [
+          {
+            "heading": "Why",
+            "text": "She needs the list."
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "SHOW_NOTES",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "modal",
+                "props": {
+                  "type": "modal",
+                  "isOpen": true,
+                  "title": "Ana the owner",
+                  "closeEvent": "CLOSE",
+                  "children.0.children.0.content": "After sign-in",
+                  "children.0.children.1.children.0.label": "R-1",
+                  "children.0.children.1.children.1.label": "R-2",
+                  "children.0.children.2.children.0.children.0.content": "Why",
+                  "children.0.children.2.children.0.children.1.content": "She needs the list."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening the notes shows them in a window",
+      "steps": [
+        {
+          "from": "closed",
+          "event": "SHOW_NOTES",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "rendered": [
+              {
+                "slot": "modal",
+                "props": {
+                  "type": "modal",
+                  "isOpen": true,
+                  "closeEvent": "CLOSE"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "closing the notes goes back to closed and brings the button back",
+      "config": {
+        "notesLabel": "Read the notes"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "CLOSE",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "rendered": [
+              {
+                "slot": "floating",
+                "props": {
+                  "label": "Read the notes",
+                  "action": "SHOW_NOTES"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting over while open closes the notes and brings the button back",
+      "config": {
+        "notesLabel": "Read the notes"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "rendered": [
+              {
+                "slot": "floating",
+                "props": {
+                  "label": "Read the notes"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL opening notes that are already open draws nothing",
+      "steps": [
+        {
+          "from": "open",
+          "event": "SHOW_NOTES",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL closing notes that are not open does nothing",
+      "steps": [
+        {
+          "from": "closed",
+          "event": "CLOSE",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": false,
+            "state": "closed",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

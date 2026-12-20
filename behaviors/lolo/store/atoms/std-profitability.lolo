@@ -1,10 +1,10 @@
 app std-profitability [
   version: "1.0.0",
-  description: "std-profitability — profit and loss over the caller's own records: revenue rows (an amount, optionally only those whose status field holds the paid value), labour rows (hours at an internal cost rate, optionally billable hours at a bill rate) and, optionally, other-cost rows (an amount). COMPUTE_PROFITABILITY { key, scope, periodStart, periodEnd } reads the three entities the knobs name, keeps the rows whose scope field equals `scope` (blank = every row) and whose date falls in the period (blank bound = open), groups them by each entity's group field (blank = one total group) and answers PROFITABILITY_COMPUTED { key, rows, total }, every row and the total carrying revenue, laborCost, otherCost, profit, marginPercent, workedHours, billableHours, standardValue, realizationRate and utilization. marginPercent is profit over revenue, rounded; a group with cost and no revenue is -100, with neither 0. realizationRate is revenue over the billable hours' value at rate, utilization billable over worked hours (0 when the divisor is 0). A read over maxRows answers PROFITABILITY_FAILED naming the entity and the cap instead of computing over part of the rows; a read failure answers PROFITABILITY_FAILED with the store's message. A request while one is in flight answers PROFITABILITY_FAILED { code: busy }; route the request `per` its key to run several at once."
+  description: "std-profitability — profit and loss over the caller's own records: revenue rows (an amount, optionally only those whose status field holds the paid value), labour rows (hours at an internal cost rate, optionally billable hours at a bill rate) and, optionally, other-cost rows (an amount). COMPUTE_PROFITABILITY { key, scope, periodStart, periodEnd } reads the three entities the knobs name, keeps the rows whose scope field equals `scope` (blank = every row) and whose date falls in the period (blank bound = open), groups them by each entity's group field (blank = one total group) and answers PROFITABILITY_COMPUTED { key, rows, total }, every row and the total carrying revenue, laborCost, otherCost, profit, marginPercent, workedHours, billableHours, standardValue, realizationRate and utilization. marginPercent is profit over revenue, rounded, and null when revenue is 0 (a margin over no revenue is undefined). realizationRate is revenue over the billable hours' value at rate, utilization billable over worked hours (0 when the divisor is 0). A read over maxRows answers PROFITABILITY_FAILED naming the entity and the cap instead of computing over part of the rows; a read failure answers PROFITABILITY_FAILED with the store's message. A request while one is in flight answers PROFITABILITY_FAILED { code: busy }; route the request `per` its key to run several at once."
 ]
 type ProfitCostGroup = { group : string!, amount : number! }
 type ProfitCostWant = { key : string!, scope : string!, periodStart : string!, periodEnd : string! }
-type ProfitRow = { group : string!, revenue : number!, laborCost : number!, otherCost : number!, profit : number!, marginPercent : number!, workedHours : number!, billableHours : number!, standardValue : number!, realizationRate : number!, utilization : number! }
+type ProfitRow = { group : string!, revenue : number!, laborCost : number!, otherCost : number!, profit : number!, marginPercent : number?, workedHours : number!, billableHours : number!, standardValue : number!, realizationRate : number!, utilization : number! }
 
 orbital ProfitabilityOrbital {
   entity ProfitabilityRun [runtime] {
@@ -183,7 +183,7 @@ orbital ProfitabilityOrbital {
               laborCost: @r.laborCost
               otherCost: @r.otherCost
               profit: (- @r.revenue (+ @r.laborCost @r.otherCost))
-              marginPercent: (if (> @r.revenue 0) (math/round (* (/ (- @r.revenue (+ @r.laborCost @r.otherCost)) @r.revenue) 100)) (if (> (+ @r.laborCost @r.otherCost) 0) -100 0))
+              marginPercent: (if (> @r.revenue 0) (math/round (* (/ (- @r.revenue (+ @r.laborCost @r.otherCost)) @r.revenue) 100)) null)
               workedHours: @r.workedHours
               billableHours: @r.billableHours
               standardValue: @r.standardValue
@@ -196,7 +196,7 @@ orbital ProfitabilityOrbital {
               laborCost: (array/sum ?rows "laborCost")
               otherCost: (array/sum ?rows "otherCost")
               profit: (- (array/sum ?rows "revenue") (+ (array/sum ?rows "laborCost") (array/sum ?rows "otherCost")))
-              marginPercent: (if (> (array/sum ?rows "revenue") 0) (math/round (* (/ (- (array/sum ?rows "revenue") (+ (array/sum ?rows "laborCost") (array/sum ?rows "otherCost"))) (array/sum ?rows "revenue")) 100)) (if (> (+ (array/sum ?rows "laborCost") (array/sum ?rows "otherCost")) 0) -100 0))
+              marginPercent: (if (> (array/sum ?rows "revenue") 0) (math/round (* (/ (- (array/sum ?rows "revenue") (+ (array/sum ?rows "laborCost") (array/sum ?rows "otherCost"))) (array/sum ?rows "revenue")) 100)) null)
               workedHours: (array/sum ?rows "workedHours")
               billableHours: (array/sum ?rows "billableHours")
               standardValue: (array/sum ?rows "standardValue")

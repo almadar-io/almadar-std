@@ -335,6 +335,127 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-app-reason-reaches-the-form-as-its-catalog-key",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "",
+            "code": "invalid",
+            "reasonKey": "task.estimateAboveZero"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "code": "invalid",
+                  "reasonKey": "task.estimateAboveZero",
+                  "denied": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-denied-save-is-flagged-as-denied",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "forbidden",
+            "code": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "code": "denied",
+                  "reasonKey": null,
+                  "denied": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-store-failure-carries-its-code-and-no-reason-key",
+      "config": {
+        "awaitSave": true,
+        "mode": "create"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": {
+              "id": "r1",
+              "name": "Draft"
+            },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": {
+            "error": "persist create Task: required field(s) projectId missing",
+            "code": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "MODAL_SCENE",
+                "payload": {
+                  "open": true,
+                  "code": "",
+                  "reasonKey": null,
+                  "denied": false
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

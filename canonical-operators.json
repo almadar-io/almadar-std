@@ -13091,7 +13091,7 @@
           }
         ]
       },
-      "description": "Decompress every gzip member (as gzip -d reads them), through the flate2 crate. An output past maxBytes, corrupt input or a maxBytes that is not a whole number from 0 fails with kind invalid",
+      "description": "Decompress every gzip member (as gzip -d reads them), or with format \"zlib\" one zlib stream (RFC 1950, as a PNG's IDAT chunks carry; crc is its Adler-32). An output past maxBytes, corrupt input or a maxBytes that is not a whole number from 0 fails with kind invalid",
       "module": "gzip",
       "visual": {
         "form": "block"
@@ -13103,7 +13103,7 @@
         {
           "name": "data",
           "type": "bytes",
-          "description": "The gzip bytes"
+          "description": "The gzip or zlib bytes"
         },
         {
           "name": "maxBytes",
@@ -13115,14 +13115,28 @@
           "type": {
             "kind": "object",
             "fields": {
-              "result": "boolean"
+              "result": "boolean",
+              "format": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "gzip"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "zlib"
+                  }
+                ]
+              }
             },
             "optional": [
-              "result"
+              "result",
+              "format"
             ]
           },
           "optional": true,
-          "description": "With result: true, return { ok, data, crc, code }; failures are closed codec codes, never error text"
+          "description": "format: \"gzip\" (default) or \"zlib\"; result: true returns { ok, data, crc, code }, failures are closed codec codes"
         }
       ],
       "examples": [
