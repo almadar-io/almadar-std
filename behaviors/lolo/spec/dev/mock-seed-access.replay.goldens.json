@@ -1031,33 +1031,42 @@
       ]
     },
     {
-      "id": "a-page-seed-for-a-signed-in-viewer-does-not-seed-a-row-under-the-viewers-own-id-because-the-identity-row-was-made-at-sign-in",
+      "id": "control-a-dataset-with-no-signed-in-viewer-seeds-the-identity-rows",
       "steps": [
         {
           "event": "INIT",
           "payload": {},
-          "expect": {}
-        },
-        {
-          "event": "SEED_PAGE",
-          "payload": {
-            "page": "Home",
-            "route": "/home",
-            "traits": [
-              "T"
-            ],
-            "entities": [
-              "EmployeeSelf"
+          "expect": {
+            "emits": [
+              {
+                "event": "CORPUS_ASK",
+                "payload": {}
+              },
+              {
+                "event": "CORPUS_IS",
+                "payload": {}
+              }
             ]
-          },
-          "expect": {},
-          "identity": {
-            "id": "v1",
-            "role": "owner"
           }
         },
         {
-          "event": "PAGE_SELF_READ",
+          "event": "DATASET_START",
+          "payload": {
+            "source": "program.lolo",
+            "count": 6,
+            "seed": 42,
+            "nowMs": "2026-06-01T00:00:00.000Z",
+            "viewerId": ""
+          },
+          "expect": {}
+        },
+        {
+          "event": "DS_OWNS_ENV",
+          "payload": {},
+          "expect": {}
+        },
+        {
+          "event": "DS_PROGRAM_READ",
           "payload": {
             "value": {
               "name": "App",
@@ -1087,7 +1096,20 @@
               ]
             }
           },
-          "expect": {}
+          "expect": {
+            "emits": [
+              {
+                "event": "DS_WRITE_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "DATASET_DONE",
+              "DATASET_FAILED"
+            ]
+          }
         },
         {
           "event": "DS_WRITE_CHUNK",
@@ -1163,249 +1185,6 @@
                 "event": "DATASET_DONE",
                 "payload": {
                   "stores": {
-                    "fixtureviewers": [
-                      {
-                        "id": "FixtureViewer Id 1"
-                      },
-                      {
-                        "id": "FixtureViewer Id 2"
-                      },
-                      {
-                        "id": "FixtureViewer Id 3"
-                      },
-                      {
-                        "id": "FixtureViewer Id 4"
-                      },
-                      {
-                        "id": "FixtureViewer Id 5"
-                      },
-                      {
-                        "id": "FixtureViewer Id 6"
-                      }
-                    ],
-                    "employeeselves": [
-                      {
-                        "id": "EmployeeSelf Id 1"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 2"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 3"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 4"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 5"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 6"
-                      }
-                    ],
-                    "employeeself": [
-                      {
-                        "id": "EmployeeSelf Id 1"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 2"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 3"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 4"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 5"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 6"
-                      }
-                    ]
-                  },
-                  "journal": {
-                    "viewerId": "v1",
-                    "stamped": [],
-                    "deferred": []
-                  },
-                  "defaultPersona": ""
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control-a-page-seed-with-no-signed-in-viewer-seeds-the-identity-rows-as-before",
-      "steps": [
-        {
-          "event": "INIT",
-          "payload": {},
-          "expect": {}
-        },
-        {
-          "event": "SEED_PAGE",
-          "payload": {
-            "page": "Home",
-            "route": "/home",
-            "traits": [
-              "T"
-            ],
-            "entities": [
-              "EmployeeSelf"
-            ]
-          },
-          "expect": {}
-        },
-        {
-          "event": "PAGE_SELF_READ",
-          "payload": {
-            "value": {
-              "name": "App",
-              "orbitals": [
-                {
-                  "name": "EmployeeSelfOrbital",
-                  "entity": {
-                    "name": "EmployeeSelf",
-                    "persistence": "persistent",
-                    "fields": [
-                      {
-                        "name": "id",
-                        "type": "string",
-                        "required": true
-                      }
-                    ],
-                    "identity": true,
-                    "read_policy": [
-                      "=",
-                      "@entity.id",
-                      "@user.id"
-                    ]
-                  },
-                  "traits": [],
-                  "pages": []
-                }
-              ]
-            }
-          },
-          "expect": {}
-        },
-        {
-          "event": "DS_WRITE_CHUNK",
-          "payload": {
-            "ops": [
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 1"
-                }
-              ],
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 2"
-                }
-              ],
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 3"
-                }
-              ],
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 4"
-                }
-              ],
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 5"
-                }
-              ],
-              [
-                "create",
-                "EmployeeSelf",
-                {
-                  "id": "EmployeeSelf Id 6"
-                }
-              ]
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "DS_CHUNK_WRITTEN"
-              }
-            ]
-          }
-        },
-        {
-          "event": "DS_CHUNK_DONE",
-          "payload": {
-            "key": "mock-seed-write",
-            "value": {
-              "emittedEvents": [
-                {
-                  "event": "DS_CHUNK_WRITTEN"
-                }
-              ]
-            }
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "DATASET_DONE",
-                "payload": {
-                  "stores": {
-                    "fixtureviewers": [
-                      {
-                        "id": "FixtureViewer Id 1"
-                      },
-                      {
-                        "id": "FixtureViewer Id 2"
-                      },
-                      {
-                        "id": "FixtureViewer Id 3"
-                      },
-                      {
-                        "id": "FixtureViewer Id 4"
-                      },
-                      {
-                        "id": "FixtureViewer Id 5"
-                      },
-                      {
-                        "id": "FixtureViewer Id 6"
-                      }
-                    ],
-                    "employeeselves": [
-                      {
-                        "id": "EmployeeSelf Id 1"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 2"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 3"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 4"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 5"
-                      },
-                      {
-                        "id": "EmployeeSelf Id 6"
-                      }
-                    ],
                     "employeeself": [
                       {
                         "id": "EmployeeSelf Id 1"

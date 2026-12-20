@@ -9,7 +9,7 @@ app std-guest-session [
 ;; @capabilities "run a program chosen at run time as a live guest, paint it, forward its controls, close it"
 
 uses Spec from "almadar-std/behavior-stage"
-uses Marks from "std/behaviors/std-mock-seed-marks"
+uses Info from "std/behaviors/std-dev-persona-info"
 uses Seed from "std/behaviors/std-mock-seed"
 uses Kernel from "std/behaviors/std-kernel-dispatch"
 
@@ -159,9 +159,9 @@ orbital GuestSessionOrbital {
     guestComposed : GuestProgram? @description "The composed mock guest (program + personas) the latest compose answered, kept so the next open of the same program reuses it; one slot, replaced by the next different program."
     guestComposedKey : string @description "The guestOpenKey guestComposed was composed for." = ""
     guestComposedRows : [GuestPlannedRows]? @description "The rows planned once for guestComposed, kept with it so the next open of the same program reuses them." = null
-    guestPersonaTrait : string @description "The guest's trait that lists personas and signs its session in as one (std-mock-seed-marks personaTrait); persona asks name it, since it may sit on a page the guest has not mounted." = ""
-    guestDefaultRole : string @description "The role the open guest is signed in as when it opens: the first declared value of its [identity] entity's role field (std-mock-seed-marks defaultRole); empty without one." = ""
-    guestIdentityEntity : string @description "The open guest's [identity] entity (std-mock-seed-marks identityEntity), seeded on its own before the first persona ask of a mock guest, so its default persona exists before any page that needs a signed-in viewer opens; empty without one." = ""
+    guestPersonaTrait : string @description "The guest's trait that lists personas and signs its session in as one (std-dev-persona-info personaTrait); persona asks name it, since it may sit on a page the guest has not mounted." = ""
+    guestDefaultRole : string @description "The role the open guest is signed in as when it opens: the first declared value of its [identity] entity's role field (std-dev-persona-info defaultRole); empty without one." = ""
+    guestIdentityEntity : string @description "The open guest's [identity] entity (std-dev-persona-info identityEntity), seeded on its own before the first persona ask of a mock guest, so its default persona exists before any page that needs a signed-in viewer opens; empty without one." = ""
     guestPersona : string @description "The persona the guest's session was last signed in as by a pick: an identity row id; empty until one is picked." = ""
     guestPersonas : [GuestPersonaOption] @description "The personas the guest's std-dev-personas listed, shown by the stage as its picker." = []
     guestPaintSeq : number @description "How many paints the session has handed on, so the stage keeps the newest when concurrent answers fold out of order (EXEC-CONC-8)." = 0
@@ -222,9 +222,9 @@ orbital GuestSessionOrbital {
     guestRevealed : [GuestRevealed] @description "The values the viewer revealed, held by the stage until the sidebar closes or the guest changes." = []
   }
 
-  trait GuestMarks = Marks.traits.MarksCheck {
+  trait GuestPersonas = Info.traits.PersonaInfo {
     listens {
-      GuestSession.GUEST_SEED_ASK -> MARKS_CHECK
+      GuestSession.GUEST_PERSONA_INFO_ASK -> PERSONA_INFO
     }
   }
 
@@ -363,7 +363,7 @@ orbital GuestSessionOrbital {
       ;; the seed is resolved only while a mock guest opens; an answer that lands here is dropped, never carried
       GUEST_PLANNED -> idle
       GUEST_PLAN_FAILED -> idle
-      GUEST_SEED_MARKED -> idle
+      GUEST_PERSONA_INFO_READ -> idle
       GUEST_PERSONAS_RESOLVED -> idle
       GUEST_COMPOSED -> idle
       GUEST_LIVE_DIR_READY -> idle
@@ -496,19 +496,19 @@ orbital GuestSessionOrbital {
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
       GUEST_PREPARE -> opening when (and (= @entity.guestKernelRefusal "") (or (= @entity.guestKernel "native") (!= @entity.guestKernelClient null)) (= @entity.guestIntegrations "mock"))
-        (emit GUEST_SEED_ASK { program: @entity.guestProgram })
-      GUEST_SEED_MARKED -> opening when (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))
+        (emit GUEST_PERSONA_INFO_ASK { program: @entity.guestProgram })
+      GUEST_PERSONA_INFO_READ -> opening when (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
         (set @entity.guestProgram null)
         (emit GUEST_COMPOSED { value: @entity.guestComposed })
-      GUEST_SEED_MARKED -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (!= @payload.personasCollection ""))
+      GUEST_PERSONA_INFO_READ -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (!= @payload.personasCollection ""))
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
         (behavior/resolve (behavior/apply { behavior: "std/behaviors/std-dev-personas", orbital: "DevPersonasOrbital" } { entity: "DevPersona", persistence: "persistent", collection: @payload.personasCollection, traits: { DevPersonas: { config: { autoSignIn: @payload.personasSignIn } } } }) {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
-      GUEST_SEED_MARKED -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (= @payload.personasCollection ""))
+      GUEST_PERSONA_INFO_READ -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (= @payload.personasCollection ""))
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
@@ -660,7 +660,7 @@ orbital GuestSessionOrbital {
       GUEST_PREPARE -> live
       GUEST_PLANNED -> live
       GUEST_PLAN_FAILED -> live
-      GUEST_SEED_MARKED -> live
+      GUEST_PERSONA_INFO_READ -> live
       GUEST_PERSONAS_RESOLVED -> live
       GUEST_COMPOSED -> live
       GUEST_LIVE_DIR_READY -> live
@@ -1360,7 +1360,7 @@ orbital GuestSessionOrbital {
         error : string!
       }
       GUEST_PREPARE { }
-      GUEST_SEED_ASK {
+      GUEST_PERSONA_INFO_ASK {
         program : GuestProgram?
       }
       GUEST_PERSONAS_ASK { }
@@ -1466,22 +1466,20 @@ orbital GuestSessionOrbital {
         integrations : "mock" | "live"!
       }
         @description "The composer chose how the next guest reaches real services; the guest already open is not reopened."
-      GuestMarks.MARKS_CHECKED -> GUEST_SEED_MARKED
+      GuestPersonas.PERSONA_INFO_READ -> GUEST_PERSONA_INFO_READ
       GuestKernel.KERNEL_OPENED -> GUEST_KERNEL_OPENED
       GuestKernel.KERNEL_DISPATCHED -> GUEST_KERNEL_RAN
       GuestKernel.KERNEL_FAILED -> GUEST_KERNEL_FAILURE
       GUEST_KERNEL_OPENED { }
       GUEST_KERNEL_RAN { refused : string!, rendered : [GuestPaint]!, outcomes : [GuestMove]! }
       GUEST_KERNEL_FAILURE { error : string! }
-      GUEST_SEED_MARKED {
-        marked : boolean!
+      GUEST_PERSONA_INFO_READ {
         personas : string!
         personasCollection : string!
         personasSignIn : string!
         defaultRole : string!
         identityEntity : string!
         personaTrait : string!
-        seedTrait : string!
       }
       GuestStage.GUEST_INTEGRATIONS_PICK -> GUEST_INTEGRATIONS_PICK
       GuestStage.GUEST_KERNEL_PICK -> GUEST_KERNEL_PICK
@@ -2447,6 +2445,6 @@ orbital GuestSessionOrbital {
     }
   }
 
-  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestMarks, GuestKernel, GuestKernelSettler, GuestStage, GuestLocal
+  page "/" as GuestSessionPage -> GuestSession, GuestOpener, GuestPersonas, GuestKernel, GuestKernelSettler, GuestStage, GuestLocal
   page boot as GuestPlanBoot -> GuestPlan, GuestPlanStream
 }

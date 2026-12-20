@@ -9,6 +9,9 @@ type HandoffPage = { protocol : string }
 type HandoffOrbital = { name : string!, pages : [HandoffPage] }
 type HandoffProgram = { name : string, orbitals : [HandoffOrbital] }
 type HandoffGenerated = { webClient : string? }
+type HandoffJson = string | number | boolean | [HandoffJson?] | Map string HandoffJson?
+type HandoffRows = { entity : string!, rows : [Map string HandoffJson?]! }
+type HandoffSkip = { entity : string!, reason : string! }
 type GenerateOptions = { path : string!, output : string!, shell : string!, mode : string, webClient : boolean, source : string }
 
 orbital ServeHandoffOrbital {
@@ -27,6 +30,8 @@ orbital ServeHandoffOrbital {
     serveKey : string @description "The client folder under ~/.almadar/serve (the source path with / as _, plus .web)." = ""
     serveDir : string = ""
     clean : boolean = false
+    seed : boolean @description "--seed: the composed program's mock dataset is planned and rides the hand-off." = false
+    rows : [HandoffRows]? @description "The planned mock dataset the hand-off carries, per entity; null without --seed." = null
     nowMs : number = 0
     stale : [string] @description "The prepared client folders under ~/.almadar/serve that the sweep still has to judge." = []
     sweepCursor : number = 0
@@ -51,6 +56,7 @@ orbital ServeHandoffOrbital {
         (set @entity.serveKey @payload.serveKey)
         (set @entity.serveDir @payload.serveDir)
         (set @entity.clean (default @payload.clean false))
+        (set @entity.seed (default @payload.seed false))
         (program/compose [@payload.program] { appName: @payload.appName } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient @payload.prepare)
         (set @entity.path @payload.path)
@@ -62,6 +68,7 @@ orbital ServeHandoffOrbital {
         (set @entity.serveKey @payload.serveKey)
         (set @entity.serveDir @payload.serveDir)
         (set @entity.clean (default @payload.clean false))
+        (set @entity.seed (default @payload.seed false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: { env: "HOME" }, glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient (not @payload.prepare))
         (set @entity.path @payload.path)
@@ -71,11 +78,13 @@ orbital ServeHandoffOrbital {
         (set @entity.rel @payload.rel)
         (set @entity.appName @payload.appName)
         (set @entity.clean (default @payload.clean false))
+        (set @entity.seed (default @payload.seed false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: "cwd", glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (not @payload.hasClient)
         (set @entity.path @payload.path)
         (set @entity.prepare false)
         (set @entity.clean (default @payload.clean false))
+        (set @entity.seed (default @payload.seed false))
         (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: {} } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
     }
 
@@ -83,8 +92,21 @@ orbital ServeHandoffOrbital {
       INIT -> composing
       SERVE_COMPOSE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
-      SERVE_COMPOSED -> sweeping
+      SERVE_COMPOSED -> planning when @entity.seed
         (set @entity.composed @payload.value)
+        (emit SERVE_PLAN { program: @payload.value, nowMs: (time/now) })
+      SERVE_COMPOSED -> sweeping when (not @entity.seed)
+        (set @entity.composed @payload.value)
+        (set @entity.nowMs (time/epoch-ms @now))
+        (os/pid { key: "selfPid" emit: { success: SERVE_PID_READ, failure: SERVE_SWEEP_DONE } })
+    }
+
+    state planning {
+      INIT -> planning
+      SERVE_PLAN_FAILED -> idle
+        (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: mock data could not be planned: " (default @payload.error "")) })
+      SERVE_PLANNED -> sweeping
+        (set @entity.rows @payload.rows)
         (set @entity.nowMs (time/epoch-ms @now))
         (os/pid { key: "selfPid" emit: { success: SERVE_PID_READ, failure: SERVE_SWEEP_DONE } })
     }
@@ -133,7 +155,7 @@ orbital ServeHandoffOrbital {
         (set @entity.sweepCursor (+ @entity.sweepCursor 1))
         (emit SERVE_SWEEP_NEXT { })
       SERVE_SWEEP_DONE -> idle when (not @entity.prepare)
-        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @entity.composed), headers: { "orb-run": "server", "orb-app": @entity.path } })
+        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }) })
       SERVE_SWEEP_DONE -> preparing when @entity.prepare
         (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey) } true { key: "prepDir" emit: { success: SERVE_PREP_DIR, failure: SERVE_PREP_FAILED } })
     }
@@ -176,7 +198,7 @@ orbital ServeHandoffOrbital {
       SERVE_CLIENT_BUILT -> preparing
         (emit SERVE_CLIENT_READY { })
       SERVE_CLIENT_READY -> idle
-        (emit SERVE_ANSWERED { status: 200, body: (json/stringify @entity.composed), headers: { "orb-run": "server", "orb-app": @entity.path } })
+        (emit SERVE_ANSWERED { status: 200, body: (if (= @entity.rows null) (json/stringify @entity.composed) (json/stringify { program: (json/stringify @entity.composed), rows: @entity.rows })), headers: (if (= @entity.rows null) { "orb-run": "server", "orb-app": @entity.path } { "orb-run": "server", "orb-app": @entity.path, "orb-rows": "body" }) })
     }
 
     config {
@@ -193,6 +215,9 @@ orbital ServeHandoffOrbital {
         headers : Map string string
       }
         @description "The hand-off the bootloader acts on, or the refusal."
+        @tier "internal"
+      SERVE_PLAN -> internal { program : behavior?, nowMs : instant! }
+        @description "Ask std-mock-seed to plan the composed program's whole mock dataset (only with --seed); the rows ride the hand-off."
         @tier "internal"
       SERVE_COMPOSED {
         value : behavior
@@ -317,6 +342,10 @@ orbital ServeHandoffOrbital {
     listens {
       SERVE_CLIENT_BUILT { value : HandoffGenerated! }
         @description "std-orb-theme-sheet's THEME_SHEET_GENERATED: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
+      SERVE_PLANNED { rows : [HandoffRows]!  skipped : [HandoffSkip]! }
+        @description "std-mock-seed's DATASET_PLANNED: the composed program's mock dataset, planned once."
+      SERVE_PLAN_FAILED { error : string }
+        @description "std-mock-seed's DATASET_FAILED: the dataset could not be planned."
       SERVE_GENERATE_FAILED { error : string! }
         @description "std-orb-theme-sheet's THEME_SHEET_REFUSED: the client-mode compile of the composed program failed."
       SERVE_DECLARED_READY {
@@ -334,6 +363,7 @@ orbital ServeHandoffOrbital {
         cwd : string!
         source : string!
         clean : boolean
+        seed : boolean
       }
         @description "The app declares its own http endpoint: composed alone, with the serve options set on that orbital; prepare builds its home-anchored client first."
       SERVE_COMPOSE_READY {
@@ -350,6 +380,7 @@ orbital ServeHandoffOrbital {
         serveKey : string!
         serveDir : string!
         clean : boolean
+        seed : boolean
       }
         @description "The resolved server, ready to compose with the app."
     }

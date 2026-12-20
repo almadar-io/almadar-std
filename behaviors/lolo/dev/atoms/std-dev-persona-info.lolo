@@ -1,0 +1,71 @@
+app std-dev-persona-info [
+  version: "1.0.0",
+  description: "std-dev-persona-info — the one answer to which dev personas a program can sign in. PERSONA_INFO { program } answers PERSONA_INFO_READ: the first declared value of the `[identity]` entity's role field (`defaultRole`, empty without one), the identity entity's name (`identityEntity`), the trait that signs a session in as a persona (`personaTrait`: the program's own trait that handles PERSONA_ACT_AS, else the composed DevPersonas, else empty), and `personas`, the .lolo text (a `uses` and `orbital DevLogin`, no app header) that composes std-dev-personas onto the identity entity, empty when the program has no identity entity or a trait of it already handles PERSONA_ACT_AS. `personasCollection` and `personasSignIn` are the two facts that text is built from, for a host that composes the resolved std-dev-personas itself. orb serve asks it only with --seed, and the catalog guest session asks it for its signed-in viewer.",
+  egress: []
+]
+;; @capabilities "dev personas composition text for the identity entity, default role, identity entity name, persona sign-in trait"
+
+type PersonaField = { name : string, values : [string]? }
+type PersonaEntity = { name : string?, collection : string, identity : boolean?, fields : [PersonaField]? }
+type PersonaTransition = { event : string }
+type PersonaMachine = { transitions : [PersonaTransition] }
+type PersonaTrait = { name : string?, stateMachine : PersonaMachine? }
+type PersonaOrbital = { entity : PersonaEntity?, auxiliaryEntities : [PersonaEntity], traits : [PersonaTrait]? }
+type PersonaProgram = { orbitals : [PersonaOrbital] }
+
+orbital DevPersonaInfoOrbital {
+  entity PersonaInfoRun [runtime] {
+    id : string!
+  }
+
+  trait PersonaInfo -> PersonaInfoRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+
+      PERSONA_INFO -> ready
+        (let ((p (as @payload.program PersonaProgram)))
+          (let ((orbitals (object/get (default @p { orbitals: [] }) "orbitals" [])))
+            (let ((identity (array/find (array/map @orbitals (fn o (object/get @o "entity" null))) (fn e (and (!= @e null) (= (object/get @e "identity" false) true))))))
+              (let ((handled (array/some @orbitals (fn o (array/some (object/get @o "traits" []) (fn t (array/some (object/get (object/get @t "stateMachine" {}) "transitions" []) (fn x (= (object/get @x "event" "") "PERSONA_ACT_AS"))))))))
+                    (handler (object/get (default (array/find (array/flatten (array/map @orbitals (fn o (object/get @o "traits" [])))) (fn t (array/some (object/get (object/get @t "stateMachine" {}) "transitions" []) (fn x (= (object/get @x "event" "") "PERSONA_ACT_AS"))))) { name: "" }) "name" ""))
+                    (found (object/get (default @identity {}) "collection" ""))
+                    (roles (object/get (default (array/find (object/get (default @identity {}) "fields" []) (fn f (= (object/get @f "name" "") "role"))) {}) "values" [])))
+                (let ((collection (if (or (= @identity null) @handled) "" @found))
+                      (spec (default (array/first @roles) "")))
+                  (emit PERSONA_INFO_READ {
+                    personasCollection: @collection,
+                    personasSignIn: (if (= @collection "") "" @spec),
+                    defaultRole: (if (= @identity null) "" @spec),
+                    identityEntity: (if (= @identity null) "" (object/get @identity "name" "")),
+                    personaTrait: (if @handled @handler (if (= @collection "") "" "DevPersonas")),
+                    personas: (if (= @collection "") "" (str/concat "uses Personas from \"std/behaviors/std-dev-personas\"\norbital DevLogin = Personas.orbitals.DevPersonasOrbital {\n  entity DevPersona [persistent: " @collection "]\n  traits { DevPersonas { config { autoSignIn: " (json/stringify @spec) " } } }\n}\n"))
+                  }))))))
+    }
+
+    emits {
+      PERSONA_INFO_READ -> external {
+        personas : string!
+        personasCollection : string!
+        personasSignIn : string!
+        defaultRole : string!
+        identityEntity : string!
+        personaTrait : string!
+      }
+        @description "The first declared value of the program's [identity] entity's role field (`defaultRole`, the role a catalog guest is signed in as by default, empty without one), the name of its [identity] entity (`identityEntity`, empty without one), the trait that signs a session in as a persona (`personaTrait`: the program's own trait that handles PERSONA_ACT_AS, else the composed DevPersonas, else empty), and the .lolo text that composes std-dev-personas onto the program's [identity] entity (its `uses` and `orbital DevLogin`, no app header): linked to a DevPersona entity over the identity entity's collection, signing the session in as the first declared value of the identity entity's role field (an ALMADAR_PERSONA spec: an identity row id, else a role). Empty when the program declares no identity entity or a trait of it already handles PERSONA_ACT_AS. personasCollection and personasSignIn are the two facts the text is built from, empty with it, for a host that composes the resolved std-dev-personas itself instead of reading text."
+        @synonyms "dev personas for a program, identity entity personas"
+        @tier "primary"
+    }
+
+    listens {
+      PERSONA_INFO -> input {
+        program : PersonaProgram?
+      }
+        @description "Ask which dev personas this program can sign in."
+        @synonyms "personas of a program, identity entity of a program"
+    }
+  }
+
+  page boot as DevPersonaInfoStart -> PersonaInfo
+}
