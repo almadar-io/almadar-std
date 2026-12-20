@@ -413,7 +413,7 @@ orbital KernelDispatchOrbital {
                                  (if (and (!= @a.owner "program") (not (array/some @tbl (fn p (= @p.id @a.owner)))))
                                    [{ create: (if (str/startsWith @a.owner "session:") { kind: "session", key: (str/join (array/drop (str/split @a.owner ":") 1) ":"), guest: @entity.guest } { kind: "row", key: @a.owner, guest: @entity.guest }) }]
                                    [])
-                                 [{ post: { id: @a.owner, trait: @f.trait, message: { event: @f.event, payload: @msg }, guest: @entity.guest } }])
+                                 [{ post: { id: @a.owner, trait: @f.trait, message: { event: (if (= @f.event "") "completion" @f.event), payload: @msg }, guest: @entity.guest } }])
                     { emit: { success: KERNEL_POSTED, failure: KERNEL_POST_FAILED } }))
                 (emit KERNEL_QUEUED { owner: @a.owner, kind: "completion", seq: @entity.mailSeq, key: ?key })
                 (set @entity.mailSeq (+ @entity.mailSeq 1)))
