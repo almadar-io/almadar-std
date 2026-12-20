@@ -10,8 +10,8 @@ uses Spec from "almadar-std/lint-external-emit-payload"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type XepSource = { kind : string, trait : string, orbital : string }
-type XepListen = { event : string, triggers : string, source : XepSource }
-type XepField = { required : boolean }
+type XepListen = { event : string, triggers : string, source : XepSource, payloadMapping : Map string boolean }
+type XepField = { name : string, required : boolean }
 type XepEvent = { key : string, payloadSchema : [XepField] }
 type XepEmit = { event : string, scope : string, payloadSchema : [XepField] }
 type XepMachine = { events : [XepEvent] }
@@ -56,7 +56,7 @@ orbital OrbLintExternalEmitPayloadOrbital {
                                 targeted: (or (= (object/get @src "kind" "") "trait") (= (object/get @src "kind" "") "orbital")),
                                 srcTrait: (object/get @src "trait" ""),
                                 event: (object/get @l "event" ""),
-                                expects: (if (= @ev null) false (array/some (object/get @ev "payloadSchema" []) (fn f (= (object/get @f "required" false) true)))) }))))))))))))
+                                expects: (if (= @ev null) false (array/some (object/get @ev "payloadSchema" []) (fn f (and (= (object/get @f "required" false) true) (not (object/has (object/get @l "payloadMapping" {}) (object/get @f "name" ""))))))) }))))))))))))
                 (array/flatten (array/map @cands (fn c
                   (let ((tn (object/get @c "tn" "")) (en (object/get @c "en" "")))
                     (let ((wired (array/filter @rows (fn r (and (= (object/get @r "event") @en) (or (not (object/get @r "targeted")) (= (object/get @r "srcTrait") @tn)))))))

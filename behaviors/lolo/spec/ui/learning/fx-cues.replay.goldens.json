@@ -1,0 +1,39 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-fx-cues.lolo",
+ "trait": "LearnFxCues",
+ "cases": [
+  {
+   "id": "a-correct-answer-plays-the-correct-cue",
+   "entity": { "id": "s" },
+   "steps": [
+    { "event": "ANSWER_JUDGED", "from": "active", "payload": { "correct": true, "streak": 1 },
+      "expect": { "fired": true, "state": "active", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "sparkle", "x": 0, "y": 0, "color": "#4ade80" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-streak-adds-the-streak-cue",
+   "entity": { "id": "s" },
+   "steps": [
+    { "event": "ANSWER_JUDGED", "from": "active", "payload": { "correct": true, "streak": 3 },
+      "expect": { "fired": true, "state": "active", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "sparkle", "x": 0, "y": 0, "color": "#4ade80" }, { "preset": "streak", "x": 0, "y": 0, "color": "#fbbf24" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-finished-round-plays-the-celebration",
+   "entity": { "id": "s" },
+   "steps": [
+    { "event": "LEARN_ROUND_COMPLETE", "from": "active", "payload": { "score": 3, "total": 3 },
+      "expect": { "fired": true, "state": "active", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "burst", "x": 0, "y": 0, "color": "#facc15" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-disabled-cue-layer-stays-silent",
+   "config": { "running": false },
+   "entity": { "id": "s" },
+   "steps": [
+    { "event": "TAP_JUDGED", "from": "active", "payload": { "correct": false },
+      "expect": { "fired": false, "state": "active" } }
+   ]
+  }
+ ]
+}

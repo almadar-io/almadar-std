@@ -1,92 +1,379 @@
 {
- "atom": "../ui/rasm/atoms/std-rasm-typewriter-text.lolo",
- "trait": "RasmTypewriterText",
- "cases": [
-  {
-   "id": "the-last-character-completes-it",
-   "config": {
-    "id": "w",
-    "text": "ab",
-    "speed": 10,
-    "startDelay": 0,
-    "onComplete": "RASM_TYPEWRITER_DONE"
-   },
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
+  "atom": "../ui/rasm/atoms/std-rasm-typewriter-text.lolo",
+  "trait": "RasmTypewriterText",
+  "cases": [
     {
-     "from": "typing",
-     "event": "TYPEWRITER_TEXT_TICK",
-     "payload": {
-      "n": 0
-     },
-     "expect": {
-      "state": "done",
-      "emits": [
-       {
-        "event": "RASM_TYPEWRITER_DONE",
-        "payload": {}
-       }
+      "id": "the-composed-text-finishing-its-reveal-completes-it",
+      "note": "The one speed is the text revealMs: when the text says its last glyph showed, the line is complete.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_TYPEWRITER_REVEALED",
+          "payload": {
+            "id": "w"
+          },
+          "expect": {
+            "state": "done",
+            "emits": [
+              {
+                "event": "RASM_TYPEWRITER_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-slow-speed-keeps-typing",
-   "config": {
-    "id": "w",
-    "text": "abcdef",
-    "speed": 100,
-    "startDelay": 0
-   },
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
+    },
     {
-     "from": "typing",
-     "event": "TYPEWRITER_TEXT_TICK",
-     "payload": {
-      "n": 0
-     },
-     "expect": {
-      "state": "typing",
-      "emits": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "reduced-motion-completes-at-once",
-   "config": {
-    "id": "w",
-    "text": "abcdef",
-    "speed": 100,
-    "onComplete": "RASM_TYPEWRITER_DONE"
-   },
-   "entity": {
-    "id": "x"
-   },
-   "steps": [
-    {
-     "from": "typing",
-     "event": "RASM_MOTION",
-     "payload": {
-      "reduced": true
-     },
-     "expect": {
-      "state": "done",
-      "emits": [
-       {
-        "event": "RASM_TYPEWRITER_DONE",
-        "payload": {}
-       }
+      "id": "control-another-ids-reveal-keeps-typing",
+      "note": "Another id is not this line.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_TYPEWRITER_REVEALED",
+          "payload": {
+            "id": "z"
+          },
+          "expect": {
+            "state": "typing",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
       ]
-     }
+    },
+    {
+      "id": "control-a-late-reveal-after-done-changes-nothing",
+      "note": "A finished line does not complete twice.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "RASM_TYPEWRITER_REVEALED",
+          "payload": {
+            "id": "w"
+          },
+          "expect": {
+            "state": "done",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-press-completes-at-once",
+      "note": "A press for this id completes; the composed text shows the line whole on the same event.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_TEXT_REVEAL_ALL",
+          "payload": {
+            "id": "w"
+          },
+          "expect": {
+            "state": "done",
+            "emits": [
+              {
+                "event": "RASM_TYPEWRITER_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-press-for-another-id-keeps-typing",
+      "note": "Another id is not this line.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_TEXT_REVEAL_ALL",
+          "payload": {
+            "id": "z"
+          },
+          "expect": {
+            "state": "typing",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-press-after-completion-changes-nothing",
+      "note": "A second press does not complete again.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "RASM_TEXT_REVEAL_ALL",
+          "payload": {
+            "id": "w"
+          },
+          "expect": {
+            "state": "done",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reduced-motion-completes-at-once",
+      "note": "Reduced motion skips the wait.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_MOTION",
+          "payload": {
+            "reduced": true
+          },
+          "expect": {
+            "state": "done",
+            "emits": [
+              {
+                "event": "RASM_TYPEWRITER_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-motion-without-reduction-keeps-typing",
+      "note": "Motion not reduced changes nothing.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_MOTION",
+          "payload": {
+            "reduced": false
+          },
+          "expect": {
+            "state": "typing",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "done-ignores-motion",
+      "note": "A finished line stays finished.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "RASM_MOTION",
+          "payload": {
+            "reduced": true
+          },
+          "expect": {
+            "state": "done",
+            "neverEmits": [
+              "RASM_TYPEWRITER_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-while-typing-keeps-typing",
+      "note": "The composed text restarts its own count; the timing just keeps waiting for its REVEALED.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "RASM_TEXT_SET",
+          "payload": {
+            "id": "w",
+            "text": "xy"
+          },
+          "expect": {
+            "state": "typing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-after-done-types-again-and-completes-once-more",
+      "note": "From done a SET types again; the next REVEALED completes a second time.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "RASM_TEXT_SET",
+          "payload": {
+            "id": "w",
+            "text": "xy"
+          },
+          "expect": {
+            "state": "typing"
+          }
+        },
+        {
+          "from": "typing",
+          "event": "RASM_TYPEWRITER_REVEALED",
+          "payload": {
+            "id": "w"
+          },
+          "expect": {
+            "state": "done",
+            "emits": [
+              {
+                "event": "RASM_TYPEWRITER_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-set-for-another-id-is-ignored-after-done",
+      "note": "Another id leaves a finished line finished.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "RASM_TEXT_SET",
+          "payload": {
+            "id": "z",
+            "text": "xy"
+          },
+          "expect": {
+            "state": "done"
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-while-typing",
+      "note": "INIT stays.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "typing",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "typing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-when-done",
+      "note": "INIT stays.",
+      "config": {
+        "id": "w",
+        "onComplete": "RASM_TYPEWRITER_DONE"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "done",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "done"
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

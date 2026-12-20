@@ -1,21 +1,22 @@
 app std-browser-e2e [
   version: "1.0.0",
   env: ["ORB_E2E_SECRET"],
-  description: "std-browser-e2e — runs end-to-end scenarios against a served app in a real browser, one step at a time, through a composed std-chrome tab (the composer composes ChromeOrbital and wires its page requests and ChromeCalls answers to this trait). A scenario is a name and steps; a step's do is one of navigate (url, joined to baseUrl when it starts with /), clear (wipe the cookies and storage of baseUrl's origin, so the next sign-in starts clean), click (a CSS selector, or the exact visible text of a control (with prefix true, the start of it, such as a filter tab whose count changes), looked for among controlSelector or, when the step also names a selector, among the elements it matches, such as the options of an open picker; within narrows it to controls inside the table row, list item or card that shows every one of those texts), focus (click a field by its CSS selector to type into it; not judged, since a field emits no event), type (text, or with secret true the value of the environment variable ORB_E2E_SECRET, which no report or failure prints), set (the element a CSS selector names takes text as its value the way a person sets it, so the app hears input and change: a select picks the option whose label is exactly text, a date, number or text field takes text as typed in its own format, such as 2026-12-18 for a date; no matching element or option fails the step), keep (the value of the element a CSS selector names, read as a field's value, a link's href or its text, with part path keeping only a link's path and query; a later step's {kept} in its url or text becomes it; no element or an empty one fails the step), tap (a press and release by pointer events at a point of the element a CSS selector names, canvas when none: x and y are fractions of its width and height from its top-left, 0.5 each when absent; for a drawn surface such as a game board, where a click by text has no control to find; no element, or one not shown, fails the step), key (keyName), noControl (text: fails when a visible control reads it, by its text, aria-label or title, the way a click finds one), see and notSee (text, any run of spaces, non-breaking spaces or line breaks on the page or in the text read as one space, polled with PAGE_TEXT every seeEveryMs up to seeTries times), viewport (width, height, mobile), shot (a full-page PNG written to reportDir/<scenario>/<name>.png), check (a page check of the checks knob by name, which answers { ok, problems }), sweep (click every visible, enabled control of the page that the skip list does not name, one at a time, and judge each; a drag handle, aria-roledescription sortable or draggable, is moved, not clicked, so a sweep leaves it to a scenario) and wait (ms). A type step with replace selects what the focused field holds first, so the text replaces it. The text of a type, see, notSee or click step may hold {run}, replaced by the run's start time. Before the first scenario it registers preloadSource on every document the tab loads: it turns on the shell's verify bridge (__ALMADAR_VERIFY__, so window.__orbitalVerification records every transition with its time) and keeps the page's errors and the UI events its controls emit. A click is read again every clickSettleMs, up to clickSettleTries times, until something answers it, then judged by std-verify-affordance (the kernel's judge_click): found when the control was there to click, answered when the click navigated, linked to the page it is on or was already the selected or current one, changed what a person sees (the location, theme or language, an open dialog, menu or popover, a status or alert message, an expanded, pressed, selected or checked control) or a transition recorded after it took an event the click emitted on the UI bus; a found click nothing answered is a dead control and fails its scenario. A sweep finds each control again by its text and which of that text it is. A sweep closes what a click opened with Escape and reloads the page when the location changed, a dialog is still open or what a person sees still differs from before the click (another tab selected, a panel expanded), so every control is judged on the page as it first loaded. Every failed step adds a failure line to its scenario and the run goes on. When every scenario is played it writes reportDir/report.json ({ ok, scenarios: [{ scenario, ok, failures, steps, shots }] }) and reportDir/report.txt, and stops Chrome.",
-  fs: { cwd: ".orbital/**": [read, write, create], cwd: ".orbital": [create] }
+  description: "std-browser-e2e — runs end-to-end scenarios against a served app in a real browser, one step at a time, through a composed std-chrome tab (the composer composes ChromeOrbital and wires its page requests and ChromeCalls answers to this trait). A scenario is a name and steps; a step's do is one of navigate (url, joined to baseUrl when it starts with /), clear (wipe the cookies and storage of baseUrl's origin, so the next sign-in starts clean), click (a CSS selector, or the exact visible text of a control (with prefix true, the start of it, such as a filter tab whose count changes), looked for among controlSelector or, when the step also names a selector, among the elements it matches, such as the options of an open picker; within narrows it to controls inside the table row, list item or card that shows every one of those texts), focus (click a field by its CSS selector to type into it; not judged, since a field emits no event), type (text, or with secret true the value of the environment variable ORB_E2E_SECRET, which no report or failure prints), set (the element a CSS selector names takes text as its value the way a person sets it, so the app hears input and change: a select picks the option whose label is exactly text, a date, number or text field takes text as typed in its own format, such as 2026-12-18 for a date; no matching element or option fails the step), keep (the value of the element a CSS selector names, read as a field's value, a link's href or its text, with part path keeping only a link's path and query; a later step's {kept} in its url or text becomes it; no element or an empty one fails the step), wheel (a real mouse wheel of deltaY, with Control held when ctrl (a zoom wheel), at x and y, fractions of the box of a selector, canvas when none), drag (a real mouse drag from x,y to x2,y2, fractions, in moves mouse moves), pinch (a real two-finger touch pinch about x,y moving apart or together to scale times their first spread in moves moves), tapNode (a pointer press on the canvas at the centre of the node of the hidden semantic mirror whose aria-label or id is node, never a click on the mirror), expect (the latest field of the trait named trait, or with transition the count of that transition since the scenario began, from window.__orbitalVerification, judged by compare equals value, changed since the last expect that passed on it, atLeast value or atMost value; read again every seeEveryMs up to seeTries times), samples (the page expression in text read count times, ms apart, failing unless at least distinct different values were read; the expression comes from the scenario), tap (a real mouse press and release at a point of the element a CSS selector names, canvas when none: x and y are fractions of its width and height from its top-left, 0.5 each when absent; for a drawn surface such as a game board, where a click by text has no control to find; no element, or one not shown, fails the step), key (keyName), noControl (text: fails when a visible control reads it, by its text, aria-label or title, the way a click finds one), see and notSee (text, any run of spaces, non-breaking spaces or line breaks on the page or in the text read as one space, polled with PAGE_TEXT every seeEveryMs up to seeTries times), viewport (width, height, mobile), shot (a full-page PNG written to reportDir/<scenario>/<name>.png), check (a page check of the checks knob by name, which answers { ok, problems }), sweep (click every visible, enabled control of the page that the skip list does not name, one at a time, and judge each; a drag handle, aria-roledescription sortable or draggable, is moved, not clicked, so a sweep leaves it to a scenario) and wait (ms). A type step with replace selects what the focused field holds first, so the text replaces it. The text of a type, see, notSee or click step may hold {run}, replaced by the run's start time. Before the first scenario it registers preloadSource on every document the tab loads: it turns on the shell's verify bridge (__ALMADAR_VERIFY__, so window.__orbitalVerification records every transition with its time) and keeps the page's errors and the UI events its controls emit. A click is read again every clickSettleMs, up to clickSettleTries times, until something answers it, then judged by std-verify-affordance (the kernel's judge_click): found when the control was there to click, answered when the click navigated, linked to the page it is on or was already the selected or current one, changed what a person sees (the location, theme or language, an open dialog, menu or popover, a status or alert message, an expanded, pressed, selected or checked control) or a transition recorded after it took an event the click emitted on the UI bus; a found click nothing answered is a dead control and fails its scenario. A sweep finds each control again by its text and which of that text it is. A sweep closes what a click opened with Escape and reloads the page when the location changed, a dialog is still open or what a person sees still differs from before the click (another tab selected, a panel expanded), so every control is judged on the page as it first loaded. Every failed step adds a failure line to its scenario and the run goes on. When every scenario is played it writes reportDir/report.json ({ ok, scenarios: [{ scenario, ok, failures, steps, shots }] }) and reportDir/report.txt, and stops Chrome.",
+  fs: { cwd: ".orbital/**": [write, create], cwd: ".orbital": [create] }
 ]
 ;; @capabilities "end-to-end scenarios in a real browser: navigate, click, type, see, screenshots, page checks, dead-control sweeps judged by the kernel's click verdict"
 
 uses Affordance from "std/behaviors/std-verify-affordance"
 uses Delay from "std/behaviors/std-delay"
 
-type E2eStep = { do : "navigate" | "clear" | "click" | "focus" | "type" | "set" | "keep" | "key" | "see" | "notSee" | "noControl" | "viewport" | "shot" | "check" | "sweep" | "wait" | "tap"!, url : string, selector : string, text : string, secret : boolean, prefix : boolean, keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End", width : number, height : number, mobile : boolean, name : string, skip : [string], within : [string], replace : boolean, ms : number, part : "whole" | "path", x : number, y : number }
+type E2eStep = { do : "navigate" | "clear" | "click" | "focus" | "type" | "set" | "keep" | "key" | "see" | "notSee" | "noControl" | "viewport" | "shot" | "check" | "sweep" | "wait" | "tap" | "wheel" | "drag" | "pinch" | "tapNode" | "expect" | "samples"!, url : string, selector : string, text : string, secret : boolean, prefix : boolean, keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End", width : number, height : number, mobile : boolean, name : string, skip : [string], within : [string], replace : boolean, ms : number, part : "whole" | "path", x : number, y : number, x2 : number, y2 : number, moves : number, deltaY : number, scale : number, node : string, trait : string, field : string, transition : string, compare : "equals" | "changed" | "atLeast" | "atMost", value : string, count : number, distinct : number, ctrl : boolean }
 type E2eScenario = { name : string!, steps : [E2eStep]! }
 type E2eCheck = { name : string!, expression : string! }
 type E2eCheckResult = { ok : boolean!, problems : [string]! }
 type E2eProbe = { now : number!, answered : boolean!, emitted : [string]!, fired : [string]!, modal : boolean!, url : string!, bridge : boolean!, sig : string! }
 type E2eControl = { i : number!, text : string!, nth : number!, self : boolean! }
 type E2eMarked = { url : string!, items : [E2eControl]! }
+type E2eNodeAt = { ok : boolean!, x : number!, y : number!, problem : string! }
 type E2eOutcome = { scenario : string!, ok : boolean!, failures : [string]!, steps : number!, shots : [string]! }
 type E2ePrecondition = { kind : string!, proof : string, reason : string }
 type E2eAffordanceStep = { trait : string!, from : string!, event : string!, to : string!, declared : boolean!, navigates : boolean!, precondition : E2ePrecondition }
@@ -47,6 +48,8 @@ orbital BrowserE2eOrbital {
     error : string = ""
     kept : string @description "The value the last keep step read from the page; {kept} in a later step's url or text is replaced by it, so one scenario opens what another made (a minted link)." = ""
     runId : string @description "The run's start time in milliseconds; {run} in a step's text is replaced by it, so a scenario finds the rows this run made." = ""
+    sceneAt : number @description "The page clock when the scenario being played started; expect counts a transition from then." = 0
+    samples : [string] @description "What the samples step being played has read so far." = []
     watch : string @description "The key of the watchdog armed for the step or sweep click being played." = ""
   }
 
@@ -116,6 +119,12 @@ orbital BrowserE2eOrbital {
       markScript : string = "((a)=>{document.querySelectorAll('[data-e2e-i]').forEach(x=>x.removeAttribute('data-e2e-i'));const vis=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&!e.closest('[inert]')};const out=[];let k=0;document.querySelectorAll(a.sel).forEach(e=>{const t=((e.innerText||'').trim()||e.getAttribute('aria-label')||e.getAttribute('title')||'').replace(/\\s+/g,' ');if(!vis(e)||e.disabled||e.getAttribute('aria-disabled')==='true'||['sortable','draggable'].includes(e.getAttribute('aria-roledescription')||'')||a.skip.includes(t))return;if((a.within||[]).length){const c=e.closest('tr,[role=row],li,[role=listitem],article,[role=article]');if(!c||!a.within.every(w=>(c.innerText||'').includes(w)))return}e.setAttribute('data-e2e-i',String(k));const nth=out.filter(o=>o.text===t).length;const h=e.getAttribute('href');const self=(!!h&&new URL(h,location.href).href.split('#')[0]===location.href.split('#')[0])||['aria-selected','aria-current','aria-pressed'].some(k=>{const v=e.getAttribute(k);return v==='true'||v==='page'});out.push({i:k,text:t,nth:nth,self:self});k++});return JSON.stringify({url:location.href,items:out})})"
         @label "Page function { sel, skip } numbering the visible, enabled controls"
         @tier "internal"
+      nodeScript : string = "((a)=>{const F=p=>JSON.stringify({ok:false,x:0,y:0,problem:p});const c=document.querySelector(a.selector);if(!c)return F('no element matches '+a.selector);const n=[...document.querySelectorAll('[aria-label],[id]')].find(n=>n!==c&&(n.getAttribute('aria-label')===a.node||n.id===a.node));if(!n)return F('no node named '+a.node);const b=n.getBoundingClientRect();const r=c.getBoundingClientRect();if(r.width<=0||r.height<=0)return F(a.selector+' has no box');if(b.width<=0&&b.height<=0)return F(a.node+' has no box');const x=(b.left+b.width/2-r.left)/r.width;const y=(b.top+b.height/2-r.top)/r.height;if(x<0||x>1||y<0||y>1)return F(a.node+' lies outside '+a.selector);return JSON.stringify({ok:true,x:x,y:y,problem:''})})"
+        @label "Page function { selector, node } finding the semantic-mirror node by aria-label or id and answering the centre of its box as fractions of the selector's box"
+        @tier "internal"
+      expectScript : string = "((a)=>{const v=window.__orbitalVerification;const S=window.__e2e=window.__e2e||{errors:[],emits:[]};S.seen=S.seen||{};const R=(ok,m)=>JSON.stringify({ok:ok,problems:ok?[]:[m]});if(!v)return R(false,'the shell verify bridge is not attached');let key,val;if(a.transition!==''){key='t:'+a.transition;val=(v.getTransitions?v.getTransitions():[]).filter(t=>{const m=/^t-(\\d+)-/.exec(String(t.id||''));return (m?Number(m[1]):0)>=a.since&&t.event===a.transition}).length}else{key='f:'+a.trait+'.'+a.field;const s=(v.getTraitSnapshots?v.getTraitSnapshots():[]).find(s=>s.traitName===a.trait);if(!s)return R(false,'no trait named '+a.trait);const rows=Object.values(s.data||{}).find(r=>r.length>0);const row=rows?rows[rows.length-1]:null;if(!row||!(a.field in row))return R(false,a.trait+' has no field '+a.field);val=row[a.field]}const label=a.transition!==''?'transition '+a.transition:a.trait+'.'+a.field;const prev=S.seen[key];let ok,m;if(a.compare==='equals'){ok=String(val)===a.value;m=label+' is '+String(val)+', not '+a.value}else if(a.compare==='changed'){ok=prev!==undefined&&String(prev)!==String(val);m=prev===undefined?'no earlier expect read '+label:label+' is still '+String(val)}else if(a.compare==='atLeast'){ok=Number(val)>=Number(a.value);m=label+' is '+String(val)+', below '+a.value}else{ok=Number(val)<=Number(a.value);m=label+' is '+String(val)+', above '+a.value}if(ok)S.seen[key]=val;return R(ok,m)})"
+        @label "Page function { trait, field, transition, compare, value, since } reading the latest field of a trait's entity or the count of a transition since a time from window.__orbitalVerification; answers JSON { ok, problems }"
+        @tier "internal"
     }
 
     initial: starting
@@ -151,9 +160,10 @@ orbital BrowserE2eOrbital {
         (set @entity.failures [])
         (set @entity.shots [])
         (emit E2E_NEXT { at: @entity.at })
-      E2E_NEXT -> running when (and (< @entity.at (array/len @config.scenarios)) (< @entity.step (array/len (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "steps"))))
+      E2E_NEXT -> running
         (set @entity.cur (let ((idle : E2eStep { do: "wait", ms: 0 })) (default (as (array/nth (object/get (let ((none : E2eScenario { name: "", steps: [] })) (default (as (array/nth @config.scenarios @entity.at) E2eScenario) @none)) "steps") @entity.step) E2eStep) @idle)))
         (set @entity.tries 0)
+        (when (= @entity.step 0) (set @entity.sceneAt (time/epoch-ms @now)))
         (when (str/includes (default (object/get @entity.cur "text") "") "{kept}")
           (set @entity.cur (object/merge @entity.cur { text: (str/replaceAll (default (object/get @entity.cur "text") "") "{kept}" @entity.kept) })))
         (when (str/includes (default (object/get @entity.cur "url") "") "{kept}")
@@ -170,7 +180,7 @@ orbital BrowserE2eOrbital {
         (set @entity.step (+ @entity.step 1))
         (emit E2E_NEXT { at: @entity.at })
       E2E_FAIL -> running
-        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " " (object/get @entity.cur "do") ": " ?message)))
+        (set @entity.failures (array/append @entity.failures (str/concat "step " (+ @entity.step 1) " " (default (object/get @entity.cur "do") "(no do)") ": " ?message)))
         (emit E2E_DONE {})
 
       E2E_RUN -> running when (= (object/get @entity.cur "do") "navigate")
@@ -237,7 +247,7 @@ orbital BrowserE2eOrbital {
         (os/getenv "ORB_E2E_SECRET" { key: "e2e-env" emit: { success: E2E_ENV_READ, failure: E2E_ENV_FAILED } })
       E2E_ENV_READ -> running when (= ?value.value null)
         (emit E2E_FAIL { message: "the environment variable ORB_E2E_SECRET is not set" })
-      E2E_ENV_READ -> running when (!= ?value.value null)
+      E2E_ENV_READ -> running
         (set @entity.stage "type")
         (emit PAGE_TYPE { key: "e2e", text: (default ?value.value "") })
       E2E_ENV_FAILED -> running
@@ -349,6 +359,66 @@ orbital BrowserE2eOrbital {
       PAGE_MEASURED -> running when (and (= @entity.stage "check") (let ((r (json/parse ?json E2eCheckResult))) (or (= @r null) (not (object/get @r "ok")))))
         (emit E2E_FAIL { message: (str/concat (default (object/get @entity.cur "name") "") ": " (let ((r (json/parse ?json E2eCheckResult))) (if (= @r null) (str/concat "the check answered " ?json) (str/join (object/get @r "problems") "; ")))) })
 
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "wheel")
+        (set @entity.stage "gesture")
+        (emit PAGE_WHEEL { key: "e2e", selector: (if (= (default (object/get @entity.cur "selector") "") "") "canvas" (default (object/get @entity.cur "selector") "")), x: (default (object/get @entity.cur "x") 0.5), y: (default (object/get @entity.cur "y") 0.5), deltaY: (default (object/get @entity.cur "deltaY") -100), ctrl: (default (object/get @entity.cur "ctrl") false) })
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "drag")
+        (set @entity.stage "gesture")
+        (emit PAGE_DRAG { key: "e2e", selector: (if (= (default (object/get @entity.cur "selector") "") "") "canvas" (default (object/get @entity.cur "selector") "")), x: (default (object/get @entity.cur "x") 0.5), y: (default (object/get @entity.cur "y") 0.5), x2: (default (object/get @entity.cur "x2") 0.5), y2: (default (object/get @entity.cur "y2") 0.5), moves: (default (object/get @entity.cur "moves") 10) })
+      E2E_RUN -> running when (= (object/get @entity.cur "do") "pinch")
+        (set @entity.stage "gesture")
+        (emit PAGE_PINCH { key: "e2e", selector: (if (= (default (object/get @entity.cur "selector") "") "") "canvas" (default (object/get @entity.cur "selector") "")), x: (default (object/get @entity.cur "x") 0.5), y: (default (object/get @entity.cur "y") 0.5), scale: (default (object/get @entity.cur "scale") 2), moves: (default (object/get @entity.cur "moves") 10) })
+      PAGE_GESTURED -> running when (= @entity.stage "gesture")
+        (emit E2E_DONE {})
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "tapNode") (= (default (object/get @entity.cur "node") "") ""))
+        (emit E2E_FAIL { message: "a tapNode step names no node" })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "tapNode") (!= (default (object/get @entity.cur "node") "") ""))
+        (set @entity.stage "node")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.nodeScript "(" (json/stringify { selector: (if (= (default (object/get @entity.cur "selector") "") "") "canvas" (default (object/get @entity.cur "selector") "")), node: (default (object/get @entity.cur "node") "") }) ")") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "node") (let ((n (json/parse ?json E2eNodeAt))) (and (!= @n null) (object/get @n "ok"))))
+        (let ((n (default (json/parse ?json E2eNodeAt) { ok: false, x: 0, y: 0, problem: "" })))
+          (do (set @entity.stage "node-tap")
+              (emit PAGE_CLICK { key: "e2e", selector: (if (= (default (object/get @entity.cur "selector") "") "") "canvas" (default (object/get @entity.cur "selector") "")), at: { x: (object/get @n "x"), y: (object/get @n "y") } })))
+      PAGE_MEASURED -> running when (and (= @entity.stage "node") (let ((n (json/parse ?json E2eNodeAt))) (or (= @n null) (not (object/get @n "ok")))))
+        (emit E2E_FAIL { message: (str/concat "tapNode: " (let ((n (json/parse ?json E2eNodeAt))) (if (= @n null) (str/concat "the page answered " ?json) (object/get @n "problem")))) })
+      PAGE_CLICKED -> running when (= @entity.stage "node-tap")
+        (emit E2E_DONE {})
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "expect") (= (default (object/get @entity.cur "transition") "") "") (= (default (object/get @entity.cur "trait") "") ""))
+        (emit E2E_FAIL { message: "an expect step names neither a trait field nor a transition" })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "expect") (or (!= (default (object/get @entity.cur "transition") "") "") (!= (default (object/get @entity.cur "trait") "") "")))
+        (set @entity.stage "expect")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.expectScript "(" (json/stringify { trait: (default (object/get @entity.cur "trait") ""), field: (default (object/get @entity.cur "field") ""), transition: (default (object/get @entity.cur "transition") ""), compare: (default (object/get @entity.cur "compare") "equals"), value: (default (object/get @entity.cur "value") ""), since: @entity.sceneAt }) ")") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "expect") (let ((r (json/parse ?json E2eCheckResult))) (and (!= @r null) (object/get @r "ok"))))
+        (emit E2E_DONE {})
+      PAGE_MEASURED -> running when (and (= @entity.stage "expect") (let ((r (json/parse ?json E2eCheckResult))) (or (= @r null) (not (object/get @r "ok")))) (< (+ @entity.tries 1) @config.seeTries))
+        (set @entity.tries (+ @entity.tries 1))
+        (set @entity.stage "expect-wait")
+        (emit E2E_WAIT { delayMs: @config.seeEveryMs })
+      PAGE_MEASURED -> running when (and (= @entity.stage "expect") (let ((r (json/parse ?json E2eCheckResult))) (or (= @r null) (not (object/get @r "ok")))) (>= (+ @entity.tries 1) @config.seeTries))
+        (emit E2E_FAIL { message: (str/concat "expect: " (let ((r (json/parse ?json E2eCheckResult))) (if (= @r null) (str/concat "the page answered " ?json) (str/join (object/get @r "problems") "; ")))) })
+      ELAPSED -> running when (and (= (default ?key "") "") (= @entity.stage "expect-wait"))
+        (set @entity.stage "expect")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat @config.expectScript "(" (json/stringify { trait: (default (object/get @entity.cur "trait") ""), field: (default (object/get @entity.cur "field") ""), transition: (default (object/get @entity.cur "transition") ""), compare: (default (object/get @entity.cur "compare") "equals"), value: (default (object/get @entity.cur "value") ""), since: @entity.sceneAt }) ")") })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "samples") (= (default (object/get @entity.cur "text") "") ""))
+        (emit E2E_FAIL { message: "a samples step names no expression in text" })
+      E2E_RUN -> running when (and (= (object/get @entity.cur "do") "samples") (!= (default (object/get @entity.cur "text") "") ""))
+        (set @entity.samples [])
+        (set @entity.stage "samples")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat "(()=>{try{return 'v'+JSON.stringify(" (default (object/get @entity.cur "text") "") ")}catch(e){return 'e'+String(e&&e.message||e)}})()") })
+      PAGE_MEASURED -> running when (and (= @entity.stage "samples") (str/startsWith (default ?json "") "e"))
+        (emit E2E_FAIL { message: (str/concat "samples: the expression threw " (str/slice (default ?json "") 1)) })
+      PAGE_MEASURED -> running when (and (= @entity.stage "samples") (not (str/startsWith (default ?json "") "e")) (< (+ (array/len @entity.samples) 1) (default (object/get @entity.cur "count") 5)))
+        (set @entity.samples (array/append @entity.samples (str/slice (default ?json "") 1)))
+        (set @entity.stage "samples-wait")
+        (emit E2E_WAIT { delayMs: (default (object/get @entity.cur "ms") 200) })
+      PAGE_MEASURED -> running when (and (= @entity.stage "samples") (not (str/startsWith (default ?json "") "e")) (>= (+ (array/len @entity.samples) 1) (default (object/get @entity.cur "count") 5)) (>= (array/len (array/unique (array/append @entity.samples (str/slice (default ?json "") 1)))) (default (object/get @entity.cur "distinct") 2)))
+        (emit E2E_DONE {})
+      PAGE_MEASURED -> running when (and (= @entity.stage "samples") (not (str/startsWith (default ?json "") "e")) (>= (+ (array/len @entity.samples) 1) (default (object/get @entity.cur "count") 5)) (< (array/len (array/unique (array/append @entity.samples (str/slice (default ?json "") 1)))) (default (object/get @entity.cur "distinct") 2)))
+        (emit E2E_FAIL { message: (str/concat "samples: " (array/len (array/unique (array/append @entity.samples (str/slice (default ?json "") 1)))) " distinct value(s) in " (default (object/get @entity.cur "count") 5) " reads, wanted " (default (object/get @entity.cur "distinct") 2) ": " (str/join (array/append @entity.samples (str/slice (default ?json "") 1)) " | ")) })
+      ELAPSED -> running when (and (= (default ?key "") "") (= @entity.stage "samples-wait"))
+        (set @entity.stage "samples")
+        (emit PAGE_MEASURE { key: "e2e", expression: (str/concat "(()=>{try{return 'v'+JSON.stringify(" (default (object/get @entity.cur "text") "") ")}catch(e){return 'e'+String(e&&e.message||e)}})()") })
+
       E2E_RUN -> running when (= (object/get @entity.cur "do") "wait")
         (set @entity.stage "wait")
         (emit E2E_WAIT { delayMs: (default (object/get @entity.cur "ms") 0) })
@@ -375,9 +445,11 @@ orbital BrowserE2eOrbital {
               (set @entity.sweepItems (object/get @m "items"))))
         (set @entity.sweepAt 0)
         (emit E2E_SWEEP_NEXT {})
+      E2E_RUN -> running
+        (emit E2E_FAIL { message: (str/concat "the step names no step kind this runner knows: \"" (default (object/get @entity.cur "do") "") "\"") })
       E2E_SWEEP_NEXT -> running when (>= @entity.sweepAt (array/len @entity.sweepItems))
         (emit E2E_DONE {})
-      E2E_SWEEP_NEXT -> running when (< @entity.sweepAt (array/len @entity.sweepItems))
+      E2E_SWEEP_NEXT -> running
         (let ((it : E2eControl (default (array/nth @entity.sweepItems @entity.sweepAt) { i: 0, text: "", nth: 0, self: false })))
           (do (set @entity.label (object/get @it "text"))
               (set @entity.nth (object/get @it "nth"))))
@@ -427,7 +499,7 @@ orbital BrowserE2eOrbital {
         (set @entity.sweepAt (+ @entity.sweepAt 1))
         (set @entity.stage "sweep-back")
         (emit PAGE_NAVIGATE { key: "e2e", url: @entity.sweepUrl })
-      PAGE_FAILED -> running when (and (!= @entity.stage "sweep-click") (!= @entity.stage "sweep-mark") (!= @entity.stage "sweep-before") (!= @entity.stage "sweep-after") (!= @entity.stage "sweep-esc") (!= @entity.stage "sweep-state") (!= @entity.stage "sweep-back"))
+      PAGE_FAILED -> running
         (emit E2E_FAIL { message: (str/concat ?error " (" ?code ")") })
       CHROME_FAILED -> finishing
         (set @entity.allOk false)
@@ -478,6 +550,9 @@ orbital BrowserE2eOrbital {
       PAGE_NAVIGATE -> external { key : string!, url : string! }
       PAGE_MEASURE -> external { key : string!, expression : string! }
       PAGE_CLICK -> external { key : string!, selector : string!, at : { x : number!, y : number! } }
+      PAGE_WHEEL -> external { key : string!, selector : string!, x : number!, y : number!, deltaY : number!, ctrl : boolean }
+      PAGE_DRAG -> external { key : string!, selector : string!, x : number!, y : number!, x2 : number!, y2 : number!, moves : number }
+      PAGE_PINCH -> external { key : string!, selector : string!, x : number!, y : number!, scale : number!, moves : number }
       PAGE_TYPE -> external { key : string!, text : string! }
       PAGE_CLEAR_STORAGE -> external { key : string!, origin : string! }
       PAGE_KEY -> external { key : string!, keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End"! }
@@ -534,6 +609,8 @@ orbital BrowserE2eOrbital {
         @description "std-chrome ChromeCalls: the origin's storage was cleared."
       PAGE_KEY_SENT { key : string! }
         @description "std-chrome ChromeCalls: a key was pressed."
+      PAGE_GESTURED { key : string! }
+        @description "std-chrome ChromeCalls: a wheel, drag or pinch was delivered."
       PAGE_TEXT_READ { key : string!, url : string!, title : string!, lang : string!, text : string! }
         @description "std-chrome ChromeCalls: the page's text."
       PAGE_VIEWPORT_SET { key : string! }

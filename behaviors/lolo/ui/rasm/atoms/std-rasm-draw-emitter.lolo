@@ -1,8 +1,12 @@
 app std-rasm-draw-emitter [
   version: "0.1.0",
-  description: "std-rasm-draw-emitter — a particle emitter painted at its placed rect on the orbital canvas: it emits the `template` drawables at `rate` per second and `burst` at once, each living `lifetime` ms, with `speed`, `spread` and `gravity`. Covers the draw-emitter pattern (template, rate, burst, lifetime, spread, speed, gravity, seed, startMs); `over` and the interaction fields are not realised."
+  description: "std-rasm-draw-emitter — a particle emitter painted at its placed rect on the orbital canvas: it emits the `template` drawables at `rate` per second and `burst` at once, each living `lifetime` ms, with `speed`, `spread` and `gravity`. Covers the draw-emitter pattern (template, rate, burst, lifetime, spread, speed, gravity, seed, startMs); `over` (opacity, scale, rotate, colour), blend and spawn area pass through when set; a pool of emitters lets overlapping RASM_PARTICLES_BURST runs coexist; the interaction fields are not realised."
 ]
 
+type RasmAreaDisc = { radius : number! }
+type RasmAreaRect = { w : number!, h : number! }
+type RasmArea = RasmAreaDisc | RasmAreaRect
+type RasmOverEase = { opacity : string?, scale : string?, rotate : string?, color : string? }
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -22,6 +26,8 @@ orbital RasmDrawEmitterOrbital {
     rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
     hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    starts : [number] @description "Each pool slot's t0 after a burst; empty paints the single emitter from config.startMs." = []
+    next : number @description "Bursts taken so far; the next burst takes slot next mod pool." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -43,15 +49,19 @@ orbital RasmDrawEmitterOrbital {
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit DRAW_EMITTER_PAINT { n: @entity.paints })
+      RASM_PARTICLES_BURST -> ready when (= ?id @config.id)
+        (set @entity.starts (let ((slot (math/mod @entity.next @config.pool)) (t (time/epoch-ms @now))) (array/map (array/range @config.pool) (fn i (if (= @i @slot) @t (default (array/nth @entity.starts @i) 0))))))
+        (set @entity.next (+ @entity.next 1))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DRAW_EMITTER_PAINT { n: @entity.paints })
       DRAW_EMITTER_PAINT -> ready when @entity.hasRect
         (let ((r @entity.rect) (rtl (= @entity.dir "rtl")))
           (emit RASM_PAINT {
             id: @config.id,
             z: @config.z,
             texts: (let ((out : [RasmText] [])) @out),
-            nodes: (let ((out : [node] [{ type: draw-emitter, id: @config.id, position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, template: @config.template, rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: @config.startMs }])) @out)
+            nodes: (array/map (if (> (array/len @entity.starts) 0) (array/filter (array/range (array/len @entity.starts)) (fn i (> (array/nth @entity.starts @i) 0))) [0]) (fn i (object/merge { type: draw-emitter, id: (if (= @i 0) @config.id (str/concat @config.id "#" @i)), position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, template: @config.template, rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: (if (> (array/len @entity.starts) 0) (array/nth @entity.starts @i) @config.startMs) } (let ((over (object/merge (if (> (array/len @config.fade) 0) { opacity: @config.fade } {}) (if (> (array/len @config.shrink) 0) { scale: @config.shrink } {}) (if (> (array/len @config.spin) 0) { rotate: @config.spin } {}) (if (> (array/len @config.overColor) 0) { color: @config.overColor } {}) (if (!= @config.overEase null) { ease: @config.overEase } {})))) (if (> (array/len (object/keys @over)) 0) { over: @over } {})) (if (!= @config.blend "") { blend: @config.blend } {}) (if (!= @config.area null) { area: @config.area } {}) (if (!= @config.ease "linear") { ease: @config.ease } {}) (if (> (array/len @config.sizeJitter) 0) { sizeJitter: @config.sizeJitter } {}))))
           }))
-      DRAW_EMITTER_PAINT -> ready when (not @entity.hasRect)
     }
 
     emits {
@@ -75,6 +85,8 @@ orbital RasmDrawEmitterOrbital {
         @description "Store the looks and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction: start and end follow it."
+      RASM_PARTICLES_BURST { id : string! }
+        @description "Start the next pool emitter for this id at the dispatch time."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed."
     }
@@ -120,6 +132,46 @@ orbital RasmDrawEmitterOrbital {
         @label "Seed"
         @description "The seed of the random stream, so a run repeats."
         @tier "presentation"
+      fade : [number] = []
+        @label "Fade"
+        @description "Opacity over a particle's age; empty leaves it out of over."
+        @tier "presentation"
+      shrink : [number] = []
+        @label "Shrink"
+        @description "Scale over a particle's age; empty leaves it out of over."
+        @tier "presentation"
+      spin : [number] = []
+        @label "Spin"
+        @description "Rotation over a particle's age; empty leaves it out of over."
+        @tier "presentation"
+      overColor : [string] = []
+        @label "Over colour"
+        @description "Css colours over a particle's age, passed as over.color; it tints sprite particles and fills shape particles. Empty leaves it out."
+        @tier "presentation"
+      blend : string = ""
+        @label "Blend"
+        @description "The sprite blend mode passed to the canvas; empty leaves it out."
+        @tier "presentation"
+      area : RasmArea? = null
+        @label "Area"
+        @description "The spawn area the canvas scatters births over, {radius} or {w, h}; null spawns at a point."
+        @tier "presentation"
+      ease : string = "linear"
+        @label "Ease"
+        @description "How a particle's travel eases over its life: linear, out or in-out; the end distance is the same."
+        @tier "presentation"
+      sizeJitter : [number] = []
+        @label "Size jitter"
+        @description "[min, max] per-particle multiplier on the template size, seeded; empty keeps every particle the same size."
+        @tier "presentation"
+      overEase : RasmOverEase? = null
+        @label "Over ease"
+        @description "Per-track easing passed as over.ease, a key of opacity, scale, rotate or color set to linear, out or in-out; null leaves every track linear."
+        @tier "presentation"
+      pool : number = 1
+        @label "Pool"
+        @description "How many emitters the atom rotates through on RASM_PARTICLES_BURST, so overlapping bursts do not restart one another."
+        @tier "domain"
       startMs : number = 0
         @label "Start ms"
         @description "The epoch-ms instant the emitter starts; 0 starts when painted."

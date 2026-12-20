@@ -48,11 +48,11 @@ orbital GltfOrbital {
       GLTF_UNREAD -> idle
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: (str/concat "glb: cannot read file: " ?error) })
       GLTF_GOT -> idle
-        (set @entity.data ?data)
-        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.data ?value.data)
+        (set @entity.jsonLen (default (bytes/read-uint ?value.data 12 4 "le") 0))
         (set @entity.binStart (+ 28 @entity.jsonLen))
-        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?data 20 (+ 20 @entity.jsonLen))) "") GltfDoc))
-        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?value.data 20 (+ 20 @entity.jsonLen))) "") GltfDoc))
+        (set @entity.err (if (< (bytes/length ?value.data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?value.data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?value.data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?value.data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?value.data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?value.data (+ 4 @entity.jsonLen 20) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" ""))))))))
         (emit GLTF_HEADER_CHECKED { })
       GLTF_HEADER_CHECKED -> idle when (!= @entity.err "")
         (emit GLTF_READ_FAILED { tag: @entity.tag, message: @entity.err })
@@ -118,7 +118,7 @@ orbital GltfOrbital {
         accessors : [number]!
       }
         @description "Decode these float accessors of the .glb read last."
-      GLTF_GOT { data : bytes!, key : string }
+      GLTF_GOT { value : { data : bytes! }!, key : string }
       GLTF_UNREAD { error : string!, kind : string!, key : string }
     }
   }

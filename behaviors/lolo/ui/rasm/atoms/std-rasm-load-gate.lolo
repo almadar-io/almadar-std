@@ -1,0 +1,98 @@
+app std-rasm-load-gate [
+  version: "0.1.0",
+  description: "std-rasm-load-gate — opens a loading overlay only for a load that is slow. When the preload `preloadId` says RASM_PRELOAD_STARTED it waits `showAfterMs` (a tick every 50 ms); a load that finishes first (RASM_PRELOADED) never opens anything, and one still running when the wait passes sends RASM_OVERLAY_OPEN for `overlayId` and, when it finishes, RASM_OVERLAY_CLOSE. A `showAfterMs` of 0 opens at once."
+]
+
+orbital RasmLoadGateOrbital {
+  entity RasmLoadGateRun [runtime] {
+    id : string!
+    waited : number @description "The ms waited since the load started." = 0
+  }
+
+  trait RasmLoadGate -> RasmLoadGateRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RASM_PRELOAD_STARTED -> idle when (!= ?id @config.preloadId)
+      RASM_PRELOAD_STARTED -> shown when (<= @config.showAfterMs 0)
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+      RASM_PRELOAD_STARTED -> waiting
+        (set @entity.waited 0)
+      RASM_PRELOADED -> idle
+      LOAD_GATE_TICK -> idle
+    }
+
+    state waiting {
+      INIT -> waiting
+      RASM_PRELOAD_STARTED -> waiting when (!= ?id @config.preloadId)
+      RASM_PRELOAD_STARTED -> waiting
+        (set @entity.waited 0)
+      RASM_PRELOADED -> waiting when (!= ?id @config.preloadId)
+      RASM_PRELOADED -> idle
+        (set @entity.waited 0)
+      LOAD_GATE_TICK -> waiting when (< (+ @entity.waited 50) @config.showAfterMs)
+        (set @entity.waited (+ @entity.waited 50))
+      LOAD_GATE_TICK -> shown
+        (set @entity.waited (+ @entity.waited 50))
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+    }
+
+    state shown {
+      INIT -> shown
+      RASM_PRELOAD_STARTED -> shown
+      RASM_PRELOADED -> shown when (!= ?id @config.preloadId)
+      RASM_PRELOADED -> idle
+        (set @entity.waited 0)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+      LOAD_GATE_TICK -> shown
+    }
+
+    ticks {
+      loadGateTick every 50ms in waiting
+        (emit LOAD_GATE_TICK { n: 0 })
+    }
+
+    emits {
+      LOAD_GATE_TICK -> internal {
+        n : number!
+      }
+        @description "50 ms of the wait passed."
+        @tier "internal"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "The load is still running after showAfterMs: open the overlay."
+        @tier "primary"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "The load finished while the overlay was open: close it."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_PRELOAD_STARTED { id : string!  scene : string! }
+        @description "A list or scene began loading: start the wait."
+      RASM_PRELOADED { id : string!  failed : number!  scene : string! }
+        @description "The load finished: close the overlay if it was opened."
+    }
+
+    config {
+      preloadId : string = "preload"
+        @label "Preload id"
+        @description "The std-rasm-preload id whose loading the gate follows."
+        @tier "domain"
+      overlayId : string = "loading"
+        @label "Overlay id"
+        @description "The std-rasm-overlay id the gate opens and closes."
+        @tier "domain"
+      showAfterMs : number = 500
+        @label "Show after"
+        @description "How long a load runs, in ms, before the overlay opens; 0 opens at once."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmLoadGateStart -> RasmLoadGate
+}

@@ -126,7 +126,7 @@ orbital GwOrbital {
             (set @entity.out (bytes/concat (list (default (bytes/write-uint 1179937895 4 "le") (bytes/from-string "")) (default (bytes/write-uint 2 4 "le") (bytes/from-string "")) (default (bytes/write-uint (+ 12 8 @jlen 8 @blen) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 1313821514 4 "le") (bytes/from-string "")) @entity.jsonBytes (bytes/from-string (str/repeat " " @jpad)) (default (bytes/write-uint @blen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 5130562 4 "le") (bytes/from-string "")) (bytes/slice @entity.data (+ 28 @entity.jsonLen) (+ 28 @entity.jsonLen @entity.binLen)) @entity.floatBytes @entity.propBytes (bytes/slice (default (bytes/write-uint 0 4 "le") (bytes/from-string "")) 0 @bpad))))))
         (os/write-file { anchor: "cwd" path: @entity.path } @entity.out { key: "glbout", emit: { success: GW_WRITTEN, failure: GW_WRITE_FAILED } })
       GW_WRITTEN -> idle
-        (emit GLTF_WRITE_DONE { tag: @entity.tag, path: @entity.path, bytes: ?bytes, animations: (array/len @entity.newAnims), accessors: (array/len @entity.accs) })
+        (emit GLTF_WRITE_DONE { tag: @entity.tag, path: @entity.path, bytes: ?value.bytes, animations: (array/len @entity.newAnims), accessors: (array/len @entity.accs) })
       GW_WRITE_FAILED -> idle
         (emit GLTF_WRITE_FAILED { tag: @entity.tag, message: (str/concat "cannot write " @entity.path ": " ?error) })
     }
@@ -179,7 +179,7 @@ orbital GwOrbital {
         reason : string!
         tag : string
       }
-      GW_WRITTEN { bytes : number!, key : string }
+      GW_WRITTEN { value : { bytes : number! }!, key : string }
       GW_WRITE_FAILED { error : string!, kind : string!, key : string }
     }
   }

@@ -1,0 +1,435 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-load-gate.lolo",
+  "trait": "RasmLoadGate",
+  "note": "A load that finishes inside showAfterMs never opens the overlay; one still running after it opens the overlay and closes it when done.",
+  "cases": [
+    {
+      "id": "a-slow-load-opens-the-overlay-after-the-wait-and-closes-it-when-done",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "waiting",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "waited": 50
+            },
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "waited": 100
+            },
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-fast-load-never-opens-the-overlay",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "waiting"
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "waiting",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "waited": 0
+            },
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-showAfterMs-of-zero-opens-at-once",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 0
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "shown",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "ld"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-another-preload-is-not-followed",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "other",
+            "scene": ""
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "waiting"
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "other",
+            "scene": ""
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "waited": 0
+            },
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "other",
+            "failed": 0,
+            "scene": ""
+          },
+          "expect": {
+            "state": "waiting",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-another-preload-done-does-not-close-the-overlay",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "other",
+            "failed": 0,
+            "scene": ""
+          },
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-new-scene-restarts-the-wait-and-keeps-an-open-overlay-open",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g",
+        "waited": 100
+      },
+      "steps": [
+        {
+          "from": "waiting",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "waiting",
+            "entity": {
+              "waited": 0
+            }
+          }
+        },
+        {
+          "from": "shown",
+          "event": "RASM_PRELOAD_STARTED",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        },
+        {
+          "from": "shown",
+          "event": "LOAD_GATE_TICK",
+          "payload": {
+            "n": 0
+          },
+          "expect": {
+            "state": "shown",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-keeps-every-state",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle"
+          }
+        },
+        {
+          "from": "waiting",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "waiting"
+          }
+        },
+        {
+          "from": "shown",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "shown"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-done-while-idle-does-nothing",
+      "config": {
+        "preloadId": "pre",
+        "overlayId": "ld",
+        "showAfterMs": 150
+      },
+      "entity": {
+        "id": "g"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOADED",
+          "payload": {
+            "id": "pre",
+            "failed": 0,
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

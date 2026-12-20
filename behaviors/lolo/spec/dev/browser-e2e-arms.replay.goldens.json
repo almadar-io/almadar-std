@@ -1,0 +1,4387 @@
+{
+  "atom": "dev/atoms/std-browser-e2e.lolo",
+  "trait": "BrowserE2e",
+  "cases": [
+    {
+      "id": "starting: INIT starts the browser",
+      "entity": {},
+      "steps": [
+        {
+          "from": "starting",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "starting",
+            "emits": [
+              {
+                "event": "CHROME_START",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting: the ready browser registers the preload",
+      "entity": {},
+      "steps": [
+        {
+          "from": "starting",
+          "event": "CHROME_READY",
+          "payload": {
+            "browser": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "starting",
+            "entity": {
+              "stage": "preload"
+            },
+            "emits": [
+              {
+                "event": "PAGE_PRELOAD_SOURCE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting: the registered preload starts the first scenario",
+      "entity": {
+        "stage": "preload",
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "starting",
+          "event": "PAGE_PRELOADED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_NEXT",
+                "payload": {
+                  "at": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting: a failed preload ends the run",
+      "entity": {},
+      "steps": [
+        {
+          "from": "starting",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "e2e",
+            "error": "boom",
+            "code": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "entity": {
+              "allOk": false
+            },
+            "emits": [
+              {
+                "event": "E2E_FINISH"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "starting: a failed browser ends the run",
+      "entity": {},
+      "steps": [
+        {
+          "from": "starting",
+          "event": "CHROME_FAILED",
+          "payload": {
+            "code": "x",
+            "message": "no chrome"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "entity": {
+              "allOk": false
+            },
+            "emits": [
+              {
+                "event": "E2E_FINISH",
+                "payload": {
+                  "error": "no chrome"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "running: INIT stays",
+      "entity": {},
+      "steps": [
+        {
+          "from": "running",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running"
+          }
+        }
+      ]
+    },
+    {
+      "id": "running: a failed browser ends the run",
+      "entity": {},
+      "steps": [
+        {
+          "from": "running",
+          "event": "CHROME_FAILED",
+          "payload": {
+            "code": "x",
+            "message": "died"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "entity": {
+              "allOk": false
+            },
+            "emits": [
+              {
+                "event": "E2E_FINISH",
+                "payload": {
+                  "error": "died"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "every scenario played finishes the run",
+      "entity": {
+        "at": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FINISH",
+                "payload": {
+                  "error": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": []
+      }
+    },
+    {
+      "id": "a scenario with no steps is reported and the next one starts",
+      "entity": {
+        "at": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "at": 1,
+              "allOk": false
+            },
+            "emits": [
+              {
+                "event": "E2E_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "a scenario whose steps are all played is reported ok",
+      "entity": {
+        "at": 0,
+        "step": 1
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "at": 1,
+              "step": 0,
+              "allOk": true
+            },
+            "emits": [
+              {
+                "event": "E2E_NEXT",
+                "payload": {
+                  "at": 1
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": [
+              {
+                "do": "wait",
+                "ms": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the next step is loaded, watched and run",
+      "entity": {
+        "at": 0,
+        "step": 0,
+        "kept": "K",
+        "runId": "R"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "cur": {
+                "do": "type",
+                "text": "a K b R"
+              },
+              "watch": "step-0-0"
+            },
+            "emits": [
+              {
+                "event": "E2E_WATCH",
+                "payload": {
+                  "key": "step-0-0"
+                }
+              },
+              {
+                "event": "E2E_RUN",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": [
+              {
+                "do": "type",
+                "text": "a {kept} b {run}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a kept value fills the url of the next step",
+      "entity": {
+        "at": 0,
+        "step": 0,
+        "kept": "/k"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "cur": {
+                "do": "navigate",
+                "url": "/k"
+              }
+            },
+            "emits": [
+              {
+                "event": "E2E_RUN",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": [
+              {
+                "do": "navigate",
+                "url": "{kept}"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a sweep step is not watched as a whole",
+      "entity": {
+        "at": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "watch": "step-0-0"
+            },
+            "emits": [
+              {
+                "event": "E2E_RUN",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "E2E_WATCH"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": [
+              {
+                "do": "sweep"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a navigate step joins a path to baseUrl",
+      "entity": {
+        "cur": {
+          "do": "navigate",
+          "url": "/x"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "nav"
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "e2e",
+                  "url": "http://localhost:8088/x"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a navigate step keeps an absolute url",
+      "entity": {
+        "cur": {
+          "do": "navigate",
+          "url": "http://o/x"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "url": "http://o/x"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by selector measures the page before clicking",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "selector": "#b"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-before",
+              "target": "#b",
+              "label": "#b"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text lists the controls",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-find",
+              "label": "Save"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click with neither selector nor text fails",
+      "entity": {
+        "cur": {
+          "do": "click"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a click step names neither a selector nor a text"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a secret type step reads the environment",
+      "entity": {
+        "cur": {
+          "do": "type",
+          "secret": true
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "type-env"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a type step types its text",
+      "entity": {
+        "cur": {
+          "do": "type",
+          "text": "hi"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "type"
+            },
+            "emits": [
+              {
+                "event": "PAGE_TYPE",
+                "payload": {
+                  "key": "e2e",
+                  "text": "hi"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a replacing type step selects first",
+      "entity": {
+        "cur": {
+          "do": "type",
+          "text": "hi",
+          "replace": true
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "type-select"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a clear step wipes the origin",
+      "entity": {
+        "cur": {
+          "do": "clear"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "clear"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLEAR_STORAGE",
+                "payload": {
+                  "key": "e2e",
+                  "origin": "http://localhost:8088"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a focus step clicks the field",
+      "entity": {
+        "cur": {
+          "do": "focus",
+          "selector": "#f"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "focus"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "#f"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a key step presses the key",
+      "entity": {
+        "cur": {
+          "do": "key",
+          "keyName": "Enter"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "key"
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "key": "e2e",
+                  "keyName": "Enter"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a see step reads the page text",
+      "entity": {
+        "cur": {
+          "do": "see",
+          "text": "x"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "see"
+            },
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a viewport step sets the viewport",
+      "entity": {
+        "cur": {
+          "do": "viewport",
+          "width": 390,
+          "height": 844,
+          "mobile": true
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "viewport"
+            },
+            "emits": [
+              {
+                "event": "PAGE_VIEWPORT",
+                "payload": {
+                  "key": "e2e",
+                  "width": 390,
+                  "height": 844,
+                  "mobile": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a shot step asks for the scenario directory (a replay has no os host, so the ask answers its failure)",
+      "entity": {
+        "cur": {
+          "do": "shot",
+          "name": "a"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_SHOT_FAILED"
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "a check naming no check fails",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "nope"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "no page check is named nope"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a check naming a built-in measures it",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "bridge"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "check"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a wait step arms the delay",
+      "entity": {
+        "cur": {
+          "do": "wait",
+          "ms": 7
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "wait"
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT",
+                "payload": {
+                  "delayMs": 7
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep step lists the controls",
+      "entity": {
+        "cur": {
+          "do": "sweep"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-list"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a wheel step sends a real mouse wheel at the point of the canvas",
+      "entity": {
+        "cur": {
+          "do": "wheel",
+          "x": 0.25,
+          "y": 0.75,
+          "deltaY": -120,
+          "ctrl": true
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "gesture"
+            },
+            "emits": [
+              {
+                "event": "PAGE_WHEEL",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "canvas",
+                  "x": 0.25,
+                  "y": 0.75,
+                  "deltaY": -120,
+                  "ctrl": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a wheel step with no deltaY scrolls by the default",
+      "entity": {
+        "cur": {
+          "do": "wheel"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "gesture"
+            },
+            "emits": [
+              {
+                "event": "PAGE_WHEEL",
+                "payload": {
+                  "x": 0.5,
+                  "y": 0.5,
+                  "deltaY": -100,
+                  "ctrl": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a drag step sends a real mouse drag across the canvas",
+      "entity": {
+        "cur": {
+          "do": "drag",
+          "x": 0.2,
+          "y": 0.2,
+          "x2": 0.8,
+          "y2": 0.6,
+          "moves": 5
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "gesture"
+            },
+            "emits": [
+              {
+                "event": "PAGE_DRAG",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "canvas",
+                  "x": 0.2,
+                  "y": 0.2,
+                  "x2": 0.8,
+                  "y2": 0.6,
+                  "moves": 5
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pinch step sends a real two-finger pinch about the point",
+      "entity": {
+        "cur": {
+          "do": "pinch",
+          "selector": "#c",
+          "scale": 0.5
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "gesture"
+            },
+            "emits": [
+              {
+                "event": "PAGE_PINCH",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "#c",
+                  "x": 0.5,
+                  "y": 0.5,
+                  "scale": 0.5,
+                  "moves": 10
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a tapNode step with no node fails",
+      "entity": {
+        "cur": {
+          "do": "tapNode"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a tapNode step names no node"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a tapNode step finds the node in the mirror",
+      "entity": {
+        "cur": {
+          "do": "tapNode",
+          "node": "Hero"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "node"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expect step naming nothing fails",
+      "entity": {
+        "cur": {
+          "do": "expect"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "an expect step names neither a trait field nor a transition"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expect step on a trait field reads it",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "expect"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expect step on a transition count reads it",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "transition": "GO",
+          "compare": "atLeast",
+          "value": "1"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "expect"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a samples step with no expression fails",
+      "entity": {
+        "cur": {
+          "do": "samples"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "a samples step names no expression in text"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a samples step reads the expression",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "samples",
+              "samples": []
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a step with no known do fails at once naming it",
+      "entity": {
+        "cur": {
+          "do": "hover"
+        },
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the step names no step kind this runner knows: \"hover\""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a step with no do at all fails at once and the failure is recorded",
+      "entity": {
+        "cur": {},
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "failures": [
+                "step 1 (no do): the step names no step kind this runner knows: \"\""
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the step names no step kind this runner knows: \"\""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a loaded navigation finishes the nav step",
+      "entity": {
+        "stage": "nav"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a reload after a sweep click goes on with the sweep",
+      "entity": {
+        "stage": "sweep-back"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_SWEEP_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a load nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text that finds nothing waits and reads again",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": "click-find",
+        "label": "Save",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-find-wait",
+              "tries": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text that finds nothing for good fails naming the controls",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": "click-find",
+        "label": "Save",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[{\"i\":3,\"text\":\"Other\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "no visible control reads \"Save\" (the page's controls: Other)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text that gets no list fails",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": "click-find",
+        "label": "Save",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "nope"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "no visible control reads \"Save\" (the page's controls: the page answered nope)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text that finds the control marks it",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": "click-find",
+        "label": "Save",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[{\"i\":3,\"text\":\"Save\",\"nth\":0,\"self\":true}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-before",
+              "target": "[data-e2e-i=\"3\"]",
+              "selfLink": true
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the page read before a click stores its clock and signature",
+      "entity": {
+        "stage": "click-before",
+        "target": "#b"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":100,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s0\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click",
+              "t0": 100,
+              "sigBefore": "s0"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "#b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click is read again until something answers",
+      "entity": {
+        "stage": "click-after",
+        "tries": 0,
+        "navigated": false,
+        "selfLink": false,
+        "sigBefore": "s",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-settle",
+              "tries": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT",
+                "payload": {
+                  "delayMs": 300
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep click is read again until something answers",
+      "entity": {
+        "stage": "sweep-after",
+        "tries": 0,
+        "navigated": false,
+        "selfLink": false,
+        "sigBefore": "s",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-settle",
+              "tries": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT",
+                "payload": {
+                  "delayMs": 300
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answered click is judged",
+      "entity": {
+        "stage": "click-after",
+        "tries": 0,
+        "sigBefore": "s",
+        "t0": 5,
+        "label": "Save",
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":true,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_JUDGE"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "E2eAffordance"
+      ]
+    },
+    {
+      "id": "a click read out of tries is judged unanswered",
+      "entity": {
+        "stage": "click-after",
+        "tries": 7,
+        "sigBefore": "s",
+        "t0": 5,
+        "label": "Save"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_JUDGE",
+                "payload": {
+                  "observed": {
+                    "found": true,
+                    "answered": false
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "E2eAffordance"
+      ]
+    },
+    {
+      "id": "a click that changed the signature is judged answered",
+      "entity": {
+        "stage": "click-after",
+        "tries": 0,
+        "sigBefore": "s",
+        "t0": 5,
+        "label": "Save"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s2\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_JUDGE",
+                "payload": {
+                  "observed": {
+                    "found": true,
+                    "answered": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "E2eAffordance"
+      ]
+    },
+    {
+      "id": "a sweep click that answered is judged",
+      "entity": {
+        "stage": "sweep-after",
+        "tries": 0,
+        "sigBefore": "s",
+        "t0": 5,
+        "label": "A"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":true,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-esc"
+            },
+            "emits": [
+              {
+                "event": "E2E_JUDGE"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "E2eAffordance"
+      ]
+    },
+    {
+      "id": "a replacing type step types after selecting",
+      "entity": {
+        "cur": {
+          "do": "type",
+          "text": "hi",
+          "replace": true
+        },
+        "stage": "type-select"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "true"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "type"
+            },
+            "emits": [
+              {
+                "event": "PAGE_TYPE",
+                "payload": {
+                  "text": "hi"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a check that passes finishes the step",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "bridge"
+        },
+        "stage": "check"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problems\":[]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a check that fails names its problems",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "bridge"
+        },
+        "stage": "check"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"problems\":[\"a\",\"b\"]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "bridge: a; b"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a check whose page answers nothing usable fails",
+      "entity": {
+        "cur": {
+          "do": "check",
+          "name": "bridge"
+        },
+        "stage": "check"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "oops"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "bridge: the check answered oops"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a delivered gesture finishes the step",
+      "entity": {
+        "cur": {
+          "do": "drag"
+        },
+        "stage": "gesture"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_GESTURED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a gesture nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_GESTURED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a found node is pressed on the canvas at its centre",
+      "entity": {
+        "cur": {
+          "do": "tapNode",
+          "node": "Hero"
+        },
+        "stage": "node"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"x\":0.25,\"y\":0.75,\"problem\":\"\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "node-tap"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "e2e",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.25,
+                    "y": 0.75
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a node found in a named canvas presses that canvas",
+      "entity": {
+        "cur": {
+          "do": "tapNode",
+          "node": "Hero",
+          "selector": "#c"
+        },
+        "stage": "node"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"x\":0.5,\"y\":0.5,\"problem\":\"\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "selector": "#c"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a node the mirror lacks fails with the reason",
+      "entity": {
+        "cur": {
+          "do": "tapNode",
+          "node": "Hero"
+        },
+        "stage": "node"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"x\":0,\"y\":0,\"problem\":\"no node named Hero\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "tapNode: no node named Hero"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a node read the page answers badly fails",
+      "entity": {
+        "cur": {
+          "do": "tapNode",
+          "node": "Hero"
+        },
+        "stage": "node"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "oops"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "tapNode: the page answered oops"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expectation that holds finishes the step",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": "expect",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":true,\"problems\":[]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expectation that does not hold yet is read again",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": "expect",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"problems\":[\"T.f is 0, not 1\"]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "expect-wait",
+              "tries": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expectation that never holds fails with the page reason",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": "expect",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"ok\":false,\"problems\":[\"T.f is 0, not 1\"]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "expect: T.f is 0, not 1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an expectation the page answers badly fails",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": "expect",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "oops"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "expect: the page answered oops"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a samples read that throws fails",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3,
+          "distinct": 2,
+          "ms": 50
+        },
+        "stage": "samples",
+        "samples": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "eboom"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "samples: the expression threw boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a samples read before the last is kept and the next is waited for",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3,
+          "distinct": 2,
+          "ms": 50
+        },
+        "stage": "samples",
+        "samples": []
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "v1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "samples-wait",
+              "samples": [
+                "1"
+              ]
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT",
+                "payload": {
+                  "delayMs": 50
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "samples with enough distinct values pass",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3,
+          "distinct": 2,
+          "ms": 50
+        },
+        "stage": "samples",
+        "samples": [
+          "1",
+          "2"
+        ]
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "v3"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "samples whose last read is the first distinct value pass",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3,
+          "distinct": 2,
+          "ms": 50
+        },
+        "stage": "samples",
+        "samples": [
+          "1",
+          "1"
+        ]
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "v2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control samples with too few distinct values fail",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f",
+          "count": 3,
+          "distinct": 2,
+          "ms": 50
+        },
+        "stage": "samples",
+        "samples": [
+          "1",
+          "1"
+        ]
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "v1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "samples: 1 distinct value(s) in 3 reads, wanted 2: 1 | 1 | 1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep that cannot list the controls fails",
+      "entity": {
+        "stage": "sweep-list"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "boom"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the controls could not be listed: boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep starts at the first listed control",
+      "entity": {
+        "stage": "sweep-list"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[{\"i\":3,\"text\":\"A\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "sweepUrl": "/a",
+              "sweepAt": 0
+            },
+            "emits": [
+              {
+                "event": "E2E_SWEEP_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep control gone when its turn comes is reported",
+      "entity": {
+        "cur": {
+          "do": "sweep"
+        },
+        "stage": "sweep-mark",
+        "label": "A",
+        "nth": 0,
+        "sweepUrl": "/a",
+        "sweepAt": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "sweepAt": 1,
+              "stage": "sweep-back",
+              "failures": [
+                "step 1 sweep: \"A\" was gone when its turn came on /a (an earlier click changed the page)"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "url": "/a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep control still there is marked",
+      "entity": {
+        "cur": {
+          "do": "sweep"
+        },
+        "stage": "sweep-mark",
+        "label": "A",
+        "nth": 0,
+        "sweepUrl": "/a",
+        "sweepAt": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"url\":\"/a\",\"items\":[{\"i\":3,\"text\":\"A\",\"nth\":0,\"self\":false}]}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-before",
+              "target": "[data-e2e-i=\"3\"]"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the page read before a sweep click stores its clock",
+      "entity": {
+        "stage": "sweep-before",
+        "target": "#t"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":9,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":false,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"q\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-click",
+              "t0": 9,
+              "sigBefore": "q"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "selector": "#t"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep click that opened something reloads the page",
+      "entity": {
+        "stage": "sweep-state",
+        "sweepUrl": "http://x/a",
+        "sigBefore": "s",
+        "sweepAt": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "{\"now\":1,\"answered\":false,\"emitted\":[],\"fired\":[],\"modal\":true,\"url\":\"http://x/a\",\"bridge\":true,\"sig\":\"s\"}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "sweepAt": 1,
+              "stage": "sweep-back"
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "url": "http://x/a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a read nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "x"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click on a control reads the page again",
+      "entity": {
+        "stage": "click",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-after",
+              "tries": 0
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep click reads the page again",
+      "entity": {
+        "stage": "sweep-click",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "navigated": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-after",
+              "navigated": true
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a focus click finishes the focus step",
+      "entity": {
+        "stage": "focus"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a node press finishes the tapNode step",
+      "entity": {
+        "stage": "node-tap"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a click nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a settled click is read again",
+      "entity": {
+        "stage": "click-settle",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-after"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a settled sweep click is read again",
+      "entity": {
+        "stage": "sweep-settle",
+        "t0": 5
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-after"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a click by text that waited looks for the control again",
+      "entity": {
+        "cur": {
+          "do": "click",
+          "text": "Save"
+        },
+        "stage": "click-find-wait"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "click-find"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a see step that waited reads the text again",
+      "entity": {
+        "stage": "see-wait"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "see"
+            },
+            "emits": [
+              {
+                "event": "PAGE_TEXT",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an expect step that waited reads again",
+      "entity": {
+        "cur": {
+          "do": "expect",
+          "trait": "T",
+          "field": "f",
+          "value": "1"
+        },
+        "stage": "expect-wait",
+        "sceneAt": 7
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "expect"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a samples step that waited reads again",
+      "entity": {
+        "cur": {
+          "do": "samples",
+          "text": "window.f"
+        },
+        "stage": "samples-wait"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "samples"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a wait step that elapsed is done",
+      "entity": {
+        "stage": "wait"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a step whose watchdog fires fails",
+      "entity": {
+        "cur": {
+          "do": "see"
+        },
+        "stage": "see",
+        "watch": "step-0-0",
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": "step-0-0"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "watch": ""
+            },
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "no answer within 60000 ms (waiting at see)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep click whose watchdog fires is reported and the page reloaded",
+      "entity": {
+        "cur": {
+          "do": "sweep"
+        },
+        "stage": "sweep-click",
+        "watch": "click-0-0-0",
+        "label": "A",
+        "sweepUrl": "/a",
+        "sweepAt": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": "click-0-0-0"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "watch": "",
+              "sweepAt": 1,
+              "stage": "sweep-back",
+              "failures": [
+                "step 1 sweep: \"A\" on /a: no answer within 60000 ms (waiting at sweep-click)"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "url": "/a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a late watchdog is ignored",
+      "entity": {
+        "watch": "step-0-1",
+        "stage": "see"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "ELAPSED",
+          "payload": {
+            "waitedMs": 1,
+            "key": "step-0-0"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a dead control fails its click step",
+      "entity": {
+        "stage": "click-judge",
+        "label": "Save",
+        "probe": {
+          "now": 1,
+          "answered": false,
+          "emitted": [
+            "A",
+            "B"
+          ],
+          "fired": [],
+          "modal": false,
+          "url": "u",
+          "bridge": true,
+          "sig": "s"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "AFFORDANCE_ANSWERED",
+          "payload": {
+            "verdict": {
+              "status": "fail",
+              "reason": "r"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "dead control \"Save\": nothing answered the click (UI events emitted: A, B)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answered control finishes its click step",
+      "entity": {
+        "stage": "click-judge"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "AFFORDANCE_ANSWERED",
+          "payload": {
+            "verdict": {
+              "status": "pass",
+              "reason": "r"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a dead sweep control is reported and escape pressed",
+      "entity": {
+        "stage": "sweep-judge",
+        "label": "A",
+        "sweepUrl": "/a",
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "AFFORDANCE_ANSWERED",
+          "payload": {
+            "verdict": {
+              "status": "fail",
+              "reason": "r"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-esc",
+              "failures": [
+                "step 1 sweep: dead control \"A\" on /a (UI events emitted: )"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "keyName": "Escape"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answered sweep control presses escape",
+      "entity": {
+        "stage": "sweep-judge",
+        "label": "A"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "AFFORDANCE_ANSWERED",
+          "payload": {
+            "verdict": {
+              "status": "pass",
+              "reason": "r"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-esc"
+            },
+            "emits": [
+              {
+                "event": "PAGE_KEY",
+                "payload": {
+                  "keyName": "Escape"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a verdict nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "AFFORDANCE_ANSWERED",
+          "payload": {
+            "verdict": {
+              "status": "pass",
+              "reason": "r"
+            }
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a secret that is not set fails the step",
+      "entity": {
+        "stage": "type-env"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_ENV_READ",
+          "payload": {
+            "value": {
+              "value": null
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the environment variable ORB_E2E_SECRET is not set"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a secret that is set is typed",
+      "entity": {
+        "stage": "type-env"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_ENV_READ",
+          "payload": {
+            "value": {
+              "value": "s3"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "type"
+            },
+            "emits": [
+              {
+                "event": "PAGE_TYPE",
+                "payload": {
+                  "key": "e2e",
+                  "text": "s3"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a secret that cannot be read fails the step",
+      "entity": {
+        "stage": "type-env"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_ENV_FAILED",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the environment variable ORB_E2E_SECRET could not be read: denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "PAGE_TYPED finishes a step waiting at type",
+      "entity": {
+        "stage": "type"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TYPED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control PAGE_TYPED nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TYPED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "PAGE_STORAGE_CLEARED finishes a step waiting at clear",
+      "entity": {
+        "stage": "clear"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_STORAGE_CLEARED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control PAGE_STORAGE_CLEARED nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_STORAGE_CLEARED",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "PAGE_VIEWPORT_SET finishes a step waiting at viewport",
+      "entity": {
+        "stage": "viewport"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_VIEWPORT_SET",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control PAGE_VIEWPORT_SET nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_VIEWPORT_SET",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a key press finishes the key step",
+      "entity": {
+        "stage": "key"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the escape of a sweep reads the page state",
+      "entity": {
+        "stage": "sweep-esc"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "sweep-state"
+            },
+            "emits": [
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a key press nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_KEY_SENT",
+          "payload": {
+            "key": "e2e"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a see step that never finds its text fails",
+      "entity": {
+        "cur": {
+          "do": "see",
+          "text": "Hello"
+        },
+        "stage": "see",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "url": "/p",
+            "title": "t",
+            "lang": "en",
+            "text": "bye"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "never saw \"Hello\" on /p"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a notSee step that still sees its text waits",
+      "entity": {
+        "cur": {
+          "do": "notSee",
+          "text": "Hello"
+        },
+        "stage": "see",
+        "tries": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t",
+            "lang": "en",
+            "text": "Hello"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "see-wait",
+              "tries": 1
+            },
+            "emits": [
+              {
+                "event": "E2E_WAIT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a notSee step that still sees its text for good fails",
+      "entity": {
+        "cur": {
+          "do": "notSee",
+          "text": "Hello"
+        },
+        "stage": "see",
+        "tries": 39
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "url": "/p",
+            "title": "t",
+            "lang": "en",
+            "text": "Hello"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "still sees \"Hello\" on /p"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control text nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_TEXT_READ",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t",
+            "lang": "en",
+            "text": "x"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the scenario directory ready asks for the screenshot",
+      "entity": {
+        "stage": "shot-dir"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SHOT_DIR",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "stage": "shot"
+            },
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "e2e",
+                  "fullPage": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a screenshot taken is written",
+      "entity": {
+        "stage": "shot",
+        "cur": {
+          "do": "shot",
+          "name": "a"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "e2e",
+            "png": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running"
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "control a screenshot nobody waits for is ignored",
+      "entity": {
+        "stage": ""
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "e2e",
+            "png": ""
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "a written screenshot is listed",
+      "entity": {
+        "cur": {
+          "do": "shot",
+          "name": "a"
+        }
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SHOT_WRITTEN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "scenarios": [
+          {
+            "name": "s",
+            "steps": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "a screenshot that cannot be written fails",
+      "entity": {},
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SHOT_FAILED",
+          "payload": {
+            "error": "full"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "the screenshot could not be written: full"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep that has clicked every control is done",
+      "entity": {
+        "sweepItems": [],
+        "sweepAt": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SWEEP_NEXT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_DONE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a sweep goes on to its next control",
+      "entity": {
+        "cur": {
+          "do": "sweep"
+        },
+        "sweepItems": [
+          {
+            "i": 0,
+            "text": "A",
+            "nth": 1,
+            "self": false
+          }
+        ],
+        "sweepAt": 0,
+        "at": 0,
+        "step": 0,
+        "sweepUrl": "/a"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "E2E_SWEEP_NEXT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "label": "A",
+              "nth": 1,
+              "stage": "sweep-mark",
+              "watch": "click-0-0-0"
+            },
+            "emits": [
+              {
+                "event": "E2E_WATCH",
+                "payload": {
+                  "key": "click-0-0-0"
+                }
+              },
+              {
+                "event": "PAGE_MEASURE",
+                "payload": {
+                  "key": "e2e"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed page request during a sweep is reported and the page reloaded",
+      "entity": {
+        "stage": "sweep-click",
+        "label": "A",
+        "sweepUrl": "/a",
+        "sweepAt": 0,
+        "step": 0
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "e2e",
+            "error": "gone",
+            "code": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "sweepAt": 1,
+              "stage": "sweep-back",
+              "failures": [
+                "step 1 sweep: \"A\" on /a: gone"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "url": "/a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed page request fails the step",
+      "entity": {
+        "stage": "see"
+      },
+      "steps": [
+        {
+          "from": "running",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "e2e",
+            "error": "gone",
+            "code": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "E2E_FAIL",
+                "payload": {
+                  "message": "gone (c)"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: INIT stays",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a finish is recorded and the directory made",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_FINISH",
+          "payload": {
+            "error": "stop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "entity": {
+              "error": "stop"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: the directory ready writes the report",
+      "entity": {
+        "outcomes": []
+      },
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_DIR_READY",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: the json written writes the text report",
+      "entity": {
+        "outcomes": [
+          {
+            "scenario": "s",
+            "ok": false,
+            "failures": [
+              "f"
+            ],
+            "steps": 1,
+            "shots": []
+          }
+        ],
+        "error": "e"
+      },
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_JSON_WRITTEN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: the report written stops Chrome",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_WRITTEN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "emits": [
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a report that cannot be written still stops Chrome",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_WRITE_FAILED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "finishing",
+            "emits": [
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a stopped browser is done",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "CHROME_STOPPED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "done"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a browser failure is ignored",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "CHROME_FAILED",
+          "payload": {
+            "code": "x",
+            "message": "m"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a late load is ignored",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "e2e",
+            "url": "u",
+            "title": "t"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a late read is ignored",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "PAGE_MEASURED",
+          "payload": {
+            "key": "e2e",
+            "json": "x"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a late page failure is ignored",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "PAGE_FAILED",
+          "payload": {
+            "key": "e2e",
+            "error": "x",
+            "code": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "finishing: a late next is ignored",
+      "entity": {},
+      "steps": [
+        {
+          "from": "finishing",
+          "event": "E2E_NEXT",
+          "payload": {
+            "at": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "finishing"
+          }
+        }
+      ]
+    },
+    {
+      "id": "done: INIT stays",
+      "entity": {},
+      "steps": [
+        {
+          "from": "done",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "done"
+          }
+        }
+      ]
+    }
+  ]
+}

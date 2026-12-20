@@ -339,6 +339,862 @@
           }
         }
       ]
+    },
+    {
+      "id": "scene-a-list-with-a-scene-is-kept-for-that-scene-and-loads-nothing",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "pre",
+            "scene": "arena",
+            "urls": [
+              "https://cdn.test/a.webp",
+              "https://cdn.test/b.webp",
+              "https://cdn.test/a.webp"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "lists": {
+                "arena": [
+                  "https://cdn.test/a.webp",
+                  "https://cdn.test/b.webp"
+                ]
+              },
+              "loading": false
+            },
+            "neverEmits": [
+              "RASM_PAINT",
+              "RASM_PRELOAD_STARTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-scene-list-for-another-id-is-ignored",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "other",
+            "scene": "arena",
+            "urls": [
+              "https://cdn.test/a.webp"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "lists": {}
+            },
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "entering-a-scene-loads-only-its-list",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "pre",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "urls": [
+                "https://cdn.test/a.webp",
+                "https://cdn.test/b.webp"
+              ],
+              "scene": "arena",
+              "loading": true
+            },
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pre",
+                  "z": 0,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-sprite",
+                      "id": "pre:https://cdn.test/a.webp",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                      },
+                      "width": 1,
+                      "height": 1,
+                      "opacity": 0,
+                      "asset": {
+                        "url": "https://cdn.test/a.webp"
+                      }
+                    },
+                    {
+                      "type": "draw-sprite",
+                      "id": "pre:https://cdn.test/b.webp",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                      },
+                      "width": 1,
+                      "height": 1,
+                      "opacity": 0,
+                      "asset": {
+                        "url": "https://cdn.test/b.webp"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "RASM_PRELOAD_STARTED",
+                "payload": {
+                  "id": "pre",
+                  "scene": "arena"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-scene-never-given-a-list-is-done-at-once",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "pre",
+            "scene": "town"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PRELOADED",
+                "payload": {
+                  "id": "pre",
+                  "failed": 0,
+                  "scene": "town"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_PAINT",
+              "RASM_PRELOAD_STARTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-scene-given-an-empty-list-is-done-at-once",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "lists": {
+          "town": []
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "pre",
+            "scene": "town"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PRELOADED",
+                "payload": {
+                  "id": "pre",
+                  "failed": 0,
+                  "scene": "town"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-entering-a-scene-for-another-id-is-ignored",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "other",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_PAINT",
+              "RASM_PRELOADED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-scene-reports-its-own-progress",
+      "config": {
+        "id": "pre",
+        "progressId": "bar"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_ASSETS",
+          "payload": {
+            "total": 3,
+            "ready": 1,
+            "failed": 0,
+            "pending": 2
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "RASM_PROGRESS_SET",
+                "payload": {
+                  "id": "bar",
+                  "value": 1,
+                  "max": 3
+                }
+              },
+              {
+                "event": "RASM_PRELOAD_PROGRESS",
+                "payload": {
+                  "id": "pre",
+                  "scene": "arena",
+                  "value": 1,
+                  "max": 3
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_PRELOADED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-scene-reports-done-with-its-name",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_ASSETS",
+          "payload": {
+            "total": 3,
+            "ready": 2,
+            "failed": 1,
+            "pending": 0
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "loading": false
+            },
+            "emits": [
+              {
+                "event": "RASM_PRELOAD_PROGRESS",
+                "payload": {
+                  "id": "pre",
+                  "scene": "arena",
+                  "value": 3,
+                  "max": 3
+                }
+              },
+              {
+                "event": "RASM_PRELOADED",
+                "payload": {
+                  "id": "pre",
+                  "failed": 1,
+                  "scene": "arena"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-single-list-reports-done-with-no-scene",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_ASSETS",
+          "payload": {
+            "total": 3,
+            "ready": 3,
+            "failed": 0,
+            "pending": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RASM_PRELOADED",
+                "payload": {
+                  "id": "pre",
+                  "failed": 0,
+                  "scene": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-single-list-loading-clears-the-scene-it-was-in",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp"
+        ],
+        "loading": true,
+        "scene": "arena"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "pre",
+            "urls": [
+              "https://cdn.test/b.webp"
+            ]
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "urls": [
+                "https://cdn.test/b.webp"
+              ],
+              "scene": ""
+            },
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pre",
+                  "z": 0,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-sprite",
+                      "id": "pre:https://cdn.test/b.webp",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                      },
+                      "width": 1,
+                      "height": 1,
+                      "opacity": 0,
+                      "asset": {
+                        "url": "https://cdn.test/b.webp"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-list-for-another-id-does-not-restart-loading",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "other",
+            "urls": [
+              "https://cdn.test/b.webp"
+            ]
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "urls": [
+                "https://cdn.test/a.webp",
+                "https://cdn.test/b.webp"
+              ],
+              "scene": "arena"
+            },
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-an-empty-single-list-while-loading-changes-nothing",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "pre",
+            "urls": []
+          },
+          "expect": {
+            "state": "loading",
+            "neverEmits": [
+              "RASM_PAINT",
+              "RASM_PRELOADED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-scene-list-given-while-loading-is-kept-and-loading-goes-on",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD",
+          "payload": {
+            "id": "pre",
+            "scene": "town",
+            "urls": [
+              "https://cdn.test/b.webp"
+            ]
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "lists": {
+                "arena": [
+                  "https://cdn.test/a.webp",
+                  "https://cdn.test/b.webp"
+                ],
+                "town": [
+                  "https://cdn.test/b.webp"
+                ]
+              },
+              "scene": "arena",
+              "urls": [
+                "https://cdn.test/a.webp",
+                "https://cdn.test/b.webp"
+              ]
+            },
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "entering-another-scene-while-loading-switches-to-its-list",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp"
+          ],
+          "town": [
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "pre",
+            "scene": "town"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "urls": [
+                "https://cdn.test/b.webp"
+              ],
+              "scene": "town"
+            },
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "pre",
+                  "z": 0,
+                  "texts": [],
+                  "nodes": [
+                    {
+                      "type": "draw-sprite",
+                      "id": "pre:https://cdn.test/b.webp",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                      },
+                      "width": 1,
+                      "height": 1,
+                      "opacity": 0,
+                      "asset": {
+                        "url": "https://cdn.test/b.webp"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "RASM_PRELOAD_STARTED",
+                "payload": {
+                  "id": "pre",
+                  "scene": "town"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-entering-a-scene-for-another-id-while-loading-changes-nothing",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "other",
+            "scene": "arena"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "scene": "arena"
+            },
+            "neverEmits": [
+              "RASM_PAINT",
+              "RASM_PRELOADED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-an-empty-scene-while-loading-is-done-and-loading-goes-on",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RASM_PRELOAD_SCENE",
+          "payload": {
+            "id": "pre",
+            "scene": "town"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "scene": "arena",
+              "urls": [
+                "https://cdn.test/a.webp",
+                "https://cdn.test/b.webp"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_PRELOADED",
+                "payload": {
+                  "id": "pre",
+                  "failed": 0,
+                  "scene": "town"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-while-idle-stays-idle",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-while-loading-stays-loading",
+      "config": {
+        "id": "pre"
+      },
+      "entity": {
+        "id": "p",
+        "urls": [
+          "https://cdn.test/a.webp",
+          "https://cdn.test/b.webp"
+        ],
+        "loading": true,
+        "scene": "arena",
+        "lists": {
+          "arena": [
+            "https://cdn.test/a.webp",
+            "https://cdn.test/b.webp"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "loading",
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

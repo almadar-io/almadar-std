@@ -36,6 +36,8 @@ orbital RasmTextOrbital {
     enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
     placedMs : number @description "The epoch-ms instant this text was first placed, 0 before it; the typed reveal starts here when the text has no entry." = 0
     key : MessageKey? @description "The catalog key RASM_TEXT_KEY gave this text, null while the configured text shows." = null
+    revealed : boolean @description "True after RASM_TEXT_REVEAL_ALL: the typed reveal is skipped and the whole text shows, until the next RASM_TEXT_SET." = false
+    revealElapsed : number @description "Milliseconds the typed reveal has run since the paragraph was placed or last set." = 0
     literal : string @description "The literal text RASM_TEXT_SET gave this paragraph, painted instead of the key; empty paints the key." = ""
     value : number? @description "The number RASM_TEXT_VALUE gave this text, null while the configured value shows." = null
     params : RasmTextParams @description "The named placeholder values RASM_TEXT_PARAMS gave this text." = {}
@@ -72,28 +74,44 @@ orbital RasmTextOrbital {
         (set @entity.value (default ?n @entity.value))
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
-      RASM_TEXT_KEY -> ready when (!= ?id @config.id)
+      RASM_TEXT_KEY -> ready
       RASM_TEXT_SET -> ready when (and (= ?id @config.id) (!= (default ?key null) null))
         (set @entity.key ?key)
         (set @entity.literal "")
+        (set @entity.placedMs (time/epoch-ms @now))
+        (set @entity.revealed false)
+        (set @entity.revealElapsed 0)
         (set @entity.params (default ?params {}))
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
       RASM_TEXT_SET -> ready when (and (= ?id @config.id) (= (default ?key null) null))
         (set @entity.literal (default ?text ""))
+        (set @entity.placedMs (time/epoch-ms @now))
+        (set @entity.revealed false)
+        (set @entity.revealElapsed 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
-      RASM_TEXT_SET -> ready when (!= ?id @config.id)
+      RASM_TEXT_SET -> ready
+      RASM_TEXT_REVEAL_ALL -> ready when (= ?id @config.id)
+        (set @entity.revealed true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TEXT_PAINT { n: @entity.paints })
+      RASM_TEXT_REVEAL_ALL -> ready
       RASM_TEXT_VALUE -> ready when (= ?id @config.id)
         (set @entity.value ?value)
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
-      RASM_TEXT_VALUE -> ready when (!= ?id @config.id)
+      RASM_TEXT_VALUE -> ready
       RASM_TEXT_PARAMS -> ready when (= ?id @config.id)
         (set @entity.params ?params)
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
-      RASM_TEXT_PARAMS -> ready when (!= ?id @config.id)
+      RASM_TEXT_PARAMS -> ready
+      TEXT_REVEAL_TICK -> ready when (>= (+ @entity.revealElapsed 20) (* (str/len (if (= @entity.literal "") (default @config.text "") @entity.literal)) @config.revealMs))
+        (set @entity.revealed true)
+        (emit @config.onRevealed { id: @config.id })
+      TEXT_REVEAL_TICK -> ready
+        (set @entity.revealElapsed (+ @entity.revealElapsed 20))
       RASM_ENTER -> ready when (array/includes ?order @config.id)
         (set @entity.entry (array/find (default ?entries []) (fn e (= @e.id @config.id))))
         (set @entity.enterIndex (array/indexOf ?order @config.id))
@@ -101,12 +119,27 @@ orbital RasmTextOrbital {
         (set @entity.staggerMs ?staggerMs)
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
-      RASM_ENTER -> ready when (not (array/includes ?order @config.id))
+      RASM_ENTER -> ready
       TEXT_PAINT -> ready
-        (let ((l (object/get @entity.looks (if (= @config.look "") (str/concat "text/" @config.intent (if (= @config.tone "inverse") "/inverse" "/idle")) @config.look) null)) (r (let ((rr @entity.rect)) (if (or (= @rr null) (<= @config.endInset 0)) @rr { x: (if (= @entity.dir "rtl") (+ @rr.x @config.endInset) @rr.x), y: @rr.y, w: (math/max 1 (- @rr.w @config.endInset)), h: @rr.h })))) (when (and (!= @l null) (!= @r null)) (if (> @r.w 0) (let ((idx @entity.enterIndex) (stag @entity.staggerMs)) (let ((dur (+ 520 (* @idx @stag)))) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (if (= @l.backing "plate") [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: "rect", anchor: "top-left", position: { x: (- @r.x 8), y: (- @r.y 8), z: @config.z }, width: (+ @r.w 16), height: (+ @r.h 16), fill: @l.fill, corners: { radius: [6, 6, 6, 6], kind: "round" }, hit: false }] []), texts: [(object/merge (object/merge (object/merge (object/merge (object/merge { id: @config.id, key: (if (= @entity.literal "") (default @entity.key @config.text) null), text: (if (= @entity.literal "") null @entity.literal), x: @r.x, y: @r.y, z: @config.z, baseline: "top", width: (if (> @config.maxChars 0) (math/min @r.w (* (* @config.maxChars 0.5) (default (str/to-number (str/replace (default (array/find (str/split (default @l.font "") " ") (fn q (str/includes @q "px"))) "") "px" "")) 16))) @r.w), wrap: (!= @config.intent "numeral"), align: (if @entity.centered "center" (if (= @entity.dir "rtl") "right" "left")), measure: true, color: @l.textColor, font: @l.font, spring: @l.spring, role: (if @config.decorative null (if (array/includes ["poster", "display", "title"] @config.intent) "heading" "text")), level: (if (array/includes ["poster", "display", "title"] @config.intent) (if (> @config.headingLevel 0) @config.headingLevel (if (= @config.intent "title") 2 1)) null), animation: (if (>= @idx 0) (if (= @entity.entry null) { durationMs: @dur, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @idx @stag) @dur) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) null) } (if (or @config.vertical (!= @entity.rotate 0)) { rotate: @entity.rotate, vertical: @config.vertical, pivotX: (+ @r.x (/ @r.w 2)), pivotY: (+ @r.y (/ @r.h 2)) } {})) (if (and (= @config.fit "shrink") (> @r.h 0)) { height: @r.h, fit: "shrink", minSize: @config.minSize } {})) (if (= @config.reveal "type") { reveal: { startMs: (if (> @entity.enteredMs 0) @entity.enteredMs @entity.placedMs), perGlyphMs: @config.revealMs, durationMs: @config.revealMs } } {})) (if (= @l.backing "halo") { halo: { color: (default @l.fill ""), width: 4 } } {})) (let ((pm (object/merge (if (= @config.param "") {} (object/set {} @config.param (default (format/number (default @entity.value @config.value) { decimals: @config.decimals }) ""))) @entity.params))) (if (= (array/len (object/keys @pm)) 0) {} { params: @pm })))] }))) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] }))))
+        (let ((l (object/get @entity.looks (if (= @config.look "") (str/concat "text/" @config.intent (if (= @config.tone "inverse") "/inverse" "/idle")) @config.look) null)) (r (let ((rr @entity.rect)) (if (or (= @rr null) (<= @config.endInset 0)) @rr { x: (if (= @entity.dir "rtl") (+ @rr.x @config.endInset) @rr.x), y: @rr.y, w: (math/max 1 (- @rr.w @config.endInset)), h: @rr.h })))) (when (and (!= @l null) (!= @r null)) (if (and (> @r.w 0) (not (and (= @entity.literal "") (= @entity.key null) (= @config.text null)))) (let ((idx @entity.enterIndex) (stag @entity.staggerMs)) (let ((dur (+ 520 (* @idx @stag)))) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (if (= @l.backing "plate") [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: "rect", anchor: "top-left", position: { x: (- @r.x 8), y: (- @r.y 8), z: @config.z }, width: (+ @r.w 16), height: (+ @r.h 16), fill: @l.fill, corners: { radius: [6, 6, 6, 6], kind: "round" }, hit: false }] []), texts: [(object/merge (object/merge (object/merge (object/merge (object/merge { id: @config.id, key: (if (= @entity.literal "") (default @entity.key @config.text) null), text: (if (= @entity.literal "") null @entity.literal), x: @r.x, y: @r.y, z: @config.z, baseline: "top", width: (if (> @config.maxChars 0) (math/min @r.w (* (* @config.maxChars 0.5) (default (str/to-number (str/replace (default (array/find (str/split (default @l.font "") " ") (fn q (str/includes @q "px"))) "") "px" "")) 16))) @r.w), wrap: (!= @config.intent "numeral"), align: (if @entity.centered "center" (if (= @entity.dir "rtl") "right" "left")), measure: true, color: @l.textColor, font: @l.font, spring: @l.spring, role: (if @config.decorative null (if (array/includes ["poster", "display", "title"] @config.intent) "heading" "text")), level: (if (array/includes ["poster", "display", "title"] @config.intent) (if (> @config.headingLevel 0) @config.headingLevel (if (= @config.intent "title") 2 1)) null), animation: (if (>= @idx 0) (if (= @entity.entry null) { durationMs: @dur, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @idx @stag) @dur) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) null) } (if (or @config.vertical (!= @entity.rotate 0)) { rotate: @entity.rotate, vertical: @config.vertical, pivotX: (+ @r.x (/ @r.w 2)), pivotY: (+ @r.y (/ @r.h 2)) } {})) (if (and (= @config.fit "shrink") (> @r.h 0)) { height: @r.h, fit: "shrink", minSize: @config.minSize } {})) (if (and (= @config.reveal "type") (not @entity.revealed)) { reveal: { startMs: (if (> @entity.enteredMs 0) @entity.enteredMs @entity.placedMs), perGlyphMs: @config.revealMs, durationMs: @config.revealMs } } {})) (if (= @l.backing "halo") { halo: { color: (default @l.fill ""), width: 4 } } {})) (let ((pm (object/merge (if (= @config.param "") {} (object/set {} @config.param (default (format/number (default @entity.value @config.value) { decimals: @config.decimals }) ""))) @entity.params))) (if (= (array/len (object/keys @pm)) 0) {} { params: @pm })))] }))) (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] }) (when (and @config.reportEmpty (= @entity.literal "") (= @entity.key null) (= @config.text null)) (emit RASM_TEXT_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 }))))))
+    }
+
+    ticks {
+      revealTick every 20ms in ready when (and (= @config.reveal "type") (not @entity.revealed) (!= @entity.rect null))
+        (emit TEXT_REVEAL_TICK { n: 0 })
     }
 
     emits {
+      TEXT_REVEAL_TICK -> internal {
+        n : number!
+      }
+        @description "20 ms of the typed reveal passed."
+        @tier "internal"
+      @config.onRevealed -> external {
+        id : string!
+      }
+        @description "With reveal type, the last glyph has shown (the text or literal length times revealMs after placement or the last RASM_TEXT_SET); emitted once per reveal."
+        @tier "domain"
       TEXT_PAINT -> internal {
         n : number!
       }
@@ -120,6 +153,14 @@ orbital RasmTextOrbital {
         texts : [RasmText]!
       }
         @description "The paragraph as a catalog-keyed text at its z; the surface paints it in the active locale."
+        @tier "primary"
+      RASM_TEXT_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "With reportEmpty, an empty paragraph (no literal, key or configured text) reports height 0; a composing stack or pin listens to it as RASM_EXTENT so it gives the paragraph no room."
         @tier "primary"
     }
 
@@ -135,6 +176,8 @@ orbital RasmTextOrbital {
         @description "Show this catalog key in place of the configured text when the id is this text's, and repaint. `n` fills the param placeholder (a wave, a level) and is the sender's count, so a key that comes back in one dispatch is a distinct delivery (EXEC-QUEUE-4)."
       RASM_TEXT_SET { id : string!  text : string  key : MessageKey  params : RasmTextParams }
         @description "Paint this literal text in place of the key for this id, wrapped and measured like key text, and repaint (the measure is announced again so a parent stack re-lays out); an empty text returns to painting the key. For the program's own data: a concept name, a lesson sentence. A `key` wins over the text: the paragraph paints that catalog key, translated by the surface in the reader's locale, with `params` filling its placeholders (none clears them)."
+      RASM_TEXT_REVEAL_ALL { id : string! }
+        @description "With reveal type, show the whole paragraph at once for this id."
       RASM_TEXT_VALUE { id : string!  value : number! }
         @description "Fill the param placeholder with this number (rounded), for this id; a std-rasm-tween step drives a count-up."
       RASM_TEXT_PARAMS { id : string!  params : RasmTextParams! }
@@ -182,6 +225,10 @@ orbital RasmTextOrbital {
         @label "Smallest size"
         @description "With fit shrink, the smallest font size in px the paragraph steps down to."
         @tier "presentation"
+      onRevealed : event = "RASM_TEXT_REVEALED"
+        @label "onRevealed"
+        @description "With reveal type, the event emitted once when the last glyph has shown, with this text's id. A composer that listens for it gives its own text a name no other text emits, so a sibling text's reveal is never routed to it."
+        @tier "domain"
       reveal : "none" | "type" = "none"
         @label "Reveal"
         @description "none paints the paragraph at once. type shows it glyph by glyph like a typewriter or boot log, starting when its entry starts (RASM_ENTER) or, with no entry, when it is first placed."
@@ -217,6 +264,10 @@ orbital RasmTextOrbital {
       decorative : boolean = false
         @label "Decorative"
         @description "True for text that only decorates, such as the position dots of a gallery: it paints but declares no semantic node, so assistive technology does not announce it and the no-script mirror does not carry it."
+        @tier "presentation"
+      reportEmpty : boolean = false
+        @label "Report empty"
+        @description "Announce RASM_TEXT_EXTENT with height 0 when the paragraph is empty, so a parent stack or pin sizes to nothing."
         @tier "presentation"
       z : number = 0
         @label "Z"

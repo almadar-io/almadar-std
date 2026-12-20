@@ -1,0 +1,361 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-loading-state.lolo",
+  "trait": "RasmLoadingState",
+  "note": "A loading state paints a pointer-blocking ground over its placed rect, a ring turning above the centre, and an optional status line, in the looks the theme announced.",
+  "cases": [
+    {
+      "id": "init-stays-ready",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_PAINT",
+              "LOADING_STATE_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-theme-is-kept-and-repaints",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "t",
+            "looks": {
+              "surface/ground/idle": {
+                "fill": "#112233"
+              },
+              "text/body/idle": {
+                "textColor": "#eeeeee",
+                "font": "16px sans"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "looks": {
+                "surface/ground/idle": {
+                  "fill": "#112233"
+                },
+                "text/body/idle": {
+                  "textColor": "#eeeeee",
+                  "font": "16px sans"
+                }
+              },
+              "paints": 1
+            },
+            "emits": [
+              {
+                "event": "LOADING_STATE_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "being-placed-keeps-the-rect-and-repaints",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "ld",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 200,
+                  "h": 100
+                }
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 200,
+                "h": 100
+              },
+              "paints": 1
+            },
+            "emits": [
+              {
+                "event": "LOADING_STATE_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-placement-for-another-control-is-ignored",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "other",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 200,
+                  "h": 100
+                }
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "LOADING_STATE_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-placed-loading-state-paints-ground-ring-and-message",
+      "config": {
+        "id": "ld",
+        "z": 5,
+        "message": "loading_art"
+      },
+      "entity": {
+        "id": "l",
+        "looks": {
+          "surface/ground/idle": {
+            "fill": "#112233"
+          },
+          "text/body/idle": {
+            "textColor": "#eeeeee",
+            "font": "16px sans"
+          }
+        },
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LOADING_STATE_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "ld",
+                  "z": 5,
+                  "texts": [
+                    {
+                      "id": "ld:message",
+                      "key": "loading_art",
+                      "x": 100,
+                      "y": 74,
+                      "z": 6,
+                      "align": "center",
+                      "baseline": "top",
+                      "color": "#eeeeee",
+                      "font": "16px sans",
+                      "width": 168,
+                      "wrap": true,
+                      "role": "status"
+                    }
+                  ],
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "ld:ground",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 5
+                      },
+                      "width": 200,
+                      "height": 100,
+                      "fill": "#112233",
+                      "hit": true
+                    },
+                    {
+                      "type": "draw-group",
+                      "id": "ld:spin",
+                      "position": {
+                        "x": 100,
+                        "y": 38
+                      },
+                      "animation": {
+                        "durationMs": 900,
+                        "loop": true,
+                        "keyframes": [
+                          {
+                            "at": 0,
+                            "rotate": 0
+                          },
+                          {
+                            "at": 1,
+                            "rotate": 6.2831853
+                          }
+                        ]
+                      },
+                      "items": [
+                        {
+                          "type": "draw-shape",
+                          "id": "ld:ring",
+                          "shape": "path",
+                          "anchor": "top-left",
+                          "position": {
+                            "x": -22,
+                            "y": -22,
+                            "z": 6
+                          },
+                          "d": "M 22 0 A 22 22 0 1 1 21.99 0",
+                          "scale": 1,
+                          "fill": "rgba(0,0,0,0)",
+                          "stroke": "#eeeeee",
+                          "strokeWidth": 4,
+                          "hit": false
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-a-message-no-status-line-is-painted",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l",
+        "looks": {
+          "surface/ground/idle": {
+            "fill": "#112233"
+          },
+          "text/body/idle": {
+            "textColor": "#eeeeee",
+            "font": "16px sans"
+          }
+        },
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 200,
+          "h": 100
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LOADING_STATE_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "ld",
+                  "texts": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-before-it-is-placed-nothing-is-painted",
+      "config": {
+        "id": "ld"
+      },
+      "entity": {
+        "id": "l",
+        "looks": {
+          "surface/ground/idle": {
+            "fill": "#112233"
+          },
+          "text/body/idle": {
+            "textColor": "#eeeeee",
+            "font": "16px sans"
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LOADING_STATE_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

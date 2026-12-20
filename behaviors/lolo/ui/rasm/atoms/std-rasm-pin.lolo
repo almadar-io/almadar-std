@@ -17,6 +17,7 @@ orbital RasmPinOrbital {
     variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured size." = ""
     input : string @description "The input kind RASM_INPUT_KIND last reported, pointer before any pointer-down." = "pointer"
     measuredH : number @description "The height the measured child stack reported through RASM_EXTENT, 0 before it did." = 0
+    measured : boolean @description "True once the measured child stack has reported an extent, so a reported 0 counts." = false
   }
 
   trait RasmPin -> RasmPinRun [client] {
@@ -30,7 +31,7 @@ orbital RasmPinOrbital {
       RASM_INPUT_KIND -> ready when (and (!= @config.showOn "") (!= ?kind @entity.input))
         (set @entity.input ?kind)
         (emit PIN_PLACE { })
-      RASM_INPUT_KIND -> ready when (not (and (!= @config.showOn "") (!= ?kind @entity.input)))
+      RASM_INPUT_KIND -> ready
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.anchor)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.anchor))))) @mine.rect))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.anchor))))) (default @mine.origin "")))
@@ -41,15 +42,16 @@ orbital RasmPinOrbital {
       RASM_BREAKPOINT -> ready when (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant))
         (set @entity.variant (default (array/find ?chain (fn n (object/has @config.variants @n))) ""))
         (emit PIN_PLACE { })
-      RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
-      RASM_EXTENT -> ready when (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH))
+      RASM_BREAKPOINT -> ready
+      RASM_EXTENT -> ready when (and (!= @config.measureId "") (= ?id @config.measureId) (or (not @entity.measured) (!= ?h @entity.measuredH)))
         (set @entity.measuredH ?h)
+        (set @entity.measured true)
         (emit PIN_PLACE { })
-      RASM_EXTENT -> ready when (not (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH)))
+      RASM_EXTENT -> ready
       PIN_PLACE -> ready when (and @config.enabled (!= @entity.rect null) (or (not (let ((c @config.corner)) (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom"))))) (> @entity.viewH 0)))
-        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch0 (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin)) (ci (default (if (= @sh null) null @sh.inset) @config.inset)) (c @config.corner)) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @ci)))) (ch (if (and (!= @config.measureId "") (> @entity.measuredH 0)) @entity.measuredH @ch0)) (bot (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom")))) (isEnd (if (= @c "") (= @config.side "end") (or (= @c "tr") (= @c "br")))) (mid (or (= @c "top") (= @c "bottom"))))
+        (let ((sh (object/get @config.variants @entity.variant null))) (let ((cw (default (if (= @sh null) null @sh.width) @config.width)) (ch0 (default (if (= @sh null) null @sh.height) @config.height)) (cm (default (if (= @sh null) null @sh.margin) @config.margin)) (ci (default (if (= @sh null) null @sh.inset) @config.inset)) (c @config.corner)) (let ((r @entity.rect) (w (math/min @cw (- @entity.rect.w (+ (* 2 @cm) @ci)))) (ch (if (and (!= @config.measureId "") @entity.measured) @entity.measuredH @ch0)) (bot (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom")))) (isEnd (if (= @c "") (= @config.side "end") (or (= @c "tr") (= @c "br")))) (mid (or (= @c "top") (= @c "bottom"))))
           (emit RASM_PLACE { placed: [{ id: @config.child, origin: @entity.origin, rect: { x: (if @mid (+ @r.x (/ (- @r.w @w) 2)) (if (= (= @entity.dir "rtl") @isEnd) (+ @r.x (+ @cm @ci)) (- (+ @r.x @r.w) (+ @w (+ @cm @ci))))), y: (if @bot (- (+ @r.y @entity.viewH) (+ @ch @cm)) (+ @r.y @cm)), w: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @w 0), h: (if (or (= @config.showOn "") (= @config.showOn @entity.input)) @ch 0) } }] }))))
-      PIN_PLACE -> ready when (not (and @config.enabled (!= @entity.rect null) (or (not (let ((c @config.corner)) (if (= @c "") (= @config.edge "bottom") (or (= @c "bl") (= @c "br") (= @c "bottom"))))) (> @entity.viewH 0))))
+      PIN_PLACE -> ready
     }
 
     emits {

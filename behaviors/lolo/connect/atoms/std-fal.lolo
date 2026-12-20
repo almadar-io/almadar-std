@@ -8,7 +8,10 @@ uses Frame from "std/behaviors/std-http-frame"
 uses Timeout from "std/behaviors/std-timeout"
 uses Delay from "std/behaviors/std-delay"
 type HttpHeader = { name : string!, value : string! }
-type FalInput = { image_url : string?, image_urls : [string]?, input_image_url : string?, back_image_url : string?, left_image_url : string?, right_image_url : string?, textured_mesh : boolean?, texture_size : number?, mesh_simplify : number?, enable_pbr : boolean?, face_count : number?, generate_type : string?, seed : number? }
+type FalImageSizeName = "square_hd" | "square" | "portrait_4_3" | "portrait_16_9" | "landscape_4_3" | "landscape_16_9"
+type FalImageDims = { width : number!, height : number! }
+type FalImageSize = FalImageSizeName | FalImageDims
+type FalInput = { image_url : string?, image_urls : [string]?, input_image_url : string?, back_image_url : string?, left_image_url : string?, right_image_url : string?, textured_mesh : boolean?, texture_size : number?, mesh_simplify : number?, enable_pbr : boolean?, face_count : number?, generate_type : string?, seed : number?, prompt : string?, mask_url : string?, image_size : FalImageSize?, strength : number?, num_images : number?, upscale_factor : number?, creativity : number?, resemblance : number?, guidance_scale : number?, num_inference_steps : number?, output_format : "jpeg" | "png"? }
 type FalFile = { key : string!, url : string!, contentType : string, fileName : string, size : number }
 type FalRawFile = { url : string!, content_type : string?, file_name : string?, file_size : number? }
 type FalReply = { model_mesh : FalRawFile?, model_glb : FalRawFile?, texture : FalRawFile?, thumbnail : FalRawFile?, material_mtl : FalRawFile? }
@@ -100,7 +103,7 @@ orbital FalOrbital {
             key: (json/stringify { tag: @j.tag, model: @j.model, body: @j.body, attempt: (+ @j.attempt 1) }),
             delayMs: 2000
           }))
-      FAL_HTTP_FAILED -> idle when (>= (object/get (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 }) attempt 0) @config.retries)
+      FAL_HTTP_FAILED -> idle
         (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
           (emit FAL_FAILED { tag: @j.tag, model: @j.model, status: 0, message: (str/concat "fal request failed: " @payload.error) }))
 
@@ -116,8 +119,8 @@ orbital FalOrbital {
       FAL_HTTP_OK -> idle when (and (= @payload.status 200) (= (json/parse @payload.body FalReply) null))
         (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })))
           (emit FAL_FAILED { tag: @j.tag, model: @j.model, status: 200, message: (str/concat "fal returned a body that is not a JSON object: " @payload.body) }))
-      FAL_HTTP_OK -> idle when (and (= @payload.status 200) (!= (json/parse @payload.body FalReply) null))
-        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })) (r (json/parse @payload.body FalReply)))
+      FAL_HTTP_OK -> idle
+        (let ((j (default (json/parse @payload.key FalJob) { tag: "", model: "", body: "", attempt: 0 })) (r (default (json/parse @payload.body FalReply) {})))
           (emit FAL_DONE {
             tag: @j.tag,
             model: @j.model,

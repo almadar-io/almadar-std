@@ -4,59 +4,441 @@
  "cases": [
   {
    "id": "a release with speed starts the fling and each tick steps the content and bleeds the speed",
-   "config": { "id": "l", "friction": 0.5, "stopSpeed": 20 },
-   "entity": { "id": "l" },
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l"
+   },
    "steps": [
-    { "from": "idle", "event": "FLING_START", "payload": { "id": "l", "v": 1000 }, "expect": { "state": "flinging", "entity": { "flingV": 1000 } } },
-    { "from": "flinging", "event": "FLING_TICK", "payload": { "id": "l" },
-     "expect": { "state": "flinging", "entity": { "flingV": 500 }, "exactEmits": [ { "event": "LIST_FLING_NUDGE", "payload": { "id": "l", "dp": 8 } } ] } },
-    { "from": "flinging", "event": "FLING_TICK", "payload": { "id": "l" },
-     "expect": { "state": "flinging", "entity": { "flingV": 250 }, "exactEmits": [ { "event": "LIST_FLING_NUDGE", "payload": { "id": "l", "dp": 4 } } ] } }
+    {
+     "from": "idle",
+     "event": "FLING_START",
+     "payload": {
+      "id": "l",
+      "v": 1000
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 1000
+      }
+     }
+    },
+    {
+     "from": "flinging",
+     "event": "FLING_TICK",
+     "payload": {
+      "id": "l"
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 500
+      },
+      "exactEmits": [
+       {
+        "event": "LIST_FLING_NUDGE",
+        "payload": {
+         "id": "l",
+         "dp": 8
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "flinging",
+     "event": "FLING_TICK",
+     "payload": {
+      "id": "l"
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 250
+      },
+      "exactEmits": [
+       {
+        "event": "LIST_FLING_NUDGE",
+        "payload": {
+         "id": "l",
+         "dp": 4
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "the fling stops itself when the next step would fall under the stop speed and then ticks nothing",
-   "config": { "id": "l", "friction": 0.5, "stopSpeed": 20 },
-   "entity": { "id": "l", "flingV": 30 },
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 30
+   },
    "steps": [
-    { "from": "flinging", "event": "FLING_TICK", "payload": { "id": "l" }, "expect": { "state": "idle", "entity": { "flingV": 0 }, "neverEmits": [ "LIST_FLING_NUDGE" ] } },
-    { "from": "idle", "event": "FLING_TICK", "payload": { "id": "l" }, "expect": { "state": "idle", "neverEmits": [ "LIST_FLING_NUDGE" ] } }
+    {
+     "from": "flinging",
+     "event": "FLING_TICK",
+     "payload": {
+      "id": "l"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "flingV": 0
+      },
+      "neverEmits": [
+       "LIST_FLING_NUDGE"
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "event": "FLING_TICK",
+     "payload": {
+      "id": "l"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "LIST_FLING_NUDGE"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a stop from the list ends a fling where it is",
-   "config": { "id": "l" },
-   "entity": { "id": "l", "flingV": 400 },
+   "config": {
+    "id": "l"
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
    "steps": [
-    { "from": "flinging", "event": "FLING_STOP", "payload": { "id": "l" }, "expect": { "state": "idle", "entity": { "flingV": 0 } } }
+    {
+     "from": "flinging",
+     "event": "FLING_STOP",
+     "payload": {
+      "id": "l"
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "flingV": 0
+      }
+     }
+    }
    ]
   },
   {
    "id": "control: a release under the stop speed does not start a fling, and another list's events are ignored",
-   "config": { "id": "l", "stopSpeed": 20 },
-   "entity": { "id": "l" },
+   "config": {
+    "id": "l",
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l"
+   },
    "steps": [
-    { "from": "idle", "event": "FLING_START", "payload": { "id": "l", "v": 10 }, "expect": { "state": "idle" } },
-    { "from": "idle", "event": "FLING_START", "payload": { "id": "other", "v": 1000 }, "expect": { "state": "idle" } }
+    {
+     "from": "idle",
+     "event": "FLING_START",
+     "payload": {
+      "id": "l",
+      "v": 10
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "from": "idle",
+     "event": "FLING_START",
+     "payload": {
+      "id": "other",
+      "v": 1000
+     },
+     "expect": {
+      "state": "idle"
+     }
+    }
    ]
   },
   {
    "id": "the wheel over a row nudges the content and stops a fling; another list's wheel does nothing",
-   "config": { "id": "l" },
-   "entity": { "id": "l", "flingV": 400 },
+   "config": {
+    "id": "l"
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
    "steps": [
-    { "from": "flinging", "event": "RASM_WHEEL", "payload": { "target": "l:row:1", "x": 5, "y": 5, "dx": 0, "dy": 30 }, "expect": { "state": "idle", "entity": { "flingV": 0 }, "exactEmits": [ { "event": "LIST_FLING_NUDGE", "payload": { "id": "l", "dp": 30 } } ] } },
-    { "from": "idle", "event": "RASM_WHEEL", "payload": { "target": "l:row:2", "x": 5, "y": 5, "dx": 0, "dy": -10 }, "expect": { "state": "idle", "exactEmits": [ { "event": "LIST_FLING_NUDGE", "payload": { "id": "l", "dp": -10 } } ] } },
-    { "from": "idle", "event": "RASM_WHEEL", "payload": { "target": "other:row:1", "x": 5, "y": 5, "dx": 0, "dy": 30 }, "expect": { "state": "idle", "neverEmits": [ "LIST_FLING_NUDGE" ] } }
+    {
+     "from": "flinging",
+     "event": "RASM_WHEEL",
+     "payload": {
+      "target": "l:row:1",
+      "x": 5,
+      "y": 5,
+      "dx": 0,
+      "dy": 30
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "flingV": 0
+      },
+      "exactEmits": [
+       {
+        "event": "LIST_FLING_NUDGE",
+        "payload": {
+         "id": "l",
+         "dp": 30
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "event": "RASM_WHEEL",
+     "payload": {
+      "target": "l:row:2",
+      "x": 5,
+      "y": 5,
+      "dx": 0,
+      "dy": -10
+     },
+     "expect": {
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "LIST_FLING_NUDGE",
+        "payload": {
+         "id": "l",
+         "dp": -10
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "idle",
+     "event": "RASM_WHEEL",
+     "payload": {
+      "target": "other:row:1",
+      "x": 5,
+      "y": 5,
+      "dx": 0,
+      "dy": 30
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "LIST_FLING_NUDGE"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: another list's stop and tick leave a fling going",
-   "config": { "id": "l", "friction": 0.5, "stopSpeed": 20 },
-   "entity": { "id": "l", "flingV": 400 },
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
    "steps": [
-    { "from": "flinging", "event": "FLING_STOP", "payload": { "id": "other" }, "expect": { "state": "flinging" } },
-    { "from": "flinging", "event": "FLING_TICK", "payload": { "id": "other" }, "expect": { "state": "flinging", "neverEmits": [ "LIST_FLING_NUDGE" ] } }
+    {
+     "from": "flinging",
+     "event": "FLING_STOP",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "state": "flinging"
+     }
+    },
+    {
+     "from": "flinging",
+     "event": "FLING_TICK",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "state": "flinging",
+      "neverEmits": [
+       "LIST_FLING_NUDGE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-resets-a-fling-from-either-state",
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
+   "steps": [
+    {
+     "from": "flinging",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "flingV": 0
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-faster-release-mid-fling-takes-the-new-speed",
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
+   "steps": [
+    {
+     "from": "flinging",
+     "event": "FLING_START",
+     "payload": {
+      "id": "l",
+      "v": 900
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 900
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-slow-release-mid-fling-ends-it",
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
+   "steps": [
+    {
+     "from": "flinging",
+     "event": "FLING_START",
+     "payload": {
+      "id": "l",
+      "v": 5
+     },
+     "expect": {
+      "state": "idle",
+      "entity": {
+       "flingV": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-another-lists-release-mid-fling-leaves-it-going",
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
+   "steps": [
+    {
+     "from": "flinging",
+     "event": "FLING_START",
+     "payload": {
+      "id": "other",
+      "v": 900
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 400
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-wheel-over-another-list-leaves-a-fling-going",
+   "config": {
+    "id": "l",
+    "friction": 0.5,
+    "stopSpeed": 20
+   },
+   "entity": {
+    "id": "l",
+    "flingV": 400
+   },
+   "steps": [
+    {
+     "from": "flinging",
+     "event": "RASM_WHEEL",
+     "payload": {
+      "target": "other:row:1",
+      "x": 5,
+      "y": 5,
+      "dx": 0,
+      "dy": 30
+     },
+     "expect": {
+      "state": "flinging",
+      "entity": {
+       "flingV": 400
+      },
+      "neverEmits": [
+       "LIST_FLING_NUDGE"
+      ]
+     }
+    }
    ]
   }
  ]

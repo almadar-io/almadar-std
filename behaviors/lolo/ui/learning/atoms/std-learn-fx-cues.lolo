@@ -1,34 +1,11 @@
 app std-learn-fx-cues [
   version: "1.0.0",
-  description: "Headless pedagogy→fx translator: rides the bare-event cascade of the graded learning instruments (ANSWER_JUDGED, TAP_JUDGED, ESTIMATE_JUDGED, CLASSIFY_UPDATED, ARRANGEMENT_CHECKED, GOAL_CHECKED, LEARN_ROUND_COMPLETE, TRACE_DONE) and emits BURST cues for std-fx-particles to hold and a composed fx-overlay to play — correct/wrong beats, streak glow at a threshold, and a celebration on completion. Cues are typed FxCue config values carrying their own style (position, ttl, screen effect, color), so a lab opts in with two `uses` lines plus an overlay node and restyles or disables any cue purely through config; the instruments never learn about visuals, and this atom never learns about subjects. A new judged event elsewhere in the substrate means a new arm here — this listens list is the closed extension point. Renders nothing."
+  description: "Headless pedagogy→fx translator: rides the bare-event cascade of the graded learning instruments (ANSWER_JUDGED, TAP_JUDGED, ESTIMATE_JUDGED, CLASSIFY_UPDATED, ARRANGEMENT_CHECKED, GOAL_CHECKED, LEARN_ROUND_COMPLETE, TRACE_DONE) and emits FX_PLAYS cues for a composed std-rasm-fx-presets to play — correct/wrong beats, streak glow at a threshold, and a celebration on completion. Cues are FxPlay config values (preset, position, text, color), so a lab opts in with two `uses` lines and restyles or disables any cue purely through config; the instruments never learn about visuals, and this atom never learns about subjects. A new judged event elsewhere in the substrate means a new arm here — this listens list is the closed extension point. Renders nothing."
 ]
 orbital LearnFxCuesOrbital {
-  type Fx = {
-    id : string!
-    type : string!
-    x : number!
-    z : number
-    y : number
-    message : string
-    ttl : number!
-    space : string
-    effect : string
-    color : string
-    size : number
-    particleCount : number
-  }
-  type FxCue = {
-    type : string!
-    x : number!
-    z : number
-    ttl : number!
-    space : string
-    effect : string
-    color : string
-    size : number
-    particleCount : number
-    message : string
-  }
+  type FxSprite = Map string string
+  type FxPlay = { preset : string!, x : number!, y : number!, at : number?, text : string?, textColor : string?, size : number?, lifetime : number?, color : string?, color2 : string?, sprite : FxSprite? }
+  type FxCue = FxPlay
   type FxBandCue = {
     band : string!
     cue : FxCue!
@@ -36,7 +13,6 @@ orbital LearnFxCuesOrbital {
 
   entity LearnFxCuesScene [runtime, shared] {
     id : string!
-    cueSeq : number = 0
   }
 
   trait LearnFxCues -> @rebindable LearnFxCuesScene [client] {
@@ -44,45 +20,36 @@ orbital LearnFxCuesOrbital {
 
     state active {
       INIT -> active
-        (set @entity.cueSeq 0)
       ANSWER_JUDGED -> active when @config.running
-        (emit BURST { particles: (array/concat
-          [ (object/merge (if ?correct @config.correctCue @config.wrongCue) { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ]
+        (emit FX_PLAYS { plays: (array/concat
+          [ (if ?correct @config.correctCue @config.wrongCue) ]
           (if (and ?correct (>= ?streak @config.streakThreshold))
-            [ (object/merge @config.streakCue { id: (str/concat "streak-" (+ @entity.cueSeq 1)) }) ]
+            [ @config.streakCue ]
             [])) })
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
       TAP_JUDGED -> active when @config.running
-        (emit BURST { particles: [ (object/merge (if ?correct @config.correctCue @config.wrongCue) { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
+        (emit FX_PLAYS { plays: [ (if ?correct @config.correctCue @config.wrongCue) ] })
       ESTIMATE_JUDGED -> active when @config.running
         (let ((hit (array/first (array/filter @config.bandCues (fn b (== (object/get @b band) ?band))))))
           (if (!= @hit null)
-            (emit BURST { particles: [ (object/merge (object/get @hit cue) { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
+            (emit FX_PLAYS { plays: [ (object/get @hit cue) ] })
             null))
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
       CLASSIFY_UPDATED -> active when @config.running
         (let ((hit (array/first (array/filter @config.verdictCues (fn v (== (object/get @v band) ?verdict))))))
           (if (!= @hit null)
-            (emit BURST { particles: [ (object/merge (object/get @hit cue) { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
+            (emit FX_PLAYS { plays: [ (object/get @hit cue) ] })
             null))
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
       ARRANGEMENT_CHECKED -> active when @config.running
         (if (< ?correctCount ?total)
-          (emit BURST { particles: [ (object/merge @config.progressCue { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
+          (emit FX_PLAYS { plays: [ @config.progressCue ] })
           null)
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
       GOAL_CHECKED -> active when @config.running
         (if (not ?matched)
-          (emit BURST { particles: [ (object/merge @config.wrongCue { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
+          (emit FX_PLAYS { plays: [ @config.wrongCue ] })
           null)
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
       LEARN_ROUND_COMPLETE -> active when @config.running
-        (emit BURST { particles: [ (object/merge @config.celebrationCue { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
+        (emit FX_PLAYS { plays: [ @config.celebrationCue ] })
       TRACE_DONE -> active when @config.running
-        (emit BURST { particles: [ (object/merge @config.celebrationCue { id: (str/concat "cue-" (+ @entity.cueSeq 1)) }) ] })
-        (set @entity.cueSeq (+ @entity.cueSeq 1))
+        (emit FX_PLAYS { plays: [ @config.celebrationCue ] })
     }
 
     listens {
@@ -97,10 +64,10 @@ orbital LearnFxCuesOrbital {
     }
 
     emits {
-      BURST -> external {
-        particles : [Fx]
+      FX_PLAYS -> external {
+        plays : [FxPlay]!
       }
-        @description "Spawned fx cues for a composed std-fx-particles sink (and the fx-overlay reading its entity list) — the same BURST channel the game mechanics use."
+        @description "Fx cues for a composed std-rasm-fx-presets to play; each names a preset in that atom's config."
         @synonyms "fx, cue, celebration, feedback burst, confetti, shake"
         @tier "domain"
     }
@@ -114,23 +81,23 @@ orbital LearnFxCuesOrbital {
         @label "Streak Threshold"
         @description "Minimum ANSWER_JUDGED streak that adds the streak cue on top of the correct cue."
         @tier "domain"
-      correctCue : FxCue = { type: "correct", x: 0.5, z: 0.35, ttl: 1.5, space: "screen", effect: "sparkle", color: "#4ade80", particleCount: 10 }
+      correctCue : FxCue = { preset: "sparkle", x: 0, y: 0, color: "#4ade80" }
         @label "Correct Cue"
         @description "Cue spawned on a correct judged answer."
         @tier "presentation"
-      wrongCue : FxCue = { type: "wrong", x: 0.5, z: 0.35, ttl: 1, space: "screen", effect: "shake", color: "#fda4af" }
+      wrongCue : FxCue = { preset: "spark", x: 0, y: 0, color: "#fda4af" }
         @label "Wrong Cue"
         @description "Cue spawned on a wrong judged answer (and an unmatched goal check)."
         @tier "presentation"
-      streakCue : FxCue = { type: "streak", x: 0.5, z: 0.2, ttl: 2.5, space: "screen", effect: "streak-glow", color: "#fbbf24" }
+      streakCue : FxCue = { preset: "streak", x: 0, y: 0, color: "#fbbf24" }
         @label "Streak Cue"
         @description "Extra cue layered on the correct cue once the streak reaches the threshold."
         @tier "presentation"
-      celebrationCue : FxCue = { type: "celebration", x: 0.5, z: 0.45, ttl: 5, space: "screen", effect: "confetti", color: "#facc15", particleCount: 40 }
+      celebrationCue : FxCue = { preset: "burst", x: 0, y: 0, color: "#facc15" }
         @label "Celebration Cue"
         @description "Cue spawned when a round completes (LEARN_ROUND_COMPLETE / TRACE_DONE)."
         @tier "presentation"
-      progressCue : FxCue = { type: "progress", x: 0.5, z: 0.35, ttl: 1.5, space: "screen", effect: "sparkle", color: "#a5b4fc", particleCount: 4 }
+      progressCue : FxCue = { preset: "ring", x: 0, y: 0, color: "#a5b4fc" }
         @label "Progress Cue"
         @description "Cue spawned on a partial arrangement check (some but not all slots correct)."
         @tier "presentation"

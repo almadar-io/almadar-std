@@ -1,6 +1,6 @@
 app std-chrome [
   version: "1.0.0",
-  description: "std-chrome — drives one headless Chrome tab through a composed std-daemon (launch) and std-cdp (transport). CHROME_START creates the profile and download directories (anchored knobs), launches Chrome detached with --headless=new, --remote-debugging-port, --user-data-dir and the extraArgs knob (no --no-sandbox by default: the container organism sets it), connects, creates a target (Target.createTarget about:blank), attaches it with a flat session (Target.attachToTarget), enables Page, Runtime and Accessibility on the session, sets Browser.setDownloadBehavior allow into the download directory with events, and answers CHROME_READY { browser, targetId } (the page target's id, so another CDP client such as std-cdp-profile can attach to the same tab on its own connection). Every page request carries a caller key, runs one at a time (a second one answers PAGE_FAILED busy) and answers on that key. The answers leave from ChromeCalls: one row per caller key opens when Chrome takes the request and sends its answer out, so the answer reaches the viewer whose request opened the row (EXEC-DIST-9); a composer listens for answers on ChromeCalls, never on Chrome. NAVIGATE: Page.navigate, then the session's Page.loadEventFired or the navigation timeout, then location and title; an errorText answers navigation-failed. With the waitFor knob networkIdle it first enables Page.setLifecycleEventsEnabled and answers only after the navigated frame's networkIdle lifecycle event (after load), the evaluation of document.fonts.ready and the settleMs wait, all inside the navigation timeout. ELEMENT_SHOT is DOM.getDocument, DOM.querySelector, DOM.scrollIntoViewIfNeeded, the elementSettleMs wait, DOM.getBoxModel, Page.getLayoutMetrics and a clipped Page.captureScreenshot (the margin knob elementMargin clamped inside the content), answering the image with its clip and the element box relative to the clip; no match answers element-missing, no box or size element-hidden. PRELOAD is Page.addScriptToEvaluateOnNewDocument, of a file under scriptDir or, with PRELOAD_SOURCE, of source text. TEXT, LINKS, FOCUSED and MEASURE are Runtime.evaluate of measuring-only expressions held in knobs; LINKS and CLICK share one element list. CLICK clicks and, after clickSettleMs, reports navigated (location changed or main-frame Page.frameNavigated). KEY sends Input.dispatchKeyEvent keyDown and keyUp from the keys table. TYPE inserts text into the focused element with Input.insertText (a caller clicks the field first, as a person does). CLEAR_STORAGE clears one origin's cookies and storage. VIEWPORT is Emulation.setDeviceMetricsOverride with page zoom for textZoom. SCREENSHOT is Page.captureScreenshot (base64 to bytes); AX_TREE is Accessibility.getFullAXTree. DOWNLOAD clicks as CLICK does and waits for Browser.downloadWillBegin and downloadProgress completed; the path is the filePath of the completed event. PRINT_PDF with html navigates about:blank, sets the document content from Page.getFrameTree and prints with Page.printToPDF; with an absolute path it navigates to file:// plus the path, waits for load and prints; exactly one of html and path. INJECT reads the script file (a path relative to the scriptDir knob; an absolute path or one that climbs out with .. answers PAGE_FAILED bad-script) and evaluates it. CHROME_STOP closes the target, disconnects and stops the browser it started (a browser that was already listening is left running, unless the closeReused knob is on: then Browser.close ends it, so a browser an earlier run of the program left on the port does not stay behind). With the startOnNavigate knob, a PAGE_NAVIGATE or PAGE_PRINT_PDF while stopped starts the browser and is held until it is ready, then runs (a start that fails answers it PAGE_FAILED start-failed); every other page request while stopped still answers not-started, since it reads a page a stopped browser no longer has. With the ChromeIdle idleStopMs knob above 0, the browser stops once it has answered nothing for that long while ready (the composed std-delay under the key idle, re-armed by every answer), and answers CHROME_STOPPED. The composer grants exec for the Chrome binary, net 127.0.0.1 on the port, fs create, read and write on the profile directory, fs create and read on the download directory and fs read on the scriptDir directory, and sets ChromeDaemon commands (default the ORB_CHROME environment variable), readyPort and the CdpHttp and CdpWs port when it changes port."
+  description: "std-chrome — drives one headless Chrome tab through a composed std-daemon (launch) and std-cdp (transport). CHROME_START creates the profile and download directories (anchored knobs), launches Chrome detached with --headless=new, --remote-debugging-port, --user-data-dir and the extraArgs knob (no --no-sandbox by default: the container organism sets it), connects, creates a target (Target.createTarget about:blank), attaches it with a flat session (Target.attachToTarget), enables Page, Runtime and Accessibility on the session, sets Browser.setDownloadBehavior allow into the download directory with events, and answers CHROME_READY { browser, targetId } (the page target's id, so another CDP client such as std-cdp-profile can attach to the same tab on its own connection). Every page request carries a caller key, runs one at a time (a second one answers PAGE_FAILED busy) and answers on that key. The answers leave from ChromeCalls: one row per caller key opens when Chrome takes the request and sends its answer out, so the answer reaches the viewer whose request opened the row (EXEC-DIST-9); a composer listens for answers on ChromeCalls, never on Chrome. NAVIGATE: Page.navigate, then the session's Page.loadEventFired or the navigation timeout, then location and title; an errorText answers navigation-failed. With the waitFor knob networkIdle it first enables Page.setLifecycleEventsEnabled and answers only after the navigated frame's networkIdle lifecycle event (after load), the evaluation of document.fonts.ready and the settleMs wait, all inside the navigation timeout. ELEMENT_SHOT is DOM.getDocument, DOM.querySelector, DOM.scrollIntoViewIfNeeded, the elementSettleMs wait, DOM.getBoxModel, Page.getLayoutMetrics and a clipped Page.captureScreenshot (the margin knob elementMargin clamped inside the content), answering the image with its clip and the element box relative to the clip; no match answers element-missing, no box or size element-hidden. PRELOAD is Page.addScriptToEvaluateOnNewDocument, of a file under scriptDir or, with PRELOAD_SOURCE, of source text. TEXT, LINKS, FOCUSED and MEASURE are Runtime.evaluate of measuring-only expressions held in knobs; LINKS and CLICK share one element list. CLICK clicks and, after clickSettleMs, reports navigated (location changed or main-frame Page.frameNavigated). CLICK with at, WHEEL, DRAG and PINCH read the element's box and send real input: Input.dispatchMouseEvent (mouseMoved, mousePressed, mouseReleased, mouseWheel) or Input.dispatchTouchEvent (touchStart, touchMove, touchEnd) one command at a time, a drag or pinch in moves steps, and answer PAGE_CLICKED (after the click settle) or PAGE_GESTURED. KEY sends Input.dispatchKeyEvent keyDown and keyUp from the keys table. TYPE inserts text into the focused element with Input.insertText (a caller clicks the field first, as a person does). CLEAR_STORAGE clears one origin's cookies and storage. VIEWPORT is Emulation.setDeviceMetricsOverride with page zoom for textZoom. SCREENSHOT is Page.captureScreenshot (base64 to bytes); AX_TREE is Accessibility.getFullAXTree. DOWNLOAD clicks as CLICK does and waits for Browser.downloadWillBegin and downloadProgress completed; the path is the filePath of the completed event. PRINT_PDF with html navigates about:blank, sets the document content from Page.getFrameTree and prints with Page.printToPDF; with an absolute path it navigates to file:// plus the path, waits for load and prints; exactly one of html and path. INJECT reads the script file (a path relative to the scriptDir knob; an absolute path or one that climbs out with .. answers PAGE_FAILED bad-script) and evaluates it. CHROME_STOP closes the target, disconnects and stops the browser it started (a browser that was already listening is left running, unless the closeReused knob is on: then Browser.close ends it, so a browser an earlier run of the program left on the port does not stay behind). With the startOnNavigate knob, a PAGE_NAVIGATE or PAGE_PRINT_PDF while stopped starts the browser and is held until it is ready, then runs (a start that fails answers it PAGE_FAILED start-failed); every other page request while stopped still answers not-started, since it reads a page a stopped browser no longer has. With the ChromeIdle idleStopMs knob above 0, the browser stops once it has answered nothing for that long while ready (the composed std-delay under the key idle, re-armed by every answer), and answers CHROME_STOPPED. The composer grants exec for the Chrome binary, net 127.0.0.1 on the port, fs create, read and write on the profile directory, fs create and read on the download directory and fs read on the scriptDir directory, and sets ChromeDaemon commands (default the ORB_CHROME environment variable), readyPort and the CdpHttp and CdpWs port when it changes port."
 ]
 ;; @capabilities "drive a headless Chrome tab: navigate, read text and links, click, press keys, read focus, resize, screenshot, accessibility tree, download, print PDF, inject and measure"
 uses Spec from "almadar-std/chrome"
@@ -40,6 +40,7 @@ type TextRead = { url : string!, title : string!, lang : string!, text : string!
 type LinkList = [PageLink]
 type ClickRead = { found : boolean!, url : string! }
 type ClickPoint = { x : number!, y : number! }
+type BoxRead = { found : boolean!, url : string!, left : number, top : number, width : number, height : number }
 type FocusRead = { focused : PageFocus? }
 type FrameNavigated = { id : string!, parentId : string? }
 type FrameNavigatedEvent = { params : { frame : FrameNavigated! }! }
@@ -67,6 +68,18 @@ orbital ChromeOrbital {
     shift : boolean @description "Shift is held for the PAGE_KEY in flight." = false
     html : string? @description "The HTML of the PAGE_PRINT_PDF in flight."
     keyNav : boolean @description "The key of the PAGE_KEY in flight activates controls, so the press waits for a navigation." = false
+    gestKind : string @description "What the pointer gesture in flight is: wheel, drag, pinch or press." = ""
+    gestI : number @description "Which input command of the gesture in flight is next." = 0
+    gestN : number @description "How many input commands the gesture in flight sends." = 0
+    gestMoves : number @description "The move steps of the gesture in flight." = 0
+    gx : number @description "The gesture start: a fraction of the element until its box is read, then a page coordinate." = 0
+    gy : number = 0
+    gx2 : number @description "The gesture end, as gx." = 0
+    gy2 : number = 0
+    gScale : number @description "The pinch scale of the gesture in flight." = 1
+    gDelta : number @description "The wheel deltaY of the gesture in flight." = 0
+    gCtrl : boolean @description "Control is held for the wheel in flight (a zoom wheel)." = false
+    gSpread : number @description "Half the distance between the two pinch touch points at the start, in page pixels." = 0
     dlGuid : string @description "Guid of the download in flight." = ""
     dlName : string @description "Suggested file name of the download in flight." = ""
     dlUrl : string @description "Source url of the download in flight." = ""
@@ -176,6 +189,7 @@ orbital ChromeOrbital {
       Chrome.PAGE_LINKS_READ -> CHROME_ANSWERED with { }
       Chrome.PAGE_CLICKED -> CHROME_ANSWERED with { }
       Chrome.PAGE_KEY_SENT -> CHROME_ANSWERED with { }
+      Chrome.PAGE_GESTURED -> CHROME_ANSWERED with { }
       Chrome.PAGE_TYPED -> CHROME_ANSWERED with { }
       Chrome.PAGE_STORAGE_CLEARED -> CHROME_ANSWERED with { }
       Chrome.PAGE_FOCUS_READ -> CHROME_ANSWERED with { }
@@ -225,6 +239,15 @@ orbital ChromeOrbital {
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_CLICK -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
+      PAGE_WHEEL -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
+      PAGE_DRAG -> stopped
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
+      PAGE_PINCH -> stopped
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is not started; send CHROME_START first" code: "not-started" })
       PAGE_KEY -> stopped
@@ -292,6 +315,15 @@ orbital ChromeOrbital {
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_CLICK -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
+      PAGE_WHEEL -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
+      PAGE_DRAG -> starting
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
+      PAGE_PINCH -> starting
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is still starting" code: "not-ready" })
       PAGE_KEY -> starting
@@ -465,10 +497,26 @@ orbital ChromeOrbital {
       PAGE_CLICK -> ready when (= (== @payload.index null) (== @payload.selector null))
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "exactly one of index and selector is required" code: "bad-request" })
-      PAGE_CLICK -> busy when (not (= (== @payload.index null) (== @payload.selector null)))
+      PAGE_CLICK -> busy when (and (not (= (== @payload.index null) (== @payload.selector null))) (= @payload.at null))
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "click") (set @entity.callerKey @payload.key) (set @entity.stage "click") (set @entity.navSeen false)
-        (emit CDP_COMMAND { key: "click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (if (= @payload.at null) (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") (str/concat @config.pressScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) x: @payload.at.x y: @payload.at.y }) ")")) returnByValue: true }) })
+        (emit CDP_COMMAND { key: "click" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.clickScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") returnByValue: true }) })
+      PAGE_CLICK -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (set @entity.op "click") (set @entity.callerKey @payload.key) (set @entity.stage "gesture-box") (set @entity.navSeen false) (set @entity.gestI 0) (set @entity.gestKind "press") (set @entity.gx @payload.at.x) (set @entity.gy @payload.at.y) (set @entity.gx2 @payload.at.x) (set @entity.gy2 @payload.at.y) (set @entity.gestMoves 0) (set @entity.gestN 3)
+        (emit CDP_COMMAND { key: "gesture-box" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.boxScript "(" (json/stringify { sel: @config.elementSelector index: (default @payload.index null) selector: (default @payload.selector null) }) ")") returnByValue: true }) })
+      PAGE_WHEEL -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (set @entity.op "gesture") (set @entity.callerKey @payload.key) (set @entity.stage "gesture-box") (set @entity.gestI 0) (set @entity.gestKind "wheel") (set @entity.gx @payload.x) (set @entity.gy @payload.y) (set @entity.gx2 @payload.x) (set @entity.gy2 @payload.y) (set @entity.gDelta @payload.deltaY) (set @entity.gCtrl (default @payload.ctrl false)) (set @entity.gestMoves 0) (set @entity.gestN 1)
+        (emit CDP_COMMAND { key: "gesture-box" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.boxScript "(" (json/stringify { sel: @config.elementSelector selector: @payload.selector }) ")") returnByValue: true }) })
+      PAGE_DRAG -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (set @entity.op "gesture") (set @entity.callerKey @payload.key) (set @entity.stage "gesture-box") (set @entity.gestI 0) (set @entity.gestKind "drag") (set @entity.gx @payload.x) (set @entity.gy @payload.y) (set @entity.gx2 @payload.x2) (set @entity.gy2 @payload.y2) (set @entity.gestMoves (default @payload.moves 10)) (set @entity.gestN (+ (default @payload.moves 10) 3))
+        (emit CDP_COMMAND { key: "gesture-box" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.boxScript "(" (json/stringify { sel: @config.elementSelector selector: @payload.selector }) ")") returnByValue: true }) })
+      PAGE_PINCH -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (set @entity.op "gesture") (set @entity.callerKey @payload.key) (set @entity.stage "gesture-box") (set @entity.gestI 0) (set @entity.gestKind "pinch") (set @entity.gx @payload.x) (set @entity.gy @payload.y) (set @entity.gx2 @payload.x) (set @entity.gy2 @payload.y) (set @entity.gScale @payload.scale) (set @entity.gestMoves (default @payload.moves 10)) (set @entity.gestN (+ (default @payload.moves 10) 2))
+        (emit CDP_COMMAND { key: "gesture-box" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: (str/concat @config.boxScript "(" (json/stringify { sel: @config.elementSelector selector: @payload.selector }) ")") returnByValue: true }) })
       PAGE_PRELOAD_SOURCE -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (set @entity.op "preload") (set @entity.callerKey @payload.key) (set @entity.stage "preload")
@@ -568,6 +616,15 @@ orbital ChromeOrbital {
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_CLICK -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
+      PAGE_WHEEL -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
+      PAGE_DRAG -> busy
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
+      PAGE_PINCH -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "another page operation is running on this tab" code: "busy" })
       PAGE_KEY -> busy
@@ -704,6 +761,27 @@ orbital ChromeOrbital {
         (emit CDP_COMMAND { key: "click-after" method: "Runtime.evaluate" sessionId: @entity.sessionId paramsJson: (json/stringify { expression: @config.infoScript returnByValue: true }) })
       CHROME_REPLY -> ready when (= @payload.key "click-after")
         (let ((r (json/parse @payload.frame EvalReply))) (if (= @r null) (emit PAGE_FAILED { key: @entity.callerKey error: "the evaluate reply is not the declared shape" code: "bad-reply" }) (if (!= @r.result.exceptionDetails null) (emit PAGE_FAILED { key: @entity.callerKey error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) code: "script-error" }) (if (= @r.result.result.value null) (emit PAGE_FAILED { key: @entity.callerKey error: "the expression did not evaluate to a string" code: "not-json" }) (let ((v (json/parse @r.result.result.value NavInfo))) (if (= @v null) (emit PAGE_FAILED { key: @entity.callerKey error: "the page answered text of an unexpected shape" code: "bad-reply" }) (do (set @entity.url @v.url) (emit PAGE_CLICKED { key: @entity.callerKey url: @v.url navigated: (or @entity.navSeen (!= @v.url @entity.startUrl)) }))))))))
+      CHROME_REPLY -> busy when (= @payload.key "gesture-box")
+        (let ((r (json/parse @payload.frame EvalReply))) (if (= @r null) (emit CHROME_FAIL { code: "bad-reply" error: "the evaluate reply is not the declared shape" }) (if (!= @r.result.exceptionDetails null) (emit CHROME_FAIL { code: "script-error" error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) }) (if (= @r.result.result.value null) (emit CHROME_FAIL { code: "not-json" error: "the expression did not evaluate to a string" }) (let ((v (json/parse @r.result.result.value BoxRead))) (if (= @v null) (emit CHROME_FAIL { code: "bad-reply" error: "the page answered text of an unexpected shape" }) (if (not @v.found) (emit CHROME_FAIL { code: "not-found" error: "no element matched" }) (do (set @entity.startUrl @v.url) (set @entity.gx (+ (default @v.left 0) (* @entity.gx (default @v.width 0)))) (set @entity.gy (+ (default @v.top 0) (* @entity.gy (default @v.height 0)))) (set @entity.gx2 (+ (default @v.left 0) (* @entity.gx2 (default @v.width 0)))) (set @entity.gy2 (+ (default @v.top 0) (* @entity.gy2 (default @v.height 0)))) (set @entity.gSpread (* 0.1 (if (< (default @v.width 0) (default @v.height 0)) (default @v.width 0) (default @v.height 0)))) (emit CHROME_GESTURE_NEXT { })))))))))
+      CHROME_GESTURE_NEXT -> busy when (and (>= @entity.gestI @entity.gestN) (= @entity.gestKind "press"))
+        (set @entity.stage "click-settle")
+        (emit CHROME_TIMER_ARM { key: "op" delayMs: @config.clickSettleMs })
+      CHROME_GESTURE_NEXT -> ready when (and (>= @entity.gestI @entity.gestN) (!= @entity.gestKind "press"))
+        (emit PAGE_GESTURED { key: @entity.callerKey })
+      CHROME_GESTURE_NEXT -> busy when (and (< @entity.gestI @entity.gestN) (= @entity.gestKind "wheel"))
+        (set @entity.stage "gesture-step")
+        (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchMouseEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: "mouseWheel" x: @entity.gx y: @entity.gy deltaX: 0 deltaY: @entity.gDelta modifiers: (if @entity.gCtrl 2 0) }) })
+      CHROME_GESTURE_NEXT -> busy when (and (< @entity.gestI @entity.gestN) (or (= @entity.gestKind "drag") (= @entity.gestKind "press")))
+        (set @entity.stage "gesture-step")
+        (let ((k (default (/ (- @entity.gestI 1) (if (> @entity.gestMoves 0) @entity.gestMoves 1)) 0)))
+          (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchMouseEvent" sessionId: @entity.sessionId paramsJson: (json/stringify (if (= @entity.gestI 0) { type: "mouseMoved" x: @entity.gx y: @entity.gy button: "none" buttons: 0 clickCount: 0 } (if (= @entity.gestI 1) { type: "mousePressed" x: @entity.gx y: @entity.gy button: "left" buttons: 1 clickCount: 1 } (if (> @entity.gestI (+ @entity.gestMoves 1)) { type: "mouseReleased" x: @entity.gx2 y: @entity.gy2 button: "left" buttons: 0 clickCount: 1 } { type: "mouseMoved" x: (+ @entity.gx (* (- @entity.gx2 @entity.gx) @k)) y: (+ @entity.gy (* (- @entity.gy2 @entity.gy) @k)) button: "left" buttons: 1 clickCount: 0 })))) }))
+      CHROME_GESTURE_NEXT -> busy when (and (< @entity.gestI @entity.gestN) (= @entity.gestKind "pinch"))
+        (set @entity.stage "gesture-step")
+        (let ((sp (if (= @entity.gestI 0) @entity.gSpread (* @entity.gSpread (+ 1 (* (- @entity.gScale 1) (default (/ @entity.gestI (if (> @entity.gestMoves 0) @entity.gestMoves 1)) 0)))))))
+          (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchTouchEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: (if (= @entity.gestI 0) "touchStart" (if (> @entity.gestI @entity.gestMoves) "touchEnd" "touchMove")) touchPoints: (if (> @entity.gestI @entity.gestMoves) [] [{ x: (- @entity.gx @sp) y: @entity.gy id: 1 } { x: (+ @entity.gx @sp) y: @entity.gy id: 2 }]) }) }))
+      CHROME_REPLY -> busy when (= @payload.key "gesture-step")
+        (set @entity.gestI (+ @entity.gestI 1))
+        (emit CHROME_GESTURE_NEXT { })
       CHROME_REPLY -> busy when (= @payload.key "dl-click")
         (let ((r (json/parse @payload.frame EvalReply))) (if (= @r null) (emit CHROME_FAIL { code: "bad-reply" error: "the evaluate reply is not the declared shape" }) (if (!= @r.result.exceptionDetails null) (emit CHROME_FAIL { code: "script-error" error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) }) (if (= @r.result.result.value null) (emit CHROME_FAIL { code: "not-json" error: "the expression did not evaluate to a string" }) (let ((v (json/parse @r.result.result.value ClickRead))) (if (= @v null) (emit CHROME_FAIL { code: "bad-reply" error: "the page answered text of an unexpected shape" }) (if (not @v.found) (emit CHROME_FAIL { code: "not-found" error: "no element matched" }) (set @entity.stage "dl-wait"))))))))
       CHROME_REPLY -> ready when (= @payload.key "type")
@@ -842,6 +920,15 @@ orbital ChromeOrbital {
       PAGE_CLICK -> stopping
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
+      PAGE_WHEEL -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
+      PAGE_DRAG -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
+      PAGE_PINCH -> stopping
+        (emit PAGE_CALL_OPENED { key: @payload.key })
+        (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
       PAGE_KEY -> stopping
         (emit PAGE_CALL_OPENED { key: @payload.key })
         (emit PAGE_FAILED { key: @payload.key error: "the browser is stopping" code: "not-ready" })
@@ -960,6 +1047,14 @@ orbital ChromeOrbital {
       }
         @description "The key press was delivered."
         @tier "primary"
+      PAGE_GESTURED -> internal {
+        key : string!
+      }
+        @description "The wheel, drag or pinch was delivered."
+        @tier "primary"
+      CHROME_GESTURE_NEXT -> internal { }
+        @description "Internal: send the next input command of the gesture in flight."
+        @tier "internal"
       PAGE_TYPED -> internal {
         key : string!
       }
@@ -1264,9 +1359,9 @@ orbital ChromeOrbital {
         @label "Click function"
         @description "Page function taking { sel, index, selector } that clicks one element and answers { found, url } as a JSON string."
         @tier "infra"
-      pressScript : string = "((a)=>{const e=a.selector!==null?document.querySelector(a.selector):([...document.querySelectorAll(a.sel)][a.index]||null);if(!e){return JSON.stringify({found:false,url:location.href});}const r=e.getBoundingClientRect();if(r.width<=0||r.height<=0){return JSON.stringify({found:false,url:location.href});}const u=location.href;const o={bubbles:true,cancelable:true,composed:true,pointerId:1,pointerType:'mouse',isPrimary:true,button:0,buttons:1,clientX:r.left+a.x*r.width,clientY:r.top+a.y*r.height};e.dispatchEvent(new PointerEvent('pointermove',{...o,buttons:0}));e.dispatchEvent(new PointerEvent('pointerdown',o));e.dispatchEvent(new PointerEvent('pointerup',{...o,buttons:0}));e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,composed:true,button:0,detail:1,clientX:o.clientX,clientY:o.clientY}));return JSON.stringify({found:true,url:u});})"
-        @label "Press function"
-        @description "Page function taking { sel, index, selector, x, y } that presses the pointer at fraction x, y of one element's box (pointermove, pointerdown, pointerup) and answers { found, url } as a JSON string; found is false for no element or one with no box."
+      boxScript : string = "((a)=>{const e=a.selector!==null?document.querySelector(a.selector):([...document.querySelectorAll(a.sel)][a.index]||null);if(!e){return JSON.stringify({found:false,url:location.href});}const r=e.getBoundingClientRect();if(r.width<=0||r.height<=0){return JSON.stringify({found:false,url:location.href});}return JSON.stringify({found:true,url:location.href,left:r.left,top:r.top,width:r.width,height:r.height});})"
+        @label "Box function"
+        @description "Page function taking { sel, index, selector } that reads one element's box in viewport coordinates and answers { found, url, left, top, width, height } as a JSON string; found is false for no element or one with no box; measuring only."
         @tier "infra"
       focusScript : string = "((r)=>{const e=document.activeElement;if(!e||e===document.body||e===document.documentElement){return JSON.stringify({focused:null});}const tag=e.tagName.toLowerCase();const key=tag==='input'?'input:'+(e.getAttribute('type')||'text'):tag;const role=e.getAttribute('role')||r[key]||r[tag]||'';const lb=e.getAttribute('aria-labelledby');const lt=lb?lb.split(' ').map(i=>{const n=document.getElementById(i);return n?n.innerText:'';}).join(' ').trim():'';const name=e.getAttribute('aria-label')||lt||(e.innerText||'').trim()||e.getAttribute('alt')||e.getAttribute('title')||'';const sel=(n)=>{if(n.id){return '#'+CSS.escape(n.id);}const p=[];let c=n;while(c&&c.nodeType===1&&c!==document.documentElement){const par=c.parentElement;const t=c.tagName.toLowerCase();if(!par){break;}const k=[...par.children].filter(x=>x.tagName===c.tagName);p.unshift(t+':nth-of-type('+(k.indexOf(c)+1)+')');c=par;}return 'html > '+p.join(' > ');};const b=e.getBoundingClientRect();return JSON.stringify({focused:{tag:tag,role:role,name:name,selector:sel(e),rect:{x:b.x,y:b.y,width:b.width,height:b.height}}});})"
         @label "Focus function"
@@ -1303,7 +1398,7 @@ orbital ChromeOrbital {
         selector : string
         at : ClickPoint
       }
-        @description "Click the element at a PAGE_LINKS index or matching a CSS selector (exactly one); answers PAGE_CLICKED. With at, the click is a whole press (move, down, up, then the click itself, as a person's press ends) at that fraction of the element's box, for elements that listen to pointer events such as a canvas."
+        @description "Click the element at a PAGE_LINKS index or matching a CSS selector (exactly one); answers PAGE_CLICKED. With at, the click is a real press (Input.dispatchMouseEvent mouseMoved, mousePressed, mouseReleased) at that fraction of the element's box, for elements that listen to pointer events such as a canvas."
         @synonyms "click link, press button"
       PAGE_KEY {
         key : string!
@@ -1312,6 +1407,37 @@ orbital ChromeOrbital {
       }
         @description "Press one key, with Shift when asked; answers PAGE_KEY_SENT."
         @synonyms "press key, keyboard"
+      PAGE_WHEEL {
+        key : string!
+        selector : string!
+        x : number!
+        y : number!
+        deltaY : number!
+        ctrl : boolean
+      }
+        @description "A real mouse wheel (Input.dispatchMouseEvent mouseWheel, with Control held when ctrl, which zooms a scene) with deltaY at the fraction x, y of the selector's box; answers PAGE_GESTURED."
+        @synonyms "scroll wheel, zoom wheel"
+      PAGE_DRAG {
+        key : string!
+        selector : string!
+        x : number!
+        y : number!
+        x2 : number!
+        y2 : number!
+        moves : number
+      }
+        @description "A real mouse drag (mousePressed, moves mouseMoved steps, mouseReleased) from the fraction x, y to x2, y2 of the selector's box; moves defaults to 10; answers PAGE_GESTURED."
+        @synonyms "drag, pan"
+      PAGE_PINCH {
+        key : string!
+        selector : string!
+        x : number!
+        y : number!
+        scale : number!
+        moves : number
+      }
+        @description "A real two-finger pinch (Input.dispatchTouchEvent touchStart, moves touchMove steps, touchEnd) about the fraction x, y of the selector's box, the fingers moving to scale times their first spread (0.1 of the box's shorter side, each side of the centre); moves defaults to 10; answers PAGE_GESTURED."
+        @synonyms "pinch zoom, touch zoom"
       PAGE_PRELOAD_SOURCE {
         key : string!
         source : string!
@@ -1472,6 +1598,8 @@ orbital ChromeOrbital {
         (emit PAGE_CLICKED { key: @payload.key url: @payload.url navigated: @payload.navigated })
       CALL_KEY_SENT -> idle
         (emit PAGE_KEY_SENT { key: @payload.key })
+      CALL_GESTURED -> idle
+        (emit PAGE_GESTURED { key: @payload.key })
       CALL_TYPED -> idle
         (emit PAGE_TYPED { key: @payload.key })
       CALL_STORAGE_CLEARED -> idle
@@ -1534,6 +1662,11 @@ orbital ChromeOrbital {
         key : string!
       }
         @description "The key press was delivered."
+        @tier "primary"
+      PAGE_GESTURED -> external {
+        key : string!
+      }
+        @description "The wheel, drag or pinch was delivered."
         @tier "primary"
       PAGE_TYPED -> external {
         key : string!
@@ -1645,6 +1778,9 @@ orbital ChromeOrbital {
       CALL_KEY_SENT {
         key : string!
       }
+      CALL_GESTURED {
+        key : string!
+      }
       CALL_TYPED {
         key : string!
       }
@@ -1705,6 +1841,7 @@ orbital ChromeOrbital {
       Chrome.PAGE_LINKS_READ -> CALL_LINKS_READ per @payload.key
       Chrome.PAGE_CLICKED -> CALL_CLICKED per @payload.key
       Chrome.PAGE_KEY_SENT -> CALL_KEY_SENT per @payload.key
+      Chrome.PAGE_GESTURED -> CALL_GESTURED per @payload.key
       Chrome.PAGE_TYPED -> CALL_TYPED per @payload.key
       Chrome.PAGE_STORAGE_CLEARED -> CALL_STORAGE_CLEARED per @payload.key
       Chrome.PAGE_FOCUS_READ -> CALL_FOCUS_READ per @payload.key

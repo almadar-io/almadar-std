@@ -1,0 +1,157 @@
+app std-rasm-fx-presets [
+  version: "0.1.0",
+  description: "std-rasm-fx-presets — named particle effects on the orbital canvas clock. FX_PLAY { preset, x, y, at? } looks the preset up in config.presets and paints one draw-emitter per stage at the point, each starting at the dispatch time (or at) plus the stage's delayMs, so anticipation, burst and residual stages stagger on the canvas's own clock. Runs rotate through a pool of slots so overlapping plays coexist and the oldest is replaced. An unknown preset paints nothing. reach is a distance in units of the stage size, covered over the lifetime. A play may override text, textColor, size, lifetime, color, color2 and sprite for itself; text adds a rising draw-text emitter, and FX_PLAYS plays a list. output event emits the live runs as FX_EMITTERS instead of RASM_PAINT. The default presets are generic; colours are config. A stage overColor list tints sprite particles and fills shape particles."
+]
+
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, measure : boolean?, role : string? }
+type RasmAreaDisc = { radius : number! }
+type RasmAreaRect = { w : number!, h : number! }
+type RasmArea = RasmAreaDisc | RasmAreaRect
+type FxStage = { delayMs : number?, burst : number?, rate : number?, lifetime : number?, speed : [number]?, reach : [number]?, spread : [number]?, gravity : number?, fade : [number]?, shrink : [number]?, spin : [number]?, overColor : [string]?, fill : string?, size : number?, shape : string?, glow : number?, blend : string?, area : RasmArea?, template : [node]? }
+type FxPreset = { stages : [FxStage]! }
+type FxSprite = Map string string
+type FxNodes = [node]
+type FxPlay = { preset : string!, x : number!, y : number!, at : number?, text : string?, textColor : string?, size : number?, lifetime : number?, color : string?, color2 : string?, sprite : FxSprite? }
+
+orbital RasmFxPresetsOrbital {
+  entity RasmFxPresetsRun [runtime] {
+    id : string!
+    runs : [node] @description "The live runs, one draw-group per play, oldest first; at the pool size a new play replaces the oldest." = []
+    next : number @description "Plays taken so far; the next play takes slot next mod pool and seeds the run." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmFxPresets -> @rebindable RasmFxPresetsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      FX_PLAY -> ready when (!= (object/get @config.presets ?preset null) null)
+        (emit FX_PLAYS { plays: [ { preset: ?preset, x: ?x, y: ?y, at: ?at, text: ?text, textColor: ?textColor, size: ?size, lifetime: ?lifetime, color: ?color, color2: ?color2, sprite: ?sprite } ] })
+      FX_PLAYS -> ready when (> (array/len (array/filter ?plays (fn q (!= (object/get @config.presets @q.preset null) null)))) 0)
+        (let ((plays (array/filter ?plays (fn q (!= (object/get @config.presets @q.preset null) null)))))
+          (do (set @entity.runs (let ((all (array/concat @entity.runs (array/map (array/range (array/len @plays)) (fn pi (let ((pl (array/nth @plays @pi)) (p (object/get @config.presets @pl.preset null)) (slot (math/mod (+ @entity.next @pi) @config.pool)) (t (default @pl.at (time/epoch-ms @now))) (seed (+ @config.seed (+ @entity.next @pi))) (text (default @pl.text "")) (plife (default @pl.lifetime @config.textLife)))
+              { type: draw-group, id: (str/concat @config.id ":" @slot), position: { x: 0, y: 0, z: @config.z }, items: (array/concat
+                (array/map (array/range (array/len @p.stages)) (fn si (let ((s (array/nth @p.stages @si)) (nid (str/concat @config.id ":" @slot ":" @si))) (let ((size (default @pl.size (default @s.size @config.size))) (fill (default @pl.color (default @s.fill @config.fill))) (life (default @pl.lifetime (default @s.lifetime 1))) (shape (default @s.shape "dot")) (glow (default @s.glow 0))) (let ((accent (default @pl.color2 @fill)) (shadow (if (!= @glow 0) { shadow: { color: @fill, blur: @glow } } {})) (shp { type: draw-shape, id: (str/concat @nid ":dot"), shape: ellipse, anchor: "center", position: { x: 0, y: 0, z: @config.z } })) (object/merge { type: draw-emitter, id: @nid, position: { x: @pl.x, y: @pl.y, z: @config.z }, template: (if (!= @pl.sprite null) (as [{ type: draw-sprite, id: (str/concat @nid ":sprite"), asset: @pl.sprite, anchor: "center", position: { x: 0, y: 0, z: @config.z }, width: @size, height: @size }] FxNodes) (if (> (array/len (default @s.template [])) 0) @s.template (if (== @shape "ring") (as [(object/merge @shp { radiusX: @size, stroke: @accent, strokeWidth: 2, blendMode: "lighter" } @shadow)] FxNodes) (if (== @shape "puff") (as [(object/merge @shp { radiusX: (* @size 0.5), fill: @fill } @shadow)] FxNodes) (if (== @shape "spark") (as [(object/merge @shp { radiusX: (* @size 0.09), fill: @fill, blendMode: "lighter" } @shadow)] FxNodes) [{ type: draw-shape, id: (str/concat @nid ":dot"), shape: rect, anchor: "top-left", position: { x: (/ @size -2), y: (/ @size -2), z: @config.z }, width: @size, height: @size, fill: @fill, corners: { radius: [(/ @size 2), (/ @size 2), (/ @size 2), (/ @size 2)], kind: "round" } }]))))), rate: (default @s.rate 0), burst: (default @s.burst 0), lifetime: @life, spread: (default @s.spread [0, 6.2832]), speed: (if (> (array/len (default @s.reach [])) 0) [(/ (* (default (array/first (default @s.reach [0])) 0) @size) @life), (/ (* (default (array/last (default @s.reach [0])) 0) @size) @life)] (default @s.speed [0, 0])), gravity: (default @s.gravity 0), seed: @seed, startMs: (+ @t (default @s.delayMs 0)) } (let ((over (object/merge (if (> (array/len (default @s.fade [])) 0) { opacity: @s.fade } {}) (if (> (array/len (default @s.shrink [])) 0) { scale: @s.shrink } {}) (if (> (array/len (default @s.spin [])) 0) { rotate: @s.spin } {}) (if (> (array/len (default @s.overColor [])) 0) { color: @s.overColor } {})))) (if (> (array/len (object/keys @over)) 0) { over: @over } {})) (if (!= (default @s.blend @config.blend) "") { blend: (default @s.blend @config.blend) } {}) (if (!= @s.area null) { area: @s.area } {})))))))
+                (if (!= @text "") [{ type: draw-emitter, id: (str/concat @config.id ":" @slot ":text"), position: { x: @pl.x, y: (+ @pl.y @config.lift), z: @config.z }, template: [{ type: draw-text, text: @text, position: { x: 0, y: 0, z: @config.z }, color: (default @pl.textColor @config.textColor), font: (str/concat "bold " @config.fontPx "px " @config.fontFamily) }], rate: 0, burst: 1, lifetime: @plife, spread: [@config.riseAngle, @config.riseAngle], speed: [(/ @config.rise @plife), (/ @config.rise @plife)], gravity: 0, seed: @seed, startMs: @t, over: { opacity: [1, 0] } }] [])) })))))) (array/drop @all (math/max 0 (- (array/len @all) @config.pool)))))
+            (set @entity.next (+ @entity.next (array/len @plays)))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit FX_PAINT { n: @entity.paints })))
+      FX_CLEAR -> ready
+        (do (set @entity.runs [])
+            (set @entity.paints (+ @entity.paints 1))
+            (emit FX_PAINT { n: @entity.paints }))
+      FX_PAINT -> ready when (== @config.output "rasm")
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [], nodes: @entity.runs })
+      FX_PAINT -> ready when (== @config.output "event")
+        (emit FX_EMITTERS { n: ?n, id: @config.id, emitters: @entity.runs })
+    }
+
+    emits {
+      FX_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint every live run."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The live runs as draw-emitter nodes; the canvas animates each on its own clock."
+        @tier "primary"
+      FX_PLAYS -> internal {
+        plays : [FxPlay]!
+      }
+        @description "Play a list of presets at once; FX_PLAY is the one-play form."
+        @tier "internal"
+      FX_EMITTERS -> external {
+        n : number!
+        id : string!
+        emitters : [node]!
+      }
+        @description "The live runs, oldest first, as draw-group nodes of draw-emitters; emitted instead of RASM_PAINT when output is event, for a host that paints the list itself."
+        @tier "primary"
+    }
+
+    listens {
+      FX_CLEAR { }
+        @description "Drop every live run and repaint."
+      FX_PLAY { preset : string!  x : number!  y : number!  at : number  text : string  textColor : string  size : number  lifetime : number  color : string  color2 : string  sprite : FxSprite }
+        @description "Play the named preset at a point; at is the epoch-ms start, the dispatch time when absent. text adds a rising draw-text; size, lifetime, color, color2 and sprite override the preset's stages for this play."
+      FX_PLAYS { plays : [FxPlay]! }
+        @description "Play several presets at once."
+    }
+
+    config {
+      id : string = "fx"
+        @label "Id"
+        @description "The paint id of the effects layer."
+        @tier "domain"
+      presets : Map string FxPreset = { burst: { stages: [{ burst: 18, lifetime: 0.7, speed: [80, 200], spread: [0, 6.2832], fade: [1, 0], shrink: [0.4, 1.6] }] }, spark: { stages: [{ burst: 10, lifetime: 0.25, speed: [120, 260], spread: [-2.618, -0.5236], fade: [1, 0], shrink: [1, 0.3] }] }, spray: { stages: [{ burst: 10, lifetime: 0.25, speed: [120, 260], spread: [-2.618, -0.5236], fade: [1, 0], shrink: [1, 0.3] }] }, glyph: { stages: [{ burst: 12, lifetime: 1.4, speed: [20, 60], spread: [-1.9708, -1.1708], gravity: -40, spin: [0, 3] }] }, motes: { stages: [{ burst: 8, lifetime: 1, speed: [20, 50], spread: [-1.9708, -1.1708], gravity: -30, fade: [0, 1, 0] }] }, dust: { stages: [{ burst: 6, lifetime: 0.5, speed: [10, 40], spread: [0, 6.2832], gravity: 20 }] }, ember: { stages: [{ rate: 6, lifetime: 2.5, speed: [20, 60], spread: [-1.9708, -1.1708], gravity: -30 }] }, embers: { stages: [{ rate: 6, lifetime: 2.5, speed: [20, 60], spread: [-1.9708, -1.1708], gravity: -30 }] }, fog: { stages: [{ rate: 1, lifetime: 8, fade: [0, 0.25, 0], shrink: [1, 2.5] }] }, snow: { stages: [{ rate: 8, lifetime: 6, gravity: 5 }] }, sparkle: { stages: [{ burst: 6, lifetime: 0.6, speed: [10, 40], spread: [0, 6.2832], gravity: 0, fade: [0, 1, 0], shrink: [0.5, 1.2] }] }, streak: { stages: [{ burst: 4, lifetime: 0.35, speed: [200, 400], spread: [-1.7453, -1.3963], gravity: 0, shrink: [1, 0.2], fade: [1, 0] }] }, ring: { stages: [{ burst: 1, lifetime: 1, shrink: [0.3, 2] }] } }
+        @label "Presets"
+        @description "The named effects; each is a list of stages, a stage being one emitter with its own delayMs."
+        @tier "domain"
+      output : string = "rasm"
+        @label "Output"
+        @description "rasm paints the runs through RASM_PAINT; event emits them as FX_EMITTERS for a host that draws them itself."
+        @tier "domain"
+      textColor : string = "#ffe066"
+        @label "Text Color"
+        @description "The colour of a play's rising text when the play gives none."
+        @tier "presentation"
+      fontPx : number = 16
+        @label "Font Px"
+        @description "The pixel size of a play's rising text."
+        @tier "presentation"
+      fontFamily : string = "system-ui, sans-serif"
+        @label "Font Family"
+        @description "The font family of a play's rising text."
+        @tier "presentation"
+      textLife : number = 1
+        @label "Text Life"
+        @description "Seconds a play's text rises when the play gives no lifetime."
+        @tier "domain"
+      rise : number = 0.55
+        @label "Rise"
+        @description "How far the text travels over its life, in the surface's units."
+        @tier "presentation"
+      lift : number = 0.15
+        @label "Lift"
+        @description "How far above the play's point the text starts, in the surface's units."
+        @tier "presentation"
+      riseAngle : number = 1.5708
+        @label "Rise Angle"
+        @description "The text's direction in radians; 1.5708 rises on a y-up surface, -1.5708 on a y-down one."
+        @tier "presentation"
+      pool : number = 8
+        @label "Pool"
+        @description "How many plays stay live; a play beyond it replaces the oldest slot."
+        @tier "domain"
+      seed : number = 1
+        @label "Seed"
+        @description "The base random seed; each play adds its sequence number."
+        @tier "domain"
+      size : number = 6
+        @label "Size"
+        @description "The default dot's side in pixels for a stage with no size or template."
+        @tier "presentation"
+      fill : string = "#ffffff"
+        @label "Fill"
+        @description "The default dot's colour for a stage with no fill."
+        @tier "presentation"
+      blend : string = ""
+        @label "Blend"
+        @description "The sprite blend mode passed to the canvas; empty leaves it out."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmFxPresetsStart -> RasmFxPresets
+}

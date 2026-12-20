@@ -75,15 +75,15 @@ orbital RasmListOrbital {
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PLACE -> ready
       RASM_PAGE_ORIGINS -> ready when (= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
         (set @entity.pageOrigins ?offsets)
-      RASM_PAGE_ORIGINS -> ready when (!= (object/get ?offsets @entity.origin null) (object/get @entity.pageOrigins @entity.origin null))
+      RASM_PAGE_ORIGINS -> ready
         (set @entity.pageOrigins ?offsets)
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
       RASM_RESIZE -> ready when (= ?height @entity.viewH)
-      RASM_RESIZE -> ready when (!= ?height @entity.viewH)
+      RASM_RESIZE -> ready
         (set @entity.viewH ?height)
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
@@ -103,12 +103,11 @@ orbital RasmListOrbital {
         (set @entity.pend 0)
         (set @entity.rows ?rows)
         (set @entity.hotId "")
-        (set @entity.pressId "")
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
-      RASM_LIST_ROWS -> ready when (!= ?id @config.id)
+      RASM_LIST_ROWS -> ready
       RASM_POINTER -> ready when (and (= @entity.pressId "") (not @entity.scrolling) (= @entity.dragId "") (not (str/startsWith (default ?id "") (str/concat @config.id ":"))))
-      RASM_POINTER -> ready when (not (and (= @entity.pressId "") (not @entity.scrolling) (= @entity.dragId "") (not (str/startsWith (default ?id "") (str/concat @config.id ":")))))
+      RASM_POINTER -> ready
         (let ((wn (- @entity.winTo @entity.winFrom)))
           (let ((plate (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id)) (check (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":check"))) ?id)) (trl (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":trail"))) ?id)) (crt (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":caret"))) ?id)))
             (let ((act (array/find (let ((hits : [RasmRowActionHit] (array/flatten (array/map (array/range @wn) (fn k (let ((i (+ @entity.winFrom @k))) (let ((rw (default (array/nth @entity.rows @i) { id: "", title: "" }))) (array/map (array/range (array/len (default @rw.actions []))) (fn j (let ((a (default (array/nth (default @rw.actions []) @j) { id: "" }))) { hid: (str/concat @config.id ":row:" @i ":act:" @j), index: @i, id: @rw.id, action: @a.id, off: (default @a.disabled false), hide: (default @a.hidden false) })))))))))) @hits) (fn h (and (= @h.hid ?id) (not @h.hide))))))
@@ -211,7 +210,7 @@ orbital RasmListOrbital {
                         (set @entity.pend @k)))
                     (set @entity.paints (+ @entity.paints 1))
                     (emit LIST_PAINT { n: @entity.paints })))))))
-      LIST_NUDGE -> ready when (not (and (= ?id @config.id) (= @config.scrollMode "pixels")))
+      LIST_NUDGE -> ready
       RASM_FOCUS -> ready
         (let ((wn (- @entity.winTo @entity.winFrom)))
           (let ((id (if (or (>= (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id) 0) (>= (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":caret"))) ?id) 0) (array/some (array/range @wn) (fn k (let ((i (+ @entity.winFrom @k))) (let ((rw (default (array/nth @entity.rows @i) { id: "", title: "" }))) (array/some (array/range (array/len (default @rw.actions []))) (fn j (let ((a (default (array/nth (default @rw.actions []) @j) { id: "" }))) (and (not (default @a.hidden false)) (= (str/concat @config.id ":row:" @i ":act:" @j) ?id)))))))))) ?id "")))
@@ -259,7 +258,7 @@ orbital RasmListOrbital {
         (set @entity.dragId (if ?sortable @entity.dragId ""))
         (set @entity.paints (+ @entity.paints 1))
         (emit LIST_PAINT { n: @entity.paints })
-      RASM_LIST_SORTABLE -> ready when (!= ?id @config.id)
+      RASM_LIST_SORTABLE -> ready
       RASM_KEYPRESS -> ready when (and @entity.dragKbd (!= @entity.dragId "") (str/startsWith ?target (str/concat @config.id ":row:")) (or (= ?key "ArrowUp") (= ?key "ArrowDown")))
         (let ((cur (array/indexOf (array/map @entity.rows (fn rw (default @rw.id ""))) @entity.dragId)))
           (let ((to (math/max 0 (math/min (- (array/len @entity.rows) 1) (if (= ?key "ArrowUp") (- @cur 1) (+ @cur 1))))))
@@ -326,7 +325,7 @@ orbital RasmListOrbital {
                                 (let ((out : RasmListOut { dragged: @lifted, nodes: (array/concat @gapNodes [@plate] @caretNodes @checkNodes @connNodes @markNodes @trailNodes @gripNodes (array/flatten (array/map @actParts (fn o @o.nodes)))), texts: (array/concat @gripTexts [@titleText] @caretTexts @subTexts @trailTexts (array/flatten (array/map @actParts (fn o @o.texts)))), regions: (if (!= (default @row.pressTextKey null) null) [{ id: @pid, x: @r.x, y: @y, w: @r.w, h: @config.rowH, z: @config.z, textKey: @row.pressTextKey, textParams: (default @row.pressTextParams null) }] []) })) @out)))))))))))))
                   (let ((ord (array/concat (array/filter @laid (fn q (not @q.dragged))) (array/filter @laid (fn q @q.dragged)))))
                     (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (let ((flat : [node] (array/flatten (array/map @ord (fn o @o.nodes))))) (if @px [{ type: draw-group, id: (str/concat @config.id ":view"), position: { x: 0, y: 0, z: @config.z }, clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h) }, items: [{ type: draw-group, id: (str/concat @config.id ":scroll"), position: { x: 0, y: 0, z: @config.z }, offsetY: (- 0 @entity.pos), items: @flat }] }] @flat)), texts: (let ((ts : [RasmText] (array/flatten (array/map @ord (fn o @o.texts))))) (if @px (array/map @ts (fn t (object/merge @t { y: (- @t.y @entity.pos), clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h) } }))) @ts)), hitRegions: (let ((hs : [RasmHitRegion] (array/flatten (array/map @ord (fn o @o.regions))))) (if @px (array/filter (array/map @hs (fn h (let ((ny (math/max @r.y (- @h.y @entity.pos))) (ey (math/min (+ @r.y @r.h) (+ (- @h.y @entity.pos) @h.h)))) (object/merge @h { y: @ny, h: (- @ey @ny) })))) (fn h (> @h.h 0))) @hs)) })))))))))
-      LIST_PAINT -> ready when (= @entity.rect null)
+      LIST_PAINT -> ready
     }
 
     emits {
@@ -619,12 +618,12 @@ orbital RasmListOrbital {
       INIT -> idle
       FLING_START -> flinging when (and (= ?id @config.id) (>= (math/abs ?v) @config.stopSpeed))
         (set @entity.flingV ?v)
-      FLING_START -> idle when (not (and (= ?id @config.id) (>= (math/abs ?v) @config.stopSpeed)))
+      FLING_START -> idle
       FLING_STOP -> idle
       FLING_TICK -> idle
       RASM_WHEEL -> idle when (str/startsWith ?target (str/concat @config.id ":row:"))
         (emit LIST_FLING_NUDGE { id: @config.id, dp: ?dy })
-      RASM_WHEEL -> idle when (not (str/startsWith ?target (str/concat @config.id ":row:")))
+      RASM_WHEEL -> idle
     }
 
     state flinging {
@@ -634,21 +633,21 @@ orbital RasmListOrbital {
         (set @entity.flingV ?v)
       FLING_START -> idle when (and (= ?id @config.id) (< (math/abs ?v) @config.stopSpeed))
         (set @entity.flingV 0)
-      FLING_START -> flinging when (!= ?id @config.id)
+      FLING_START -> flinging
       FLING_STOP -> idle when (= ?id @config.id)
         (set @entity.flingV 0)
-      FLING_STOP -> flinging when (!= ?id @config.id)
+      FLING_STOP -> flinging
       FLING_TICK -> flinging when (and (= ?id @config.id) (>= (math/abs (* @entity.flingV @config.friction)) @config.stopSpeed))
         (set @entity.flingV (* @entity.flingV @config.friction))
         (emit LIST_FLING_NUDGE { id: @config.id, dp: (/ @entity.flingV 62.5) })
       FLING_TICK -> idle when (and (= ?id @config.id) (< (math/abs (* @entity.flingV @config.friction)) @config.stopSpeed))
         (set @entity.flingV 0)
-      FLING_TICK -> flinging when (!= ?id @config.id)
+      FLING_TICK -> flinging
       RASM_WHEEL -> idle when (str/startsWith ?target (str/concat @config.id ":row:"))
         (do
           (set @entity.flingV 0)
           (emit LIST_FLING_NUDGE { id: @config.id, dp: ?dy }))
-      RASM_WHEEL -> flinging when (not (str/startsWith ?target (str/concat @config.id ":row:")))
+      RASM_WHEEL -> flinging
     }
 
     ticks {

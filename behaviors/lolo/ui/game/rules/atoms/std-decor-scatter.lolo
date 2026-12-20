@@ -1,0 +1,62 @@
+app std-decor-scatter [
+  version: "1.0.0",
+  description: "Seeded decor scatter for a grid board: from a per-cell biome list, blocked cells and a seed it emits decor actors by the config's per-biome densities, deterministic from seed and cell, never on a blocked cell, never closer than a kind's minSpacing."
+]
+type DecorDensity = { kind : string!, perCell : number!, minSpacing : number!, scale : [number]!, jitter : number! }
+type DecorCell = { cx : number!, cy : number! }
+type DecorCand = { kind : string!, cx : number!, cy : number!, ox : number!, oy : number!, scale : number!, flip : boolean!, spacing : number!, ord : number! }
+type DecorActor = { kind : string!, cx : number!, cy : number!, ox : number!, oy : number!, scale : number!, flip : boolean! }
+
+orbital DecorScatterOrbital {
+  entity DecorState [runtime, shared] {
+    id : string!
+  }
+
+  trait DecorScatter -> @rebindable DecorState [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+      DECOR_SCATTER -> active
+        (let ((inv : number 0.0000000004656612875)
+              (none : [DecorCand] [])
+              (cands : [DecorCand]
+                (array/flatten (array/map (array/range 0 (* ?cols ?rows)) (fn idx
+                  (let ((cy (math/floor (default (/ @idx ?cols) 0))) (cx (- @idx (* @cy ?cols))) (ds : [DecorDensity] (default (object/get @config.densities (default (array/nth ?biomes @idx) "")) [])))
+                    (if (array/some ?blocked (fn b (and (= @b.cx @cx) (= @b.cy @cy))))
+                      @none
+                      (array/flatten (array/map @ds (fn d
+                        (let ((ei (default (array/indexOf @ds @d) 0)) (lo (default (array/nth @d.scale 0) 1)) (hi (default (array/nth @d.scale 1) 1)))
+                          (array/flatten (array/map (array/range 0 (math/ceil @d.perCell)) (fn j
+                            (let ((h0 (math/mod (+ (* (math/mod (math/abs ?seed) 2147483647) 15485863) (* @idx 32452843) (* @ei 49979687) (* @j 67867967))  2147483647))
+                                  (h1 (math/mod (+ (* @h0 48271) 11)  2147483647)) (h2 (math/mod (+ (* @h1 48271) 11)  2147483647)) (h3 (math/mod (+ (* @h2 48271) 11)  2147483647))
+                                  (h4 (math/mod (+ (* @h3 48271) 11)  2147483647)) (h5 (math/mod (+ (* @h4 48271) 11)  2147483647)) (h6 (math/mod (+ (* @h5 48271) 11)  2147483647)) (h7 (math/mod (+ (* @h6 48271) 11)  2147483647)))
+                              (if (< (* @h3 @inv) (- @d.perCell @j))
+                                (let ((cand : DecorCand { kind: @d.kind, cx: @cx, cy: @cy, ox: (* (- (* @h4 @inv) 0.5) @d.jitter), oy: (* (- (* @h5 @inv) 0.5) @d.jitter), scale: (+ @lo (* (* @h6 @inv) (- @hi @lo))), flip: (< (* @h7 @inv) 0.5), spacing: @d.minSpacing, ord: (+ (* @idx 10000) (* @ei 100) @j) })) [@cand])
+                                @none)))))))))))))))
+              (kept : [DecorCand]
+                (array/filter @cands (fn c (not (array/some @cands (fn a (and (< @a.ord @c.ord) (= @a.kind @c.kind) (< (math/hypot (- (+ @a.cx @a.ox) (+ @c.cx @c.ox)) (- (+ @a.cy @a.oy) (+ @c.cy @c.oy))) @c.spacing)))))))))
+          (emit DECOR_SCATTERED { actors: (array/map @kept (fn k { kind: @k.kind, cx: @k.cx, cy: @k.cy, ox: @k.ox, oy: @k.oy, scale: @k.scale, flip: @k.flip })) }))
+    }
+
+    emits {
+      DECOR_SCATTERED -> external { actors : [DecorActor]! }
+        @description "The scattered decor actors, in cell units."
+        @tier "primary"
+    }
+
+    listens {
+      DECOR_SCATTER { cols : number!  rows : number!  biomes : [string]!  blocked : [DecorCell]!  seed : number! }
+        @description "Scatter decor over the grid: one biome id per cell (row-major), cells that stay empty, and the seed."
+    }
+
+    config {
+      densities : Map string [DecorDensity] = {}
+        @label "Densities"
+        @description "Per biome id, the decor kinds with their count per cell, minimum spacing between instances of the kind, scale range and jitter in cell units. A biome with no entry gets nothing."
+        @tier "presentation"
+    }
+  }
+
+  page boot as DecorScatterOrbitalStart -> DecorScatter
+}

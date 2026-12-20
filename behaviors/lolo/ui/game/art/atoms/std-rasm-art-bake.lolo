@@ -12,6 +12,8 @@ type RasmFacing = { face : number!, turn : number! }
 type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]? }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
 type RasmBakeFacing = { face : number!, turn : number! }
+type RasmBakeSampling = { state : string!, mode : string!, motion : [number]! }
+type RasmBakeCamera = { projection : string!, ratio : number!, azimuth : number! }
 
 orbital RasmArtBakeOrbital {
   entity RasmArtBakeRun [runtime] {
@@ -33,13 +35,13 @@ orbital RasmArtBakeOrbital {
         (set @entity.art ?art)
         (set @entity.index 0)
         (emit BAKE_PAINT { n: 0 })
-      RASM_BOARD_ART -> ready when (not (and (= ?id @config.boardId) (= ?terrain (default (array/nth @config.terrains @entity.terrainAt) ""))))
+      RASM_BOARD_ART -> ready
       RASM_COMPASS -> ready
         (set @entity.facings ?facings)
       RASM_PLACE -> ready when (not @entity.started)
         (set @entity.started true)
         (emit RASM_BOARD_TERRAIN { id: @config.boardId, terrain: (default (array/nth @config.terrains 0) "") })
-      RASM_PLACE -> ready when @entity.started
+      RASM_PLACE -> ready
         (emit BAKE_PAINT { n: @entity.index })
       RASM_POINTER -> ready when (and (= ?kind "up") (< (+ @entity.index 1) (array/len (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null))))))))
         (set @entity.taps (+ @entity.taps 1))
@@ -57,8 +59,8 @@ orbital RasmArtBakeOrbital {
         (let ((baked : [string] (array/filter (object/keys @entity.art) (fn k (let ((m (default (object/get @entity.art @k null) null))) (and (!= @m null) (!= @m.sheet null)))))))
           (if (>= @entity.terrainAt (array/len @config.terrains))
             (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 8, height: 8, fill: "#00000000", hit: true, semantic: { role: "img", name: "bake:done" } }] })
-            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fl : [RasmBakeFacing] (if (> (array/len @config.facings) 0) @config.facings @entity.facings)) (nf : number (array/len @fl)) (cols : number (if (> @nf 0) (+ @nf 1) @sh.frames)))
-              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @cols @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }, { type: draw-shape, id: (str/concat @config.id ":kind"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "kind:" (default (array/nth @baked @entity.index) "")) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true }))) (array/concat @acc (array/map (array/range 0 @cols) (fn f (let ((fr : number (if (> @nf 0) (if (< @f @nf) 0 1) @f)) (fc : RasmBakeFacing (if (> @nf 0) (default (array/nth @fl (if (< @f @nf) @f @config.walkFacing)) { face: 1, turn: 0 }) { face: 1, turn: 0 })) (face : number @fc.face)) { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (default (/ @fr @sh.frames) 0) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), @face, @fc.turn, 0, @config.bleed, 0, 0, 0] } })))))))) }))))
+            (let ((m (object/get @entity.art (default (array/nth @baked @entity.index) "") null)) (sh : RasmSheet (default @m.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fl : [RasmBakeFacing] (if (> (array/len @config.facings) 0) @config.facings @entity.facings)) (nf : number (array/len @fl)) (cols : number (if (> @nf 0) (+ @nf 1) @sh.frames)) (cam : boolean (!= @config.camera.projection "")) (elev : number (if @cam (default (/ (math/round (* (* (default (math/asin @config.camera.ratio) 0) (default (/ 180 3.141592653589793) 0)) 1000000)) 1000000) 0) 0)))
+              (emit RASM_PAINT { id: @config.id, z: 1, texts: [], nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (* @cols @sh.cellW), height: (* (array/len @sh.rows) @sh.cellH), fill: "#00000000", hit: true, semantic: { role: "img", name: @sh.url } }, { type: draw-shape, id: (str/concat @config.id ":taps"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "" @entity.taps) } }, { type: draw-shape, id: (str/concat @config.id ":kind"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: 1, height: 1, fill: "#00000000", semantic: { role: "status", name: (str/concat "kind:" (default (array/nth @baked @entity.index) "")) } }] (array/reduce (array/range 0 (array/len @sh.rows)) [] (fn acc r (let ((row : RasmSheetRow (default (array/nth @sh.rows @r) { state: "idle", periodMs: 1000, loop: true })) (sp : RasmBakeSampling (default (array/find @config.sampling (fn x (and (= @x.state @row.state) (= @x.mode "motion")))) { state: "", mode: "", motion: [] }))) (array/concat @acc (array/map (array/range 0 @cols) (fn f (let ((fr : number (if (> @nf 0) (if (< @f @nf) 0 1) @f)) (fc : RasmBakeFacing (if (> @nf 0) (default (array/nth @fl (if (< @f @nf) @f @config.walkFacing)) { face: 1, turn: 0 }) { face: 1, turn: 0 })) (face : number @fc.face)) { type: draw-shape, id: (str/concat @config.id ":" @r ":" @f), shape: rect, anchor: "top-left", position: { x: (* @f @sh.cellW), y: (* @r @sh.cellH), z: 1 }, width: @sh.cellW, height: @sh.cellH, fill: "#00000000", material: { wgsl: @m.wgsl, live: false, at: (/ (* (if (and (> (array/len @sp.motion) 1) (> @sh.frames 1) (> (default (array/last @sp.motion) 0) 0)) (if (= @fr 0) 0 (if (>= @fr (- @sh.frames 1)) 1 (let ((tg : number (* (default (array/last @sp.motion) 0) (default (/ @fr (- @sh.frames 1)) 0))) (i : number (array/findIndex @sp.motion (fn x (>= @x @tg))))) (let ((a : number (default (array/nth @sp.motion (- @i 1)) 0)) (b : number (default (array/nth @sp.motion @i) 0))) (default (/ (+ (- @i 1) (default (/ (- @tg @a) (- @b @a)) 0)) (- (array/len @sp.motion) 1)) 0))))) (default (/ @fr @sh.frames) 0)) @row.periodMs) 1000), params: [(math/max 0 (array/indexOf @config.states @row.state)), @face, @fc.turn, 0, @config.bleed, @elev, (if @cam @config.camera.azimuth 0), (if (and @cam (> @nf 0)) (+ @config.camera.azimuth (* 45 (math/min @f 7))) 0)] } })))))))) }))))
     }
 
     emits {
@@ -115,6 +117,14 @@ orbital RasmArtBakeOrbital {
       walkFacing : number = 2
         @label "Walk facing"
         @description "The index into facings of the extra walking-frame cell the facings layout ends each row with."
+        @tier "presentation"
+      camera : RasmBakeCamera = { projection: "", ratio: 0, azimuth: 0 }
+        @label "Camera"
+        @description "The bake camera, declared once for the board and the bake: projection (empty paints no camera), ratio the tile height over width of the board's diamond (elevation is DERIVED as asin(ratio): 0.5 is 30 degrees) and azimuth the yaw of the first facing on a diamond axis (45); the cell is painted with elevation in params 5, azimuth in params 6 and the facing yaw in params 7, each facing 45 degrees on from the azimuth."
+        @tier "presentation"
+      sampling : [RasmBakeSampling] = []
+        @label "Sampling"
+        @description "Per state, how the sheet's frame instants are chosen: time (the default, every state not listed) puts frame f at f over frames of the period; motion takes motion, the cumulative joint motion at evenly spaced time steps from the start to the end of the clip (non-decreasing, first 0), and puts the frames evenly along it: the first at the start, the last at the end, the others where the cumulative motion reaches that share of the total. A state with a motion curve that is flat (total 0) or has fewer than 2 steps keeps time sampling."
         @tier "presentation"
       bleed : number = 1.5
         @label "Art bleed"

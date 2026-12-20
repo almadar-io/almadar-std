@@ -1,0 +1,189 @@
+app std-rasm-load-screen [
+  version: "0.1.0",
+  description: "std-rasm-load-screen — a loading screen for a Rasm canvas that opens only when loading is slow. RASM_PRELOAD { id: \"preload\", scene, urls } keeps a scene's image list and RASM_PRELOAD_SCENE { id: \"preload\", scene } loads it (a RASM_PRELOAD without a scene loads its list at once). The overlay (a title and a progress bar fed by the preload's counts) opens only if loading is still running after `showAfterMs` of the load gate, and closes when RASM_PRELOADED comes; a load that finishes first never shows it. RASM_PRELOADED { id, failed, scene } and RASM_PRELOAD_PROGRESS { id, scene, value, max } leave the preload.",
+  locales: [en, ar, sl]
+]
+
+uses ThemeAtom from "std/behaviors/std-rasm-theme"
+uses NotFound from "std/behaviors/std-not-found"
+uses TrendAtom from "std/behaviors/std-rasm-trend"
+uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses ProgressAtom from "std/behaviors/std-rasm-progress"
+uses OverlayAtom from "std/behaviors/std-rasm-overlay"
+uses PreloadAtom from "std/behaviors/std-rasm-preload"
+uses GateAtom from "std/behaviors/std-rasm-load-gate"
+
+orbital RasmLoadScreen {
+  entity RasmLoadScreenView [runtime] {
+    id : string!
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Trend = TrendAtom.traits.RasmTrend {
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 480
+      height: 360
+      rootChild: "screen"
+      rootRect: { x: 0, y: 0, w: 480, h: 360 }
+      margin: 0
+      align: "center"
+    }
+    listens {
+      Screen.RASM_PLACE -> RASM_PLACE
+      Screen.RASM_ORIGIN -> RASM_ORIGIN
+      Screen.RASM_EXTENT -> RASM_EXTENT
+      Theme.RASM_THEME -> RASM_THEME
+      Screen.RASM_PAINT -> RASM_PAINT
+      Body.RASM_PAINT -> RASM_PAINT
+      Loading.RASM_PLACE -> RASM_PLACE
+      Loading.RASM_PAINT -> RASM_PAINT
+      Loading.RASM_VISIBLE -> RASM_VISIBLE
+      LoadBox.RASM_ORIGIN -> RASM_ORIGIN
+      LoadBox.RASM_PLACE -> RASM_PLACE
+      LoadBox.RASM_PAINT -> RASM_PAINT
+      LoadBox.RASM_EXTENT -> RASM_EXTENT
+      LoadTitle.RASM_PAINT -> RASM_PAINT
+      LoadBar.RASM_PAINT -> RASM_PAINT
+      Preload.RASM_PAINT -> RASM_PAINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+    }
+  }
+
+  trait Screen = StackAtom.traits.RasmStack {
+    config {
+      id: "screen"
+      axis: "vertical"
+      gap: 8
+      padding: 16
+      look: ""
+      z: 1
+      children: [{ id: "body", size: "measure" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Body = TextAtom.traits.RasmText {
+    config { id: "body", text: "loader-body", intent: "body", z: 2 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Screen.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Loading = OverlayAtom.traits.RasmOverlay {
+    config {
+      id: "loading"
+      labelledBy: "loadTitle"
+      placement: "center"
+      width: 320
+      height: 120
+      padding: 24
+      content: "loadBox"
+      contents: ["loadBox", "loadTitle", "loadBar"]
+      dismissOnScrim: false
+      dismissOnEscape: false
+      trap: []
+      z: 60
+      surfaceWidth: 480
+      surfaceHeight: 360
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_KEYPRESS -> RASM_KEYPRESS
+      Gate.RASM_OVERLAY_OPEN -> RASM_OVERLAY_OPEN
+      Gate.RASM_OVERLAY_CLOSE -> RASM_OVERLAY_CLOSE
+    }
+  }
+
+  trait LoadBox = StackAtom.traits.RasmStack {
+    config {
+      id: "loadBox"
+      axis: "vertical"
+      look: ""
+      gap: 16
+      padding: 0
+      z: 61
+      children: [{ id: "loadTitle", size: "measure" }, { id: "loadBar", size: "fixed", main: 12 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Loading.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait LoadTitle = TextAtom.traits.RasmText {
+    config { id: "loadTitle", text: "loader-title", intent: "title", headingLevel: 2, z: 62 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      LoadBox.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait LoadBar = ProgressAtom.traits.RasmProgress {
+    config { id: "loadBar", source: "data", z: 62 }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MOTION -> RASM_MOTION
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      LoadBox.RASM_PLACE -> RASM_PLACE
+      Preload.RASM_PROGRESS_SET -> RASM_PROGRESS_SET
+    }
+  }
+
+  trait Preload = PreloadAtom.traits.RasmPreload {
+    config { id: "preload", progressId: "loadBar", z: 0 }
+    listens {
+      RASM_PRELOAD -> input { id : string!  urls : [string]!  scene : string? }
+      RASM_PRELOAD_SCENE -> input { id : string!  scene : string! }
+      Surface.RASM_ASSETS -> RASM_ASSETS
+    }
+  }
+
+  trait Gate = GateAtom.traits.RasmLoadGate {
+    config { preloadId: "preload", overlayId: "loading", showAfterMs: 500 }
+    listens {
+      Preload.RASM_PRELOAD_STARTED -> RASM_PRELOAD_STARTED
+      Preload.RASM_PRELOADED -> RASM_PRELOADED
+    }
+  }
+
+  page "/rasm-load-screen" as RasmLoadScreenPage -> Theme, Trend, Surface, Screen, Body, Loading, LoadBox, LoadTitle, LoadBar, Preload, Gate
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/rasm-load-screen" }
+}

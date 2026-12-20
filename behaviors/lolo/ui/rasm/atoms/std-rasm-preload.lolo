@@ -9,7 +9,9 @@ orbital RasmPreloadOrbital {
   entity RasmPreloadRun [runtime] {
     id : string!
     urls : [string] @description "The images being loaded, duplicates dropped." = []
-    loading : boolean @description "True from RASM_PRELOAD until every image has arrived." = false
+    loading : boolean @description "True from a list or scene starting until every image has arrived." = false
+    lists : Map string [string] @description "The image list each scene was given by RASM_PRELOAD with a scene, duplicates dropped. A scene name holds no dot." = {}
+    scene : string @description "The scene being loaded, empty for the single list." = ""
   }
 
   trait RasmPreload -> RasmPreloadRun [client] {
@@ -17,8 +19,12 @@ orbital RasmPreloadOrbital {
 
     state idle {
       INIT -> idle
-      RASM_PRELOAD -> loading when (and (= ?id @config.id) (> (array/len ?urls) 0))
+      RASM_PRELOAD -> idle when (!= ?id @config.id)
+      RASM_PRELOAD -> idle when (!= (default ?scene "") "")
+        (set @entity.lists (object/set @entity.lists ?scene (array/unique ?urls)))
+      RASM_PRELOAD -> loading when (> (array/len ?urls) 0)
         (set @entity.urls (array/unique ?urls))
+        (set @entity.scene "")
         (set @entity.loading true)
         (emit RASM_PAINT {
           id: @config.id,
@@ -26,30 +32,66 @@ orbital RasmPreloadOrbital {
           texts: [],
           nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
         })
-      RASM_PRELOAD -> idle when (and (= ?id @config.id) (= (array/len ?urls) 0))
-        (emit RASM_PRELOADED { id: @config.id, failed: 0 })
-      RASM_PRELOAD -> idle when (!= ?id @config.id)
-      RASM_ASSETS -> idle
-    }
-
-    state loading {
-      INIT -> loading
-      RASM_PRELOAD -> loading when (and (= ?id @config.id) (> (array/len ?urls) 0))
-        (set @entity.urls (array/unique ?urls))
+        (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
+      RASM_PRELOAD -> idle
+        (emit RASM_PRELOADED { id: @config.id, failed: 0, scene: "" })
+      RASM_PRELOAD_SCENE -> idle when (!= ?id @config.id)
+      RASM_PRELOAD_SCENE -> loading when (> (array/len (default (object/get @entity.lists ?scene null) [])) 0)
+        (set @entity.urls (default (object/get @entity.lists ?scene null) []))
+        (set @entity.scene ?scene)
+        (set @entity.loading true)
         (emit RASM_PAINT {
           id: @config.id,
           z: @config.z,
           texts: [],
           nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
         })
-      RASM_PRELOAD -> loading when (or (!= ?id @config.id) (= (array/len ?urls) 0))
+        (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
+      RASM_PRELOAD_SCENE -> idle
+        (emit RASM_PRELOADED { id: @config.id, failed: 0, scene: ?scene })
+      RASM_ASSETS -> idle
+    }
+
+    state loading {
+      INIT -> loading
+      RASM_PRELOAD -> loading when (!= ?id @config.id)
+      RASM_PRELOAD -> loading when (!= (default ?scene "") "")
+        (set @entity.lists (object/set @entity.lists ?scene (array/unique ?urls)))
+      RASM_PRELOAD -> loading when (> (array/len ?urls) 0)
+        (set @entity.urls (array/unique ?urls))
+        (set @entity.scene "")
+        (set @entity.loading true)
+        (emit RASM_PAINT {
+          id: @config.id,
+          z: @config.z,
+          texts: [],
+          nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
+        })
+        (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
+      RASM_PRELOAD -> loading
+      RASM_PRELOAD_SCENE -> loading when (!= ?id @config.id)
+      RASM_PRELOAD_SCENE -> loading when (> (array/len (default (object/get @entity.lists ?scene null) [])) 0)
+        (set @entity.urls (default (object/get @entity.lists ?scene null) []))
+        (set @entity.scene ?scene)
+        (set @entity.loading true)
+        (emit RASM_PAINT {
+          id: @config.id,
+          z: @config.z,
+          texts: [],
+          nodes: (let ((sprites : [node] (array/map @entity.urls (fn u { type: draw-sprite, id: (str/concat @config.id ":" @u), anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: 1, height: 1, opacity: 0, asset: { url: @u } })))) @sprites)
+        })
+        (emit RASM_PRELOAD_STARTED { id: @config.id, scene: @entity.scene })
+      RASM_PRELOAD_SCENE -> loading
+        (emit RASM_PRELOADED { id: @config.id, failed: 0, scene: ?scene })
       RASM_ASSETS -> idle when (and (= ?pending 0) (>= ?total (array/len @entity.urls)))
         (when (!= @config.progressId "") (emit RASM_PROGRESS_SET { id: @config.progressId, value: (+ ?ready ?failed), max: ?total }))
+        (emit RASM_PRELOAD_PROGRESS { id: @config.id, scene: @entity.scene, value: (+ ?ready ?failed), max: ?total })
         (set @entity.loading false)
         (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: [] })
-        (emit RASM_PRELOADED { id: @config.id, failed: ?failed })
-      RASM_ASSETS -> loading when (not (and (= ?pending 0) (>= ?total (array/len @entity.urls))))
+        (emit RASM_PRELOADED { id: @config.id, failed: ?failed, scene: @entity.scene })
+      RASM_ASSETS -> loading
         (when (!= @config.progressId "") (emit RASM_PROGRESS_SET { id: @config.progressId, value: (+ ?ready ?failed), max: ?total }))
+        (emit RASM_PRELOAD_PROGRESS { id: @config.id, scene: @entity.scene, value: (+ ?ready ?failed), max: ?total })
     }
 
     emits {
@@ -68,17 +110,34 @@ orbital RasmPreloadOrbital {
       }
         @description "With a progress id: the images arrived (ready or failed) over the images the scene asks for."
         @tier "domain"
+      RASM_PRELOAD_PROGRESS -> external {
+        id : string!
+        scene : string!
+        value : number!
+        max : number!
+      }
+        @description "The images arrived (ready or failed) over the images the scene asks for, with the scene being loaded (empty for the single list)."
+        @tier "domain"
+      RASM_PRELOAD_STARTED -> external {
+        id : string!
+        scene : string!
+      }
+        @description "A non-empty list or scene began loading."
+        @tier "domain"
       RASM_PRELOADED -> external {
         id : string!
         failed : number!
+        scene : string!
       }
-        @description "Every image has arrived; `failed` counts those that could not load."
+        @description "Every image has arrived; `failed` counts those that could not load. `scene` names the scene, empty for the single list; a scene with nothing to load says so at once."
         @tier "domain"
     }
 
     listens {
-      RASM_PRELOAD { id : string!  urls : [string]! }
-        @description "Load these images: replaces the list being loaded."
+      RASM_PRELOAD -> input { id : string!  urls : [string]!  scene : string? }
+        @description "Without a scene: load these images, replacing the list being loaded. With a scene: keep them as that scene's list and load nothing."
+      RASM_PRELOAD_SCENE -> input { id : string!  scene : string! }
+        @description "Entering a scene: load its list; a scene with no list, or an empty one, is done at once."
       RASM_ASSETS { total : number!  ready : number!  failed : number!  pending : number! }
         @description "The canvas's image counts from std-rasm-surface."
     }

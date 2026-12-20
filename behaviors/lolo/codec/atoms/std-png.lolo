@@ -4,6 +4,7 @@ app std-png [
 ]
 ;; @capabilities "decode a png image to raw rgba pixels"
 
+type PngReason = "signature" | "truncated" | "header" | "interlaced" | "bit-depth" | "colour-type" | "palette" | "transparency-key" | "inflate" | "size" | "filter" | "output-limit"
 type PngInflate = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
 
 orbital PngOrbital {
@@ -28,7 +29,7 @@ orbital PngOrbital {
     raw : bytes = ""
     prev : [number] = []
     rgbaRows : [bytes] = []
-    reason : string = ""
+    reason : PngReason?
   }
 
   trait PngDecoder -> PngRun [client] {
@@ -53,7 +54,7 @@ orbital PngOrbital {
         (set @entity.inflated null)
         (set @entity.rgbaRows [])
         (set @entity.prev [])
-        (set @entity.reason "")
+        (set @entity.reason null)
         (if (bytes/equals (bytes/slice @entity.png 0 8) (default (bytes/from-base64 "iVBORw0KGgo=") (bytes/from-string "")))
           (emit PNG_CHUNK {})
           (do (set @entity.reason "signature") (emit PNG_FAIL {})))
@@ -130,7 +131,7 @@ orbital PngOrbital {
         (set @entity.pal (let ((p @entity.plte) (t @entity.trns)) (array/map (array/range (math/floor (/ (bytes/length @p) 3))) (fn i (+ (* (default (bytes/at @p (* 3 @i)) 0) 16777216) (* (default (bytes/at @p (+ (* 3 @i) 1)) 0) 65536) (* (default (bytes/at @p (+ (* 3 @i) 2)) 0) 256) (default (bytes/at @t @i) 255))))))
         (emit PNG_ROW { row: 0 })
       PNG_FAIL -> idle
-        (emit PNG_REFUSED { tag: @entity.tag, reason: @entity.reason })
+        (let ((why @entity.reason)) (when (!= @why null) (emit PNG_REFUSED { tag: @entity.tag, reason: @why })))
         (set @entity.png (bytes/from-string ""))
         (set @entity.idat [])
         (set @entity.raw (bytes/from-string ""))
@@ -170,7 +171,7 @@ orbital PngOrbital {
         (set @entity.rgbaRows [])
         (set @entity.prev [])
       PNG_FAIL -> idle
-        (emit PNG_REFUSED { tag: @entity.tag, reason: @entity.reason })
+        (let ((why @entity.reason)) (when (!= @why null) (emit PNG_REFUSED { tag: @entity.tag, reason: @why })))
         (set @entity.png (bytes/from-string ""))
         (set @entity.idat [])
         (set @entity.raw (bytes/from-string ""))
@@ -189,7 +190,7 @@ orbital PngOrbital {
       PNG_DECODED -> external { tag : string! width : number! height : number! rgba : bytes! }
         @description "The image as 8-bit RGBA, row-major, 4 bytes a pixel."
         @tier "primary"
-      PNG_REFUSED -> external { tag : string! reason : ("signature" | "truncated" | "header" | "interlaced" | "bit-depth" | "colour-type" | "palette" | "transparency-key" | "inflate" | "size" | "filter" | "output-limit")! }
+      PNG_REFUSED -> external { tag : string! reason : PngReason! }
         @description "Why the file was refused: signature, truncated, header, interlaced, bit-depth, colour-type, palette, transparency-key, inflate, size, filter or output-limit."
         @tier "primary"
     }

@@ -1,0 +1,566 @@
+{
+ "atom": "connect/atoms/std-fal.lolo",
+ "trait": "FalClient",
+ "cases": [
+  {
+   "id": "fill-run-keeps-mask-url-and-prompt",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/flux-pro/v1/fill",
+      "input": {
+       "prompt": "a stone wall",
+       "image_url": "https://x/a.png",
+       "mask_url": "https://x/m.png",
+       "num_images": 1,
+       "output_format": "png"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"a stone wall\\\",\\\"image_url\\\":\\\"https://x/a.png\\\",\\\"mask_url\\\":\\\"https://x/m.png\\\",\\\"num_images\\\":1,\\\"output_format\\\":\\\"png\\\"}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fill-request-posts-mask-url-and-prompt",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DISPATCH",
+     "payload": {
+      "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"a stone wall\\\",\\\"image_url\\\":\\\"https://x/a.png\\\",\\\"mask_url\\\":\\\"https://x/m.png\\\",\\\"num_images\\\":1,\\\"output_format\\\":\\\"png\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_SEND",
+        "payload": {
+         "target": "/fal-ai/flux-pro/v1/fill",
+         "method": "POST",
+         "stream": "none",
+         "body": "eyJwcm9tcHQiOiJhIHN0b25lIHdhbGwiLCJpbWFnZV91cmwiOiJodHRwczovL3gvYS5wbmciLCJtYXNrX3VybCI6Imh0dHBzOi8veC9tLnBuZyIsIm51bV9pbWFnZXMiOjEsIm91dHB1dF9mb3JtYXQiOiJwbmcifQ=="
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "upscale-run-keeps-its-fields",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/clarity-upscaler",
+      "input": {
+       "image_url": "https://x/a.png",
+       "prompt": "sharp",
+       "upscale_factor": 2,
+       "creativity": 0.35,
+       "resemblance": 0.6,
+       "guidance_scale": 4,
+       "num_inference_steps": 18
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/clarity-upscaler\",\"body\":\"{\\\"image_url\\\":\\\"https://x/a.png\\\",\\\"prompt\\\":\\\"sharp\\\",\\\"upscale_factor\\\":2,\\\"creativity\\\":0.35,\\\"resemblance\\\":0.6,\\\"guidance_scale\\\":4,\\\"num_inference_steps\\\":18}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "upscale-request-posts-its-fields",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DISPATCH",
+     "payload": {
+      "job": "{\"tag\":\"t\",\"model\":\"fal-ai/clarity-upscaler\",\"body\":\"{\\\"image_url\\\":\\\"https://x/a.png\\\",\\\"prompt\\\":\\\"sharp\\\",\\\"upscale_factor\\\":2,\\\"creativity\\\":0.35,\\\"resemblance\\\":0.6,\\\"guidance_scale\\\":4,\\\"num_inference_steps\\\":18}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_SEND",
+        "payload": {
+         "target": "/fal-ai/clarity-upscaler",
+         "method": "POST",
+         "stream": "none",
+         "body": "eyJpbWFnZV91cmwiOiJodHRwczovL3gvYS5wbmciLCJwcm9tcHQiOiJzaGFycCIsInVwc2NhbGVfZmFjdG9yIjoyLCJjcmVhdGl2aXR5IjowLjM1LCJyZXNlbWJsYW5jZSI6MC42LCJndWlkYW5jZV9zY2FsZSI6NCwibnVtX2luZmVyZW5jZV9zdGVwcyI6MTh9"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "text-to-image-request-posts-a-size-object",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DISPATCH",
+     "payload": {
+      "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux/dev\",\"body\":\"{\\\"prompt\\\":\\\"a castle\\\",\\\"image_size\\\":{\\\"width\\\":1024,\\\"height\\\":512},\\\"num_images\\\":2,\\\"strength\\\":0.9}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_SEND",
+        "payload": {
+         "target": "/fal-ai/flux/dev",
+         "method": "POST",
+         "stream": "none",
+         "body": "eyJwcm9tcHQiOiJhIGNhc3RsZSIsImltYWdlX3NpemUiOnsid2lkdGgiOjEwMjQsImhlaWdodCI6NTEyfSwibnVtX2ltYWdlcyI6Miwic3RyZW5ndGgiOjAuOX0="
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "text-to-image-request-posts-a-size-name",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DISPATCH",
+     "payload": {
+      "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux/dev\",\"body\":\"{\\\"prompt\\\":\\\"a castle\\\",\\\"image_size\\\":\\\"square_hd\\\",\\\"num_images\\\":1}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_SEND",
+        "payload": {
+         "target": "/fal-ai/flux/dev",
+         "method": "POST",
+         "stream": "none",
+         "body": "eyJwcm9tcHQiOiJhIGNhc3RsZSIsImltYWdlX3NpemUiOiJzcXVhcmVfaGQiLCJudW1faW1hZ2VzIjoxfQ=="
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-trellis-request-is-unchanged",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DISPATCH",
+     "payload": {
+      "job": "{\"tag\":\"t\",\"model\":\"fal-ai/trellis\",\"body\":\"{\\\"image_url\\\":\\\"https://x/a.png\\\",\\\"textured_mesh\\\":true,\\\"face_count\\\":20000,\\\"seed\\\":3}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_SEND",
+        "payload": {
+         "target": "/fal-ai/trellis",
+         "method": "POST",
+         "stream": "none",
+         "body": "eyJpbWFnZV91cmwiOiJodHRwczovL3gvYS5wbmciLCJ0ZXh0dXJlZF9tZXNoIjp0cnVlLCJmYWNlX2NvdW50IjoyMDAwMCwic2VlZCI6M30="
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "unset-optional-fields-are-omitted",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/flux-pro/v1/fill",
+      "input": {
+       "prompt": "p",
+       "image_url": "u",
+       "mask_url": "m",
+       "seed": null,
+       "strength": null
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\",\\\"image_url\\\":\\\"u\\\",\\\"mask_url\\\":\\\"m\\\"}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-stays-idle",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "neverEmits": [
+       "FAL_FAILED",
+       "FAL_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "delay-elapsed-redispatches-the-same-job",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_DELAY_ELAPSED",
+     "payload": {
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}",
+      "waitedMs": 2000
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "transport-failure-first-attempt-waits-and-retries",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_FAILED",
+     "payload": {
+      "error": "boom",
+      "kind": "net",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DELAY_START",
+        "payload": {
+         "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}",
+         "delayMs": 2000
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "transport-failure-after-retries-fails-with-status-zero",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_FAILED",
+     "payload": {
+      "error": "boom",
+      "kind": "net",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_FAILED",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/flux-pro/v1/fill",
+         "status": 0,
+         "message": "fal request failed: boom"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_DELAY_START"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-5xx-reply-first-attempt-retries",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 503,
+      "headers": {},
+      "body": "down",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DELAY_START",
+        "payload": {
+         "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}",
+         "delayMs": 2000
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-5xx-reply-after-retries-fails-with-the-body",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 503,
+      "headers": {},
+      "body": "down",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":1}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_FAILED",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/flux-pro/v1/fill",
+         "status": 503,
+         "message": "down"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_DELAY_START"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-4xx-reply-fails-without-retry",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 400,
+      "headers": {},
+      "body": "bad mask",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_FAILED",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/flux-pro/v1/fill",
+         "status": 400,
+         "message": "bad mask"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_DELAY_START",
+       "FAL_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-200-that-is-not-json-fails",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "nope",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_FAILED",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/flux-pro/v1/fill",
+         "status": 200
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_DONE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-200-answers-done-with-its-file-objects",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"images\":[{\"url\":\"https://f/i.png\"}],\"thumbnail\":{\"url\":\"https://f/t.png\",\"content_type\":\"image/png\",\"file_name\":\"t.png\",\"file_size\":5}}",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/flux-pro/v1/fill\",\"body\":\"{\\\"prompt\\\":\\\"p\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DONE",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/flux-pro/v1/fill",
+         "files": [
+          {
+           "key": "thumbnail",
+           "url": "https://f/t.png",
+           "contentType": "image/png",
+           "fileName": "t.png",
+           "size": 5
+          }
+         ],
+         "raw": "{\"images\":[{\"url\":\"https://f/i.png\"}],\"thumbnail\":{\"url\":\"https://f/t.png\",\"content_type\":\"image/png\",\"file_name\":\"t.png\",\"file_size\":5}}"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_FAILED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,161 @@
+app std-rasm-terrain [
+  version: "0.1.0",
+  description: "std-rasm-terrain — ground painted from a grid of cells, subject-agnostic. TERRAIN_SET carries the grid: each cell has a biome index into `biomes` and a height level 0 to 3. The atom draws the grid once into a cell-data render target (one pixel rect per cell, grouped by `chunk`), draws each biome's tileable swatch into an atlas target, and paints one quad per chunk whose ground shader reads both: biomes blend over a quarter of a cell, each cell bombs its swatch with a hashed offset and rotation, a macro noise tints the whole ground, the heights give a sun from the upper left with a gold rim, ink-teal shadow and darker cliffs, and a biome named in `liquid` shimmers with the clock. A biome's `heights` map entry adds micro relief. The cell-data pixel holds the biome as R = biome * 16 + 8 and the height as A = (height + 1) / 4, because render targets are premultiplied and A = 0 would erase the biome."
+]
+;; @capabilities "terrain, ground, biomes, tiled ground, height map, splat blend, texture bombing, hybrid terrain"
+
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type RasmTerrainChunk = { x : number!, y : number! }
+type TerrainCell = { b : number!, h : number! }
+
+orbital RasmTerrainOrbital {
+  entity RasmTerrainRun [runtime] {
+    id : string!
+    cols : number @description "The grid width the last TERRAIN_SET painted." = 0
+    rows : number @description "The grid height the last TERRAIN_SET painted." = 0
+    seed : number @description "The seed the last TERRAIN_SET painted." = 0
+    cells : [TerrainCell] @description "The cells the last TERRAIN_SET painted, row by row: a set that repeats them paints nothing." = []
+    paints : number @description "Counts paints, so each paint is a distinct delivery." = 0
+  }
+
+  trait RasmTerrain -> RasmTerrainRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TERRAIN_CLEAR -> ready when (= @entity.cols 0)
+      TERRAIN_CLEAR -> ready
+        (set @entity.cols 0)
+        (set @entity.rows 0)
+        (set @entity.seed 0)
+        (set @entity.cells [])
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_PAINT { origin: @config.origin, n: @entity.paints, id: @config.id, z: @config.z, texts: [], nodes: [] })
+      TERRAIN_SET -> ready when (or (<= ?cols 0) (<= ?rows 0) (= (array/len ?cells) 0) (and (= ?cols @entity.cols) (= ?rows @entity.rows) (= ?seed @entity.seed) (= ?cells @entity.cells)))
+      TERRAIN_SET -> ready
+        (set @entity.cols ?cols)
+        (set @entity.rows ?rows)
+        (set @entity.seed ?seed)
+        (set @entity.cells ?cells)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_PAINT { origin: @config.origin, n: @entity.paints, id: @config.id, z: @config.z, texts: [], nodes: (let ((ch : number (math/max 1 @config.chunk)) (nb : number (math/max 1 (array/len @config.biomes))) (nx : number (math/ceil (/ ?cols @ch))) (ny : number (math/ceil (/ ?rows @ch))) (sp : number @config.swatchPx) (lift : number (if (= @config.projection "iso") (math/max 0 @config.liftPerLevel) 0)) (layered : boolean (> @lift 0)) (hasCl : boolean (> (array/len (object/keys @config.cliffs)) 0)) (nvar : number (if (> (array/len (object/keys @config.variants)) 0) 4 1)) (hasH : boolean (> (array/len (object/keys @config.heights)) 0)) (mask : number (array/reduce (array/range (array/len @config.biomes)) 0 (fn acc i (if (array/includes @config.liquid (array/nth @config.biomes @i)) (+ @acc (math/pow 2 @i)) @acc)))) (live : boolean (> @mask 0)) (cellsId : string (str/concat @config.id ":cells")) (atlasId : string (str/concat @config.id ":atlas")) (heightsId : string (str/concat @config.id ":heights")) (cliffsId : string (str/concat @config.id ":cliffs")) (wantT : boolean (or @hasH @hasCl)) (chunks : [RasmTerrainChunk] (array/flatten (array/map (array/range @ny) (fn j (array/map (array/range @nx) (fn i { x: @i, y: @j })))))) (cellsNode : node { type: draw-group, id: @cellsId, position: { x: 0, y: 0 }, target: { id: @cellsId, width: ?cols, height: ?rows }, items: (array/map @chunks (fn k { type: draw-group, id: (str/concat @cellsId ":chunk:" @k.x ":" @k.y), position: { x: 0, y: 0 }, items: (array/flatten (array/map (array/range (* @k.y @ch) (math/min ?rows (* (+ @k.y 1) @ch))) (fn r (array/map (array/range (* @k.x @ch) (math/min ?cols (* (+ @k.x 1) @ch))) (fn c (let ((cell : TerrainCell (default (array/nth ?cells (+ (* @r ?cols) @c)) { b: 0, h: 0 })) (hv : number (math/mod (+ (+ (* @c 374761393) (* @r 668265263)) (* (math/abs ?seed) 1274126177)) 2147483647)) (vr : number (if (> @nvar 1) (+ (* (math/mod (math/floor (/ (math/mod (* @hv 48271) 2147483647) 7919)) 4) 16) 8) 0))) { type: draw-shape, id: (str/concat @cellsId ":" @r ":" @c), shape: rect, anchor: "top-left", position: { x: @c, y: @r, z: 0 }, width: 1, height: 1, fill: (str/concat "rgba(" (+ (* (math/clamp @cell.b 0 15) 16) 8) "," @vr ",0," (/ (+ (math/clamp @cell.h 0 3) 1) 4) ")"), hit: false })))))) }))}) (atlasOf : [node] (array/concat [{ type: draw-group, id: @atlasId, position: { x: 0, y: 0 }, target: { id: @atlasId, width: (* (* @nb @nvar) @sp), height: @sp }, items: (array/flatten (array/map (array/range (* (array/len @config.biomes) @nvar)) (fn i (let ((bn : string (default (array/nth @config.biomes (default (math/floor (default (/ @i @nvar) 0)) 0)) "")) (vs : [string] (object/get @config.variants @bn [])) (vi : number (default (math/mod @i @nvar) 0)) (u (if (< @vi (array/len @vs)) (array/nth @vs @vi) (object/get @config.swatches @bn null)))) (if (= @u null) [] [{ type: draw-sprite, id: (str/concat @atlasId ":" @i), anchor: "top-left", position: { x: (* @i @sp), y: 0 }, width: @sp, height: @sp, asset: { url: @u }, hit: false }]))))) }] (if @wantT [{ type: draw-group, id: @heightsId, position: { x: 0, y: 0 }, target: { id: @heightsId, width: (* @nb @sp), height: @sp }, items: (array/flatten (array/map (array/range (array/len @config.biomes)) (fn i (let ((u (object/get @config.heights (array/nth @config.biomes @i) null))) (if (= @u null) [] [{ type: draw-sprite, id: (str/concat @heightsId ":" @i), anchor: "top-left", position: { x: (* @i @sp), y: 0 }, width: @sp, height: @sp, asset: { url: @u }, hit: false }]))))) }] []))) (cliffOf : [node] (if @hasCl [{ type: draw-group, id: @cliffsId, position: { x: 0, y: 0 }, target: { id: @cliffsId, width: (* @nb @sp), height: @sp }, items: (array/flatten (array/map (array/range (array/len @config.biomes)) (fn i (let ((u (object/get @config.cliffs (array/nth @config.biomes @i) null))) (if (= @u null) [] [{ type: draw-sprite, id: (str/concat @cliffsId ":" @i), anchor: "top-left", position: { x: (* @i @sp), y: 0 }, width: @sp, height: @sp, asset: { url: @u }, hit: false }]))))) }] [])) (quads : [node] (array/flatten (array/map (if @layered (array/range 4) [0]) (fn lv (array/flatten (array/map @chunks (fn k (let ((x0 : number (* @k.x @ch)) (x1 : number (math/min ?cols (+ @x0 @ch))) (y0 : number (* @k.y @ch)) (y1 : number (math/min ?rows (+ @y0 @ch))) (iso : boolean (= @config.projection "iso")) (s : number (+ (- @x1 @x0) (- @y1 @y0))) (hw : number (/ @config.tileW 2)) (hh : number (/ @config.tileH 2)) (oy : number (if @config.yUp (- 0 @config.originY) @config.originY)) (up : number (* @lv @lift)) (ratio : number (/ @lift (math/max 0.0001 @hh))) (has : boolean (or (= @layered false) (array/some (array/range @y0 @y1) (fn r (array/some (array/range @x0 @x1) (fn c (let ((cell : TerrainCell (default (array/nth ?cells (+ (* @r ?cols) @c)) { b: 0, h: 0 }))) (= (math/clamp @cell.h 0 3) @lv))))))))) (if @has [{ type: draw-shape, id: (if @layered (str/concat @config.id ":" @lv ":" @k.x ":" @k.y) (str/concat @config.id ":" @k.x ":" @k.y)), shape: rect, anchor: "top-left", position: { x: (if @iso (+ @config.originX (* (- @x0 @y1) @hw)) (* @x0 @config.cellPx)), y: (- (if @iso (+ @oy (* (- (+ @x0 @y0) 1) @hh)) (* @y0 @config.cellPx)) @up), z: @config.z }, width: (if @iso (* @s @hw) (* (- @x1 @x0) @config.cellPx)), height: (+ (if @iso (* @s @hh) (* (- @y1 @y0) @config.cellPx)) @up), fill: "#000000", hit: false, material: (object/merge { wgsl: @config.wgsl, params: [(if @iso (/ (- (+ (* 2 @x0) @y0) (+ @y1 1)) 2) @x0), (if @iso (/ (- (+ @y0 @y1) 1) 2) @y0), (if @iso @s (- @x1 @x0)), (if @layered (- 0 (+ @ratio (if @hasCl 1024 0))) (if @iso @s (- @y1 @y0))), @config.tileWorld, (+ @mask (+ (if @hasH 65536 0) (+ (* @nb 131072) (* @lv 4194304)))), ?seed, (+ (if @iso 1 0) (+ (* 2 @ch) (+ (* 128 @k.x) (* 32768 @k.y))))], live: @live, wrap: "repeat", targets: (array/concat [@cellsId, @atlasId] (array/concat (if @wantT [@heightsId] []) (if @hasCl [@cliffsId] []))) } (if @live { fps: @config.liveFps } {})) }] [])))))))))) (array/concat [@cellsNode] (array/concat @atlasOf (array/concat @cliffOf @quads)))) })
+    }
+
+    emits {
+      RASM_PAINT -> external {
+        origin : string!
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The grid's cell-data target, the swatch atlas target (and the height atlas when `heights` is set), then one ground quad per chunk."
+        @tier "primary"
+    }
+
+    listens {
+      TERRAIN_CLEAR
+        @description "Remove the terrain's quads and targets; a later TERRAIN_SET paints again, even the same grid."
+        @tier "domain"
+        @synonyms "clear terrain, hide ground"
+      TERRAIN_SET { cols : number!  rows : number!  cells : [TerrainCell]!  seed : number! }
+        @description "Paint the grid; an empty grid or the same grid again paints nothing."
+        @tier "domain"
+        @synonyms "set terrain, paint ground, set biomes"
+    }
+
+    config {
+      id : string = "terrain"
+        @label "Id"
+        @description "The paint id; each chunk quad is `<id>:<x>:<y>`."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order."
+        @tier "presentation"
+      origin : string = ""
+        @label "Origin"
+        @description "The paint origin the quads sit in; a board's `<id>:view` origin makes them follow its camera, and its `<id>:space` origin (with yUp) lines them up with the board's actors."
+        @tier "presentation"
+      biomes : [string] = []
+        @label "Biomes"
+        @description "The biome ids in order; a cell's `b` indexes this list (at most 16)."
+        @tier "domain"
+      swatches : Map string string = {}
+        @label "Swatches"
+        @description "Each biome's tileable swatch image URL."
+        @tier "domain"
+      heights : Map string string = {}
+        @label "Height maps"
+        @description "Each biome's optional height-map image URL; when any is set the shader adds its micro relief."
+        @tier "domain"
+      liquid : [string] = []
+        @label "Liquid biomes"
+        @description "The biomes that shimmer with the clock; with none, the ground is still."
+        @tier "domain"
+      tileWorld : number = 4
+        @label "Tile size"
+        @description "World units (cells) one swatch repeat spans."
+        @tier "presentation"
+      chunk : number = 16
+        @label "Chunk"
+        @description "Cells per chunk side: one quad and one cell-data group per chunk."
+        @tier "presentation"
+      cellPx : number = 32
+        @label "Cell size"
+        @description "How many units of the origin one cell spans."
+        @tier "presentation"
+      projection : "flat" | "iso" = "flat"
+        @label "Projection"
+        @description "flat lays the grid square at cellPx per cell. iso lays it as the board does: cell (cx, cy) is centred at x = originX + (cx - cy) * tileW / 2 and y = originY + (cx + cy) * tileH / 2 in the origin's units (y down), each chunk's quad is the bounding rect of its diamond, and the shader inverts the projection per pixel."
+        @tier "presentation"
+      tileW : number = 2
+        @label "Tile width"
+        @description "With projection iso, a tile's width in origin units, as the board's tileW."
+        @tier "presentation"
+      tileH : number = 1
+        @label "Tile height"
+        @description "With projection iso, a tile's height in origin units, as the board's tileH."
+        @tier "presentation"
+      originX : number = 0
+        @label "Origin x"
+        @description "With projection iso, the x of cell (0, 0), as the board's originX."
+        @tier "presentation"
+      originY : number = 0
+        @label "Origin y"
+        @description "With projection iso, the y of cell (0, 0) in the origin's units, measured down."
+        @tier "presentation"
+      yUp : boolean = false
+        @label "Y up"
+        @description "With projection iso, read originY and the grid in the board's y-up units: cell (cx, cy) sits at y = originY - (cx + cy) * tileH / 2, exactly the board's formula, and the quads are painted at the negated y so that a board's `<id>:space` origin (y down in page px) puts them where the board puts its actors."
+        @tier "presentation"
+      cliffs : Map string string = {}
+        @label "Cliff images"
+        @description "Each biome's cliff-face image URL, drawn on the vertical face under a cell that stands higher than its south-east or south-west neighbour (needs liftPerLevel above 0); a biome without one gets its swatch darkened."
+        @tier "domain"
+      variants : Map string [string] = {}
+        @label "Swatch variants"
+        @description "Each biome's four swatch image URLs; when any is set each cell takes variant 0 to 3 from a seeded hash of its column, row and the seed, and a biome without an entry uses its `swatches` image for all four."
+        @tier "domain"
+      liftPerLevel : number = 0
+        @label "Lift per level"
+        @description "With projection iso, board units a cell is drawn raised per height level, the board's `liftPerLevel`: one quad per chunk per level present, offset up by level times this, plus cliff faces under steps down. 0 draws the flat ground as before."
+        @tier "presentation"
+      swatchPx : number = 256
+        @label "Swatch size"
+        @description "Pixels of one swatch cell in the atlas target."
+        @tier "presentation"
+      liveFps : number = 12
+        @label "Liquid fps"
+        @description "The redraw rate while a liquid biome is set."
+        @tier "presentation"
+      wgsl : string = "fn tr_hash(p: vec2<f32>) -> f32 { let q = fract(p * vec2<f32>(123.34, 456.21)); let r = q + dot(q, q + 45.32); return fract(r.x * r.y); }\nfn tr_h2(p: vec2<f32>) -> vec2<f32> { return vec2<f32>(tr_hash(p), tr_hash(p + vec2<f32>(17.31, 5.77))); }\nfn tr_noise(p: vec2<f32>) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(tr_hash(i), tr_hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(tr_hash(i + vec2<f32>(0.0, 1.0)), tr_hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y); }\nfn tr_cell(c: vec2<i32>) -> vec3<f32> {\n  let d = vec2<i32>(textureDimensions(target_a));\n  let t = textureLoad(target_a, clamp(c, vec2<i32>(0), d - vec2<i32>(1)), 0);\n  let a = max(t.a, 0.001);\n  return vec3<f32>(floor(t.r / a * 255.0 / 16.0), clamp(floor(a * 4.0 - 1.0 + 0.5), 0.0, 3.0), floor(t.g / a * 255.0 / 16.0));\n}\nfn tr_atlas(i: f32, n: f32, uv: vec2<f32>, which: u32) -> vec3<f32> {\n  let at = vec2<f32>((i + fract(uv.x) * 0.98 + 0.01) / n, uv.y);\n  if (which == 0u) { return textureSampleLevel(target_b, target_sampler, at, 0.0).rgb; }\n  if (which == 1u) { return textureSampleLevel(target_c, target_sampler, at, 0.0).rgb; }\n  return textureSampleLevel(target_d, target_sampler, at, 0.0).rgb;\n}\nfn tr_bomb(g: vec2<f32>, id: vec2<f32>, seed: f32, tile: f32) -> vec2<f32> {\n  let h = tr_h2(id + seed);\n  let a = h.x * 6.2831853;\n  let r = vec2<f32>(cos(a) * g.x - sin(a) * g.y, sin(a) * g.x + cos(a) * g.y);\n  return (r + h * 17.0) / max(tile, 0.001);\n}\nfn tr_wsx(f: f32) -> f32 { return smoothstep(0.375, 0.625, f); }\nfn tr_height(g: vec2<f32>) -> f32 {\n  let p = g - vec2<f32>(0.5);\n  let i0 = vec2<i32>(floor(p));\n  let f = fract(p);\n  let sx = tr_wsx(f.x);\n  let sy = tr_wsx(f.y);\n  let h00 = tr_cell(i0).y;\n  let h10 = tr_cell(i0 + vec2<i32>(1, 0)).y;\n  let h01 = tr_cell(i0 + vec2<i32>(0, 1)).y;\n  let h11 = tr_cell(i0 + vec2<i32>(1, 1)).y;\n  return mix(mix(h00, h10, sx), mix(h01, h11, sx), sy);\n}\nfn tr_face(g: vec2<f32>, lvl: f32, ratio: f32, has_cl: bool, lo: vec2<i32>, chunk: i32, ns: f32, nvar: f32, n: f32) -> vec4<f32> {\n  let dims = vec2<i32>(textureDimensions(target_a));\n  var best = 1000.0;\n  var res = vec4<f32>(0.0);\n  for (var side = 0u; side < 2u; side = side + 1u) {\n    let along = select(g.x, g.y, side == 1u);\n    let other = select(g.y, g.x, side == 1u);\n    for (var k = 0; k < 6; k = k + 1) {\n      let n0 = i32(floor(along)) - 1 - k;\n      let tau = along - f32(n0 + 1);\n      if (tau > lvl * ratio * 0.5) { break; }\n      let o = other - tau;\n      let oc = i32(floor(o));\n      let own = select(vec2<i32>(n0, oc), vec2<i32>(oc, n0), side == 1u);\n      let low = own + select(vec2<i32>(1, 0), vec2<i32>(0, 1), side == 1u);\n      let inside = all(own >= lo) && all(own < lo + vec2<i32>(chunk)) && all(own >= vec2<i32>(0)) && all(own < dims) && all(low < dims);\n      if (!inside) { continue; }\n      let co = tr_cell(own);\n      let d = co.y - tr_cell(low).y;\n      if (co.y == lvl && d > 0.0 && tau <= d * ratio * 0.5 && tau < best) {\n        best = tau;\n        let u = fract(o);\n        let v = fract(2.0 * tau / max(ratio, 0.0001));\n        var c = tr_atlas(co.x * nvar, ns, vec2<f32>(u, v), 0u) * 0.45;\n        if (has_cl) {\n          let s = textureSampleLevel(target_d, target_sampler, vec2<f32>((co.x + u * 0.98 + 0.01) / n, v), 0.0);\n          if (s.a > 0.5) { c = s.rgb / s.a; }\n        }\n        res = vec4<f32>(c * select(0.85, 0.62, side == 1u) * (1.0 - 0.2 * v), 1.0);\n      }\n    }\n  }\n  return res;\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let pk5 = u32(px.b.y);\n  let n = max(f32((pk5 >> 17u) & 31u), 1.0);\n  let lvl = f32(pk5 >> 22u);\n  let mask = pk5 & 65535u;\n  let has_h = f32((pk5 >> 16u) & 1u);\n  let tile = px.b.x;\n  let seed = px.b.z;\n  let pk7 = u32(px.b.w);\n  let layered = px.a.w < 0.0;\n  let lw = -px.a.w;\n  let has_cl = layered && lw >= 1024.0;\n  let ratio = select(0.0, lw - select(0.0, 1024.0, has_cl), layered);\n  let dimsb = vec2<f32>(textureDimensions(target_b));\n  let ns = max(dimsb.x / max(dimsb.y, 1.0), 1.0);\n  let nvar = max(floor(ns / n + 0.5), 1.0);\n  var g = px.a.xy + px.uv * vec2<f32>(px.a.z, px.a.w);\n  var face = vec4<f32>(0.0);\n  if ((pk7 & 1u) == 1u) {\n    let ys = select(px.a.w, px.a.z + lvl * ratio, layered);\n    let d = vec2<f32>(px.uv.x * px.a.z, px.uv.y * ys);\n    g = px.a.xy + vec2<f32>(d.y + d.x, d.y - d.x) * 0.5 + vec2<f32>(0.5);\n    let chunk = i32((pk7 >> 1u) & 63u);\n    let lo = vec2<i32>(i32((pk7 >> 7u) & 255u) * chunk, i32(pk7 >> 15u) * chunk);\n    let ci = vec2<i32>(floor(g));\n    let dims = vec2<i32>(textureDimensions(target_a));\n    let inside = all(ci >= lo) && all(ci < lo + vec2<i32>(chunk)) && all(ci < dims);\n    if (!layered) {\n      if (!inside) { return vec4<f32>(0.0); }\n    } else {\n      let top = inside && tr_cell(ci).y == lvl;\n      if (!top) {\n        face = tr_face(g, lvl, ratio, has_cl, lo, chunk, ns, nvar, n);\n        return face;\n      }\n    }\n  }\n  let p = g - vec2<f32>(0.5);\n  let i0 = vec2<i32>(floor(p));\n  let f = fract(p);\n  let sx = tr_wsx(f.x);\n  let sy = tr_wsx(f.y);\n  var col = vec3<f32>(0.0);\n  var relief = 0.0;\n  var liquid = 0.0;\n  for (var k = 0u; k < 4u; k = k + 1u) {\n    let o = vec2<i32>(i32(k & 1u), i32(k >> 1u));\n    let w = select(1.0 - sx, sx, o.x == 1) * select(1.0 - sy, sy, o.y == 1);\n    let ci = i0 + o;\n    let cd = tr_cell(ci);\n    let b = cd.x;\n    let uv = tr_bomb(g, vec2<f32>(ci), seed, tile);\n    col = col + tr_atlas(b * nvar + cd.z, ns, uv, 0u) * w;\n    relief = relief + (tr_atlas(b, n, uv, 1u).r - 0.5) * w * has_h;\n    liquid = liquid + select(0.0, 1.0, ((mask >> u32(b)) & 1u) == 1u) * w;\n  }\n  col = col * (1.0 + relief * 0.5);\n  let macro_a = tr_noise(g * 0.07 + seed);\n  let macro_b = tr_noise(g * 0.19 + seed * 3.1);\n  col = col * mix(0.9, 1.1, macro_a);\n  col = mix(col, col * vec3<f32>(1.06, 1.0, 0.9), macro_b);\n  let e = 0.08;\n  let hx = select(1.0, 0.0, layered) * (tr_height(g + vec2<f32>(e, 0.0)) - tr_height(g - vec2<f32>(e, 0.0))) / (2.0 * e);\n  let hy = select(1.0, 0.0, layered) * (tr_height(g + vec2<f32>(0.0, e)) - tr_height(g - vec2<f32>(0.0, e))) / (2.0 * e);\n  let nrm = normalize(vec3<f32>(-hx * 0.18, -hy * 0.18, 1.0));\n  let sun = normalize(vec3<f32>(-0.5, -0.6, 0.65));\n  let lam = clamp(dot(nrm, sun), 0.0, 1.0);\n  col = col * mix(0.72, 1.12, lam);\n  let side = dot(nrm.xy, normalize(sun.xy));\n  col = col + vec3<f32>(1.0, 0.78, 0.3) * smoothstep(0.03, 0.2, side) * 0.35;\n  col = mix(col, vec3<f32>(0.04, 0.16, 0.18), smoothstep(0.03, 0.2, -side) * 0.45);\n  col = col * (1.0 - 0.35 * smoothstep(0.5, 4.0, length(vec2<f32>(hx, hy))));\n  let s = sin(px.time * 1.6 + tr_noise(g * 1.3) * 6.2831853) * 0.5 + 0.5;\n  col = col + vec3<f32>(0.12, 0.2, 0.22) * s * liquid * 0.35;\n  return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);\n}"
+        @label "Ground shader"
+        @description "The ground material. Params: 0..1 the cell coordinates of the quad's top-left, 2..3 the cells the quad spans across and down (iso: the diamond's span in both), 4 tileWorld, 5 liquid bitmask + 65536 when height maps are on + 131072 times the biome count, 6 seed, 7 iso flag + 2 times chunk (at most 63) + 128 times chunk x + 32768 times chunk y (at most 255 chunks). With liftPerLevel above 0 the iso quad is one height level's layer: param 3 is minus (liftPerLevel over half a tile's height, plus 1024 when cliff images are set) and param 5 adds 4194304 times the level; the layer draws only the cells of its level and the cliff faces under their south-east and south-west edges. Targets: cell data, swatch atlas (biome count times variants wide), height atlas, cliff atlas."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmTerrainStart -> RasmTerrain
+}

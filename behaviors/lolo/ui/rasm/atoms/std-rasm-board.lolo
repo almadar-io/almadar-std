@@ -10,7 +10,8 @@ type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : st
 type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
 type RasmFacing = { face : number!, turn : number! }
 type RasmFacingPick = { i : number!, c : number! }
-type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]? }
+type RasmIdleVariant = { states : [string]!, everyMs : [number]!, holdMs : number! }
+type RasmSheet ={ url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]? }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
 type RasmSpring = { stiffness : number!, damping : number! }
@@ -18,9 +19,10 @@ type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY :
 type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
-type RasmBoardActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number?, hp : number?, cut : "square" | "diamond" | "hex", groundX : number?, groundY : number?, groundSize : number }
-type RasmBoardPose = { state : string!, at : number!, x : number!, y : number!, face : number!, turn : number! }
+type RasmBoardActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number?, hp : number?, cut : "square" | "diamond" | "hex", groundX : number?, groundY : number?, groundSize : number, cx : number?, cy : number?, lift : number?, level : number? }
+type RasmBoardPose = { state : string!, at : number!, x : number!, y : number!, face : number!, turn : number!, mv : number }
 type RasmBoardSpot = { x : number!, y : number!, w : number!, h : number! }
+type RasmBoardSlot = { a : RasmBoardActor!, scenery : boolean! }
 type RasmBoardPart = { s : boolean!, n : [node]!, k : string! }
 type RasmBoardActorPaint = { id : string!, z : number!, nodes : [node]!, origin : string }
 type RasmBoardChunk = { x : number!, y : number!, d : number! }
@@ -49,12 +51,22 @@ orbital RasmBoardOrbital {
     ground : RasmMaterial? @description "The shader the ground is painted with, from RASM_BOARD_ART; null paints the board/ground look's fill." = null
     lens : RasmMaterial? @description "The shader painted over the whole board, above every actor, from RASM_BOARD_ART: light, weather and grading. It reads the painted scene as `px.behind` (softened by the `lensBlur` knob) and the hero's place as `px.a.xy` (0..1 of the board's rect, y down; `px.a.z` is 1 when a hero is on the board)." = null
 
+    heights : Map string number @description "With `liftPerLevel` above 0 on an iso board, each cell `<cx>:<cy>`s height level 0 to 3, from RASM_BOARD_HEIGHTS: an actor or scenery piece without its own `level` is lifted by its cell's level." = {}
     groundAt : number @description "The instant the ground shader arrived: its anchor." = 0
     scenery : [RasmBoardActor] @description "The actors under the live ones (tiles, scenery), from RASM_BOARD_GROUND." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     places : number @description "Counts the child placements, so each is a distinct delivery." = 0
     fitBy : "config" | "stretch" | "contain" | "turn" @description "The fit RASM_BOARD_FIT last set, or config while the `fit` knob holds." = "config"
     view : RasmPoint @description "Where the view sits over the actors, in board units: an actor at (x, y) is drawn at (view.x + viewZoom * x, view.y + viewZoom * y). Moved by RASM_BOARD_VIEW; read only when the `camera` knob is on." = { x: 0, y: 0 }
+    viewVel : RasmPoint @description "The followed camera's speed, in board units per second, for the spring that eases the view toward the followed actor." = { x: 0, y: 0 }
+    press : RasmPoint @description "Where a drag-pan press went down, in the pointer's px." = { x: 0, y: 0 }
+    followHold : boolean @description "A drag suspended the follow: it resumes when the followed actor moves or RASM_BOARD_VIEW sets the view; a wheel zoom keeps it." = false
+    followAt : RasmPoint @description "Where the followed actor was at the last RASM_BOARD, to see it move." = { x: 0, y: 0 }
+    pressing : boolean @description "Whether a drag-pan press is down." = false
+    panFrom : RasmPoint @description "The view when the press went down, which a drag moves from." = { x: 0, y: 0 }
+    dragged : boolean @description "Whether the press in progress has travelled past the slop and so is a pan, not a press." = false
+    nextFidget : number @description "With idleVariants on, the instant the earliest actor next starts or ends a fidget: a settle tick before it repaints nothing. 0 forces the next tick to repaint and plan." = 0
+    settling : boolean @description "With moveState on, whether an actor is still inside its settle time, so the settle tick runs." = false
     viewZoom : number @description "How large the view draws the actors and scenery: one board unit of theirs spans viewZoom board units. Set by RASM_BOARD_VIEW's `zoom`; read only when the `camera` knob is on." = 1
   }
 
@@ -89,17 +101,33 @@ orbital RasmBoardOrbital {
         (set @entity.places (+ @entity.places 1))
         (emit BOARD_CARRY_PLACE { n: @entity.places })
       RASM_BOARD -> ready when (= ?id @config.id)
-        (set @entity.poses (let ((none : Map string RasmBoardPose {})) (array/reduce ?actors @none (fn acc a (if (= (default @a.art "") "") @acc (let ((was (object/get @entity.poses @a.id null)) (st (default @a.state "idle"))) (object/merge @acc (object/fromEntries [[@a.id, (let ((dx (if (= @was null) 0 (- @a.x @was.x))) (dy (if (= @was null) 0 (- @a.y @was.y))) (fc : number (if (> @dx 0.01) 1 (if (< @dx -0.01) -1 (if (= @was null) 1 @was.face)))) (tn : number (if (> (math/abs @dx) 0.01) 0 (if (> @dy 0.01) -1 (if (< @dy -0.01) 1 (if (= @was null) 0 @was.turn)))))) { state: @st, at: (if (and (!= @was null) (= @was.state @st)) @was.at (time/epoch-ms @now)), x: @a.x, y: @a.y, face: @fc, turn: @tn })]]))))))))
-        (set @entity.actors ?actors)
+        (set @entity.actors (array/map ?actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null)) (default (as (object/merge @a { x: (+ @config.originX (* (- @a.cx @a.cy) (/ @config.tileW 2))), y: (+ (+ (- @config.originY (* (+ @a.cx @a.cy) (/ @config.tileH 2))) (* @config.liftPerLevel (default @a.level (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) (default @a.lift 0)) }) RasmBoardActor) @a) @a))))
+        (set @entity.poses (let ((none : Map string RasmBoardPose {})) (array/reduce @entity.actors @none (fn acc a (if (= (default @a.art "") "") @acc (let ((was (object/get @entity.poses @a.id null)) (st (default @a.state "idle"))) (object/merge @acc (object/fromEntries [[@a.id, (let ((dx (if (= @was null) 0 (- @a.x @was.x))) (dy (if (= @was null) 0 (- @a.y @was.y))) (fc : number (if (> @dx 0.01) 1 (if (< @dx -0.01) -1 (if (= @was null) 1 @was.face)))) (tn : number (if (> (math/abs @dx) 0.01) 0 (if (> @dy 0.01) -1 (if (< @dy -0.01) 1 (if (= @was null) 0 @was.turn)))))) { state: @st, at: (if (and (!= @was null) (= @was.state @st)) @was.at (time/epoch-ms @now)), x: @a.x, y: @a.y, face: @fc, turn: @tn, mv: (if (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)) (time/epoch-ms @now) (if (= @was null) 0 (default @was.mv 0))) })]]))))))))
+        (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))))
+          (when (!= @hero null)
+            (do
+              (when (or (!= @hero.x @entity.followAt.x) (!= @hero.y @entity.followAt.y))
+                (set @entity.followHold false))
+              (set @entity.followAt { x: @hero.x, y: @hero.y }))))
+        (set @entity.settling (and (!= @config.moveState "") (array/some (object/values @entity.poses) (fn p (< (- (time/epoch-ms @now) (default @p.mv 0)) @config.settleMs)))))
+        (set @entity.nextFidget 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD_PAINT { n: @entity.paints, part: "actors" })
-      RASM_BOARD -> ready when (!= ?id @config.id)
+      RASM_BOARD -> ready
       RASM_BOARD_GROUND -> ready when (= ?id @config.id)
-        (set @entity.scenery ?actors)
-        (set @entity.groundByChunk (if (> @config.groundChunk 0) (array/groupBy (array/filter ?actors (fn a (and (<= @a.w @config.groundChunk) (<= @a.h @config.groundChunk)))) (fn a (str/concat (math/floor (/ @a.x (math/max 0.0001 @config.groundChunk))) ":" (math/floor (/ @a.y (math/max 0.0001 @config.groundChunk)))))) {}))
+        (set @entity.scenery (array/map ?actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null)) (default (as (object/merge @a { x: (+ @config.originX (* (- @a.cx @a.cy) (/ @config.tileW 2))), y: (+ (+ (- @config.originY (* (+ @a.cx @a.cy) (/ @config.tileH 2))) (* @config.liftPerLevel (default @a.level (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) (default @a.lift 0)) }) RasmBoardActor) @a) @a))))
+        (set @entity.groundByChunk (if (> @config.groundChunk 0) (array/groupBy (array/filter @entity.scenery (fn a (and (<= @a.w @config.groundChunk) (<= @a.h @config.groundChunk)))) (fn a (str/concat (math/floor (/ @a.x (math/max 0.0001 @config.groundChunk))) ":" (math/floor (/ @a.y (math/max 0.0001 @config.groundChunk)))))) {}))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD_PAINT { n: @entity.paints, part: "all" })
-      RASM_BOARD_GROUND -> ready when (!= ?id @config.id)
+      RASM_BOARD_GROUND -> ready
+      RASM_BOARD_HEIGHTS -> ready when (= ?id @config.id)
+        (set @entity.actors (array/map @entity.actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null) (= @a.level null)) (default (as (object/merge @a { y: (+ @a.y (* @config.liftPerLevel (- (object/get ?heights (str/concat @a.cx ":" @a.cy) 0) (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) }) RasmBoardActor) @a) @a))))
+        (set @entity.scenery (array/map @entity.scenery (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null) (= @a.level null)) (default (as (object/merge @a { y: (+ @a.y (* @config.liftPerLevel (- (object/get ?heights (str/concat @a.cx ":" @a.cy) 0) (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) }) RasmBoardActor) @a) @a))))
+        (set @entity.heights ?heights)
+        (set @entity.groundByChunk (if (> @config.groundChunk 0) (array/groupBy (array/filter @entity.scenery (fn a (and (<= @a.w @config.groundChunk) (<= @a.h @config.groundChunk)))) (fn a (str/concat (math/floor (/ @a.x (math/max 0.0001 @config.groundChunk))) ":" (math/floor (/ @a.y (math/max 0.0001 @config.groundChunk)))))) {}))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD_PAINT { n: @entity.paints, part: "all" })
+      RASM_BOARD_HEIGHTS -> ready
       RASM_BOARD_ART -> ready when (= ?id @config.id)
         (set @entity.art ?art)
         (set @entity.ground ?ground)
@@ -107,10 +135,15 @@ orbital RasmBoardOrbital {
         (set @entity.groundAt (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD_PAINT { n: @entity.paints, part: "all" })
-      RASM_BOARD_ART -> ready when (!= ?id @config.id)
+      RASM_BOARD_ART -> ready
       RASM_BOARD_VIEW -> ready when (= ?id @config.id)
+        (set @entity.followHold false)
+        (emit BOARD_VIEW_MOVE { x: ?x, y: ?y, zoom: (default ?zoom 1) })
+      RASM_BOARD_VIEW -> ready
+      BOARD_VIEW_MOVE -> ready
         (set @entity.view { x: ?x, y: ?y })
         (set @entity.viewZoom (default ?zoom 1))
+        (emit RASM_BOARD_VIEWED { id: @config.id, x: ?x, y: ?y, zoom: (default ?zoom 1) })
         (when (and @config.groundCache (!= @entity.groundRes (math/max 1 (/ (math/ceil (* (default ?zoom 1) 2)) 2))))
           (do
             (set @entity.groundRes (math/max 1 (/ (math/ceil (* (default ?zoom 1) 2)) 2)))
@@ -126,7 +159,6 @@ orbital RasmBoardOrbital {
           (do
             (set @entity.paints (+ @entity.paints 1))
             (emit BOARD_PAINT { n: @entity.paints, part: "all" })))
-      RASM_BOARD_VIEW -> ready when (!= ?id @config.id)
       RASM_BOARD_FIT -> ready when (= ?id @config.id)
         (set @entity.fitBy ?fit)
         (emit BOARD_VIEW_PLACE { })
@@ -135,22 +167,26 @@ orbital RasmBoardOrbital {
         (emit BOARD_PAINT { n: @entity.paints, part: "all" })
         (set @entity.places (+ @entity.places 1))
         (emit BOARD_CARRY_PLACE { n: @entity.places })
-      RASM_BOARD_FIT -> ready when (!= ?id @config.id)
+      RASM_BOARD_FIT -> ready
       BOARD_FRAME -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))))
           (emit @config.framed { id: @config.id, unit: @ux, w: (/ @r.w (math/max 0.0001 @ux)), h: (/ @r.h (math/max 0.0001 @uy)) }))
-      BOARD_FRAME -> ready when (= @entity.rect null)
-      BOARD_VIEW_PLACE -> ready when (and @config.camera (!= @entity.rect null))
+      BOARD_FRAME -> ready
+      BOARD_VIEW_PLACE -> ready when (and (or @config.camera @config.spaceOrigin) (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))))
           (let ((bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h (* @uy (math/max 1 @config.height))) 2))))
-            (emit RASM_ORIGIN { id: (str/concat @config.id ":view"), x: (+ (* @bx (- 1 @entity.viewZoom)) (* @entity.view.x @ux)), y: (- (* (+ @by @bh) (- 1 @entity.viewZoom)) (* @entity.view.y @uy)), scale: @entity.viewZoom, origin: @entity.origin, clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h) } })))
-      BOARD_VIEW_PLACE -> ready when (not (and @config.camera (!= @entity.rect null)))
+            (do
+              (when @config.camera
+                (emit RASM_ORIGIN { id: (str/concat @config.id ":view"), x: (+ (* @bx (- 1 @entity.viewZoom)) (* @entity.view.x @ux)), y: (- (* (+ @by @bh) (- 1 @entity.viewZoom)) (* @entity.view.y @uy)), scale: @entity.viewZoom, origin: @entity.origin, clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h) } }))
+              (when @config.spaceOrigin
+                (emit RASM_ORIGIN { id: (str/concat @config.id ":space"), x: (+ @bx (* @entity.view.x @ux)), y: (- (+ @by @bh) (* @entity.view.y @uy)), scale: (* @ux @entity.viewZoom), origin: @entity.origin, clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h) } })))))
+      BOARD_VIEW_PLACE -> ready
       RASM_BOARD_CARRY -> ready when (and (= ?id @config.id) (!= @config.child ""))
         (set @entity.carrying @config.child)
         (set @entity.spot { x: ?x, y: ?y, w: ?w, h: ?h })
         (set @entity.places (+ @entity.places 1))
         (emit BOARD_CARRY_PLACE { n: @entity.places })
-      RASM_BOARD_CARRY -> ready when (not (and (= ?id @config.id) (!= @config.child "")))
+      RASM_BOARD_CARRY -> ready
       RASM_BOARD_RELEASE -> ready when (and (= ?id @config.id) (!= @entity.carrying "") (!= @entity.home null))
         (set @entity.carrying "")
         (set @entity.spot null)
@@ -159,18 +195,59 @@ orbital RasmBoardOrbital {
       RASM_BOARD_RELEASE -> ready when (and (= ?id @config.id) (!= @entity.carrying "") (= @entity.home null))
         (set @entity.carrying "")
         (set @entity.spot null)
-      RASM_BOARD_RELEASE -> ready when (not (and (= ?id @config.id) (!= @entity.carrying "")))
+      RASM_BOARD_RELEASE -> ready
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")) @entity.dragged)
+        (set @entity.dragged false)
+        (set @entity.pressing false)
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
+        (set @entity.pressing false)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
-          (emit @config.pressed { id: @config.id, x: (if @config.camera (/ (- (/ (- ?x @bx) (math/max 0.0001 @ux)) @entity.view.x) (math/max 0.0001 @entity.viewZoom)) (/ (- ?x @bx) (math/max 0.0001 @ux))), y: (if @config.camera (/ (- (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)) @entity.view.y) (math/max 0.0001 @entity.viewZoom)) (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy))) }))
-      RASM_POINTER -> ready when (not (and (= ?kind "up") (= ?id (str/concat @config.id ":hit"))))
+          (let ((px : number (if @config.camera (/ (- (/ (- ?x @bx) (math/max 0.0001 @ux)) @entity.view.x) (math/max 0.0001 @entity.viewZoom)) (/ (- ?x @bx) (math/max 0.0001 @ux)))) (py : number (if @config.camera (/ (- (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)) @entity.view.y) (math/max 0.0001 @entity.viewZoom)) (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)))))
+            (emit @config.pressed (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: (math/round (+ (/ (- @px @config.originX) @config.tileW) (/ (- @config.originY @py) @config.tileH))), cy: (math/round (- (/ (- @config.originY @py) @config.tileH) (/ (- @px @config.originX) @config.tileW))) } {})))))
+      RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "down") (= ?id (str/concat @config.id ":hit")))
+        (set @entity.press { x: ?x, y: ?y })
+        (set @entity.pressing true)
+        (set @entity.panFrom @entity.view)
+        (set @entity.dragged false)
+      RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "move") (= ?id (str/concat @config.id ":hit")) @entity.pressing (or @entity.dragged (>= (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop)))
+        (set @entity.dragged true)
+        (set @entity.followHold true)
+        (set @entity.viewVel { x: 0, y: 0 })
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
+          (emit BOARD_VIEW_MOVE { x: (+ @entity.panFrom.x (/ (- ?x @entity.press.x) (math/max 0.0001 @ux))), y: (- @entity.panFrom.y (/ (- ?y @entity.press.y) (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
+      RASM_POINTER -> ready when (and @config.dragPan (= ?kind "leave") (= ?id (str/concat @config.id ":hit")))
+        (set @entity.pressing false)
+        (set @entity.dragged false)
+      RASM_POINTER -> ready
+      RASM_WHEEL -> ready when (and (!= @config.wheelZoom "off") @config.camera (= ?target (str/concat @config.id ":hit")) (or (= @config.wheelZoom "always") (default ?zoom false)))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
+          (let ((z0 : number (math/max 0.0001 @entity.viewZoom)) (z1 : number (math/clamp (* (math/max 0.0001 @entity.viewZoom) (- 1 (* ?dy @config.wheelSpeed))) @config.zoomMin @config.zoomMax)) (u : number (/ (- ?x @bx) (math/max 0.0001 @ux))) (v : number (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy))))
+            (emit BOARD_VIEW_MOVE { x: (- @u (* (/ @z1 @z0) (- @u @entity.view.x))), y: (- @v (* (/ @z1 @z0) (- @v @entity.view.y))), zoom: @z1 })))
+      RASM_WHEEL -> ready when (and @config.wheelPan @config.camera (= ?target (str/concat @config.id ":hit")) (not (and (!= @config.wheelZoom "off") (or (= @config.wheelZoom "always") (default ?zoom false)))))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
+          (emit BOARD_VIEW_MOVE { x: (- @entity.view.x (/ ?dx (math/max 0.0001 @ux))), y: (+ @entity.view.y (/ ?dy (math/max 0.0001 @uy))), zoom: @entity.viewZoom }))
+      BOARD_SETTLE -> ready when (and (not @entity.settling) (> (array/len (object/keys @config.idleVariants)) 0) (< (time/epoch-ms @now) @entity.nextFidget))
+      BOARD_SETTLE -> ready
+        (set @entity.nextFidget (if (> (array/len (object/keys @config.idleVariants)) 0) (let ((t : number (time/epoch-ms @now)) (init : number 1000000000000000)) (array/reduce @entity.actors @init (fn m a (let ((iv (object/get @config.idleVariants (default @a.art "") null))) (if (= @iv null) @m (let ((lo : number (default (array/nth @iv.everyMs 0) 0)) (hi : number (math/max @lo (default (array/nth @iv.everyMs 1) @lo))) (cy : number (math/max 1 (+ @hi @iv.holdMs))) (sl : number (math/floor (/ @t @cy))) (g0 : number (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" @sl) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0))) (s0 : number (* @sl @cy))) (math/min @m (if (< @t (+ @s0 @g0)) (+ @s0 @g0) (if (< @t (+ (+ @s0 @g0) @iv.holdMs)) (+ (+ @s0 @g0) @iv.holdMs) (+ (* (+ @sl 1) @cy) (+ @lo (default (math/mod (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @a.id ":" (+ @sl 1)) "hex") "") "[^0-9]" "") 0 6)) 0) (+ 1 (math/floor (- @hi @lo)))) 0)))))))))))) 0))
+        (set @entity.settling (and (!= @config.moveState "") (array/some (object/values @entity.poses) (fn p (< (- (time/epoch-ms @now) (default @p.mv 0)) @config.settleMs)))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD_PAINT { n: @entity.paints, part: "actors" })
+      BOARD_FOLLOW_STEP -> ready when (and (not @entity.followHold) (!= @config.follow "") (array/some @entity.actors (fn a (= @a.id @config.follow))))
+        (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))) (z : number @entity.viewZoom) (dt : number 0.016))
+          (let ((tx : number (- (/ @config.width 2) (* @z @hero.x))) (ty : number (- (/ @config.height 2) (* @z @hero.y))))
+            (let ((vx : number (+ @entity.viewVel.x (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.x @tx)) (* @config.spring.damping @entity.viewVel.x)) @dt))) (vy : number (+ @entity.viewVel.y (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.y @ty)) (* @config.spring.damping @entity.viewVel.y)) @dt))))
+              (when (or (> (math/abs (- @entity.view.x @tx)) 0.001) (> (math/abs (- @entity.view.y @ty)) 0.001) (> (math/abs @entity.viewVel.x) 0.001) (> (math/abs @entity.viewVel.y) 0.001))
+                (do
+                  (set @entity.viewVel { x: @vx, y: @vy })
+                  (emit BOARD_VIEW_MOVE { x: (+ @entity.view.x (* @vx @dt)), y: (+ @entity.view.y (* @vy @dt)), zoom: @z }))))))
+      BOARD_FOLLOW_STEP -> ready
       BOARD_CARRY_PLACE -> ready when (and (!= @entity.carrying "") (!= @entity.spot null) (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (s (default @entity.spot { x: 0, y: 0, w: 0, h: 0 })) (o (default (object/get @entity.pageOrigins @entity.origin null) { x: 0, y: 0 })) (ux (/ @r.w (math/max 1 @config.width))) (uy (/ @r.h (math/max 1 @config.height))))
           (emit BOARD_CHILD_PLACED { n: ?n, placed: [{ id: @entity.carrying, rect: { x: (+ @o.x (+ @r.x (* (if @config.camera (+ @entity.view.x (* @entity.viewZoom (- @s.x (/ @s.w 2)))) (- @s.x (/ @s.w 2))) @ux))), y: (- (+ @o.y (+ @r.y (- @r.h (* (if @config.camera (+ @entity.view.y (* @entity.viewZoom (+ @s.y (/ @s.h 2)))) (+ @s.y (/ @s.h 2))) @uy)))) @entity.offset), w: (* (* @s.w (if @config.camera @entity.viewZoom 1)) @ux), h: (* (* @s.h (if @config.camera @entity.viewZoom 1)) @uy) }, origin: "" }] }))
-      BOARD_CARRY_PLACE -> ready when (not (and (!= @entity.carrying "") (!= @entity.spot null) (!= @entity.rect null)))
+      BOARD_CARRY_PLACE -> ready
       BOARD_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
-          (let ((c : number (math/max 0.0001 @config.groundChunk)) (vz : number (math/max 0.0001 @entity.viewZoom)) (cx0 : number (- (math/floor (/ (/ (- 0 @entity.view.x) @vz) @c)) 1)) (cx1 : number (+ (math/floor (/ (/ (- @config.width @entity.view.x) @vz) @c)) 1)) (cy0 : number (- (math/floor (/ (/ (- 0 @entity.view.y) @vz) @c)) 1)) (cy1 : number (+ (math/floor (/ (/ (- @config.height @entity.view.y) @vz) @c)) 1)) (ccx : number (math/floor (/ (/ (- (/ @config.width 2) @entity.view.x) @vz) @c))) (ccy : number (math/floor (/ (/ (- (/ @config.height 2) @entity.view.y) @vz) @c))) (seen : [RasmBoardChunk] (if (= ?part "all") [] @entity.groundChunks)) (queued : [RasmBoardChunk] (if (= ?part "all") [] @entity.groundQueue)) (near : [RasmBoardChunk] (if (and (> @config.groundChunk 0) (or (= ?part "all") (= ?part "ground"))) (array/flatten (array/map (array/range @cx0 (+ @cx1 1)) (fn i (array/map (array/range @cy0 (+ @cy1 1)) (fn j { x: @i, y: @j, d: 0 }))))) [])) (fresh : [RasmBoardChunk] (array/filter @near (fn k (and (object/has @entity.groundByChunk (str/concat @k.x ":" @k.y)) (not (or (array/some @seen (fn q (and (= @q.x @k.x) (= @q.y @k.y)))) (array/some @queued (fn q (and (= @q.x @k.x) (= @q.y @k.y)))))))))) (nextQueue : [RasmBoardChunk] (array/sort (array/map (array/concat @queued @fresh) (fn k { x: @k.x, y: @k.y, d: (+ (math/abs (- @k.x @ccx)) (math/abs (- @k.y @ccy))) })) "d" "asc")) (chunkNow : RasmBoardChunk (default (if (= ?part "chunk") (array/nth @entity.groundQueue 0) null) { x: 0, y: 0, d: -1 })) (newGround : [RasmBoardActor] (if (= ?part "all") (array/filter @entity.scenery (fn a (or (> @a.w @c) (> @a.h @c)))) (if (< @chunkNow.d 0) [] (default (object/get @entity.groundByChunk (str/concat @chunkNow.x ":" @chunkNow.y)) [])))) (gm (if @config.paintGround @entity.ground null)) (lm (if @config.paintLens @entity.lens null)) (heroes (array/filter @entity.actors (fn h (= (default @h.art "") @config.lensFocus)))) (hero (array/nth @heroes 0)) (lensNodes : [node] (if (= @lm null) [] [{ type: draw-shape, id: (str/concat @config.id ":lens"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 6) }, width: @r.w, height: @r.h, fill: "#00000000", backdrop: { blur: @config.lensBlur, tint: "rgba(0,0,0,0)", saturate: 1 }, material: { wgsl: @lm.wgsl, params: [(if (= @hero null) 0.5 (/ (- (+ @bx (* (if @config.camera (+ @entity.view.x (* @entity.viewZoom @hero.x)) @hero.x) @ux)) @r.x) (math/max 1 @r.w))), (if (= @hero null) 0.5 (/ (- (- (+ @by @bh) (* (if @config.camera (+ @entity.view.y (* @entity.viewZoom @hero.y)) @hero.y) @uy)) @r.y) (math/max 1 @r.h))), (if (= @hero null) 0 1), 0], live: (not @config.sceneryStill), fps: @config.sceneryLiveFps, anchor: @entity.groundAt }, hit: false }])) (hitBase { type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (let ((g (default (object/get @entity.looks "board/ground/idle" null) {}))) (default @g.fill (if (= @entity.ground null) "" "#000000"))), hit: true }) (groundNode : node (if (= @gm null) @hitBase (object/merge @hitBase { material: { wgsl: @gm.wgsl, params: @gm.params, live: (not @config.sceneryStill), fps: @config.sceneryLiveFps, anchor: @entity.groundAt } }))) (parts : [RasmBoardPart] (array/map (array/concat (array/map (if (and @config.camera (= ?part "actors")) [] (if (and @config.camera (> @config.groundChunk 0)) @newGround @entity.scenery)) (fn g { a: @g, scenery: true })) (array/map (if (= ?part "ground") [] @entity.actors) (fn g { a: @g, scenery: false }))) (fn p { s: @p.scenery, k: @p.a.id, n: (let ((a @p.a) (sc : number (if @p.scenery 1 @config.artScale)) (mat (object/get @entity.art (default @a.art "") null)) (pose (object/get @entity.poses @a.id null)) (l (default (object/get @entity.looks (str/concat "board/" @a.tone "/idle") null) {})) (aw (* @a.w @ux)) (ah (* @a.h @uy)) (ax (+ @bx (* (- @a.x (/ @a.w 2)) @ux))) (ay (+ @by (- @bh (* (+ @a.y (/ @a.h 2)) @uy))))) (if (!= @mat null) (let ((bl : number (if @p.scenery 1 @config.artBleed)) (nx : number (- (- @ax (/ (* @aw (- (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)) 1)) 2)) (/ (* (- @bl 1) (* @aw (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)))) 2))) (ny : number (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) (/ (* (- @bl 1) (* @ah (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)))) 2))) (nw : number (* @bl (* @aw (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1))))) (nh : number (* @bl (* @ah (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1))))) (g : [node] (if (= @mat.sheet null) [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id), shape: rect, anchor: "top-left", position: { x: @nx, y: @ny, z: (+ @config.z 1) }, width: @nw, height: @nh, fill: "#00000000", material: { wgsl: @mat.wgsl, live: (if @p.scenery (not @config.sceneryStill) true), fps: (if @p.scenery @config.sceneryLiveFps @config.actorLiveFps), anchor: (if (= @pose null) 0 @pose.at), params: [(math/max 0 (array/indexOf @config.states (default @a.state "idle"))), (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face)), (default @a.turn (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 0 @pose.turn)), (default @a.rotate 0), @bl, (if (= @a.cut "hex") 2 (if (= @a.cut "diamond") 1 (if (= @a.cut "square") 3 0))), (if (= @a.groundX null) (/ (- (+ @ax (/ @aw 2)) (+ @bx (/ (* @ux (math/max 1 @config.width)) 2))) (math/max 0.001 (* @aw @sc))) @a.groundX), (if (= @a.groundY null) (/ (- (+ @ay (/ @ah 2)) @by) (math/max 0.001 (* @ah @sc))) @a.groundY)] }, rotate: 0, spring: @config.spring, hit: false }] (let ((sh : RasmSheet (default @mat.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fcs : [RasmFacing] (default @sh.facings [])) (af : number (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face))) (at : number (default @a.turn (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 0 @pose.turn))) (blk : number (if (= (array/len @fcs) 0) 0 (let ((cs : [RasmFacingPick] (array/map (array/range 0 (array/len @fcs)) (fn i (let ((f : RasmFacing (default (array/nth @fcs @i) { face: 1, turn: 0 }))) { i: @i, c: (+ (+ (* 4 (* (- @f.turn @at) (- @f.turn @at))) (if (or (= (math/abs @f.turn) 1) (= (math/abs @at) 1)) 0 (* (- @f.face @af) (- @f.face @af)))) (* @i 0.000001)) })))) (top : RasmFacingPick (default (array/nth (array/sort @cs "c" "asc") 0) { i: 0, c: 0 }))) @top.i))) (srow : number (math/max 0 (array/indexOf (array/map @sh.rows (fn w @w.state)) (default @a.state "idle")))) (row : number (+ (* @blk (math/max 1 (array/len @sh.rows))) @srow)) (sr : RasmSheetRow (default (array/nth @sh.rows @srow) { state: "idle", periodMs: 1000, loop: true }))) [(object/merge { type: draw-sprite, id: (str/concat @config.id ":a:" @a.id), anchor: "top-left", position: { x: @nx, y: @ny, z: (+ @config.z 1) }, width: @nw, height: @nh, asset: { url: @sh.url }, flipX: (and (= (array/len @fcs) 0) (< (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face)) 0)), frame: { x: 0, y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH }, rotate: 0, spring: @config.spring, hit: false } (if (> @sh.frames 1) { animation: { startMs: (if (= @pose null) 0 @pose.at), durationMs: @sr.periodMs, loop: @sr.loop, keyframes: (array/concat (array/map (array/range 0 @sh.frames) (fn i { at: (/ @i @sh.frames), frame: { x: (* @i @sh.cellW), y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH } })) [{ at: 1, frame: { x: (* (- @sh.frames 1) @sh.cellW), y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH } }]) } } {}))]))) (bar : [node] (if (= @a.hp null) [] [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":hpBack"), shape: rect, anchor: "top-left", position: { x: (+ @ax (* @aw 0.1)), y: (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) 8), z: (+ @config.z 2) }, width: (* @aw 0.8), height: 5, fill: (let ((hb (default (object/get @entity.looks "board/hp-back/idle" null) {}))) (default @hb.fill "muted")), corners: { radius: [3, 3, 3, 3], kind: "round" }, spring: @config.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":hp"), shape: rect, anchor: "top-left", position: { x: (+ @ax (* @aw 0.1)), y: (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) 8), z: (+ @config.z 3) }, width: (* (* @aw 0.8) (math/max 0 (math/min 1 (default @a.hp 0)))), height: 5, fill: (let ((hf (default (object/get @entity.looks "board/hp/idle" null) {}))) (default @hf.fill "primary")), corners: { radius: [3, 3, 3, 3], kind: "round" }, spring: @config.spring, hit: false }])) (tag : [node] (if (= (default @a.label "") "") [] (let ((tw (+ 8 (* 7 (str/len (default @a.label ""))))) (tl (let ((lk (default (object/get @entity.looks "board/tag/idle" null) {}))) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":tag"), shape: rect, anchor: "top-left", position: { x: (- (+ @ax (/ @aw 2)) (/ @tw 2)), y: (+ @ay (+ @ah 1)), z: (+ @config.z 2) }, width: @tw, height: 15, fill: (default @tl.fill "#101418cc"), corners: { radius: [4, 4, 4, 4], kind: "round" }, hit: false }, { type: draw-text, id: (str/concat @config.id ":a:" @a.id ":label"), text: (default @a.label ""), anchor: "top-left", position: { x: (+ @ax (/ @aw 2)), y: (+ @ay (+ @ah 2)), z: (+ @config.z 3) }, align: "center", baseline: "top", color: (default @tl.textColor "#ffffff"), font: (default @l.font "700 11px display"), wrap: false, hit: false }])))) (array/concat @g (array/concat @bar @tag))) (let ((plain : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id), shape: rect, anchor: "top-left", position: { x: @ax, y: @ay, z: (+ @config.z 1) }, width: @aw, height: @ah, fill: (default @l.fill "foreground"), stroke: (default @l.stroke ""), strokeWidth: (default @l.strokeWidth 0), corners: (if (= @a.shape "pill") { radius: [999, 999, 999, 999], kind: "round" } (default @l.corners { radius: [6, 6, 6, 6], kind: "round" })), hit: false }] (if (= (default @a.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":a:" @a.id ":label"), text: (default @a.label ""), anchor: "top-left", position: { x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @ah 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: (default @l.textColor "background"), font: (default @l.font "700 12px display"), wrap: false, hit: false }])))) @plain))) }))) (groundArt : [node] (array/flatten (array/map (array/filter @parts (fn q @q.s)) (fn q @q.n)))) (actorArt : [node] (array/flatten (array/map (array/filter @parts (fn q (not @q.s))) (fn q @q.n)))) (art : [node] (array/concat @groundArt @actorArt)) (actorParts : [RasmBoardPart] (if @config.actorPaints (array/filter @parts (fn q (not @q.s))) [])) (actorNow : Map string RasmBoardActorPaint (let ((none : Map string RasmBoardActorPaint {})) (array/reduce (array/range (array/len @actorParts)) @none (fn m i (let ((q (array/nth @actorParts @i))) (object/set @m (str/concat @config.id ":actor:" @q.k) { id: (str/concat @config.id ":actor:" @q.k), z: (+ (+ @config.z 2) (/ @i 100000)), nodes: @q.n, origin: (str/concat @config.id ":view") })))))) (actorMore : [RasmBoardActorPaint] (array/filter (object/values @actorNow) (fn e (!= (object/get @entity.actorNodes @e.id null) @e)))) (actorDrops : [string] (array/filter (object/keys @entity.actorNodes) (fn k (= (object/get @actorNow @k null) null)))))
+          (let ((c : number (math/max 0.0001 @config.groundChunk)) (vz : number (math/max 0.0001 @entity.viewZoom)) (cx0 : number (- (math/floor (/ (/ (- 0 @entity.view.x) @vz) @c)) 1)) (cx1 : number (+ (math/floor (/ (/ (- @config.width @entity.view.x) @vz) @c)) 1)) (cy0 : number (- (math/floor (/ (/ (- 0 @entity.view.y) @vz) @c)) 1)) (cy1 : number (+ (math/floor (/ (/ (- @config.height @entity.view.y) @vz) @c)) 1)) (ccx : number (math/floor (/ (/ (- (/ @config.width 2) @entity.view.x) @vz) @c))) (ccy : number (math/floor (/ (/ (- (/ @config.height 2) @entity.view.y) @vz) @c))) (seen : [RasmBoardChunk] (if (= ?part "all") [] @entity.groundChunks)) (queued : [RasmBoardChunk] (if (= ?part "all") [] @entity.groundQueue)) (near : [RasmBoardChunk] (if (and (> @config.groundChunk 0) (or (= ?part "all") (= ?part "ground"))) (array/flatten (array/map (array/range @cx0 (+ @cx1 1)) (fn i (array/map (array/range @cy0 (+ @cy1 1)) (fn j { x: @i, y: @j, d: 0 }))))) [])) (fresh : [RasmBoardChunk] (array/filter @near (fn k (and (object/has @entity.groundByChunk (str/concat @k.x ":" @k.y)) (not (or (array/some @seen (fn q (and (= @q.x @k.x) (= @q.y @k.y)))) (array/some @queued (fn q (and (= @q.x @k.x) (= @q.y @k.y)))))))))) (nextQueue : [RasmBoardChunk] (array/sort (array/map (array/concat @queued @fresh) (fn k { x: @k.x, y: @k.y, d: (+ (math/abs (- @k.x @ccx)) (math/abs (- @k.y @ccy))) })) "d" "asc")) (chunkNow : RasmBoardChunk (default (if (= ?part "chunk") (array/nth @entity.groundQueue 0) null) { x: 0, y: 0, d: -1 })) (newGround : [RasmBoardActor] (if (= ?part "all") (array/filter @entity.scenery (fn a (or (> @a.w @c) (> @a.h @c)))) (if (< @chunkNow.d 0) [] (default (object/get @entity.groundByChunk (str/concat @chunkNow.x ":" @chunkNow.y)) [])))) (gm (if @config.paintGround @entity.ground null)) (lm (if @config.paintLens @entity.lens null)) (heroes (array/filter @entity.actors (fn h (= (default @h.art "") @config.lensFocus)))) (hero (array/nth @heroes 0)) (lensNodes : [node] (if (= @lm null) [] [{ type: draw-shape, id: (str/concat @config.id ":lens"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 6) }, width: @r.w, height: @r.h, fill: "#00000000", backdrop: { blur: @config.lensBlur, tint: "rgba(0,0,0,0)", saturate: 1 }, material: { wgsl: @lm.wgsl, params: [(if (= @hero null) 0.5 (/ (- (+ @bx (* (if @config.camera (+ @entity.view.x (* @entity.viewZoom @hero.x)) @hero.x) @ux)) @r.x) (math/max 1 @r.w))), (if (= @hero null) 0.5 (/ (- (- (+ @by @bh) (* (if @config.camera (+ @entity.view.y (* @entity.viewZoom @hero.y)) @hero.y) @uy)) @r.y) (math/max 1 @r.h))), (if (= @hero null) 0 1), 0], live: (not @config.sceneryStill), fps: @config.sceneryLiveFps, anchor: @entity.groundAt }, hit: false }])) (hitBase (object/merge { type: draw-shape, id: (str/concat @config.id ":hit"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (let ((g (default (object/get @entity.looks "board/ground/idle" null) {}))) (default @g.fill (if (= @entity.ground null) "" "#000000"))), hit: true } (if (or (!= @config.wheelZoom "off") @config.wheelPan) { wheel: true } {}))) (groundNode : node (if (= @gm null) @hitBase (object/merge @hitBase { material: { wgsl: @gm.wgsl, params: @gm.params, live: (not @config.sceneryStill), fps: @config.sceneryLiveFps, anchor: @entity.groundAt } }))) (slots : [RasmBoardSlot] (array/concat (array/map (if (and @config.camera (= ?part "actors")) [] (if (and @config.camera (> @config.groundChunk 0)) @newGround @entity.scenery)) (fn g { a: @g, scenery: true })) (array/map (if (= ?part "ground") [] @entity.actors) (fn g { a: @g, scenery: false })))) (parts : [RasmBoardPart] (array/map @slots (fn p { s: @p.scenery, k: @p.a.id, n: (let ((pose (object/get @entity.poses @p.a.id null)) (iv (object/get @config.idleVariants (default @p.a.art "") null)) (t : number (time/epoch-ms @now)) (moving : boolean (and (!= @pose null) (< (- @t (default @pose.mv 0)) @config.settleMs))) (base : string (if (and (!= @config.moveState "") @moving (= (default @p.a.state "idle") "idle")) @config.moveState (default @p.a.state "idle"))) (lo : number (if (= @iv null) 0 (default (array/nth @iv.everyMs 0) 0))) (hi : number (if (= @iv null) 0 (math/max @lo (default (array/nth @iv.everyMs 1) @lo)))) (hold : number (if (= @iv null) 0 @iv.holdMs)) (cycle : number (math/max 1 (+ @hi @hold))) (slot : number (math/floor (/ @t @cycle))) (hs : number (if (= @iv null) 0 (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 (str/concat @p.a.id ":" @slot) "hex") "") "[^0-9]" "") 0 6)) 0))) (gap : number (+ @lo (default (math/mod @hs (+ 1 (math/floor (- @hi @lo)))) 0))) (into : number (- (default (math/mod @t @cycle) 0) @gap)) (nst : number (if (= @iv null) 0 (array/len @iv.states))) (playing : boolean (and (> @nst 0) (= @base "idle") (not @moving) (>= @into 0) (< @into @hold))) (ph : number (if (and (!= @iv null) (= @base "idle")) (default (str/to-int (str/slice (str/replace-pattern (default (hash/sha 256 @p.a.id "hex") "") "[^0-9]" "") 0 6)) 0) 0)) (vst : string (if @playing (default (array/nth @iv.states (default (math/mod (math/floor (/ @hs 7)) @nst) 0)) "idle") @base)) (a : RasmBoardActor (if (and (= @config.moveState "") (= @iv null)) @p.a (default (as (object/merge @p.a { state: @vst }) RasmBoardActor) @p.a))) (sc : number (if @p.scenery 1 @config.artScale)) (mat (object/get @entity.art (default @a.art "") null)) (l (default (object/get @entity.looks (str/concat "board/" @a.tone "/idle") null) {})) (aw (* @a.w @ux)) (ah (* @a.h @uy)) (ax (+ @bx (* (- @a.x (/ @a.w 2)) @ux))) (ay (+ @by (- @bh (* (+ @a.y (/ @a.h 2)) @uy))))) (if (!= @mat null) (let ((bl : number (if @p.scenery 1 @config.artBleed)) (nx : number (- (- @ax (/ (* @aw (- (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)) 1)) 2)) (/ (* (- @bl 1) (* @aw (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)))) 2))) (ny : number (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) (/ (* (- @bl 1) (* @ah (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1)))) 2))) (nw : number (* @bl (* @aw (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1))))) (nh : number (* @bl (* @ah (* @sc (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1))))) (g : [node] (if (= @mat.sheet null) [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id), shape: rect, anchor: "top-left", position: { x: @nx, y: @ny, z: (+ @config.z 1) }, width: @nw, height: @nh, fill: "#00000000", material: { wgsl: @mat.wgsl, live: (if @p.scenery (not @config.sceneryStill) true), fps: (if @p.scenery @config.sceneryLiveFps @config.actorLiveFps), anchor: (if @playing (- @t @into) (if (= @pose null) 0 (- @pose.at (default (math/mod @ph 1000) 0)))), params: [(math/max 0 (array/indexOf @config.states (default @a.state "idle"))), (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face)), (default @a.turn (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 0 @pose.turn)), (default @a.rotate 0), @bl, (if (= @a.cut "hex") 2 (if (= @a.cut "diamond") 1 (if (= @a.cut "square") 3 0))), (if (= @a.groundX null) (/ (- (+ @ax (/ @aw 2)) (+ @bx (/ (* @ux (math/max 1 @config.width)) 2))) (math/max 0.001 (* @aw @sc))) @a.groundX), (if (= @a.groundY null) (/ (- (+ @ay (/ @ah 2)) @by) (math/max 0.001 (* @ah @sc))) @a.groundY)] }, rotate: 0, spring: @config.spring, hit: false }] (let ((sh : RasmSheet (default @mat.sheet { url: "", frames: 1, cellW: 1, cellH: 1, rows: [] })) (fcs : [RasmFacing] (default @sh.facings [])) (af : number (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face))) (at : number (default @a.turn (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 0 @pose.turn))) (blk : number (if (= (array/len @fcs) 0) 0 (let ((cs : [RasmFacingPick] (array/map (array/range 0 (array/len @fcs)) (fn i (let ((f : RasmFacing (default (array/nth @fcs @i) { face: 1, turn: 0 }))) { i: @i, c: (+ (+ (* 4 (* (- @f.turn @at) (- @f.turn @at))) (if (or (= (math/abs @f.turn) 1) (= (math/abs @at) 1)) 0 (* (- @f.face @af) (- @f.face @af)))) (* @i 0.000001)) })))) (top : RasmFacingPick (default (array/nth (array/sort @cs "c" "asc") 0) { i: 0, c: 0 }))) @top.i))) (srow : number (math/max 0 (array/indexOf (array/map @sh.rows (fn w @w.state)) (default @a.state "idle")))) (row : number (+ (* @blk (math/max 1 (array/len @sh.rows))) @srow)) (sr : RasmSheetRow (default (array/nth @sh.rows @srow) { state: "idle", periodMs: 1000, loop: true }))) [(object/merge { type: draw-sprite, id: (str/concat @config.id ":a:" @a.id), anchor: "top-left", position: { x: @nx, y: @ny, z: (+ @config.z 1) }, width: @nw, height: @nh, asset: { url: @sh.url }, flipX: (and (= (array/len @fcs) 0) (< (default @a.face (if (or (not @config.faceMotion) (= @pose null) (object/has @a "rotate")) 1 @pose.face)) 0)), frame: { x: 0, y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH }, rotate: 0, spring: @config.spring, hit: false } (if (> @sh.frames 1) { animation: { startMs: (if @playing (- @t @into) (if (= @pose null) 0 (- @pose.at (default (math/mod @ph (math/max 1 @sr.periodMs)) 0)))), durationMs: @sr.periodMs, loop: @sr.loop, keyframes: (array/concat (array/map (array/range 0 @sh.frames) (fn i { at: (/ @i @sh.frames), frame: { x: (* @i @sh.cellW), y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH } })) [{ at: 1, frame: { x: (* (- @sh.frames 1) @sh.cellW), y: (* @row @sh.cellH), w: @sh.cellW, h: @sh.cellH } }]) } } {}))]))) (bar : [node] (if (= @a.hp null) [] [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":hpBack"), shape: rect, anchor: "top-left", position: { x: (+ @ax (* @aw 0.1)), y: (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) 8), z: (+ @config.z 2) }, width: (* @aw 0.8), height: 5, fill: (let ((hb (default (object/get @entity.looks "board/hp-back/idle" null) {}))) (default @hb.fill "muted")), corners: { radius: [3, 3, 3, 3], kind: "round" }, spring: @config.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":hp"), shape: rect, anchor: "top-left", position: { x: (+ @ax (* @aw 0.1)), y: (- (- (- @ay (/ (* @ah (- @sc 1)) 2)) (* (* @ah @sc) (- (if (= (default @a.art "") @config.lensFocus) @config.focusScale 1) 1))) 8), z: (+ @config.z 3) }, width: (* (* @aw 0.8) (math/max 0 (math/min 1 (default @a.hp 0)))), height: 5, fill: (let ((hf (default (object/get @entity.looks "board/hp/idle" null) {}))) (default @hf.fill "primary")), corners: { radius: [3, 3, 3, 3], kind: "round" }, spring: @config.spring, hit: false }])) (tag : [node] (if (= (default @a.label "") "") [] (let ((tw (+ 8 (* 7 (str/len (default @a.label ""))))) (tl (let ((lk (default (object/get @entity.looks "board/tag/idle" null) {}))) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id ":tag"), shape: rect, anchor: "top-left", position: { x: (- (+ @ax (/ @aw 2)) (/ @tw 2)), y: (+ @ay (+ @ah 1)), z: (+ @config.z 2) }, width: @tw, height: 15, fill: (default @tl.fill "#101418cc"), corners: { radius: [4, 4, 4, 4], kind: "round" }, hit: false }, { type: draw-text, id: (str/concat @config.id ":a:" @a.id ":label"), text: (default @a.label ""), anchor: "top-left", position: { x: (+ @ax (/ @aw 2)), y: (+ @ay (+ @ah 2)), z: (+ @config.z 3) }, align: "center", baseline: "top", color: (default @tl.textColor "#ffffff"), font: (default @l.font "700 11px display"), wrap: false, hit: false }])))) (array/concat @g (array/concat @bar @tag))) (let ((plain : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":a:" @a.id), shape: rect, anchor: "top-left", position: { x: @ax, y: @ay, z: (+ @config.z 1) }, width: @aw, height: @ah, fill: (default @l.fill "foreground"), stroke: (default @l.stroke ""), strokeWidth: (default @l.strokeWidth 0), corners: (if (= @a.shape "pill") { radius: [999, 999, 999, 999], kind: "round" } (default @l.corners { radius: [6, 6, 6, 6], kind: "round" })), hit: false }] (if (= (default @a.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":a:" @a.id ":label"), text: (default @a.label ""), anchor: "top-left", position: { x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @ah 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: (default @l.textColor "background"), font: (default @l.font "700 12px display"), wrap: false, hit: false }])))) @plain))) }))) (groundArt : [node] (array/flatten (array/map (array/filter @parts (fn q @q.s)) (fn q @q.n)))) (actorArt : [node] (array/flatten (array/map (array/filter @parts (fn q (not @q.s))) (fn q @q.n)))) (art : [node] (array/concat @groundArt @actorArt)) (actorParts : [RasmBoardPart] (if @config.actorPaints (array/filter @parts (fn q (not @q.s))) [])) (actorNow : Map string RasmBoardActorPaint (let ((none : Map string RasmBoardActorPaint {})) (array/reduce (array/range (array/len @actorParts)) @none (fn m i (let ((q (array/nth @actorParts @i))) (object/set @m (str/concat @config.id ":actor:" @q.k) { id: (str/concat @config.id ":actor:" @q.k), z: (+ (+ @config.z 2) (/ @i 100000)), nodes: @q.n, origin: (str/concat @config.id ":view") })))))) (actorMore : [RasmBoardActorPaint] (array/filter (object/values @actorNow) (fn e (!= (object/get @entity.actorNodes @e.id null) @e)))) (actorDrops : [string] (array/filter (object/keys @entity.actorNodes) (fn k (= (object/get @actorNow @k null) null)))))
             (if @config.camera
               (if (= ?part "actors")
                 (do
@@ -197,12 +274,16 @@ orbital RasmBoardOrbital {
                   (set @entity.actorNodes @actorNow)
                   (emit RASM_PAINT { origin: @entity.origin, n: ?n, id: (str/concat @config.id ":lens"), z: (+ @config.z 6), texts: [], nodes: @lensNodes })))))
               (emit RASM_PAINT { origin: @entity.origin, n: ?n, id: @config.id, z: @config.z, texts: [], nodes: (array/concat [@groundNode] (array/concat @lensNodes @art)) }))))
-      BOARD_PAINT -> ready when (= @entity.rect null)
+      BOARD_PAINT -> ready
     }
 
     ticks {
       groundTick every 16ms when (> (array/len @entity.groundQueue) 0)
         (emit BOARD_PAINT { n: @entity.paints, part: "chunk" })
+      followTick every 16ms when (and @config.camera (!= @config.follow ""))
+        (emit BOARD_FOLLOW_STEP { })
+      settleTick every 50ms when (or @entity.settling (> (array/len (object/keys @config.idleVariants)) 0))
+        (emit BOARD_SETTLE { })
     }
 
     emits {
@@ -213,9 +294,21 @@ orbital RasmBoardOrbital {
         @description "Place the carried child over its spot, in view coordinates."
         @tier "internal"
       BOARD_VIEW_PLACE -> internal { }
+      BOARD_VIEW_MOVE -> internal { x : number!  y : number!  zoom : number! }
+        @description "Move the view to (x, y) at zoom: the one place the view changes, whether RASM_BOARD_VIEW, a wheel, a drag or the follow spring asked."
+        @tier "internal"
+      BOARD_SETTLE -> internal { }
+        @description "With moveState on, repaint the actors so one that has finished settling goes back to its own state."
+        @tier "internal"
+      BOARD_FOLLOW_STEP -> internal { }
+        @description "One step of the spring that eases the view toward the followed actor."
+        @tier "internal"
       BOARD_FRAME -> internal { }
         @description "Announce the view origin the actors are drawn in, at the view offset and clipped to the board's rect."
         @tier "internal"
+      RASM_BOARD_VIEWED -> external { id : string!  x : number!  y : number!  zoom : number! }
+        @description "The view moved to (x, y) at zoom, whether RASM_BOARD_VIEW, a wheel, a drag or the follow spring moved it: a composer listens to cull what it sends to the visible window."
+        @tier "domain"
       RASM_ORIGIN -> external {
         id : string!
         x : number!
@@ -245,8 +338,8 @@ orbital RasmBoardOrbital {
       }
         @description "The carried child's rect in view coordinates, or its home rect when released, shaped as RASM_PLACE: route it to the child's and the surface's RASM_PLACE."
         @tier "primary"
-      @config.pressed -> external { id : string!  x : number!  y : number! }
-        @description "A press was released on the board, at (x, y) in board units, y up from the floor (floor both for the cell)."
+      @config.pressed -> external { id : string!  x : number!  y : number!  cx : number  cy : number }
+        @description "A press was released on the board, at (x, y) in board units, y up from the floor (floor both for the cell), already read through the view's zoom and pan. With projection iso, (cx, cy) is the cell pressed."
         @tier "domain"
       @config.framed -> external { id : string!  unit : number!  w : number!  h : number! }
         @description "The board was placed or its fit changed: `unit` is px per board unit and (w, h) how many board units the placed rect shows across and up, centred on the board's centre."
@@ -263,13 +356,18 @@ orbital RasmBoardOrbital {
       RASM_PAGE_SCROLLED { offset : number!  max : number! }
         @description "The page scroll, so the carried child stays over its spot."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "A press released on the board emits `pressed`."
+        @description "A press released on the board emits `pressed`; with dragPan on, a press that travels past dragSlop pans the view and emits no press."
+      RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean }
+        @description "The wheel over the board's hit region: with wheelZoom always, or modifier and `zoom` (a pinch, Ctrl or Command held), it zooms the view about the pointer, within zoomMin and zoomMax; otherwise with wheelPan it pans the view."
       RASM_BOARD { id : string!  actors : [RasmBoardActor]! }
         @description "The actors to paint, for the board `id` names. Optional per actor: `face` (1 or -1), `rotate` (radians), `hp` (0..1, drawn as a bar over an art actor) and `label` (drawn under an art actor, centred on a look-rect actor)."
         @synonyms "sprites, game actors, draw board"
       RASM_BOARD_GROUND { id : string!  actors : [RasmBoardActor]! }
         @description "The actors painted under the live ones (tiles, scenery), kept until replaced, so a game sends them once."
         @synonyms "tiles, terrain, scenery, background"
+      RASM_BOARD_HEIGHTS { id : string!  heights : Map string number! }
+        @description "The height level 0 to 3 of each iso cell, keyed `<cx>:<cy>`, kept until replaced: with `liftPerLevel` above 0 the actors and scenery on those cells are lifted and the board repaints."
+        @synonyms "cell heights, elevation, terrain height"
       RASM_BOARD_ART { id : string!  terrain : string!  art : Map string RasmMaterial!  ground : RasmMaterial?  lens : RasmMaterial? }
         @description "The shader art for the board `id` names (from a std-rasm-board-art kit): an actor whose `art` names a kind is painted as its rect filled by that kind's shader instead of its look rect. The shader reads a.x as the index of the actor's `state` in the `states` knob, a.y as its `face` (1 or -1) and `since` as the seconds since the actor entered the state. `ground` is the shader the ground is painted with."
         @synonyms "skin, terrain art, sprites, theme the board"
@@ -333,6 +431,10 @@ orbital RasmBoardOrbital {
         @label "One paint per actor"
         @description "With the camera on, each actor is its own paint (<id>:actor:<actorId>, z just above the view in list order) instead of all actors in <id>:view: a repaint sends only the actors whose paint changed and drops the ones that left, so moving one unit re-sends one actor."
         @tier "presentation"
+      liftPerLevel : number = 0
+        @label "Lift per level"
+        @description "With projection iso, board units an actor or scenery piece rises per height level: its own `level` (0 to 3) or its cell's level from RASM_BOARD_HEIGHTS. 0 leaves everything at the floor. Paint order is unchanged, so depth order holds."
+        @tier "presentation"
       groundCache : boolean = false
         @label "Cache ground chunks"
         @description "With the camera on and groundChunk above 0, each ground chunk is drawn once into a render target and a sprite places it, so a pan or a repaint for another reason composites the chunk instead of shading every tile again. A zoom past the next half step draws the chunks again at the new resolution. Pays only when the scenery art is still (sceneryStill): live art redraws its target every frame."
@@ -369,9 +471,75 @@ orbital RasmBoardOrbital {
         @label "Actor spring"
         @description "How an art actor travels to its new position and size when a paint moves it: the canvas springs it there instead of snapping."
         @tier "presentation"
+      spaceOrigin : boolean = false
+        @label "Space origin"
+        @description "On, the board announces `<id>:space`, its board units as an origin: offset at the board rect's bottom-left plus the view pan, scale the fit unit times the zoom, y measured down (the board's y is up, so a painter in it negates y). Anything painted in it, such as std-rasm-terrain with yUp, lines up with the actors on resize, pan and zoom. The scale is one number, so it is exact for a contain or turn fit, where the unit is the same on both axes."
+        @tier "presentation"
       camera : boolean = false
         @label "Camera"
         @description "On, the actors and scenery are drawn in the board's view origin (`<id>:view`, clipped to the board), which RASM_BOARD_VIEW moves without repainting them; presses, the carried child and the lens's hero are read in the actors' space. Off, the actors are drawn with the board."
+        @tier "presentation"
+      moveState : string = ""
+        @label "Moving state"
+        @description "When set (for example walk), an art actor whose position changed is painted in this state until settleMs after it arrived, then goes back to its own state. An actor whose own state is not idle (attack, hit, death) keeps it. Empty changes nothing."
+        @tier "presentation"
+      settleMs : number = 250
+        @label "Settle time"
+        @description "How long after an actor arrives it keeps the moveState."
+        @tier "presentation"
+      idleVariants : Map string RasmIdleVariant = {}
+        @label "Idle variants"
+        @description "By art actor kind: while an actor of that kind rests in idle (not moving, declared state idle), it plays one of `states` for `holdMs` once in every cycle, starting `everyMs` min..max after the cycle begins; the offset comes from a hash of its id and the cycle, so no two actors fidget in step. Each such actor also starts its idle loop at an offset taken from its id. A non-idle declared state and the moving state are never overridden. Empty changes nothing."
+        @tier "presentation"
+      projection : "flat" | "iso" = "flat"
+        @label "Projection"
+        @description "flat draws an actor at its (x, y). iso places an actor that sends cx and cy at x = originX + (cx - cy) * tileW / 2 and y = originY - (cx + cy) * tileH / 2 (y up), and a press also reports the cell (cx, cy) it landed on. tileW 1.1, tileH 0.55 and the origin (10.85, 4.5) is Trait Wars' layout."
+        @tier "presentation"
+      tileW : number = 2
+        @label "Tile width"
+        @description "With projection iso, a tile's width in board units (the tile ratio is tileW to tileH, 2:1 by default)."
+        @tier "presentation"
+      tileH : number = 1
+        @label "Tile height"
+        @description "With projection iso, a tile's height in board units."
+        @tier "presentation"
+      originX : number = 0
+        @label "Origin x"
+        @description "With projection iso, the board x of cell (0, 0)."
+        @tier "presentation"
+      originY : number = 0
+        @label "Origin y"
+        @description "With projection iso, the board y of cell (0, 0), measured up."
+        @tier "presentation"
+      wheelZoom : "off" | "always" | "modifier" = "off"
+        @label "Wheel zoom"
+        @description "With the camera on: always, every wheel turn over the board zooms the view about the pointer, clamped to zoomMin and zoomMax; modifier, only a turn with Ctrl or Command held (or a pinch) zooms. The board's hit region asks the canvas for the wheel."
+        @tier "presentation"
+      wheelPan : boolean = false
+        @label "Wheel pan"
+        @description "With the camera on, a wheel turn that does not zoom pans the view (a plain wheel under wheelZoom modifier)."
+        @tier "presentation"
+      wheelSpeed : number = 0.001
+        @label "Wheel speed"
+        @description "The zoom changes by this fraction per px of wheel delta."
+        @tier "presentation"
+      zoomMin : number = 0.5
+        @label "Zoom floor"
+        @tier "presentation"
+      zoomMax : number = 4
+        @label "Zoom ceiling"
+        @tier "presentation"
+      dragPan : boolean = false
+        @label "Drag pan"
+        @description "With the camera on, dragging the board pans the view. A press that stays inside dragSlop is still a press."
+        @tier "presentation"
+      dragSlop : number = 6
+        @label "Drag slop"
+        @description "How far, in px, a press travels before it is a drag."
+        @tier "presentation"
+      follow : string = ""
+        @label "Follow"
+        @description "With the camera on, the id of the actor the view eases toward, with the actor spring, so it stays in the middle of the board. Empty follows nothing."
         @tier "presentation"
       child : string = ""
         @label "Child"
