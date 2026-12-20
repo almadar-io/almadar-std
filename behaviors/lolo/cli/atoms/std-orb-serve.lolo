@@ -22,7 +22,8 @@ type ServeTrait = { name : string!, stateMachine : ServeMachine }
 type ServeKnobText = { default : string }
 type ServeServerConfig = { clientDir : ServeKnobText?, clientAnchor : ServeKnobText? }
 type ServeOrbital = { name : string!, pages : [ServePage], auxiliaryEntities : [ServeAux], traits : [ServeTrait], config : ServeServerConfig? }
-type ServeProgram = { name : string, orbitals : [ServeOrbital] }
+type ServeSite = { signIn : string? }
+type ServeProgram = { name : string, orbitals : [ServeOrbital], site : ServeSite? }
 type ServeApp = { program : ServeProgram!, text : string! }
 type ServeAppRead = { program : ServeProgram!, loadedResolved : boolean!, programPath : string! }
 
@@ -275,6 +276,7 @@ orbital OrbServeOrbital {
           "    rateLimit: " (json/stringify @entity.rateLimit) "\n"
           (if @entity.hasClient (str/concat "    clientDir: " (json/stringify @entity.rel) "\n") "")
           (if @entity.prepare "    clientAnchor: \"home\"\n" "")
+          "    authDeclaration: " (json/stringify (!= (default @entity.app.site.signIn "") "")) "\n"
           "  }\n}\n"
           @payload.seed)) { key: "serverText" emit: { success: SERVE_SERVER_WRITTEN, failure: SERVE_REFUSED } })
     }
