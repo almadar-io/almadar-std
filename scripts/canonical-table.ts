@@ -173,7 +173,7 @@ function jsonExampleToLolo(example: string): string | undefined {
     return `(${arr[0]}${args.length ? ' ' + args.join(' ') : ''})${suffix}`;
 }
 
-function toCanonicalEntry(
+export function toCanonicalEntry(
     name: string,
     meta: StdOperatorMeta,
     opId: number,
@@ -204,6 +204,7 @@ function toCanonicalEntry(
     if (meta.closedCall) entry.closedCall = meta.closedCall;
     if (meta.grant) entry.grant = meta.grant;
     if (meta.defaultPorts) entry.defaultPorts = meta.defaultPorts;
+    if ((meta.emitKeys?.includes('cancelled') ?? false) !== (meta.effect?.cancelled === true)) throw new Error(`${name}: emitKeys lists cancelled exactly when its effect declares cancelled`);
     if (meta.emitKeys) entry.emitKeys = meta.emitKeys;
     if (meta.family) entry.family = meta.family;
     if (meta.runsOn) entry.runsOn = meta.runsOn;

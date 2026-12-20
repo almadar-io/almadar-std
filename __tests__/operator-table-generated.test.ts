@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalOperatorTable, type CanonicalOperatorTable } from '../scripts/canonical-table.js';
+import { canonicalOperatorTable, toCanonicalEntry, type CanonicalOperatorTable } from '../scripts/canonical-table.js';
+import { STD_OPERATORS } from '../registry.js';
 import { operatorOptionsRust, OPERATOR_OPTIONS_RUST_PATH } from '../scripts/operator-options.js';
 
 const STD_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,5 +67,21 @@ describe('operator_options.rs is only ever generated', () => {
     const regenerated = operatorOptionsRust(edited.operators);
     expect(regenerated).not.toBe(generated);
     expect(regenerated).toContain('pub hand_added: Option<String>,');
+  });
+});
+
+/** G-CROSS-1250: an op's `cancelled` emit key and its declared cancelled outcome are one fact, so the emit-key lint and the kernel agree. */
+describe('a cancelled emit key is declared by the effect', () => {
+  it('every operator lists cancelled in emitKeys exactly when its effect declares cancelled', () => {
+    const misfits = Object.entries(checkedIn.operators)
+      .filter(([, entry]) => (entry.emitKeys?.includes('cancelled') ?? false) !== (entry.effect?.cancelled === true))
+      .map(([name]) => name);
+    expect(misfits).toEqual([]);
+  });
+
+  it('control: an operator listing cancelled without declaring it is refused by the generator', () => {
+    const camera = STD_OPERATORS['browser/camera-capture'];
+    const undeclared = { ...camera, effect: camera.effect === undefined ? undefined : { ...camera.effect, cancelled: false } };
+    expect(() => toCanonicalEntry('browser/camera-capture', undeclared, 1, undefined)).toThrow('emitKeys lists cancelled exactly when');
   });
 });

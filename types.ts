@@ -498,6 +498,8 @@ export interface OperatorEffectMeta {
   events?: OperatorTypeRef;
   /** What the effect puts onto the bus when called with no `onMessage` route, where that differs from `produces`. */
   unrouted?: OperatorTypeRef;
+  /** Its one answer may be cancelled: `emit.cancelled` fires with `{}` (the person dismissed the camera). Only a client op that declares it may take `emit.cancelled`. */
+  cancelled?: boolean;
   /** The answer the effect puts onto the bus when it fails (`emit.failure`), by the name of its shape. */
   failure?: OperatorFailureName;
   /** Effect-specific config keys and their declared types. */

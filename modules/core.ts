@@ -845,6 +845,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     example: '["call-service", "my-service", "run", { "target": "https://example.com/hook", "event": "order.placed" }, { "emit": { "success": "Done", "failure": "Failed" } }]',
     effect: {
       kind: 'call-service',
+      cancelled: true,
       // TODO(entity-v2): narrow to the declared service return type once
       // per-service return shapes live on the orbital services block.
       // Today the emit.success payload is whatever the service adapter returns.
