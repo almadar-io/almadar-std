@@ -356,7 +356,7 @@ orbital ReviewPinsOrbital {
                 { type: typography, variant: caption, color: muted, className: (if (= @popState null) hidden "whitespace-pre-wrap break-words"), content: (if (= @popState null) "" (str/concat (object/get @config.stateLabels @popState.status @popState.label) (if (= (default @popState.detail "") "") "" (str/concat " — " (default @popState.detail ""))))) },
                 { type: typography, variant: caption, color: muted, className: (if (or (= @pop null) (= @config.noTraitText "")) hidden (if (= (default @pop.targetTrait "") "") "" hidden)), content: @config.noTraitText },
                 { type: stack, direction: horizontal, gap: xs, justify: end, children: (array/concat
-                  (array/map (array/filter @mine (fn act (if (= @popState null) (default @act.compose false) (array/includes (default @popState.actions []) @act.id)))) (fn act { type: button, label: (object/get @config.actionLabels @act.id @act.label), icon: (default @act.icon "check"), variant: primary, size: sm, action: (if (default @act.reopens false) PIN_SELECT PIN_ACTION_ASK), actionPayload: (if (default @act.reopens false) { id: @entity.popoverId, route: @entity.viewRoute } { action: @act.id, id: @entity.popoverId }) }))
+                  (array/map (array/filter @mine (fn act (if (= @popState null) (default @act.compose false) (array/includes (default @popState.actions []) @act.id)))) (fn act { type: button, label: (object/get @config.actionLabels @act.id @act.label), icon: (default @act.icon "check"), variant: (if (default @act.primary false) primary secondary), size: sm, action: (if (default @act.reopens false) PIN_SELECT PIN_ACTION_ASK), actionPayload: (if (default @act.reopens false) { id: @entity.popoverId, route: @entity.viewRoute } { action: @act.id, id: @entity.popoverId }) }))
                   [{ type: button, label: @config.viewLabel, variant: ghost, size: sm, action: PIN_SELECT, actionPayload: { id: @entity.popoverId, route: @entity.viewRoute } }]) }
               ] }),
               className: "grid h-full w-full overflow-auto" }] },
@@ -407,7 +407,7 @@ orbital ReviewPinsOrbital {
                   (array/map (array/filter @entity.rows (fn r (= @r.parentId @active.id))) (fn r { type: stack, direction: vertical, gap: none, className: "border-l-2 pl-2", children: [{ type: typography, variant: caption, color: muted, content: @r.authorName }, { type: typography, variant: body2, content: @r.body }] }))
                   [{ type: textarea, aria-label: @config.replyLabel, placeholder: @config.replyPlaceholder, value: @entity.replyBody, onChange: REPLY_BODY },
                    { type: stack, direction: horizontal, gap: sm, children: [
-                     { type: button, label: @config.replyLabel, icon: reply, variant: primary, size: sm, action: REPLY_SAVE },
+                     { type: button, label: @config.replyLabel, icon: reply, variant: (if (and (!= @activeState null) (array/some @mine (fn act (and (default @act.primary false) (array/includes (default @activeState.actions []) @act.id))))) secondary primary), size: sm, action: REPLY_SAVE },
                      { type: button, label: (if (= @active.status "resolved") @config.reopenLabel @config.resolveLabel), icon: (if (= @active.status "resolved") rotate-ccw check), variant: secondary, size: sm, action: PIN_STATUS, actionPayload: { id: @active.id, status: (if (= @active.status "resolved") open resolved) } }
                    ] }]) })
             ] }] }
