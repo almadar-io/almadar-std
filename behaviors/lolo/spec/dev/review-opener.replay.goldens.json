@@ -9,7 +9,9 @@
           {
             "name": "friday",
             "version": "1.1.0",
-            "behavior": { "behavior": "pkg/friday" },
+            "behavior": {
+              "behavior": "pkg/friday"
+            },
             "label": "Friday",
             "route": "/projects",
             "path": "/srv/orb/apps/friday/current/app.orb"
@@ -64,7 +66,9 @@
           {
             "name": "friday",
             "version": "1.1.0",
-            "behavior": { "behavior": "pkg/friday" },
+            "behavior": {
+              "behavior": "pkg/friday"
+            },
             "label": "Friday",
             "route": "/projects"
           }
@@ -109,7 +113,9 @@
           {
             "name": "friday",
             "version": "1.1.0",
-            "behavior": { "behavior": "pkg/friday-1" },
+            "behavior": {
+              "behavior": "pkg/friday-1"
+            },
             "label": "Friday 1.1",
             "route": "/projects",
             "path": "/srv/orb/apps/friday-1/current/app.orb"
@@ -117,7 +123,9 @@
           {
             "name": "friday",
             "version": "1.2.0",
-            "behavior": { "behavior": "pkg/friday-2" },
+            "behavior": {
+              "behavior": "pkg/friday-2"
+            },
             "label": "Friday 1.2",
             "route": "/my-week",
             "path": "/srv/orb/apps/friday-2/current/app.orb"
@@ -176,7 +184,9 @@
           {
             "name": "friday",
             "version": "1.1.0",
-            "behavior": { "behavior": "pkg/friday-1" },
+            "behavior": {
+              "behavior": "pkg/friday-1"
+            },
             "label": "Friday 1.1",
             "route": "/projects",
             "path": "/srv/orb/apps/friday-1/current/app.orb"
@@ -184,7 +194,9 @@
           {
             "name": "friday",
             "version": "1.2.0",
-            "behavior": { "behavior": "pkg/friday-2" },
+            "behavior": {
+              "behavior": "pkg/friday-2"
+            },
             "label": "Friday 1.2",
             "route": "/my-week",
             "path": "/srv/orb/apps/friday-2/current/app.orb"
@@ -230,7 +242,9 @@
           {
             "name": "friday",
             "version": "1.1.0",
-            "behavior": { "behavior": "pkg/friday-1" },
+            "behavior": {
+              "behavior": "pkg/friday-1"
+            },
             "label": "Friday 1.1",
             "route": "/projects",
             "path": "/srv/orb/apps/friday-1/current/app.orb"
@@ -238,7 +252,9 @@
           {
             "name": "friday",
             "version": "1.2.0",
-            "behavior": { "behavior": "pkg/friday-2" },
+            "behavior": {
+              "behavior": "pkg/friday-2"
+            },
             "label": "Friday 1.2",
             "route": "/my-week",
             "path": "/srv/orb/apps/friday-2/current/app.orb"
@@ -284,7 +300,9 @@
           {
             "name": "friday",
             "version": "1.2.0",
-            "behavior": { "behavior": "pkg/friday-2" },
+            "behavior": {
+              "behavior": "pkg/friday-2"
+            },
             "label": "Friday 1.2",
             "route": "/my-week"
           }
@@ -301,8 +319,24 @@
             "id": "o",
             "wanted": "",
             "leaves": [
-              { "package": "pkg", "topic": "t", "behavior": "pkg/friday-1", "kind": "behavior", "value": { "behavior": "pkg/friday-1" } },
-              { "package": "pkg", "topic": "t", "behavior": "pkg/friday-2", "kind": "behavior", "value": { "behavior": "pkg/friday-2" } }
+              {
+                "package": "pkg",
+                "topic": "t",
+                "behavior": "pkg/friday-1",
+                "kind": "behavior",
+                "value": {
+                  "behavior": "pkg/friday-1"
+                }
+              },
+              {
+                "package": "pkg",
+                "topic": "t",
+                "behavior": "pkg/friday-2",
+                "kind": "behavior",
+                "value": {
+                  "behavior": "pkg/friday-2"
+                }
+              }
             ],
             "listed": true,
             "openedBehavior": "",
@@ -318,12 +352,78 @@
                 "event": "LOAD_BEHAVIOR",
                 "payload": {
                   "behavior": "pkg/friday-2",
-                  "value": { "behavior": "pkg/friday-2" }
+                  "value": {
+                    "behavior": "pkg/friday-2"
+                  }
                 }
               }
             ],
             "neverEmits": [
               "REVIEW_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "asked to open again (the server restarted), it names the review again and opens the same file",
+      "steps": [
+        {
+          "trait": "ReviewOpener",
+          "event": "REOPEN",
+          "from": "idle",
+          "payload": {},
+          "entity": {
+            "openedPath": "/srv/a.orb",
+            "openedRoute": "/home",
+            "openedSubject": "a/1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "REVIEW_OPEN",
+                "payload": {
+                  "subject": "a/1",
+                  "route": "/home"
+                }
+              },
+              {
+                "event": "GUEST_START_ROUTE",
+                "payload": {
+                  "route": "/home"
+                }
+              },
+              {
+                "event": "LOAD_PROGRAM_FILE",
+                "payload": {
+                  "path": "/srv/a.orb"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL asked to open again before any review was open, it opens nothing",
+      "steps": [
+        {
+          "trait": "ReviewOpener",
+          "event": "REOPEN",
+          "from": "idle",
+          "payload": {},
+          "entity": {
+            "openedPath": "",
+            "openedBehavior": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "neverEmits": [
+              "REVIEW_OPEN",
+              "LOAD_PROGRAM_FILE"
             ]
           }
         }

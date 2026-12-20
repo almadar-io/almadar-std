@@ -226,13 +226,13 @@ orbital ReviewPinsOrbital {
       DRAFT_SAVE -> ready when (and (!= (str/trim @entity.draftBody) "") @entity.writing)
       DRAFT_SAVE -> ready when (and (!= (str/trim @entity.draftBody) "") (not @entity.writing))
         (set @entity.writing true)
-        (emit PIN_PUT { draftNo: @entity.draftNo, action: "", traits: @entity.viewTraits, route: @entity.draftRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), parentId: "", targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath })
+        (emit PIN_PUT { subject: @entity.viewSubject, draftNo: @entity.draftNo, action: "", traits: @entity.viewTraits, route: @entity.draftRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), parentId: "", targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath })
       DRAFT_ACTION -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (= (str/trim @entity.draftBody) ""))
         (set @entity.problem @config.emptyText)
         (emit PINS_PAINT {})
       DRAFT_ACTION -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (!= (str/trim @entity.draftBody) "") (not @entity.writing))
         (set @entity.writing true)
-        (emit PIN_PUT { draftNo: @entity.draftNo, action: ?action, traits: @entity.viewTraits, route: @entity.draftRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), parentId: "", targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath })
+        (emit PIN_PUT { subject: @entity.viewSubject, draftNo: @entity.draftNo, action: ?action, traits: @entity.viewTraits, route: @entity.draftRoute, x: @entity.draftX, y: @entity.draftY, kind: @entity.draftKind, body: (str/trim @entity.draftBody), parentId: "", targetTrait: @entity.draftTrait, targetPattern: @entity.draftPattern, targetText: @entity.draftText, targetOrbital: @entity.draftOrbital, targetState: @entity.draftState, targetEvent: @entity.draftEvent, targetSlot: @entity.draftSlot, targetPath: @entity.draftPath })
       PIN_SAVED -> ready when (and (= ?parentId "") (= ?draftNo @entity.draftNo))
         (set @entity.savedNo ?draftNo)
         (set @entity.writing false)
@@ -273,7 +273,7 @@ orbital ReviewPinsOrbital {
       REPLY_SAVE -> ready when (or @entity.writing (= @entity.activeId "") (= (str/trim @entity.replyBody) ""))
       REPLY_SAVE -> ready when (and (not @entity.writing) (!= @entity.activeId "") (!= (str/trim @entity.replyBody) ""))
         (set @entity.writing true)
-        (emit PIN_PUT { draftNo: 0, action: "", traits: @entity.viewTraits, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), parentId: @entity.activeId })
+        (emit PIN_PUT { subject: @entity.viewSubject, draftNo: 0, action: "", traits: @entity.viewTraits, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), parentId: @entity.activeId })
       PINS_SELECTED -> ready
         (set @entity.selectedIds ?selectedIds)
         (emit PINS_PAINT {})
@@ -281,32 +281,32 @@ orbital ReviewPinsOrbital {
         (set @entity.selectedIds [])
         (emit PINS_PAINT {})
       SELECTION_ACTION -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (> (array/len @entity.selectedIds) 0))
-        (emit PIN_ACT { action: ?action, ids: @entity.selectedIds, resolve: false, traits: @entity.viewTraits })
+        (emit PIN_ACT { subject: @entity.viewSubject, action: ?action, ids: @entity.selectedIds, resolve: false, traits: @entity.viewTraits })
         (set @entity.selectedIds [])
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))) (not (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.reopens false))))) (not (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.resolves false))))))
-        (emit PIN_ACT { action: ?action, ids: [?id], resolve: false, traits: @entity.viewTraits })
+        (emit PIN_ACT { subject: @entity.viewSubject, action: ?action, ids: [?id], resolve: false, traits: @entity.viewTraits })
         (set @entity.popoverId "")
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))) (not (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.reopens false))))) (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.resolves false)))))
-        (emit PIN_ACT { action: ?action, ids: [?id], resolve: true, traits: @entity.viewTraits })
+        (emit PIN_ACT { subject: @entity.viewSubject, action: ?action, ids: [?id], resolve: true, traits: @entity.viewTraits })
         (set @entity.popoverId "")
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))) (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.reopens false)))) (= @entity.activeId ?id) (!= (str/trim @entity.replyBody) "") (not @entity.writing))
         (set @entity.writing true)
         (set @entity.problem "")
-        (emit PIN_PUT { draftNo: 0, action: ?action, traits: @entity.viewTraits, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), parentId: ?id })
+        (emit PIN_PUT { subject: @entity.viewSubject, draftNo: 0, action: ?action, traits: @entity.viewTraits, route: @entity.viewRoute, x: 0, y: 0, kind: feedback, body: (str/trim @entity.replyBody), parentId: ?id })
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (= @a.id ?action))) (array/some @entity.states (fn st (and (= @st.pin ?id) (array/includes @st.actions ?action)))) (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.reopens false)))) (or (!= @entity.activeId ?id) (= (str/trim @entity.replyBody) "")))
         (set @entity.problem @config.replyFirstText)
         (emit PINS_PAINT {})
       PIN_ACTION_ASK -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.compose false)))) (not (array/some @config.actions (fn a (and (= @a.id ?action) (default @a.reopens false))))) (not (array/some @entity.states (fn st (= @st.pin ?id)))))
-        (emit PIN_ACT { action: ?action, ids: [?id], resolve: false, traits: @entity.viewTraits })
+        (emit PIN_ACT { subject: @entity.viewSubject, action: ?action, ids: [?id], resolve: false, traits: @entity.viewTraits })
         (set @entity.popoverId "")
         (emit PINS_PAINT {})
       PAGE_ACTION -> ready when (and (array/some @config.actions (fn a (and (= @a.id ?id) (default @a.page false)))) (not (and @entity.draftOpen (!= @entity.draftNo @entity.savedNo))))
         (let ((sending (array/filter @entity.rows (fn r (and (= @r.parentId "") (if (> (array/len @entity.selectedIds) 0) (and (array/includes @entity.selectedIds @r.id) (not (array/some @entity.states (fn x (and (= @x.pin @r.id) (array/includes @config.liveStatuses @x.status)))))) (and (= @r.route @entity.viewRoute) (= @r.status "open") (or (not (array/some @entity.states (fn x (= @x.pin @r.id)))) (array/some @entity.states (fn x (and (= @x.pin @r.id) (array/includes @config.sendableStatuses @x.status)))))))))))
               (ids (array/map @sending (fn r @r.id))))
-          (when (> (array/len @ids) 0) (emit PIN_ACT { action: ?id, ids: @ids, resolve: false, traits: @entity.viewTraits })))
+          (when (> (array/len @ids) 0) (emit PIN_ACT { subject: @entity.viewSubject, action: ?id, ids: @ids, resolve: false, traits: @entity.viewTraits })))
         (set @entity.selectedIds [])
         (emit PINS_PAINT {})
       PAGE_ACTION -> ready when (not (and (array/some @config.actions (fn a (and (= @a.id ?id) (default @a.page false)))) (not (and @entity.draftOpen (!= @entity.draftNo @entity.savedNo)))))
@@ -315,7 +315,7 @@ orbital ReviewPinsOrbital {
         (set @entity.states (array/concat (array/filter @entity.states (fn st (not (array/some ?states (fn n (= @n.pin @st.pin)))))) ?states))
         (emit PINS_PAINT {})
       PIN_STATUS -> ready
-        (emit PIN_STATUS_SET { id: ?id, status: ?status })
+        (emit PIN_STATUS_SET { subject: @entity.viewSubject, id: ?id, status: ?status })
 
       PINS_PAINT -> ready
         (let ((all (array/filter @entity.rows (fn p (and (= @p.parentId "") (or @entity.showResolved (= @p.status "open"))))))
@@ -429,6 +429,7 @@ orbital ReviewPinsOrbital {
       }
         @description "A pin on another route was opened: the guest showing the view goes to that route."
       PIN_PUT -> external {
+        subject : string!
         draftNo : number!
         action : string!
         traits : [string]!
@@ -449,6 +450,7 @@ orbital ReviewPinsOrbital {
       }
         @description "Write this pin, or this reply when parentId names a pin; action, when not empty, is asked for once it is written. ReviewPinsStore answers PIN_SAVED."
       PIN_ACT -> external {
+        subject : string!
         action : string!
         ids : [string]!
         resolve : boolean!
@@ -456,6 +458,7 @@ orbital ReviewPinsOrbital {
       }
         @description "The viewer asked for a declared action on these pins; resolve marks them resolved as well. ReviewPinsStore checks the viewer's role, reads the pins and emits PIN_ACTION."
       PIN_STATUS_SET -> external {
+        subject : string!
         id : string!
         status : "open" | "resolved"!
       }
@@ -758,14 +761,15 @@ orbital ReviewPinsOrbital {
         (emit PINS_ROWS { subject: @entity.viewSubject, rows: ?data })
       PINS_READ_FAILED -> ready
         (emit PINS_PROBLEM { error: ?error })
-      PIN_PUT -> ready when (and (!= @entity.viewSubject "") (!= (str/trim ?body) "") (or (= ?action "") (array/some @config.actionRoles (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role "")))))))
+      PIN_PUT -> ready when (and (!= ?subject "") (!= (str/trim ?body) "") (or (= ?action "") (array/some @config.actionRoles (fn a (and (= @a.id ?action) (array/includes @a.roles (default @user.role "")))))))
+        (set @entity.viewSubject ?subject)
         (set @entity.pendingAction ?action)
         (set @entity.pendingTraits ?traits)
         (set @entity.pendingResolve false)
         (set @entity.pendingDraft ?draftNo)
         (set @entity.pendingParent ?parentId)
         (set @entity.pendingRoute ?route)
-        (persist create ReviewPin { subject: @entity.viewSubject, route: ?route, x: ?x, y: ?y, kind: ?kind, body: (str/trim ?body), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: ?parentId, createdAt: (str/concat "" @now), targetTrait: (default ?targetTrait ""), targetPattern: (default ?targetPattern ""), targetText: (default ?targetText ""), targetOrbital: (default ?targetOrbital ""), targetState: (default ?targetState ""), targetEvent: (default ?targetEvent ""), targetSlot: (default ?targetSlot ""), targetPath: (default ?targetPath "") } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
+        (persist create ReviewPin { subject: ?subject, route: ?route, x: ?x, y: ?y, kind: ?kind, body: (str/trim ?body), authorId: @user.id, authorName: (default @user.name ""), status: open, parentId: ?parentId, createdAt: (str/concat "" @now), targetTrait: (default ?targetTrait ""), targetPattern: (default ?targetPattern ""), targetText: (default ?targetText ""), targetOrbital: (default ?targetOrbital ""), targetState: (default ?targetState ""), targetEvent: (default ?targetEvent ""), targetSlot: (default ?targetSlot ""), targetPath: (default ?targetPath "") } { emit: { success: PIN_WRITTEN, failure: PIN_WRITE_FAILED } })
       PIN_WRITTEN -> ready when (= @entity.pendingAction "")
         (emit PIN_SAVED { draftNo: @entity.pendingDraft, parentId: @entity.pendingParent })
         (when (= @entity.pendingParent "") (emit PIN_LEFT { id: ?id, subject: @entity.viewSubject, route: @entity.pendingRoute }))
@@ -783,7 +787,8 @@ orbital ReviewPinsOrbital {
         (set @entity.pendingIds ?ids)
         (set @entity.pendingTraits ?traits)
         (set @entity.pendingResolve ?resolve)
-        (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: ACT_READ, failure: PINS_READ_FAILED } })
+        (set @entity.viewSubject ?subject)
+        (fetch ReviewPin { filter: (= (object/get @entity subject) ?subject), limit: @config.pinLimit, emit: { success: ACT_READ, failure: PINS_READ_FAILED } })
       ACT_READ -> ready
         (let ((pins (array/filter ?data (fn r (and (= @r.parentId "") (array/includes @entity.pendingIds @r.id))))))
           (when (and (!= @entity.pendingAction "") (> (array/len @pins) 0))
@@ -794,6 +799,7 @@ orbital ReviewPinsOrbital {
         (set @entity.pendingAction "")
         (set @entity.pendingResolve false)
       PIN_STATUS_SET -> ready
+        (set @entity.viewSubject ?subject)
         (persist update ReviewPin { id: ?id, status: ?status, resolvedBy: (if (= ?status "resolved") (default @user.name "") "") } { emit: { success: STATUS_WRITTEN, failure: PIN_WRITE_FAILED } })
       STATUS_WRITTEN -> ready
         (fetch ReviewPin { filter: (= (object/get @entity subject) @entity.viewSubject), limit: @config.pinLimit, emit: { success: PINS_READ, failure: PINS_READ_FAILED } })
@@ -865,6 +871,7 @@ orbital ReviewPinsOrbital {
       PINS_REFRESH { }
         @description "Time to re-read the pins: a state is still moving, or a composer heard that pins changed elsewhere."
       PIN_PUT {
+        subject : string!
         draftNo : number!
         action : string!
         traits : [string]!
@@ -884,12 +891,14 @@ orbital ReviewPinsOrbital {
         targetPath : string
       }
       PIN_ACT {
+        subject : string!
         action : string!
         ids : [string]!
         resolve : boolean!
         traits : [string]!
       }
       PIN_STATUS_SET {
+        subject : string!
         id : string!
         status : "open" | "resolved"!
       }
@@ -1271,6 +1280,7 @@ orbital ReviewPinsOrbital {
     openedBehavior : string @description "The behavior the review link opened, kept so a lost guest can be opened again." = ""
     openedRoute : string @description "The route the review link opened the guest on." = ""
     openedPath : string @description "The prebuilt program file the review link opened, when its row names one." = ""
+    openedSubject : string @description "The review the link opened, named again when it is opened again." = ""
   }
 
   trait ReviewOpener -> ReviewOpenerView [client] {
@@ -1285,6 +1295,7 @@ orbital ReviewPinsOrbital {
             (set @entity.openedPath (default @link.path ""))
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
+            (set @entity.openedSubject (str/concat @link.name "/" ?version))
             (emit REVIEW_OPEN { subject: (str/concat @link.name "/" ?version), route: @link.route })
             (emit LOAD_PROGRAM_FILE { path: (default @link.path "") })))
       INIT -> idle when (and (!= (default ?version "") "") (array/some @config.reviews (fn r (and (= @r.name (default ?name "")) (= @r.version (default ?version "")) (= (default @r.path "") "")))))
@@ -1293,6 +1304,7 @@ orbital ReviewPinsOrbital {
             (set @entity.openedBehavior @link.behavior.behavior)
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
+            (set @entity.openedSubject (str/concat @link.name "/" ?version))
             (emit REVIEW_OPEN { subject: (str/concat @link.name "/" ?version), route: @link.route })
             (if (array/some @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))
               (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))))
@@ -1303,11 +1315,13 @@ orbital ReviewPinsOrbital {
                 (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior.behavior })
                 (set @entity.wanted @link.behavior.behavior)))))
       REOPEN -> idle when (!= @entity.openedPath "")
+        (emit REVIEW_OPEN { subject: @entity.openedSubject, route: @entity.openedRoute })
         (emit GUEST_START_ROUTE { route: @entity.openedRoute })
         (emit LOAD_PROGRAM_FILE { path: @entity.openedPath })
       REOPEN -> idle when (and (= @entity.openedPath "") (!= @entity.openedBehavior "") (array/some @entity.leaves (fn l (= @l.behavior @entity.openedBehavior))))
         (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @entity.openedBehavior)))))
           (do
+            (emit REVIEW_OPEN { subject: @entity.openedSubject, route: @entity.openedRoute })
             (emit GUEST_START_ROUTE { route: @entity.openedRoute })
             (emit LOAD_BEHAVIOR { behavior: @leaf.behavior, value: @leaf.value })))
       REOPEN -> idle when (and (= @entity.openedPath "") (not (and (!= @entity.openedBehavior "") (array/some @entity.leaves (fn l (= @l.behavior @entity.openedBehavior))))))
@@ -1367,7 +1381,7 @@ orbital ReviewPinsOrbital {
       REOPEN {
         guest : string?
       }
-        @description "The open review must be opened again: its guest was lost (the server restarted) or the guest session asked for a reopen (the integrations switch changed). Opens the same link again."
+        @description "The open review must be opened again: its guest was lost (the server restarted) or the guest session asked for a reopen (the integrations switch changed). Names the review again and opens the same link."
     }
 
     config {
