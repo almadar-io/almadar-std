@@ -1,7 +1,7 @@
 /**
  * Clock Module - the `clock/` floor family (EXEC-METAL-9): typed pure reads of the kernel's armed clock (the next instant it asks
- * its host to wake it, and every row it will fire), and `clock/submit`, the typed command list that arms and cancels deadlines on it.
- * Grant: `clock: { "introspect": [read], "deadline": [arm, cancel] }`.
+ * its host to wake it, and every row it will fire), and `clock/submit`, the typed command list that arms, cancels and takes (answers and advances the due ticks) deadlines on it.
+ * Grant: `clock: { "introspect": [read], "deadline": [arm, cancel, take] }`.
  *
  * @packageDocumentation
  */
@@ -53,6 +53,7 @@ const CLOCK_READS: Record<string, StdOperatorMeta> = {
 const SUBMIT_COMMAND = union(
   shape({ arm: shape({ key: STRING, at: NUMBER, trait: STRING, event: STRING, guest: STRING }, ['guest']) }),
   shape({ cancel: shape({ key: STRING, guest: STRING }, ['guest']) }),
+  shape({ take: shape({ now: NUMBER, guest: STRING, session: STRING }, ['guest', 'session']) }),
 );
 
 const CLOCK_EFFECTS: Record<string, StdOperatorMeta> = {
@@ -60,8 +61,8 @@ const CLOCK_EFFECTS: Record<string, StdOperatorMeta> = {
     ...osEffect({
       grant: [{ kind: 'clock', access: 'arm', commands: 0 }],
       answer: shape({ answers: list(SEXPR), failed: nullable(INT) }),
-      description: 'Run a list of clock commands in order as one ask, one completion and one journal entry (grant clock: { "deadline": [arm, cancel] }; EXEC-METAL-9). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or "self"). arm { key, at, trait, event } puts one row on the kernel\'s one deadline table (EXEC-TICK-9: no second timer): at the epoch millisecond `at`, the kernel delivers `event` to `trait` as an ordinary dispatch in the session that armed it, once; the host still wakes only at the instant the kernel names (clock/next). A key armed again moves its row. It answers { armed, replaced }. cancel { key } takes the key\'s row off the table and answers { cancelled }; a key that is not armed is not-found. A grant is derived from a literal list: every command needs deadline; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered "skipped"; failed is the index of the failing command, null when none failed.',
-      params: [arg('commands', list(SUBMIT_COMMAND), 'The commands, each a record with exactly one of arm, cancel')],
+      description: 'Run a list of clock commands in order as one ask, one completion and one journal entry (grant clock: { "deadline": [arm, cancel, take] }; EXEC-METAL-9). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or "self"). arm { key, at, trait, event } puts one row on the kernel\'s one deadline table (EXEC-TICK-9: no second timer): at the epoch millisecond `at`, the kernel delivers `event` to `trait` as an ordinary dispatch in the session that armed it, once; the host still wakes only at the instant the kernel names (clock/next). A key armed again moves its row. It answers { armed, replaced }. cancel { key } takes the key\'s row off the table and answers { cancelled }; a key that is not armed is not-found. take { now, session? } answers { ticks: [{ trait, tick, rows, session? }] }: the ticks due at `now` on that kernel\'s one tick clock and deadline table, taken off it (interval phases advance, deadline rows leave the table), exactly what a tick pass would run. A grant is derived from a literal list: every command needs deadline; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered "skipped"; failed is the index of the failing command, null when none failed.',
+      params: [arg('commands', list(SUBMIT_COMMAND), 'The commands, each a record with exactly one of arm, cancel, take')],
       example: '["clock/submit", [{ "arm": { "key": "nudge", "at": 1767225600000, "trait": "Line", "event": "WORK" } }], { "emit": { "success": "SUBMITTED", "failure": "SUBMIT_REFUSED" } }]',
     }),
     module: 'clock',

@@ -1,937 +1,937 @@
 {
- "atom": "kernel/atoms/std-kernel-tick.lolo",
- "trait": "Tick",
- "note": "std-kernel-tick: the earliest-row plan over a hand-fed table, bounded-state arms and cancels over hand-fed clock/submit answers; a replay holds no clock.",
- "cases": [
-  {
-   "id": "plan-picks-the-earliest-row",
-   "note": "the first row of the table is the earliest instant.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
+  "atom": "kernel/atoms/std-kernel-tick.lolo",
+  "trait": "Tick",
+  "note": "std-kernel-tick: the earliest-row plan over a hand-fed table, bounded-state arms and cancels over hand-fed clock/submit answers; a replay holds no clock.",
+  "cases": [
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_PLAN",
-     "payload": {},
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [
-       {
-        "key": "A.tick",
-        "at": 1000,
-        "trait": "A",
-        "kind": "cron",
-        "tick": "A_TICK",
-        "rows": []
-       },
-       {
-        "key": "B.tick",
-        "at": 2000,
-        "trait": "B",
-        "kind": "interval",
-        "tick": "B_TICK",
-        "rows": []
-       }
-      ],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_NEXT",
-        "payload": {
-         "at": 1000,
-         "key": "A.tick"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-plan-names-the-row-it-found",
-   "note": "control: a different first row is the one named.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_PLAN",
-     "payload": {},
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [
-       {
-        "key": "B.tick",
-        "at": 2000,
-        "trait": "B",
-        "kind": "interval",
-        "tick": "B_TICK",
-        "rows": []
-       }
-      ],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_NEXT",
-        "payload": {
-         "at": 2000,
-         "key": "B.tick"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "empty-table-is-idle",
-   "note": "nothing armed: TICK_IDLE and no TICK_NEXT.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_PLAN",
-     "payload": {},
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_IDLE",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "entering-a-bounded-state-arms-at-plus-seconds",
-   "note": "waiting is bounded 30s: the row falls due at + 30000. The replay cascades TICK_ARM_CHOOSE into the real submit, and the replay clock refuses it, so it ends back in idle; arm-choose-submits-the-arm pins the arming step.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_ENTERED",
-     "payload": {
-      "trait": "Order",
-      "state": "waiting",
-      "at": 5000
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "entity": {
-       "key": "Order.waiting",
-       "trait": "Order",
-       "event": "TIMEOUT",
-       "seconds": 30,
-       "at": 35000
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "arm-choose-submits-the-arm",
-   "note": "a bounded state moves to arming with the arm submitted.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_ARM_CHOOSE",
-     "payload": {},
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.waiting",
-      "trait": "Order",
-      "at": 35000,
-      "event": "TIMEOUT",
-      "seconds": 30
-     },
-     "expect": {
-      "fired": true,
-      "state": "arming"
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-entering-an-unbounded-state-arms-nothing",
-   "note": "control: a state absent from boundedStates leaves event empty and TICK_ARM_CHOOSE stays idle with no submit.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_ARM_CHOOSE",
-     "payload": {},
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.open",
-      "trait": "Order",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "armed-answer-reports-armed",
-   "note": "a clean submit answers TICK_ARMED.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "arming",
-     "event": "TICK_ANSWER",
-     "payload": {
-      "value": {
-       "answers": [
-        {
-         "armed": true,
-         "replaced": false
-        }
-       ],
-       "failed": null
-      }
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.waiting",
-      "trait": "Order",
-      "at": 35000,
-      "event": "TIMEOUT",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_ARMED",
-        "payload": {
-         "key": "Order.waiting",
-         "at": 35000
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "refused-arm-reports-refused",
-   "note": "a failing command answers TICK_REFUSED, not TICK_ARMED.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "arming",
-     "event": "TICK_ANSWER",
-     "payload": {
-      "value": {
-       "answers": [
-        {
-         "failure": "denied"
-        }
-       ],
-       "failed": 0
-      }
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.waiting",
-      "trait": "",
-      "at": 35000,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_REFUSED",
-        "payload": {
-         "reason": "the arm was refused"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "leaving-cancels-the-key",
-   "note": "leaving a state submits the cancel of trait.state.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_LEFT",
-     "payload": {
-      "trait": "Order",
-      "state": "waiting"
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "cancelling",
-      "entity": {
-       "key": "Order.waiting"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "cancelled-answer-reports-cancelled",
-   "note": "a clean cancel answers TICK_CANCELLED.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "cancelling",
-     "event": "TICK_ANSWER",
-     "payload": {
-      "value": {
-       "answers": [
-        {
-         "cancelled": true
-        }
-       ],
-       "failed": null
-      }
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.waiting",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_CANCELLED",
-        "payload": {
-         "key": "Order.waiting"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "cancel-of-a-missing-key-is-refused",
-   "note": "a key that is not armed is not-found: reported as TICK_REFUSED, never as cancelled.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "cancelling",
-     "event": "TICK_ANSWER",
-     "payload": {
-      "value": {
-       "answers": [
-        {
-         "failure": "not-found"
-        }
-       ],
-       "failed": 0
-      }
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "Order.waiting",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_REFUSED",
-        "payload": {
-         "reason": "the cancel was refused"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "refused-ask-reports-refused",
-   "note": "an ask the kernel refuses answers TICK_REFUSED with its error.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "arming",
-     "event": "TICK_ASK_FAILED",
-     "payload": {
-      "error": "denied",
-      "kind": "grant"
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_REFUSED",
-        "payload": {
-         "reason": "denied"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "due-map-carries-tick-rows-and-session",
-   "note": "hand-fed table: the row at or before now is mapped with its tick, rows and session, and next is the later row's instant.",
-   "config": {
-    "guest": "self",
-    "boundedStates": []
-   },
-   "steps": [
-    {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_DUE_MAP",
-     "payload": {
-      "now": 1500
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [
-       {
-        "key": "Beat.tick",
-        "at": 1000,
-        "trait": "Beat",
-        "kind": "tick",
-        "tick": "BEAT",
-        "rows": [
-         "r1",
-         "r2"
-        ],
-        "session": "s1"
-       },
-       {
-        "key": "Late.tick",
-        "at": 2000,
-        "trait": "Late",
-        "kind": "interval",
-        "tick": "LATE",
-        "rows": []
-       }
-      ],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [
+      "id": "plan-picks-the-earliest-row",
+      "note": "the first row of the table is the earliest instant.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
           {
-           "trait": "Beat",
-           "tick": "BEAT",
-           "rows": [
-            "r1",
-            "r2"
-           ],
-           "session": "s1",
-           "key": "Beat.tick"
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
           }
-         ],
-         "next": 2000
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_PLAN",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [
+              {
+                "key": "A.tick",
+                "at": 1000,
+                "trait": "A",
+                "kind": "cron",
+                "tick": "A_TICK",
+                "rows": []
+              },
+              {
+                "key": "B.tick",
+                "at": 2000,
+                "trait": "B",
+                "kind": "interval",
+                "tick": "B_TICK",
+                "rows": []
+              }
+            ],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_NEXT",
+                "payload": {
+                  "at": 1000,
+                  "key": "A.tick"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-due-map-nothing-due-yet",
-   "note": "control: an earlier now leaves nothing due and next is the first row's instant.",
-   "config": {
-    "guest": "self",
-    "boundedStates": []
-   },
-   "steps": [
+    },
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_DUE_MAP",
-     "payload": {
-      "now": 500
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [
-       {
-        "key": "Beat.tick",
-        "at": 1000,
-        "trait": "Beat",
-        "kind": "tick",
-        "tick": "BEAT",
-        "rows": [
-         "r1",
-         "r2"
-        ],
-        "session": "s1"
-       },
-       {
-        "key": "Late.tick",
-        "at": 2000,
-        "trait": "Late",
-        "kind": "interval",
-        "tick": "LATE",
-        "rows": []
-       }
-      ],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [],
-         "next": 1000
+      "id": "control-plan-names-the-row-it-found",
+      "note": "control: a different first row is the one named.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_PLAN",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [
+              {
+                "key": "B.tick",
+                "at": 2000,
+                "trait": "B",
+                "kind": "interval",
+                "tick": "B_TICK",
+                "rows": []
+              }
+            ],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_NEXT",
+                "payload": {
+                  "at": 2000,
+                  "key": "B.tick"
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "due-lists-rows-at-or-before-now",
-   "note": "clock/table is empty in a replay, so the list is empty and next is null; the due split is pinned by the guest-ticker twin.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_DUE",
-     "payload": {
-      "now": 1500
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_MAP",
-        "payload": {
-         "now": 1500
+      "id": "empty-table-is-idle",
+      "note": "nothing armed: TICK_IDLE and no TICK_NEXT.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_PLAN",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_IDLE",
+                "payload": {}
+              }
+            ]
+          }
         }
-       },
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [],
-         "next": null
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-due-ignores-now-with-no-rows",
-   "note": "control: a later now over the same empty table answers the same empty list.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_DUE",
-     "payload": {
-      "now": 9999
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_MAP",
-        "payload": {
-         "now": 9999
+      "id": "entering-a-bounded-state-arms-at-plus-seconds",
+      "note": "waiting is bounded 30s: the row falls due at + 30000. The replay cascades TICK_ARM_CHOOSE into the real submit, and the replay clock refuses it, so it ends back in idle; arm-choose-submits-the-arm pins the arming step.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_ENTERED",
+          "payload": {
+            "trait": "Order",
+            "state": "waiting",
+            "at": 5000
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "key": "Order.waiting",
+              "trait": "Order",
+              "event": "TIMEOUT",
+              "seconds": 30,
+              "at": 35000
+            }
+          }
         }
-       },
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [],
-         "next": null
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "guest-ticker-reads-the-guest-table",
-   "note": "TICK_GUEST is TICK_DUE over the guest handle's table.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_GUEST",
-     "payload": {
-      "guest": "self",
-      "now": 1500
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_MAP",
-        "payload": {
-         "now": 1500
+      "id": "arm-choose-submits-the-arm",
+      "note": "a bounded state moves to arming with the arm submitted.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_ARM_CHOOSE",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.waiting",
+            "trait": "Order",
+            "at": 35000,
+            "event": "TIMEOUT",
+            "seconds": 30
+          },
+          "expect": {
+            "fired": true,
+            "state": "arming"
+          }
         }
-       },
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [],
-         "next": null
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-guest-ticker-other-guest",
-   "note": "control: another handle answers its own (empty) table.",
-   "config": {
-    "guest": "self",
-    "boundedStates": [
-     {
-      "state": "waiting",
-      "seconds": 30,
-      "event": "TIMEOUT"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "Tick",
-     "from": "idle",
-     "event": "TICK_GUEST",
-     "payload": {
-      "guest": "self",
-      "now": 0
-     },
-     "entity": {
-      "id": "t",
-      "guest": "self",
-      "rows": [],
-      "key": "",
-      "trait": "",
-      "at": 0,
-      "event": "",
-      "seconds": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "idle",
-      "exactEmits": [
-       {
-        "event": "TICK_DUE_MAP",
-        "payload": {
-         "now": 0
+      "id": "control-entering-an-unbounded-state-arms-nothing",
+      "note": "control: a state absent from boundedStates leaves event empty and TICK_ARM_CHOOSE stays idle with no submit.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_ARM_CHOOSE",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.open",
+            "trait": "Order",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": []
+          }
         }
-       },
-       {
-        "event": "TICK_DUE_LIST",
-        "payload": {
-         "ticks": [],
-         "next": null
-        }
-       }
       ]
-     }
+    },
+    {
+      "id": "armed-answer-reports-armed",
+      "note": "a clean submit answers TICK_ARMED.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "arming",
+          "event": "TICK_ANSWER",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "armed": true,
+                  "replaced": false
+                }
+              ],
+              "failed": null
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.waiting",
+            "trait": "Order",
+            "at": 35000,
+            "event": "TIMEOUT",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_ARMED",
+                "payload": {
+                  "key": "Order.waiting",
+                  "at": 35000
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "refused-arm-reports-refused",
+      "note": "a failing command answers TICK_REFUSED, not TICK_ARMED.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "arming",
+          "event": "TICK_ANSWER",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "failure": "denied"
+                }
+              ],
+              "failed": 0
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.waiting",
+            "trait": "",
+            "at": 35000,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_REFUSED",
+                "payload": {
+                  "reason": "the arm was refused"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "leaving-cancels-the-key",
+      "note": "leaving a state submits the cancel of trait.state.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_LEFT",
+          "payload": {
+            "trait": "Order",
+            "state": "waiting"
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "cancelling",
+            "entity": {
+              "key": "Order.waiting"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancelled-answer-reports-cancelled",
+      "note": "a clean cancel answers TICK_CANCELLED.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "cancelling",
+          "event": "TICK_ANSWER",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "cancelled": true
+                }
+              ],
+              "failed": null
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.waiting",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_CANCELLED",
+                "payload": {
+                  "key": "Order.waiting"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "cancel-of-a-missing-key-is-refused",
+      "note": "a key that is not armed is not-found: reported as TICK_REFUSED, never as cancelled.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "cancelling",
+          "event": "TICK_ANSWER",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "failure": "not-found"
+                }
+              ],
+              "failed": 0
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "Order.waiting",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_REFUSED",
+                "payload": {
+                  "reason": "the cancel was refused"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "refused-ask-reports-refused",
+      "note": "an ask the kernel refuses answers TICK_REFUSED with its error.",
+      "config": {
+        "guest": "self",
+        "boundedStates": [
+          {
+            "state": "waiting",
+            "seconds": 30,
+            "event": "TIMEOUT"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "arming",
+          "event": "TICK_ASK_FAILED",
+          "payload": {
+            "error": "denied",
+            "kind": "grant"
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_REFUSED",
+                "payload": {
+                  "reason": "denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "taken-answers-the-ticks-the-take-took",
+      "note": "the take's answer is the due list: each tick with its rows and session, and an armed event with its event; clock/table is empty in a replay, so next is null.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "taking",
+          "event": "TICK_TAKEN",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "ticks": [
+                    {
+                      "trait": "Beat",
+                      "tick": "BEAT",
+                      "rows": [
+                        "r1",
+                        "r2"
+                      ],
+                      "session": "s1"
+                    },
+                    {
+                      "trait": "Sink",
+                      "tick": "$armed:nudge",
+                      "rows": [],
+                      "event": "WORK"
+                    }
+                  ]
+                }
+              ],
+              "failed": null
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 1500,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_DUE_LIST",
+                "payload": {
+                  "ticks": [
+                    {
+                      "trait": "Beat",
+                      "tick": "BEAT",
+                      "rows": [
+                        "r1",
+                        "r2"
+                      ],
+                      "session": "s1"
+                    },
+                    {
+                      "trait": "Sink",
+                      "tick": "$armed:nudge",
+                      "rows": [],
+                      "event": "WORK"
+                    }
+                  ],
+                  "next": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-refused-take-answers-tick-refused",
+      "note": "control: a take the clock refused answers TICK_REFUSED and no due list.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "taking",
+          "event": "TICK_TAKEN",
+          "payload": {
+            "value": {
+              "answers": [
+                {
+                  "failure": {
+                    "kind": "denied",
+                    "message": "no clock grant covers take"
+                  }
+                }
+              ],
+              "failed": 0
+            }
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 1500,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "TICK_REFUSED",
+                "payload": {
+                  "reason": "the take was refused"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "due-takes-the-ticks-due-at-now",
+      "note": "TICK_DUE asks the kernel's one clock to take what is due at now (clock/submit take) and waits for the answer.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_DUE",
+          "payload": {
+            "now": 1500
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "taking",
+            "exactEmits": [
+              {
+                "event": "TICK_TAKEN",
+                "payload": {
+                  "value": {
+                    "answers": [
+                      {
+                        "ticks": []
+                      }
+                    ],
+                    "failed": null
+                  }
+                }
+              },
+              {
+                "event": "TICK_DUE_LIST",
+                "payload": {
+                  "ticks": [],
+                  "next": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "due-in-a-session-takes-in-that-session",
+      "note": "TICK_DUE with a session takes in that session.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_DUE",
+          "payload": {
+            "now": 9999,
+            "session": "s1"
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "taking",
+            "exactEmits": [
+              {
+                "event": "TICK_TAKEN",
+                "payload": {
+                  "value": {
+                    "answers": [
+                      {
+                        "ticks": []
+                      }
+                    ],
+                    "failed": null
+                  }
+                }
+              },
+              {
+                "event": "TICK_DUE_LIST",
+                "payload": {
+                  "ticks": [],
+                  "next": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "guest-ticker-takes-from-the-guest",
+      "note": "TICK_GUEST is TICK_DUE on the guest handle's clock.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_GUEST",
+          "payload": {
+            "guest": "self",
+            "now": 1500
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "taking",
+            "exactEmits": [
+              {
+                "event": "TICK_TAKEN",
+                "payload": {
+                  "value": {
+                    "answers": [
+                      {
+                        "ticks": []
+                      }
+                    ],
+                    "failed": null
+                  }
+                }
+              },
+              {
+                "event": "TICK_DUE_LIST",
+                "payload": {
+                  "ticks": [],
+                  "next": null
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-guest-ticker-at-zero-still-asks",
+      "note": "control: a take at instant 0 still asks; the clock decides that nothing is due.",
+      "config": {
+        "guest": "self",
+        "boundedStates": []
+      },
+      "steps": [
+        {
+          "trait": "Tick",
+          "from": "idle",
+          "event": "TICK_GUEST",
+          "payload": {
+            "guest": "self",
+            "now": 0
+          },
+          "entity": {
+            "id": "t",
+            "guest": "self",
+            "rows": [],
+            "key": "",
+            "trait": "",
+            "at": 0,
+            "event": "",
+            "seconds": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "taking",
+            "exactEmits": [
+              {
+                "event": "TICK_TAKEN",
+                "payload": {
+                  "value": {
+                    "answers": [
+                      {
+                        "ticks": []
+                      }
+                    ],
+                    "failed": null
+                  }
+                }
+              },
+              {
+                "event": "TICK_DUE_LIST",
+                "payload": {
+                  "ticks": [],
+                  "next": null
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

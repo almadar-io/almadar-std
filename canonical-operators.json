@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-20T09:04:39.398Z",
+  "generated": "2026-12-20T16:17:28.500Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -8565,7 +8565,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Run a list of clock commands in order as one ask, one completion and one journal entry (grant clock: { \"deadline\": [arm, cancel] }; EXEC-METAL-9). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"). arm { key, at, trait, event } puts one row on the kernel's one deadline table (EXEC-TICK-9: no second timer): at the epoch millisecond `at`, the kernel delivers `event` to `trait` as an ordinary dispatch in the session that armed it, once; the host still wakes only at the instant the kernel names (clock/next). A key armed again moves its row. It answers { armed, replaced }. cancel { key } takes the key's row off the table and answers { cancelled }; a key that is not armed is not-found. A grant is derived from a literal list: every command needs deadline; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
+      "description": "Run a list of clock commands in order as one ask, one completion and one journal entry (grant clock: { \"deadline\": [arm, cancel, take] }; EXEC-METAL-9). commands is a list of records each with exactly one key, and each may name a guest (the handle program/open answered, or \"self\"). arm { key, at, trait, event } puts one row on the kernel's one deadline table (EXEC-TICK-9: no second timer): at the epoch millisecond `at`, the kernel delivers `event` to `trait` as an ordinary dispatch in the session that armed it, once; the host still wakes only at the instant the kernel names (clock/next). A key armed again moves its row. It answers { armed, replaced }. cancel { key } takes the key's row off the table and answers { cancelled }; a key that is not armed is not-found. take { now, session? } answers { ticks: [{ trait, tick, rows, session? }] }: the ticks due at `now` on that kernel's one tick clock and deadline table, taken off it (interval phases advance, deadline rows leave the table), exactly what a tick pass would run. A grant is derived from a literal list: every command needs deadline; a list that is not literal is checked at run time. Success payload: { answers, failed }: answers holds one answer per command in list order; a failing command stops the list, its answer is { failure } and each later command is answered \"skipped\"; failed is the index of the failing command, null when none failed.",
       "module": "clock",
       "visual": {
         "form": "actuator"
@@ -8649,11 +8649,28 @@
                       ]
                     }
                   }
+                },
+                {
+                  "kind": "object",
+                  "fields": {
+                    "take": {
+                      "kind": "object",
+                      "fields": {
+                        "now": "number",
+                        "guest": "string",
+                        "session": "string"
+                      },
+                      "optional": [
+                        "guest",
+                        "session"
+                      ]
+                    }
+                  }
                 }
               ]
             }
           },
-          "description": "The commands, each a record with exactly one of arm, cancel"
+          "description": "The commands, each a record with exactly one of arm, cancel, take"
         },
         {
           "name": "options",
