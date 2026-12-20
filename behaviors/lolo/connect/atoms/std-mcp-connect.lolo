@@ -1,7 +1,7 @@
 app std-mcp-connect [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-mcp-connect — the panel body that connects a person's coding agent to this app over MCP, for a composer to place (embed it as @trait.McpConnectPanel in a drawer or page; it draws into main and owns no drawer). It asks PRESENCE_ASKED on INIT and every 10 seconds (presence on) and draws the answer PRESENCE { state, agent, since, waitCommand } of std-agent-mcp's AgentDesk. never: Not connected, the first command (claude mcp add, claude mcp login, then the start command) with a copy button, what happens next, and Connected before? to show the short start command. gone: the agent has not answered since a time, the changes so far are kept, the start command, and Set it up again to show the first command. waiting and working: one status line and no command. The start command is claude --allowedTools mcp__<serverName>__* plus, when PRESENCE carried a waitCommand, one Bash rule allowing exactly that command (never a wildcard), then startText in double quotes; the server origin comes from ORIGIN_KNOWN { origin }. A startText with a double quote, backtick, dollar sign or backslash, or a waitCommand with a single quote, is refused with a visible error and no command is drawn. CONNECT_STATE { state } tells the composer whenever the state changes. No token is ever shown. With presence off there is no status line and no polling: the person sees the commands only.",
+  description: "std-mcp-connect — the panel body that connects a person's coding agent to this app over MCP, for a composer to place (embed it as @trait.McpConnectPanel in a drawer or page; it draws into main and owns no drawer). It asks PRESENCE_ASKED on INIT and every 10 seconds (presence on) and draws the answer PRESENCE { state, agent, since, waitCommand } of std-agent-mcp's AgentDesk. never: Not connected, the first command (the connectCommand knob, where the app names its agent; the plain MCP address when it is left alone) with a copy button, what happens next, and Connected before? to show the short start command. gone: the agent has not answered since a time, the changes so far are kept, the start command, and Set it up again to show the first command. waiting and working: one status line and no command. The start command is the startCommand knob with the server name, the startText (a template puts it in double quotes) and, when PRESENCE carried a waitCommand, the waitRule knob allowing exactly that command; the server origin comes from ORIGIN_KNOWN { origin }. A startText with a double quote, backtick, dollar sign or backslash, or a waitCommand with a single quote, is refused with a visible error and no command is drawn. CONNECT_STATE { state } tells the composer whenever the state changes. No token is ever shown. With presence off there is no status line and no polling: the person sees the commands only.",
 ]
 
 orbital McpConnectOrbital {
@@ -63,8 +63,8 @@ orbital McpConnectOrbital {
             type: stack
             direction: vertical
             gap: md
-            children: (let ((start : string (str/concat "claude --allowedTools \"mcp__" @config.serverName "__*\"" (if (= @wc "") "" (str/concat " 'Bash(" @wc ")'")) " \"" @config.startText "\""))
-                            (first : string (str/concat "claude mcp add --transport http " @config.serverName " " @entity.origin @config.mcpPath " && claude mcp login " @config.serverName " && " @start))
+            children: (let ((start : string (str/replace (str/replace (str/join (str/split @config.startCommand "{name}") @config.serverName) "{wait}" (if (= @wc "") "" (str/replace @config.waitRule "{command}" @wc))) "{text}" @config.startText))
+                            (first : string (str/replace (str/replace (str/join (str/split @config.connectCommand "{name}") @config.serverName) "{url}" (str/concat @entity.origin @config.mcpPath)) "{start}" @start))
                             (bad : boolean (or (str/includes @config.startText "\"") (str/includes @config.startText "`") (str/includes @config.startText "$") (str/includes @config.startText "\\") (str/includes @wc "'")))
                             (asks : boolean (and (not @wait) (not @bad) (or (= @st "never") (= @st "gone"))))
                             (lead : string (if (= @st "gone") @config.keptText @config.introText))
@@ -74,7 +74,7 @@ orbital McpConnectOrbital {
               (if (and (not @wait) @config.presence) [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: icon, name: @icon, size: sm, color: @tone }, { type: typography, weight: bold, content: @status }, { type: typography, size: sm, color: muted, content: @entity.agent }] }] [])
               (if (and (not @wait) @bad) [{ type: alert, variant: error, message: @config.badCommandText }] [])
               (if @asks [{ type: typography, size: sm, color: muted, content: @lead }] [])
-              (if @asks [{ type: code-block, language: "bash", showCopyButton: true, code: (if (= @eff "first") @first @start) }] [])
+              (if @asks [{ type: code-block, language: "bash", showCopyButton: true, code: (if (or (= @eff "first") (= @start "")) @first @start) }] [])
               (if (and @asks (= @eff "first")) [{ type: typography, size: sm, color: muted, content: @config.nextText }] [])
               (if (and @asks (= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.connectedBeforeLabel, action: SHOW_SHORT }] [])
               (if (and @asks (!= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.setUpAgainLabel, action: SHOW_FIRST }] [])))
@@ -126,7 +126,7 @@ orbital McpConnectOrbital {
     config {
       serverName : string = "app"
         @label "Server name"
-        @description "The name the agent's MCP client knows this app by: in claude mcp add and in the mcp__<name>__* tool allowance."
+        @description "The name the agent's MCP client knows this app by: {name} in both commands."
         @tier "domain"
       origin : string = ""
         @label "Address"
@@ -136,6 +136,18 @@ orbital McpConnectOrbital {
         @label "MCP path"
         @description "The path of this app's MCP endpoint, after its origin."
         @tier "infra"
+      connectCommand : string = "{url}"
+        @label "First command"
+        @description "What the person copies the first time: {name} is the server name, {url} the address of the MCP endpoint, {start} the start command. The app names its agent here; left alone the panel shows the address, which any agent takes."
+        @tier "domain"
+      startCommand : string = ""
+        @label "Start command"
+        @description "What the person copies to start an agent that was connected before: {name} is the server name, {text} the first message, {wait} the wait rule. Empty shows the first command instead."
+        @tier "domain"
+      waitRule : string = ""
+        @label "Wait rule"
+        @description "How the start command allows the command an agent waits with: {command} is that command. Left out while there is none."
+        @tier "domain"
       startText : string = (i18n/t "startText")
         @label "What the agent is told when started"
         @description "The first message of the started agent. It must hold no double quote, backtick, dollar sign or backslash: the command line would break, so the panel refuses it."

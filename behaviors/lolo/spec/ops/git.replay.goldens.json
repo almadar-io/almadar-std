@@ -5330,6 +5330,289 @@
           }
         }
       ]
+    },
+    {
+      "id": "files lists tracked and new files that are not ignored, under the given paths",
+      "steps": [
+        {
+          "event": "GIT_STEP",
+          "payload": {
+            "requestId": "w1",
+            "cwd": "/repo",
+            "op": "files",
+            "args": [
+              "src"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_STEPS_RUN",
+                "payload": {
+                  "requestId": "w1",
+                  "steps": [
+                    {
+                      "scope": "repo",
+                      "args": [
+                        "ls-files",
+                        "--cached",
+                        "--others",
+                        "--exclude-standard",
+                        "--deduplicate",
+                        "--",
+                        "src"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [],
+                  "env": {
+                    "LC_ALL": "C",
+                    "GIT_TERMINAL_PROMPT": "0"
+                  },
+                  "rootDir": "/repo",
+                  "repoDir": "/repo",
+                  "dirFlag": "-C",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "GIT_STEPS_DONE",
+          "payload": {
+            "requestId": "w1",
+            "outputs": [
+              "src/a.txt\n"
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "from": "running",
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_DONE",
+                "payload": {
+                  "requestId": "w1",
+                  "op": "files",
+                  "exitCode": 0,
+                  "stdout": "src/a.txt\n",
+                  "stderr": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filesWith names the files that hold a text",
+      "steps": [
+        {
+          "event": "GIT_STEP",
+          "payload": {
+            "requestId": "w1",
+            "cwd": "/repo",
+            "op": "filesWith",
+            "args": [
+              "\"a\": 1",
+              "*.json"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_STEPS_RUN",
+                "payload": {
+                  "requestId": "w1",
+                  "steps": [
+                    {
+                      "scope": "repo",
+                      "args": [
+                        "grep",
+                        "-lF",
+                        "-e",
+                        "\"a\": 1",
+                        "--",
+                        "*.json"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": true,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [],
+                  "env": {
+                    "LC_ALL": "C",
+                    "GIT_TERMINAL_PROMPT": "0"
+                  },
+                  "rootDir": "/repo",
+                  "repoDir": "/repo",
+                  "dirFlag": "-C",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "GIT_STEPS_DONE",
+          "payload": {
+            "requestId": "w1",
+            "outputs": [
+              "x.json\n"
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "from": "running",
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_DONE",
+                "payload": {
+                  "requestId": "w1",
+                  "op": "filesWith",
+                  "exitCode": 0,
+                  "stdout": "x.json\n",
+                  "stderr": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: filesWith with no match is an answer with exit code 1, not a failure",
+      "steps": [
+        {
+          "event": "GIT_STEP",
+          "payload": {
+            "requestId": "w1",
+            "cwd": "/repo",
+            "op": "filesWith",
+            "args": [
+              "zzz"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_STEPS_RUN",
+                "payload": {
+                  "requestId": "w1",
+                  "steps": [
+                    {
+                      "scope": "repo",
+                      "args": [
+                        "grep",
+                        "-lF",
+                        "-e",
+                        "zzz",
+                        "--"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": true,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [],
+                  "env": {
+                    "LC_ALL": "C",
+                    "GIT_TERMINAL_PROMPT": "0"
+                  },
+                  "rootDir": "/repo",
+                  "repoDir": "/repo",
+                  "dirFlag": "-C",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "GIT_STEPS_DONE",
+          "payload": {
+            "requestId": "w1",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              1
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "from": "running",
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_DONE",
+                "payload": {
+                  "requestId": "w1",
+                  "op": "filesWith",
+                  "exitCode": 1,
+                  "stdout": "",
+                  "stderr": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "filesWith-without-a-text-is-refused-missing-argument",
+      "steps": [
+        {
+          "event": "GIT_STEP",
+          "payload": {
+            "requestId": "m1",
+            "cwd": "/repo",
+            "op": "filesWith",
+            "args": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "GIT_FAILED",
+                "payload": {
+                  "requestId": "m1",
+                  "op": "filesWith",
+                  "code": "git_missing_argument",
+                  "stderr": "op filesWith is missing a required argument"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
