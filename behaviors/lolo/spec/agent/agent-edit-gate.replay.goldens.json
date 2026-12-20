@@ -1,0 +1,3902 @@
+{
+  "atom": "agent/atoms/std-agent-edit-gate.lolo",
+  "trait": "AgentEditGate",
+  "note": "rooted under cwd; the file read of a write and the users lookup are host asks that fail at once in a replay, so the ask is asserted as an effect or an emit and each answer is played as its own step; the chain EDIT_FILE -> GATE_RULES -> GATE_RULED -> GATE_NEWNESS -> GATE_DECIDE is played one step per event",
+  "cases": [
+    {
+      "id": "an own tool call keeps the call id the refusal carries",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c9",
+            "tool": "AgentEditGate.EDIT_FILE"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "",
+            "open": false,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "callId": "c9"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a call of the file tools' own tool does not change the call id",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c9",
+            "tool": "AgentFileTools.EDIT_FILE"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": false,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": false,
+            "state": "ready",
+            "entity": {
+              "callId": "c1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a composed tool name through the orbital keeps the call id",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "c8",
+            "tool": "AgentEditGateOrbital__AgentEditGate__WRITE_FILE"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "",
+            "open": false,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "callId": "c8"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "GATE_OPENED opens the gate for a person and forgets earlier reasons",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_OPENED",
+          "from": "ready",
+          "payload": {
+            "personId": "u2",
+            "folders": [
+              "a/"
+            ],
+            "shared": [
+              "s/"
+            ],
+            "program": "p.orb"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": false,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [
+              "x.lolo"
+            ],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "open": true,
+              "personId": "u2",
+              "folders": [
+                "a/"
+              ],
+              "shared": [
+                "s/"
+              ],
+              "program": "p.orb",
+              "reasoned": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "GATE_SHUT closes the gate",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_SHUT",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "open": false,
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "EDIT_FILE stores the call and asks for the static rules",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "EDIT_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "  why ",
+            "lookedAt": [
+              "std-a",
+              " "
+            ]
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "path": "behaviors/lolo/a.lolo",
+              "oldText": "x",
+              "newText": "y",
+              "reason": "why",
+              "lookedAt": [
+                "std-a"
+              ]
+            },
+            "emits": [
+              {
+                "event": "GATE_RULES",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "WRITE_FILE stores the content as the new text and asks for the static rules",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "WRITE_FILE",
+          "from": "ready",
+          "payload": {
+            "path": "behaviors/lolo/a.lolo",
+            "content": "body"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "none",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "op": "write",
+              "oldText": "",
+              "newText": "body",
+              "reason": "",
+              "lookedAt": []
+            },
+            "emits": [
+              {
+                "event": "GATE_RULES",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 1: no open gate refuses with noWorkText",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": false,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "You have no open request: call next_request first."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 1: another person's gate refuses with noWorkText",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u2",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "You have no open request: call next_request first."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 2: a .. path is outside",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/../x.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "That path is outside the folders open for this request: behaviors/lolo/, std/"
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 2: an absolute path is outside",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "/etc/x.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "That path is outside the folders open for this request: behaviors/lolo/, std/"
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 2: a path under no open folder is outside",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "other/x.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "That path is outside the folders open for this request: behaviors/lolo/, std/"
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a suffix that is not allowed is generated or not yours",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.txt",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a registry path is generated",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/registry/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a .orbital path is generated",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/.orbital/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a node_modules path is generated",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/node_modules/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a dist path is generated",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/dist/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 3: a catalog outside locales and spec is not yours",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/x/data.json",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a catalog in a locales/<lang> folder passes",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/locales/en/a.json",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": ""
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a catalog under spec passes",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/spec/x/a.json",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": ""
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a catalog directly under locales (no language folder) is not yours",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/locales/a.json",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "This file is generated or not yours to write."
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 4: refusedText refuses a new text that holds the text under the prefix",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "std/a.lolo",
+            "oldText": "x",
+            "newText": "uses Behaviors from x",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "std must not use behaviors"
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: refusedText lets a new text without the text pass",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "std/a.lolo",
+            "oldText": "x",
+            "newText": "uses Std from x",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": ""
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: refusedText does not apply outside its prefix",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "uses Behaviors from x",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": ""
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a plain edit under an open folder passes the static rules",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": ""
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a write checks the content against refusedText",
+      "config": {
+        "rootDir": "work/",
+        "refusedText": [
+          {
+            "under": "std/",
+            "text": "uses Behaviors",
+            "why": "std must not use behaviors"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "std/a.lolo",
+            "oldText": "x",
+            "newText": "uses Behaviors from x",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "refusal": "std must not use behaviors"
+            },
+            "emits": [
+              {
+                "event": "GATE_RULED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the shared prefix marks the path shared",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "std/a.lolo",
+            "oldText": "",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "isShared": true,
+              "refusal": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a path under folders only is not shared",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULES",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "isShared": false,
+              "refusal": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refusal answers the call and clears the work",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULED",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "nope",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "nope"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_NEWNESS",
+              "SCOPE_ALLOWED"
+            ],
+            "entity": {
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: no refusal on an edit goes to the newness check with the old text",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULED",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "old",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_NEWNESS",
+                "payload": {
+                  "exists": true,
+                  "before": "old"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no refusal on a write reads the file now",
+      "config": {
+        "rootDir": "work/"
+      },
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_RULED",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "os/read-file",
+                "optionsAt": 1,
+                "routed": true
+              }
+            ],
+            "neverEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "the file read answers: the file exists and its text is the before text",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "FILE_NOW",
+          "from": "reading",
+          "payload": {
+            "data": "b3JiaXRhbCBBIHs="
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_NEWNESS",
+                "payload": {
+                  "exists": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file that cannot be read is new",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "FILE_MISSING",
+          "from": "reading",
+          "payload": {
+            "error": "gone"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "GATE_NEWNESS",
+                "payload": {
+                  "exists": false,
+                  "before": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second call while a write is being read is busy",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "EDIT_FILE",
+          "from": "reading",
+          "payload": {
+            "path": "a.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_RULES"
+            ]
+          }
+        },
+        {
+          "trait": "AgentEditGate",
+          "event": "WRITE_FILE",
+          "from": "reading",
+          "payload": {
+            "path": "a.lolo",
+            "content": "y"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_RULES"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the gate shutting while a write is being read ends the work",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_SHUT",
+          "from": "reading",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "open": false,
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an edit that declares a trait the old text lacks adds something new",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": true,
+            "before": "x"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "x\n  trait Foo -> Bar [x]\n",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [
+                "trait Foo"
+              ],
+              "isNew": true
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an edit that declares only names the old text declares adds nothing",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": true,
+            "before": "  trait Foo -> Bar"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "  trait Foo -> Baz",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [],
+              "isNew": false
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an edit that declares an orbital and an entity names both",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": true,
+            "before": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "orbital Q {\n  entity Z [runtime] {\n",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [
+                "orbital Q",
+                "entity Z"
+              ],
+              "isNew": true
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a text with no declaration adds nothing",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": true,
+            "before": "a"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "b",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [],
+              "isNew": false
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a write to a file that does not exist is new, named by its path",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": false,
+            "before": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "trait Foo",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [
+                "trait Foo"
+              ],
+              "isNew": true
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a write to a missing file with no declaration names the path",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": false,
+            "before": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "plain",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [
+                "behaviors/lolo/a.lolo"
+              ],
+              "isNew": true
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a write over an existing file with the same declaration adds nothing",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_NEWNESS",
+          "from": "ready",
+          "payload": {
+            "exists": true,
+            "before": "orbital A {\n  trait T ->"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "",
+            "newText": "orbital A {\n  trait T -> x",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "names": [],
+              "isNew": false
+            },
+            "emits": [
+              {
+                "event": "GATE_DECIDE",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 5: a new thing with no lookedAt is refused",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "why",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "This adds something new (trait Foo). Search the existing behaviors first (orb_behaviors, orb_describe_behavior). If none fits, send this again with lookedAt = the behaviors you looked at and reason = why none fits."
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED",
+              "EDIT_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 5: a new thing with no reason is refused",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [
+              "std-a"
+            ],
+            "refusal": "",
+            "isShared": false,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "This adds something new (trait Foo). Search the existing behaviors first (orb_behaviors, orb_describe_behavior). If none fits, send this again with lookedAt = the behaviors you looked at and reason = why none fits."
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED",
+              "EDIT_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 5: a new thing on a write with neither is refused",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "This adds something new (trait Foo). Search the existing behaviors first (orb_behaviors, orb_describe_behavior). If none fits, send this again with lookedAt = the behaviors you looked at and reason = why none fits."
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED",
+              "WRITE_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a new edit with lookedAt and reason is allowed and noted as new",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "none fits",
+            "lookedAt": [
+              "std-a"
+            ],
+            "refusal": "",
+            "isShared": false,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {
+                  "path": "behaviors/lolo/a.lolo",
+                  "oldText": "x",
+                  "newText": "y"
+                }
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "path": "behaviors/lolo/a.lolo",
+                  "kind": "new",
+                  "names": [
+                    "trait Foo"
+                  ],
+                  "lookedAt": [
+                    "std-a"
+                  ],
+                  "reason": "none fits",
+                  "users": [],
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "reasoned": [],
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a new write with lookedAt and reason is allowed and noted as new",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "none fits",
+            "lookedAt": [
+              "std-a"
+            ],
+            "refusal": "",
+            "isShared": false,
+            "isNew": true,
+            "names": [
+              "a.lolo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "WRITE_ALLOWED",
+                "payload": {
+                  "path": "behaviors/lolo/a.lolo",
+                  "content": "y"
+                }
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "kind": "new",
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "EDIT_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an ordinary edit is allowed and not noted",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {
+                  "path": "behaviors/lolo/a.lolo",
+                  "oldText": "x",
+                  "newText": "y"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "GATE_NOTED",
+              "WRITE_ALLOWED"
+            ],
+            "entity": {
+              "reasoned": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an ordinary write is allowed and not noted",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "write",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "WRITE_ALLOWED",
+                "payload": {
+                  "path": "behaviors/lolo/a.lolo",
+                  "content": "y"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "GATE_NOTED",
+              "EDIT_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an ordinary edit with a reason keeps nothing, only shared files need one",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "because",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "GATE_NOTED"
+            ],
+            "entity": {
+              "reasoned": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 6: shared code with no reason asks who uses it",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "GATE_USERS_ASKED",
+                "payload": {
+                  "stage": "behaviors/lolo/a.lolo",
+                  "argv": [
+                    "grep",
+                    "--no-index",
+                    "--exclude-standard",
+                    "-lF",
+                    "/a\"",
+                    "--",
+                    "*.lolo"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "SCOPE_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared code with a reason looks up its users before the edit runs",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "fix is here",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "GATE_USERS_ASKED",
+                "payload": {
+                  "stage": "behaviors/lolo/a.lolo",
+                  "argv": [
+                    "grep",
+                    "--no-index",
+                    "--exclude-standard",
+                    "-lF",
+                    "/a\"",
+                    "--",
+                    "*.lolo"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: shared code with a reason given earlier is allowed without asking or noting again",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [
+              "behaviors/lolo/a.lolo"
+            ],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {}
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED",
+              "GATE_USERS_ASKED",
+              "GATE_NOTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a reason given earlier for another file does not count",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [
+              "other.lolo"
+            ],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "GATE_USERS_ASKED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "EDIT_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule 5 comes before rule 6: shared and new with no reason gets the new-thing refusal",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "This adds something new (trait Foo). Search the existing behaviors first (orb_behaviors, orb_describe_behavior). If none fits, send this again with lookedAt = the behaviors you looked at and reason = why none fits."
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_USERS_ASKED",
+              "SCOPE_ALLOWED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a shared new thing with lookedAt and reason looks up its users too",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_DECIDE",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "r",
+            "lookedAt": [
+              "a"
+            ],
+            "refusal": "",
+            "isShared": true,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "GATE_USERS_ASKED",
+                "payload": {
+                  "stage": "behaviors/lolo/a.lolo",
+                  "argv": [
+                    "grep",
+                    "--no-index",
+                    "--exclude-standard",
+                    "-lF",
+                    "/a\"",
+                    "--",
+                    "*.lolo"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the users of a shared file are listed in the refusal",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "std/x/std-a.lolo",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "app/one.lolo\napp/two.lolo\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "std/x/std-a.lolo",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "2 files use this: app/one.lolo, app/two.lolo. If the fix belongs here and not in the app, send it again with reason = why."
+                }
+              }
+            ],
+            "neverEmits": [
+              "SCOPE_ALLOWED"
+            ],
+            "entity": {
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: git grep finding nothing (exit 1) still refuses and says no file uses it",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "s",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "0 files use this: . If the fix belongs here and not in the app, send it again with reason = why."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a lookup that exits above 1 refuses saying the users could not be listed",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "s",
+            "exitCode": 128,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "fatal"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "The files that use this could not be listed. If the fix belongs here and not in the app, send it again with reason = why."
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a lookup that could not run refuses saying the users could not be listed",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_FAILED",
+          "from": "asking",
+          "payload": {
+            "stage": "s",
+            "error": "no git",
+            "code": "cli_spawn_failed"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1",
+                  "error": "The files that use this could not be listed. If the fix belongs here and not in the app, send it again with reason = why."
+                }
+              }
+            ],
+            "entity": {
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "both tool events while the users are listed are busy",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "EDIT_FILE",
+          "from": "asking",
+          "payload": {
+            "path": "a.lolo",
+            "oldText": "x",
+            "newText": "y"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_RULES"
+            ]
+          }
+        },
+        {
+          "trait": "AgentEditGate",
+          "event": "WRITE_FILE",
+          "from": "asking",
+          "payload": {
+            "path": "a.lolo",
+            "content": "y"
+          },
+          "expect": {
+            "fired": true,
+            "state": "asking",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "c1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GATE_RULES"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the gate shutting while the users are listed ends the work",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "GATE_SHUT",
+          "from": "asking",
+          "payload": {},
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "",
+            "oldText": "",
+            "newText": "",
+            "reason": "",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": false,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "entity": {
+              "open": false,
+              "op": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared shared edit with a reason runs and is noted, users listed",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "p",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "app/one.lolo\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "fix is here",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "kind": "shared",
+                  "users": [
+                    "app/one.lolo"
+                  ],
+                  "usersKnown": true,
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "op": "none",
+              "reasoned": [
+                "behaviors/lolo/a.lolo"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared shared edit with a reason runs and is noted, users not known",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "p",
+            "exitCode": 2,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "fix is here",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "kind": "shared",
+                  "users": [],
+                  "usersKnown": false,
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "op": "none",
+              "reasoned": [
+                "behaviors/lolo/a.lolo"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed lookup with a reason still runs the edit",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_FAILED",
+          "from": "asking",
+          "payload": {
+            "stage": "p",
+            "error": "x",
+            "code": "cli_spawn_failed"
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "fix is here",
+            "lookedAt": [],
+            "refusal": "",
+            "isShared": true,
+            "isNew": false,
+            "names": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "kind": "shared",
+                  "users": [],
+                  "usersKnown": false,
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "op": "none",
+              "reasoned": [
+                "behaviors/lolo/a.lolo"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "new shared edit with a reason runs and is noted, users listed",
+      "steps": [
+        {
+          "trait": "AgentEditGate",
+          "event": "USERS_LISTED",
+          "from": "asking",
+          "payload": {
+            "stage": "p",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "app/one.lolo\n",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "entity": {
+            "id": "g",
+            "callId": "c1",
+            "open": true,
+            "personId": "u1",
+            "folders": [
+              "behaviors/lolo/"
+            ],
+            "shared": [
+              "std/"
+            ],
+            "program": "",
+            "reasoned": [],
+            "op": "edit",
+            "path": "behaviors/lolo/a.lolo",
+            "oldText": "x",
+            "newText": "y",
+            "reason": "r",
+            "lookedAt": [
+              "a"
+            ],
+            "refusal": "",
+            "isShared": true,
+            "isNew": true,
+            "names": [
+              "trait Foo"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SCOPE_ALLOWED",
+                "payload": {
+                  "paths": [
+                    "behaviors/lolo/a.lolo"
+                  ]
+                }
+              },
+              {
+                "event": "EDIT_ALLOWED",
+                "payload": {}
+              },
+              {
+                "event": "GATE_NOTED",
+                "payload": {
+                  "kind": "new",
+                  "users": [
+                    "app/one.lolo"
+                  ],
+                  "usersKnown": true,
+                  "personId": "u1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_FAILED"
+            ],
+            "entity": {
+              "op": "none",
+              "reasoned": [
+                "behaviors/lolo/a.lolo"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

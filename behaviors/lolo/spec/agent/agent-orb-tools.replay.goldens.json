@@ -500,6 +500,225 @@
           }
         }
       ]
+    },
+    {
+      "id": "where-asks-the-lookup-under-the-call-id-with-the-five-arguments",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "w1",
+            "tool": "AgentOrbTools.ORB_WHERE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_WHERE",
+          "payload": {
+            "file": "shop.lolo",
+            "trait": "Cart",
+            "orbital": "Shop",
+            "state": "idle",
+            "event": "ADD"
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "w1",
+                  "tool": "where",
+                  "args": {
+                    "file": "shop.lolo",
+                    "trait": "Cart",
+                    "orbital": "Shop",
+                    "state": "idle",
+                    "event": "ADD"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_RESULT",
+              "TOOL_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-with-only-the-required-arguments-asks-the-lookup",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "w2",
+            "tool": "AgentOrbTools.ORB_WHERE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_WHERE",
+          "payload": {
+            "file": "shop.lolo",
+            "trait": "Cart"
+          },
+          "expect": {
+            "state": "waiting",
+            "emits": [
+              {
+                "event": "ORB_LOOKUP",
+                "payload": {
+                  "key": "w2",
+                  "tool": "where",
+                  "args": {
+                    "file": "shop.lolo",
+                    "trait": "Cart"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-where-with-an-empty-file-fails-the-call-without-a-lookup",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "w3",
+            "tool": "AgentOrbTools.ORB_WHERE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_WHERE",
+          "payload": {
+            "file": "  ",
+            "trait": "Cart"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "w3",
+                  "error": "where needs a file and a trait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-where-with-an-empty-trait-fails-the-call-without-a-lookup",
+      "steps": [
+        {
+          "event": "TOOL_PENDING",
+          "from": "ready",
+          "payload": {
+            "callId": "w4",
+            "tool": "AgentOrbTools.ORB_WHERE"
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "event": "ORB_WHERE",
+          "payload": {
+            "file": "shop.lolo",
+            "trait": ""
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_FAILED",
+                "payload": {
+                  "callId": "w4",
+                  "error": "where needs a file and a trait"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ORB_LOOKUP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "where-answer-under-the-call-id-ends-the-call-with-the-places",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "w5"
+          },
+          "payload": {
+            "key": "w5",
+            "result": {
+              "matches": [],
+              "note": "no trait Cart in shop.lolo"
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "TOOL_RESULT",
+                "payload": {
+                  "callId": "w5",
+                  "result": "{\"matches\":[],\"note\":\"no trait Cart in shop.lolo\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-where-answer-under-another-key-is-ignored",
+      "steps": [
+        {
+          "event": "OrbLookupFound",
+          "from": "waiting",
+          "entity": {
+            "callId": "w6"
+          },
+          "payload": {
+            "key": "other",
+            "result": {
+              "matches": []
+            }
+          },
+          "expect": {
+            "state": "waiting",
+            "neverEmits": [
+              "TOOL_RESULT"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

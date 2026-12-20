@@ -1,0 +1,108 @@
+app std-journeys-map [
+  version: "1.0.0",
+  locales: [en],
+  description: "std-journeys-map — a map of journeys drawn as flows of their real screens. Each persona is a config entry with its ordered steps (an orbital name and the page path it opens). A button row picks the persona, the steps are laid out row by row from their index, and a double-click on a screen opens its page. The composer mounts it; it declares no page and no shell."
+]
+;; @capabilities "journey map, persona journeys, flow of screens, step map, walkthrough map"
+
+type JourneyMapProgram = { name : string, orbitals : [orbital] }
+type JourneyMapSchema = SExpr
+type JourneyStepRef = { orbital : string!, path : string! }
+type JourneyPersona = { id : string!, label : string!, steps : [JourneyStepRef]! }
+
+orbital JourneysMapOrbital {
+  entity JourneysMapView [runtime] {
+    id : string!
+    program : JourneyMapProgram = { name: "", orbitals: [] }
+    personaId : string = ""
+    steps : [JourneyStepRef] = []
+  }
+
+  trait JourneysMap -> @rebindable JourneysMapView [client] {
+    config {
+      personas : [JourneyPersona] = []
+        @label "Personas"
+        @description "The journeys to draw. Each has an id, a button label and its ordered steps: the orbital that draws the screen and the page path it opens."
+        @tier "domain"
+      perRow : number = 6
+        @label "Screens per row"
+        @description "How many screens sit side by side before the map starts a new row."
+        @tier "presentation"
+      stepWidth : number = 1600
+        @label "Screen width"
+        @description "The horizontal distance between two screens on the map."
+        @tier "presentation"
+      stepHeight : number = 2800
+        @label "Screen height"
+        @description "The vertical distance between two rows on the map."
+        @tier "presentation"
+      loadingLabel : string = "Loading the map"
+        @label "Loading text"
+        @description "The line shown while the map is loading."
+        @tier "presentation"
+      failedTitle : string = "The map could not load"
+        @label "Failure title"
+        @description "The title shown when the map cannot load."
+        @tier "presentation"
+      hint : string = "Each card is the real screen; an arrow is the click that leads to the next step. Double-click a screen to open it. Drag to pan, scroll to zoom."
+        @label "Hint"
+        @description "The line under the persona buttons that explains how to read and move the map."
+        @tier "presentation"
+    }
+
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main { type: typography, content: @config.loadingLabel })
+        (emit LOAD_MAP {})
+      LOAD_MAP -> loading
+        (program/self { loaded: true, emit: { success: MAP_KNOWN, failure: MAP_FAILED } })
+      MAP_KNOWN -> shown
+        (set @entity.program ?result)
+        (emit PERSONA_PICKED { id: (let ((first (array/first @config.personas))) (if (= @first null) "" (object/get @first "id" ""))) })
+      MAP_FAILED -> loading
+        (render-ui main { type: error-state, title: @config.failedTitle, message: ?error, onRetry: LOAD_MAP })
+    }
+
+    state shown {
+      INIT -> loading
+        (render-ui main { type: typography, content: @config.loadingLabel })
+        (emit LOAD_MAP {})
+      PERSONA_PICKED -> shown
+        (set @entity.personaId @payload.id)
+        (set @entity.steps (object/get (default (array/find @config.personas (fn p (= (object/get @p "id" "") @payload.id))) { id: "", label: "", steps: [] }) "steps" []))
+        (render-ui main { type: stack, direction: vertical, gap: sm, children: [
+          { type: stack, direction: horizontal, gap: sm, align: center, children: (array/map @config.personas (fn p { type: button, variant: (if (= (object/get @p "id" "") @entity.personaId) primary ghost), size: sm, label: (object/get @p "label" ""), action: PERSONA_PICKED, actionPayload: { id: (object/get @p "id" "") } })) },
+          { type: typography, color: muted, content: @config.hint },
+          { type: flow-canvas, schema: (as (default (object/set @entity.program "orbitals" (array/filter (object/get @entity.program "orbitals" []) (fn orb (array/includes (array/map @entity.steps (fn s (object/get @s "orbital" ""))) (object/get @orb "name" ""))))) @entity.program) JourneyMapSchema), nodePositions: (object/fromEntries (array/map @entity.steps (fn s i [(object/get @s "orbital" ""), { x: (* (math/mod @i @config.perRow) @config.stepWidth), y: (* (math/floor (/ @i @config.perRow)) @config.stepHeight) }]))), initialScope: "world", toolbar: false, tools: [], openOrbitalEvent: OPEN_STEP, width: "100%", height: "80vh" }
+        ] })
+      OPEN_STEP -> shown
+        (navigate (object/get (default (array/find @entity.steps (fn step (= (object/get @step "orbital" "") @payload.orbital))) { orbital: "", path: "/" }) "path" "/"))
+    }
+
+    emits {
+      LOAD_MAP -> internal {
+      }
+        @tier "internal"
+      OPEN_STEP -> internal {
+        orbital : string!
+      }
+        @tier "internal"
+      MAP_KNOWN -> internal {
+        result : JourneyMapProgram!
+      }
+        @tier "internal"
+      MAP_FAILED -> internal {
+        error : string!
+      }
+        @tier "internal"
+      PERSONA_PICKED -> internal {
+        id : string!
+      }
+        @description "A persona was picked: the map shows that persona's journey."
+        @synonyms "pick journey, choose persona, switch journey"
+        @tier "internal"
+    }
+  }
+}

@@ -313,6 +313,439 @@
         }
       ],
       "defaults": []
+    },
+    {
+      "id": "a message asked while the assistant works joins the queue when queueWhileWorking is on",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "second question"
+          },
+          "entity": {
+            "working": true,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "queued": [
+                "second question"
+              ],
+              "working": true
+            },
+            "emits": [
+              {
+                "event": "AGENT_SESSION_SCENE"
+              }
+            ],
+            "neverEmits": [
+              "DRAFT",
+              "ASSISTANT_SEND",
+              "ASSISTANT_EPHEMERAL_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "a second message asked while working queues behind the first, in order",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "third question"
+          },
+          "entity": {
+            "working": true,
+            "queued": [
+              "second question"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "queued": [
+                "second question",
+                "third question"
+              ]
+            },
+            "neverEmits": [
+              "DRAFT",
+              "ASSISTANT_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: with queueWhileWorking off a message asked while working still goes back into the chat bar",
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "second question"
+          },
+          "entity": {
+            "working": true,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "queued": []
+            },
+            "emits": [
+              {
+                "event": "DRAFT",
+                "payload": {
+                  "message": "second question"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ASSISTANT_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: a person conversation keeps the chat-bar behaviour with queueWhileWorking on",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "second question"
+          },
+          "entity": {
+            "working": true,
+            "peopleConnection": "conn-1",
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "queued": []
+            },
+            "emits": [
+              {
+                "event": "DRAFT",
+                "payload": {
+                  "message": "second question"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: an ephemeral conversation keeps the chat-bar behaviour with queueWhileWorking on",
+      "config": {
+        "queueWhileWorking": true,
+        "ephemeral": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "ASK",
+          "from": "idle",
+          "payload": {
+            "message": "second question"
+          },
+          "entity": {
+            "working": true,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "queued": []
+            },
+            "emits": [
+              {
+                "event": "DRAFT",
+                "payload": {
+                  "message": "second question"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "a reply sends the first queued message and keeps the rest waiting",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "REPLIED",
+          "from": "idle",
+          "payload": {
+            "reply": "done"
+          },
+          "entity": {
+            "working": true,
+            "queued": [
+              "second question",
+              "third question"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "working": false,
+              "queued": [
+                "third question"
+              ]
+            },
+            "emits": [
+              {
+                "event": "QUEUE_NEXT",
+                "payload": {
+                  "message": "second question"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "the last queued message leaves an empty queue after its reply",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "REPLIED",
+          "from": "idle",
+          "payload": {
+            "reply": "done"
+          },
+          "entity": {
+            "working": true,
+            "queued": [
+              "third question"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "working": false,
+              "queued": []
+            },
+            "emits": [
+              {
+                "event": "QUEUE_NEXT",
+                "payload": {
+                  "message": "third question"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: a reply with nothing queued sends nothing",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "REPLIED",
+          "from": "idle",
+          "payload": {
+            "reply": "done"
+          },
+          "entity": {
+            "working": true,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "working": false,
+              "queued": []
+            },
+            "neverEmits": [
+              "ASK",
+              "ASSISTANT_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "control: with queueWhileWorking off a reply sends nothing",
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "REPLIED",
+          "from": "idle",
+          "payload": {
+            "reply": "done"
+          },
+          "entity": {
+            "working": true,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "working": false
+            },
+            "neverEmits": [
+              "ASK",
+              "ASSISTANT_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "a failed reply keeps the queue and sends nothing",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "REPLY_FAILED",
+          "from": "idle",
+          "payload": {
+            "error": "model unavailable"
+          },
+          "entity": {
+            "working": true,
+            "queued": [
+              "second question"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "working": false,
+              "queued": [
+                "second question"
+              ]
+            },
+            "neverEmits": [
+              "ASK",
+              "ASSISTANT_SEND"
+            ]
+          }
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "QUEUE_NEXT sends the queued message as an ordinary send",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "QUEUE_NEXT",
+          "from": "idle",
+          "payload": {
+            "message": "second question"
+          },
+          "entity": {
+            "working": false,
+            "queued": []
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "working": true
+            },
+            "emits": [
+              {
+                "event": "ASSISTANT_SEND",
+                "payload": {
+                  "message": "second question"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DRAFT"
+            ]
+          },
+          "identity": {
+            "id": "u1"
+          }
+        }
+      ],
+      "defaults": [
+        "AgentChatKeeper",
+        "AgentConversation",
+        "AgentSessionRasm"
+      ]
+    },
+    {
+      "id": "a new conversation drops the queue",
+      "config": {
+        "queueWhileWorking": true
+      },
+      "steps": [
+        {
+          "trait": "AgentConversationModel",
+          "event": "NEW_CHAT_CLICKED",
+          "from": "idle",
+          "payload": {},
+          "entity": {
+            "working": false,
+            "queued": [
+              "second question"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "queued": []
+            }
+          }
+        }
+      ],
+      "defaults": []
     }
   ]
 }

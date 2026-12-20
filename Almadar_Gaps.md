@@ -8,6 +8,31 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **Close by deleting.** Remove the entry in the same commit as the fix. There is no "closed" section; git history is the record.
 - **Cross-repo gaps don't go here.** If fixing it needs another repo, describe it in your report or PR body; the monorepo coordinator files it.
 
+- **G-STD-679** [mechanical] — std-rasm-board scenery has no diamond clip for sheet kinds: a terrain sheet drew as stepped rectangles instead of iso diamonds. Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-board.lolo` (scenery paint). Workaround: the trait-wars and brass-bastion sheets bake transparent iso diamonds. Reproduce: draw a sheet-kind terrain with an opaque square sheet on an iso board. Prevention rung: (3) the verifiers (a render probe of a sheet terrain tile edge).
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-678** [mechanical] — std-rasm-board `fit` offers only stretch, contain and turn, no cover, so a game whose ground art is not the cell's aspect letterboxes. Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-board.lolo`. Workaround: trait-wars-play sizes its ground to cover. Reproduce: set a non-square sheet on a square cell with `fit: contain` and read the gap. Prevention rung: (3) the verifiers (a render probe of cell coverage).
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-677** [mechanical] — std-mesh-colour-fit scores below the Node reference: agree1px front -0.078 and tq-front -0.064 at 512, and the 1024 texture mottles. Owner: packages/almadar-std `codec/atoms/std-mesh-colour-fit.lolo`. Its golden `a failed score ends the fit with its message` also fails (2 of 3 pass, same in the p087-mesh copy before the merge). Reproduce: run the fit at 512 and 1024 against the Node reference. Prevention rung: (3) the verifiers (a score floor per view against the reference).
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-676** [mechanical] — std-gltf-write writes what orbital-canvas refuses (non-REPEAT samplers, COLOR_0, NEAREST), so the GLBs failed to draw until patched. Owner: packages/almadar-std `codec/atoms/std-gltf-write.lolo`. Fix: the writer refuses by name what the canvas refuses. Reproduce: write a GLB with a CLAMP sampler or COLOR_0 and load it in the canvas. Prevention rung: (3) the verifiers (a writer-to-canvas draw probe).
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-675** [mechanical] — The i18n key-use check misses an override made through stacked organisms: `trait-wars-theme` over `trait-wars` overrides keys the check reports unused or missing. Owner: the key-use check in orbital-cli `utils/i18n.rs` and the compiler validation report (the compiler, so filed here). Reproduce: validate `almadar-behaviors/behaviors/lolo/trait-wars/organisms/trait-wars-theme.lolo` with a locale key overridden only in the theme. Prevention rung: (2) `orb validate` (the check follows `uses` through every stacked organism).
+  Severity: medium.
+  Evidence: finding.
+  Validate-preventable: yes (`orb validate` rule).
+  Root cause: one-off.
 - **G-STD-648** [mechanical] — `orb fleet db reset` stops after restarting the app and does not seed, and says why nowhere: on the local box (2026-12-15 23:33, `--app project-friday --target local`) it printed DROP DATABASE, CREATE DATABASE, CREATE EXTENSION, "restarted as release 150", then exited 1 with no message and an empty database (0 tables); `orb fleet db seed` run on its own afterwards did seed. Owner: packages/almadar-std `ops/atoms/std-fleet-cli.lolo` (the db reset verb). Fix: report the failing step and its error; reset's seed step runs and its result is printed. Rung: (3) the verifiers (a command that exits non-zero must print the reason). Reproduce: the command above.
   Severity: medium.
   Evidence: observed.
@@ -120,7 +145,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-675`
+Next code: `G-STD-680`
 - **G-STD-674** [mechanical] — Clickable business journeys have three copies of one mechanism: Project Friday and Rasan each author their own journey map (`project-friday-journeys-map.lolo`, `rasan-journeys-map.lolo`) and their own step frame (prompt, Back, Start over, notes). The generic versions, `std-journeys-map` and `std-journey-step`, are written for the review journeys (P-093) and wait in its work folder. Fix: once they land here, compose both in Friday's and Rasan's journeys with personas, steps and notes as config, and delete the two copies. Friday is being changed by other work, so it is not touched now. Rung: none (duplicate content, not a structural defect). Severity: low. Root cause: one-off. Evidence: finding. Validate-preventable: no.
 - **G-STD-673** [mechanical] — A mock guest with lazy pages cannot open them: `std-guest-session` opens a live guest by its file's path, so the `lazy/` programs beside it are found, but a mock guest is still opened from the program value, which carries no lazy parts ("the guest carries no lazy program"). Seen 2026-12-19 while fixing the live case for Project Friday on the review page. Fix: open the mock guest by path too. Rung: none above a golden. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.
 - **G-STD-672** [architectural] — `orb uses --where` on a whole large app needs 11.9 GB and 96 s (project-friday.lolo, 2026-12-19, this Mac), so it cannot run on a box with a 6 GB limit; on one atom file it takes 0.3 to 3 s and 60 to 606 MB. `std-orb-uses` answers every place of the program at once. Fix: answer for named traits only. Rung: a cost golden. Severity: medium. Root cause: one-off. Evidence: observed. Validate-preventable: no.

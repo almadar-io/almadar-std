@@ -1,0 +1,195 @@
+app std-mcp-connect [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-mcp-connect — the panel body that connects a person's coding agent to this app over MCP, for a composer to place (embed it as @trait.McpConnectPanel in a drawer or page; it draws into main and owns no drawer). It asks PRESENCE_ASKED on INIT and every 10 seconds (presence on) and draws the answer PRESENCE { state, agent, since, waitCommand } of std-agent-mcp's AgentDesk. never: Not connected, the first command (claude mcp add, claude mcp login, then the start command) with a copy button, what happens next, and Connected before? to show the short start command. gone: the agent has not answered since a time, the changes so far are kept, the start command, and Set it up again to show the first command. waiting and working: one status line and no command. The start command is claude --allowedTools mcp__<serverName>__* plus, when PRESENCE carried a waitCommand, one Bash rule allowing exactly that command (never a wildcard), then startText in double quotes; the server origin comes from ORIGIN_KNOWN { origin }. A startText with a double quote, backtick, dollar sign or backslash, or a waitCommand with a single quote, is refused with a visible error and no command is drawn. CONNECT_STATE { state } tells the composer whenever the state changes. No token is ever shown. With presence off there is no status line and no polling: the person sees the commands only.",
+]
+
+orbital McpConnectOrbital {
+  entity McpConnectView [runtime] {
+    id : string!
+    state : "loading" | "never" | "gone" | "waiting" | "working" @description "What the last PRESENCE answer said about the person's agent." = loading
+    agent : string @description "The agent's client name from the last answer; empty when none." = ""
+    since : string @description "When the agent was last heard; empty when never." = ""
+    waitCommand : string @description "The exact command that waits for work, from the last answer; empty when none." = ""
+    origin : string @description "Where the app is served, from the origin knob or ORIGIN_KNOWN." = ""
+    askId : string @description "The id of the person the panel last asked about; an answer with another is about someone else." = ""
+    mode : "auto" | "first" | "short" @description "Which command the person asked to see: auto follows the state." = auto
+  }
+
+  trait McpConnectPanel -> McpConnectView [client] {
+    @description "Draws the connection state of the person's coding agent and the command that connects or restarts it."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.origin (if (= @entity.origin "") @config.origin @entity.origin))
+        (if @config.presence (emit CONNECT_ASK {}) null)
+        (emit DRAW)
+      CONNECT_ASK -> ready
+        (set @entity.askId @user.id)
+        (emit PRESENCE_ASKED { askId: @user.id })
+      ORIGIN_KNOWN -> ready
+        (set @entity.origin ?origin)
+        (emit DRAW)
+      PRESENCE -> ready when (and @config.presence (or (= (default ?askId "") "") (= ?askId @entity.askId)) (!= @entity.state ?state))
+        (set @entity.state ?state)
+        (set @entity.agent ?agent)
+        (set @entity.since ?since)
+        (set @entity.waitCommand ?waitCommand)
+        (set @entity.mode "auto")
+        (emit CONNECT_STATE { state: ?state })
+        (emit DRAW)
+      PRESENCE -> ready when (and @config.presence (or (= (default ?askId "") "") (= ?askId @entity.askId)) (= @entity.state ?state))
+        (set @entity.agent ?agent)
+        (set @entity.since ?since)
+        (set @entity.waitCommand ?waitCommand)
+        (emit DRAW)
+      PRESENCE -> ready when (or (not @config.presence) (not (or (= (default ?askId "") "") (= ?askId @entity.askId))))
+      SHOW_FIRST -> ready
+        (set @entity.mode "first")
+        (emit DRAW)
+      SHOW_SHORT -> ready
+        (set @entity.mode "short")
+        (emit DRAW)
+      DRAW -> ready
+        (let ((st : string (if @config.presence @entity.state "never"))
+              (wc : string (if @config.presence @entity.waitCommand ""))
+              (who : string (default @user.name ""))
+              (eff : string (if (= @entity.mode "first") "first" (if (= @entity.mode "short") "short" (if (= @st "never") "first" "short"))))
+              (wait : boolean (or (= @st "loading") (and (= @entity.origin "") (or (= @st "never") (= @st "gone")))))
+              (icon : string (if (= @st "never") "unplug" (if (= @st "gone") "wifi-off" (if (= @st "waiting") "plug" "loader"))))
+              (tone : string (if (= @st "gone") "warning" (if (= @st "never") "muted" (if (= @st "waiting") "success" "primary")))))
+          (render-ui main {
+            type: stack
+            direction: vertical
+            gap: md
+            children: (let ((start : string (str/concat "claude --allowedTools \"mcp__" @config.serverName "__*\"" (if (= @wc "") "" (str/concat " 'Bash(" @wc ")'")) " \"" @config.startText "\""))
+                            (first : string (str/concat "claude mcp add --transport http " @config.serverName " " @entity.origin @config.mcpPath " && claude mcp login " @config.serverName " && " @start))
+                            (bad : boolean (or (str/includes @config.startText "\"") (str/includes @config.startText "`") (str/includes @config.startText "$") (str/includes @config.startText "\\") (str/includes @wc "'")))
+                            (asks : boolean (and (not @wait) (not @bad) (or (= @st "never") (= @st "gone"))))
+                            (lead : string (if (= @st "gone") @config.keptText @config.introText))
+                            (status : string (if (= @st "never") @config.notConnectedText (if (= @st "gone") (str/replace (str/replace @config.goneText "{who}" @who) "{since}" @entity.since) (if (= @st "waiting") (str/replace @config.waitingText "{who}" @who) (str/replace @config.workingText "{who}" @who))))))
+              (array/concat
+              (if @wait [{ type: typography, size: sm, color: muted, content: @config.loadingText }] [])
+              (if (and (not @wait) @config.presence) [{ type: stack, direction: horizontal, gap: sm, align: center, children: [{ type: icon, name: @icon, size: sm, color: @tone }, { type: typography, weight: bold, content: @status }, { type: typography, size: sm, color: muted, content: @entity.agent }] }] [])
+              (if (and (not @wait) @bad) [{ type: alert, variant: error, message: @config.badCommandText }] [])
+              (if @asks [{ type: typography, size: sm, color: muted, content: @lead }] [])
+              (if @asks [{ type: code-block, language: "bash", showCopyButton: true, code: (if (= @eff "first") @first @start) }] [])
+              (if (and @asks (= @eff "first")) [{ type: typography, size: sm, color: muted, content: @config.nextText }] [])
+              (if (and @asks (= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.connectedBeforeLabel, action: SHOW_SHORT }] [])
+              (if (and @asks (!= @eff "first")) [{ type: button, variant: ghost, size: sm, label: @config.setUpAgainLabel, action: SHOW_FIRST }] [])))
+          }))
+    }
+
+    ticks {
+      presenceAsk every 10s
+        when @config.presence
+        (emit CONNECT_ASK {})
+    }
+
+    emits {
+      PRESENCE_ASKED -> external { askId : string? }
+        @description "Ask whether this person's agent is connected: std-agent-mcp's AgentDesk answers with PRESENCE."
+        @tier "domain"
+      CONNECT_STATE -> external { state : "never" | "gone" | "waiting" | "working"! }
+        @description "The connection state of the person's agent changed; a composer may react."
+        @tier "domain"
+      CONNECT_ASK { }
+        @description "Internal: ask about this person's agent."
+        @tier "internal"
+      DRAW { }
+        @description "Internal: draw the panel."
+        @tier "internal"
+    }
+
+    listens {
+      PRESENCE { askId : string? state : "never" | "gone" | "waiting" | "working"! agent : string! since : string! waitCommand : string! }
+        @description "The state of the person's agent, from std-agent-mcp's AgentDesk. The panel asks with its person's id, so an answer about someone else is ignored; one with no askId was already picked out by the composer."
+        @tier "domain"
+      ORIGIN_KNOWN { origin : string! }
+        @description "Where the app is served, for the connect command (a composer hands over the origin it knows, as a page's origin knob)."
+        @tier "domain"
+      SHOW_FIRST { }
+        @description "Show the full first-time command."
+        @tier "internal"
+      SHOW_SHORT { }
+        @description "Show the short start command."
+        @tier "internal"
+      CONNECT_ASK { }
+        @description "Internal: ask about this person's agent."
+        @tier "internal"
+      DRAW { }
+        @description "Internal: draw the panel."
+        @tier "internal"
+    }
+
+    config {
+      serverName : string = "app"
+        @label "Server name"
+        @description "The name the agent's MCP client knows this app by: in claude mcp add and in the mcp__<name>__* tool allowance."
+        @tier "domain"
+      origin : string = ""
+        @label "Address"
+        @description "Where this app is served, for a composer that knows it when it is written; ORIGIN_KNOWN names it at run time and wins."
+        @tier "infra"
+      mcpPath : string = "/api/hooks/mcp"
+        @label "MCP path"
+        @description "The path of this app's MCP endpoint, after its origin."
+        @tier "infra"
+      startText : string = (i18n/t "startText")
+        @label "What the agent is told when started"
+        @description "The first message of the started agent. It must hold no double quote, backtick, dollar sign or backslash: the command line would break, so the panel refuses it."
+        @tier "domain"
+      presence : boolean = true
+        @label "Show whether the agent is connected"
+        @description "On: ask PRESENCE_ASKED on INIT and every 10 seconds and draw a status line. Off: no status line and no polling, for a composer with no presence source; the panel shows the commands only."
+        @tier "policy"
+      introText : string = (i18n/t "introText")
+        @label "Introduction"
+        @description "The line above the command: what connecting does."
+        @tier "presentation"
+      keptText : string = (i18n/t "keptText")
+        @label "Gone note"
+        @description "The line shown when the agent stopped answering."
+        @tier "presentation"
+      nextText : string = (i18n/t "nextText")
+        @label "What happens next"
+        @description "The muted line under the first command."
+        @tier "presentation"
+      notConnectedText : string = (i18n/t "notConnectedText")
+        @label "Not connected status"
+        @description "The status word when no agent was ever heard."
+        @tier "presentation"
+      goneText : string = (i18n/t "goneText")
+        @label "Gone status"
+        @description "The status when the agent stopped answering; {who} is the person's name, {since} the time it was last heard."
+        @tier "presentation"
+      waitingText : string = (i18n/t "waitingText")
+        @label "Waiting status"
+        @description "The status when the agent waits for work; {who} is the person's name."
+        @tier "presentation"
+      workingText : string = (i18n/t "workingText")
+        @label "Working status"
+        @description "The status when the agent works on a request; {who} is the person's name."
+        @tier "presentation"
+      loadingText : string = (i18n/t "loadingText")
+        @label "Loading line"
+        @description "Shown before the first answer, and while the origin is not known."
+        @tier "presentation"
+      connectedBeforeLabel : string = (i18n/t "connectedBeforeLabel")
+        @label "Connected before button"
+        @description "The quiet button that switches the first command to the short start command."
+        @tier "presentation"
+      setUpAgainLabel : string = (i18n/t "setUpAgainLabel")
+        @label "Set it up again button"
+        @description "The quiet button that switches the start command to the first command."
+        @tier "presentation"
+      badCommandText : string = (i18n/t "badCommandText")
+        @label "Refused command text"
+        @description "The error shown instead of a command that would break the command line."
+        @tier "presentation"
+    }
+  }
+
+  page "/connect-agent" as McpConnectStart -> McpConnectPanel
+}

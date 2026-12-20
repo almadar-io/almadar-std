@@ -353,6 +353,124 @@
           }
         }
       ]
+    },
+    {
+      "id": "a run whose start was lost is given up and the runner is free",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_ABANDON",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 0,
+            "cancelRequested": true
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLI_FAILED",
+                "payload": {
+                  "stage": "s1",
+                  "code": "cli_abandoned"
+                }
+              }
+            ],
+            "entity": {
+              "stage": "",
+              "cancelRequested": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "giving up a run that has a child kills it",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_ABANDON",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "stage": "s1",
+            "pid": 4242
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CLI_FAILED",
+                "payload": {
+                  "code": "cli_abandoned"
+                }
+              }
+            ],
+            "entity": {
+              "pid": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: giving up with nothing running answers nothing",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_ABANDON",
+          "from": "idle",
+          "payload": {},
+          "entity": {
+            "stage": ""
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "CLI_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a child that starts after its run was given up is killed",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_SPAWNED",
+          "from": "idle",
+          "payload": {
+            "pid": 4242,
+            "stdout": 5,
+            "stderr": 6,
+            "key": "spawn"
+          },
+          "entity": {
+            "stage": ""
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "os/kill",
+                "key": "kill-late",
+                "optionsAt": 2
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

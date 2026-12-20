@@ -1,6 +1,6 @@
 app std-cli [
   version: "1.0.0",
-  description: "std-cli — runs one command-line program as a child process through os/spawn, os/read and os/wait. CLI_RUN carries the arguments and a stage name the caller uses to tell its runs apart; the atom pipes stdout and stderr, reads both to the end, waits for the exit and answers CLI_DONE with the stage, the exit code (-1 when a signal ended it), the signal and both streams as text. What a non-zero exit means is the caller's to decide. CLI_FAILED answers a run that could not be made: the child did not start (cli_spawn_failed), a read, close or wait failed (cli_host_failed), or another run is in flight (cli_busy); a cancel with nothing running answers cli_idle. CLI_CANCEL sends TERM to the running child; a cancel that arrives before the child has started is applied as soon as it starts. The command knob names the executable, matched exactly against the exec grant the composing program declares; the child runs with exactly the environment the run's env or else the env knob names, with the passEnv knob's host variables added (read with os/getenv; the explicit env wins on a clash), in the cwd knob's directory (the host's working directory when it is empty). The priority knob sets the child's CPU scheduling priority (normal, or low to run it below the program). A run may feed the child stdin bytes, which are written whole and closed before the output is read. With the binaryOutput knob on, stdout is answered as bytes only. With the stdio knob set to inherit the child runs on this process's terminal instead: nothing is piped or read, the atom waits for the exit and CLI_DONE carries the exit code with empty streams. When a run ends (answered or failed) every field of its row returns to its default, so a row std-cli-keyed made for one key is dropped once its run is over (EXEC-STEP-1b)."
+  description: "std-cli — runs one command-line program as a child process through os/spawn, os/read and os/wait. CLI_RUN carries the arguments and a stage name the caller uses to tell its runs apart; the atom pipes stdout and stderr, reads both to the end, waits for the exit and answers CLI_DONE with the stage, the exit code (-1 when a signal ended it), the signal and both streams as text. What a non-zero exit means is the caller's to decide. CLI_FAILED answers a run that could not be made: the child did not start (cli_spawn_failed), a read, close or wait failed (cli_host_failed), another run is in flight (cli_busy), or the caller gave the run up with CLI_ABANDON (cli_abandoned); a cancel with nothing running answers cli_idle. CLI_CANCEL sends TERM to the running child; a cancel that arrives before the child has started is applied as soon as it starts. The command knob names the executable, matched exactly against the exec grant the composing program declares; the child runs with exactly the environment the run's env or else the env knob names, with the passEnv knob's host variables added (read with os/getenv; the explicit env wins on a clash), in the cwd knob's directory (the host's working directory when it is empty). The priority knob sets the child's CPU scheduling priority (normal, or low to run it below the program). A run may feed the child stdin bytes, which are written whole and closed before the output is read. With the binaryOutput knob on, stdout is answered as bytes only. With the stdio knob set to inherit the child runs on this process's terminal instead: nothing is piped or read, the atom waits for the exit and CLI_DONE carries the exit code with empty streams. When a run ends (answered or failed) every field of its row returns to its default, so a row std-cli-keyed made for one key is dropped once its run is over (EXEC-STEP-1b)."
 ]
 uses Spec from "almadar-std/cli"
 type AnchoredEnv = { anchor : { env : string! }! }
@@ -39,6 +39,10 @@ orbital CliOrbital {
         (set @entity.stage "")
       CLI_CANCEL -> idle
         (emit CLI_FAILED { stage: "" error: "nothing is running" code: "cli_idle" })
+      CLI_ABANDON -> idle
+      CLI_SPAWNED -> idle
+        (os/kill @payload.pid "KILL" { key: "kill-late" emit: { failure: CLI_LATE } })
+      CLI_LATE -> idle
       CLI_RUN -> running
         (set @entity.stage @payload.stage)
         (set @entity.pid 0)
@@ -110,6 +114,30 @@ orbital CliOrbital {
         (os/kill @entity.pid "TERM" { key: "kill" emit: { failure: CLI_HOST_FAILED } })
       CLI_CANCEL -> running when (= @entity.pid 0)
         (set @entity.cancelRequested true)
+      CLI_LATE -> running
+      CLI_ABANDON -> idle
+        (when (> @entity.pid 0) (os/kill @entity.pid "KILL" { key: "kill-late" emit: { failure: CLI_LATE } }))
+        (emit CLI_FAILED { stage: @entity.stage error: "the run stopped answering and was given up" code: "cli_abandoned" })
+        (set @entity.stage "")
+        (set @entity.pid 0)
+        (set @entity.outFd 0)
+        (set @entity.errFd 0)
+        (set @entity.inFd 0)
+        (set @entity.outDone false)
+        (set @entity.errDone false)
+        (set @entity.out (bytes/from-string ""))
+        (set @entity.err (bytes/from-string ""))
+        (set @entity.outLine (bytes/from-string ""))
+        (set @entity.errLine (bytes/from-string ""))
+        (set @entity.exitCode 0)
+        (set @entity.cancelRequested false)
+        (set @entity.hasStdin false)
+        (set @entity.stdin (bytes/from-string ""))
+        (set @entity.argv [])
+        (set @entity.baseEnv {})
+        (set @entity.passed {})
+        (set @entity.cmdCursor 0)
+        (set @entity.envCursor 0)
       CLI_SPAWNED -> running when (and (= @config.stdio "pipe") (not @entity.cancelRequested) (not @entity.hasStdin) (!= @payload.stdout null) (!= @payload.stderr null))
         (set @entity.pid @payload.pid)
         (set @entity.outFd @payload.stdout)
@@ -435,6 +463,15 @@ orbital CliOrbital {
       }
         @description "Stop the running child with TERM; its exit is still answered with CLI_DONE."
         @synonyms "cancel, kill, stop"
+      CLI_ABANDON -> input {
+      }
+        @description "Give up a run that answers nothing any more, also after CLI_CANCEL (its start or one of its reads was lost): kills the child when there is one, answers CLI_FAILED with code cli_abandoned and is ready for the next run. With nothing running it does nothing."
+        @synonyms "give up, force stop, lost child, stuck run"
+      CLI_LATE {
+        error : string
+      }
+        @description "Internal: a child of an abandoned run was gone before it was killed."
+        @tier "internal"
       CLI_SPAWNED {
         pid : number!
         stdin : number?

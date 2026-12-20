@@ -1,12 +1,17 @@
 app std-orb-lookup [
   version: "1.0.0",
   fs: { cwd: "**": [read, meta], "/**": [read], "~/.orb/**": [read] },
-  description: "std-orb-lookup — the language's read-only lookups, one owner for every asker (std-orb-mcp's tools, std-agent-orb-tools for an assistant). ORB_LOOKUP { key, tool, args, cwd } (an empty or absent cwd is the working directory, read with os/cwd) answers ORB_LOOKUP_FOUND { key, result } or ORB_LOOKUP_FAILED { key, error } under the key it carried; one lookup runs at a time and one asked while another runs is refused. Tools: validate (the program text in `source`, or the file at `path`, read with program/read and checked by program/validate with `final`; nothing is written), describe_behavior (behavior/describe of `spec`, the part before `.traits.`), read_behavior ({ path, source } through behavior/source file: true), behaviors (with `scopes`: those registry folders cataloged by behavior/catalog with `exposure`; without: every installed package from behavior/packages cataloged one package at a time, answering { behaviors, skipped: [{ package, error }] }, a package whose behaviors do not lower reported and skipped; an empty store is an error), operators and patterns (the installed table, node_modules/@almadar/std/canonical-operators.json or node_modules/@almadar/core/dist/patterns/patterns-registry.json under the working directory, else under ~/.orb/; with `name` that entry as { name, entry }, else every entry's name, category and description, filtered by `category`), reference (std-orb-reference's answer for `topic`, as structured JSON). Any other tool is refused by name. Headless."
+  description: "std-orb-lookup — the language's read-only lookups, one owner for every asker (std-orb-mcp's tools, std-agent-orb-tools for an assistant). ORB_LOOKUP { key, tool, args, cwd } (an empty or absent cwd is the working directory, read with os/cwd) answers ORB_LOOKUP_FOUND { key, result } or ORB_LOOKUP_FAILED { key, error } under the key it carried; one lookup runs at a time and one asked while another runs is refused. Tools: validate (the program text in `source`, or the file at `path`, read with program/read and checked by program/validate with `final`; nothing is written), describe_behavior (behavior/describe of `spec`, the part before `.traits.`), read_behavior ({ path, source } through behavior/source file: true), behaviors (with `scopes`: those registry folders cataloged by behavior/catalog with `exposure`; without: every installed package from behavior/packages cataloged one package at a time, answering { behaviors, skipped: [{ package, error }] }, a package whose behaviors do not lower reported and skipped; an empty store is an error), operators and patterns (the installed table, node_modules/@almadar/std/canonical-operators.json or node_modules/@almadar/core/dist/patterns/patterns-registry.json under the working directory, else under ~/.orb/; with `name` that entry as { name, entry }, else every entry's name, category and description, filtered by `category`), reference (std-orb-reference's answer for `topic`, as structured JSON), where (std-orb-uses's source map for `file`, kept to the rows of `trait` (and `orbital` when given): with `state` and `event` the transition rows with that from and event, else the trait's own row; answered as { matches, exact, note? }, exact false when the trait is found but that transition is not and its own row is answered instead; a trait the file does not hold answers { matches: [], note: 'no trait <T> in <file>' }, not a failure; an engine failure is ORB_LOOKUP_FAILED). Any other tool is refused by name. Headless."
 ]
 uses Reference from "std/behaviors/std-orb-reference"
+uses Uses from "std/behaviors/std-orb-uses"
 
 type LookupJson = string | number | boolean | [LookupJson?] | Map string LookupJson?
-type LookupArgs = { path : string?, source : string?, final : boolean?, name : string?, category : string?, scopes : [string]?, exposure : [string]?, spec : string?, topic : string? }
+type LookupArgs = { path : string?, source : string?, final : boolean?, name : string?, category : string?, scopes : [string]?, exposure : [string]?, spec : string?, topic : string?, file : string?, orbital : string?, trait : string?, state : string?, event : string? }
+type LookupSite = { path : string!, line : number!, endLine : number! }
+type LookupPlace = { orbital : string!, trait : string!, from : string!, event : string!, path : string!, line : number!, endLine : number!, composedAt : LookupSite? }
+type LookupPlaces = [LookupPlace]
+type LookupWhere = { matches : [LookupPlace]!, exact : boolean?, note : string? }
 type LookupPackage = { root : string!, prefix : string!, vectors : string? }
 type LookupTableEntry = { category : string?, description : string? }
 type LookupTableFile = { operators : Map string LookupTableEntry, patterns : Map string LookupTableEntry }
@@ -29,6 +34,12 @@ orbital OrbLookupOrbital {
   trait LookupReference = Reference.traits.ReferenceEngine {
     listens {
       OrbLookup.LOOKUP_REFERENCE_START -> REFERENCE_START
+    }
+  }
+
+  trait LookupUses = Uses.traits.UsesEngine {
+    listens {
+      OrbLookup.LOOKUP_USES_START -> USES_START
     }
   }
 
@@ -60,7 +71,7 @@ orbital OrbLookupOrbital {
       ORB_LOOKUP -> working
         (emit ORB_LOOKUP_FAILED { key: ?key, error: "another lookup is running" })
 
-      LOOKUP_RUN -> ready when (not (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference"] @entity.tool))
+      LOOKUP_RUN -> ready when (not (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference", "where"] @entity.tool))
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (str/concat "no lookup named `" @entity.tool "`") })
 
       LOOKUP_RUN -> working when (and (= @entity.tool "validate") (!= @entity.args.source null))
@@ -117,6 +128,21 @@ orbital OrbLookupOrbital {
       LookupReferenceAnswered -> ready when (or (!= ?status 200) (= (json/parse ?body LookupJson) null))
         (emit ORB_LOOKUP_FAILED { key: @entity.key, error: ?body })
 
+      LOOKUP_RUN -> ready when (and (= @entity.tool "where") (or (= (default @entity.args.file "") "") (= (default @entity.args.trait "") "")))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: "where needs a file and a trait" })
+      LOOKUP_RUN -> working when (and (= @entity.tool "where") (!= (default @entity.args.file "") "") (!= (default @entity.args.trait "") ""))
+        (emit LOOKUP_USES_START { file: (default @entity.args.file ""), cwd: @entity.cwd, located: true })
+      LookupUsesAnswered -> ready when (or (!= ?status 200) (= (json/parse ?body LookupPlaces) null))
+        (emit ORB_LOOKUP_FAILED { key: @entity.key, error: (if (!= (default ?stderr "") "") ?stderr (str/concat "the places of " (default @entity.args.file "") " could not be read")) })
+      LookupUsesAnswered -> ready when (and (= ?status 200) (!= (json/parse ?body LookupPlaces) null))
+        (emit ORB_LOOKUP_FOUND { key: @entity.key, result: (let ((none : [LookupPlace] []) (hits : [LookupPlace] (array/filter (default (json/parse ?body LookupPlaces) []) (fn x (and (= @x.trait (default @entity.args.trait "")) (or (= (default @entity.args.orbital "") "") (= @x.orbital (default @entity.args.orbital ""))))))))
+          (let ((own : [LookupPlace] (array/filter @hits (fn x (= @x.event "")))) (exact : [LookupPlace] (if (and (!= (default @entity.args.state "") "") (!= (default @entity.args.event "") "")) (array/filter @hits (fn x (and (= @x.event (default @entity.args.event "")) (= @x.from (default @entity.args.state ""))))) @none)))
+            (let ((answer : LookupWhere (if (= (array/len @hits) 0) { matches: @none, note: (str/concat "no trait " (default @entity.args.trait "") " in " (default @entity.args.file "")) }
+              (if (> (array/len @exact) 0) { matches: @exact, exact: true }
+                (if (and (!= (default @entity.args.state "") "") (!= (default @entity.args.event "") "")) { matches: @own, exact: false, note: (str/concat "no transition " (default @entity.args.event "") " from " (default @entity.args.state "") " in trait " (default @entity.args.trait "") "; the trait's own row is answered") }
+                  { matches: @own, exact: true })))))
+              (as @answer LookupJson)))) })
+
       LOOKUP_RUN -> working when (= @entity.tool "operators")
         (set @entity.file "node_modules/@almadar/std/canonical-operators.json")
         (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/canonical-operators.json" } { key: "lookup-table" emit: { success: LOOKUP_TABLE, failure: LOOKUP_TABLE_FAILED } })
@@ -166,6 +192,13 @@ orbital OrbLookupOrbital {
       }
         @description "Ask std-orb-reference for the topic."
         @tier "internal"
+      LOOKUP_USES_START -> external {
+        file : string!
+        cwd : string!
+        located : boolean!
+      }
+        @description "Ask std-orb-uses to resolve the file and answer where each trait and transition is written."
+        @tier "internal"
       LOOKUP_RUN -> internal {
       }
         @description "Internal: run the lookup in flight."
@@ -184,15 +217,19 @@ orbital OrbLookupOrbital {
     listens {
       ORB_LOOKUP -> input {
         key : string! @description "The asker's key; the answer carries it."
-        tool : string! @description "validate, describe_behavior, read_behavior, behaviors, operators, patterns or reference."
+        tool : string! @description "validate, describe_behavior, read_behavior, behaviors, operators, patterns, reference or where."
         args : LookupArgs? @description "The tool's arguments."
         cwd : string? @description "The working directory, for reference."
       }
-        @description "Look something up in the language: check a program, describe or read a behavior, list the installed behaviors, operators or patterns, or read the reference."
+        @description "Look something up in the language: check a program, describe or read a behavior, list the installed behaviors, operators or patterns, read the reference, or find where a trait (or one of its transitions) is written in a program file."
         @synonyms "lookup, language lookup, orb tool"
       LookupReference.REFERENCE_ANSWERED -> LookupReferenceAnswered
       LookupReferenceAnswered { status : number!  body : string! }
         @description "Internal: std-orb-reference's answer."
+        @tier "internal"
+      LookupUses.USES_ANSWERED -> LookupUsesAnswered
+      LookupUsesAnswered { status : number!  body : string!  stderr : string }
+        @description "Internal: std-orb-uses's answer to a where lookup."
         @tier "internal"
       LOOKUP_CWD { path : string! }
         @tier "internal"
@@ -219,5 +256,5 @@ orbital OrbLookupOrbital {
     }
   }
 
-  page boot as OrbLookupPage -> OrbLookup, LookupReference
+  page boot as OrbLookupPage -> OrbLookup, LookupReference, LookupUses
 }

@@ -14,7 +14,10 @@ type RtBoneName = { src : string!, dst : string!, optional : boolean? }
 type RtWant = { src : string!, dst : string!, optional : boolean! }
 type RtSide = { srcSuffix : string!, dstPrefix : string! }
 type RtClip = { from : string!, to : string! }
-type RtSpread = { bone : string!, degrees : number! }
+type RtAlign = { bone : string!, child : string! }
+type RtFollow = { bone : string!, from : string! }
+type RtClamp = { bone : string!, maxPitch : number!, bias : number! }
+type RtHang = { bone : string!, prop : number!, offset : [number]! }
 type RtJoin = { name : string!, parts : [string]! }
 type RtPair = { name : string!, src : number!, dst : number! }
 type RtBone = { name : string!, src : number!, dst : number!, srcChain : [number]!, anchor : number!, tail : [[number]]! }
@@ -51,6 +54,13 @@ orbital RetargetOrbital {
     refSrc : number = -1
     refDst : number = -1
     heights : [number] = [1, 1]
+    alignNodes : [[number]] = []
+    alignPos : [[number]] = []
+    alignQ : [[number]] = []
+    alignByBone : [[number]] = []
+    clampJobs : [number] = []
+    clampOf : [RtClamp] = []
+    clampD : [[number]] = []
     neededNodes : [number] = []
     plan : [RtPlan] = []
     decoded : [GltfValues] = []
@@ -97,9 +107,21 @@ orbital RetargetOrbital {
         @label "Clips"
         @description "The source clips to copy, with the name each gets in the output."
         @tier "domain"
-      spread : [RtSpread] = []
-        @label "Arm spread"
-        @description "Per target bone (name without namePrefix), an extra turn in degrees about the character's forward axis, taken in the bone's rest frame and applied to every key: opens a wide-bodied character's arms so clips made on a slim rig do not sink the hands into the body. The sign picks the side."
+      align : [RtAlign] = []
+        @label "Rest alignment"
+        @description "Per target bone (name without namePrefix) and its child bone, a world rotation A that turns the target rest direction of the bone (its joint to its child joint) onto the source rest direction, so Rt(t) = Rs(t) * Rs_rest^-1 * A * Rt_rest: a library clip authored on a T-pose rig drives a character rigged in an A-pose without sinking or crossing the arms. Empty keeps the plain retarget."
+        @tier "domain"
+      alignFollow : [RtFollow] = []
+        @label "Rest alignment follow"
+        @description "Per target bone (name without namePrefix) with no child of its own (a hand), the align entry whose rotation A it takes, named by that entry bone."
+        @tier "domain"
+      clamp : [RtClamp] = []
+        @label "Pitch clamp"
+        @description "Per target bone (name without namePrefix, a neck or head): bias, in radians, is a backward turn about the world x axis added to the source motion, then the forward pitch about that axis is capped at maxPitch radians. A bias of 0 only caps. Empty keeps the plain retarget."
+        @tier "domain"
+      hang : [RtHang] = []
+        @label "Hanging prop"
+        @description "Per target bone (name without namePrefix, a hand) a prop that keeps the bone position but not its rotation, upright like a lantern on its bail: every clip gets a rotation and a translation channel on the prop node, whose index is the file node count plus prop (std-gltf-write appends the attach nodes there in order). offset is the prop world offset from the bone, in the rig units; the rig carries no node scale."
         @tier "domain"
       joins : [RtJoin] = [{ name: "jump", parts: ["jump_start", "jump_land"] }]
         @label "Joins"
@@ -140,7 +162,7 @@ orbital RetargetOrbital {
         (set @entity.refSrc (array/findIndex @entity.srcNodes (fn n (= (default @n.name "") @config.heightBone))))
         (set @entity.hipsBone (array/findIndex @entity.bones (fn b (= @b.src (array/findIndex @entity.srcNodes (fn n (= (default @n.name "") @config.hipsBone)))))))
         (set @entity.refBone (array/findIndex @entity.bones (fn b (= @b.src (array/findIndex @entity.srcNodes (fn n (= (default @n.name "") @config.heightBone)))))))
-        (set @entity.err (if (< @entity.hipsBone 0) "the hips bone is not in the bone map" (if (< @entity.refBone 0) "the height bone is not in the bone map" "")))
+        (set @entity.err (if (< @entity.hipsBone 0) "the hips bone is not in the bone map" (if (< @entity.refBone 0) "the height bone is not in the bone map" (if (array/some (array/concat (array/flatten (array/map @config.align (fn a (list @a.bone @a.child)))) (array/flatten (array/map @config.alignFollow (fn f (list @f.bone @f.from)))) (array/map @config.clamp (fn c @c.bone)) (array/map @config.hang (fn h @h.bone))) (fn n (< (array/findIndex @entity.bones (fn b (= @b.name (str/concat @config.namePrefix @n)))) 0))) "a bone named by align, alignFollow, clamp or hang is not in the bone map" ""))))
         (set @entity.hipsDst (default (object/get (default (array/nth @entity.bones @entity.hipsBone) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }) "dst") 0))
         (set @entity.refDst (default (object/get (default (array/nth @entity.bones @entity.refBone) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }) "dst") 0))
         (emit RT_PREP2 { })
@@ -173,7 +195,8 @@ orbital RetargetOrbital {
         (set @entity.srcRestW (array/slice @entity.products 0 (array/len @entity.srcNodes)))
         (set @entity.tgtRestW (array/slice @entity.products (array/len @entity.srcNodes) (+ (array/len @entity.srcNodes) (array/len @entity.tgtNodes))))
         (set @entity.chains (array/append (array/map @entity.jobs (fn j (let ((b (default (array/nth @entity.bones @j.bone) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }))) (array/map @b.srcChain (fn n (let ((rows (default (array/nth @entity.tableRows (+ (* @j.clip (array/len @entity.srcNodes)) @n)) []))) (if (= (array/len @rows) 0) (default (array/nth @entity.srcLocal @n) (list 0 0 0 1)) (default (array/nth @rows @j.k) (list 0 0 0 1))))))))) (list (let ((q (let ((p (default (array/nth @entity.tgtParent @entity.hipsDst) -1))) (if (< @p 0) (list 0 0 0 1) (default (array/nth @entity.tgtRestW @p) (list 0 0 0 1)))))) (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1))) (let ((p (default (array/nth @entity.srcParent @entity.hipsSrc) -1))) (if (< @p 0) (list 0 0 0 1) (default (array/nth @entity.srcRestW @p) (list 0 0 0 1)))))))
-        (set @entity.rotJobs (array/flatten (array/map (list (list 0 @entity.hipsSrc) (list 0 @entity.refSrc) (list 1 @entity.hipsDst) (list 1 @entity.refDst)) (fn d (let ((side (default (array/nth @d 0) 0)) (node (default (array/nth @d 1) 0))) (let ((nodes (if (= @side 0) @entity.srcNodes @entity.tgtNodes)) (parent (if (= @side 0) @entity.srcParent @entity.tgtParent)) (restW (if (= @side 0) @entity.srcRestW @entity.tgtRestW)) (chain (default (array/nth (if (= @side 0) @entity.srcChain @entity.tgtChain) @node) []))) (array/map @chain (fn c (let ((p (default (array/nth @parent @c) -1))) { q: (if (< @p 0) (list 0 0 0 1) (default (array/nth @restW @p) (list 0 0 0 1))), v: (default (object/get (default (array/nth @nodes @c) { name: "" }) "translation") (list 0 0 0)) })))))))))
+        (set @entity.alignNodes (array/reduce (array/map @config.align (fn a (let ((bi (default (array/nth @entity.bones (array/findIndex @entity.bones (fn b (= @b.name (str/concat @config.namePrefix @a.bone))))) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] })) (ci (default (array/nth @entity.bones (array/findIndex @entity.bones (fn b (= @b.name (str/concat @config.namePrefix @a.child))))) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }))) (list (list 0 @bi.src) (list 0 @ci.src) (list 1 @bi.dst) (list 1 @ci.dst))))) [] (fn acc x (array/concat @acc @x))))
+        (set @entity.rotJobs (array/flatten (array/map (array/concat (list (list 0 @entity.hipsSrc) (list 0 @entity.refSrc) (list 1 @entity.hipsDst) (list 1 @entity.refDst)) @entity.alignNodes) (fn d (let ((side (default (array/nth @d 0) 0)) (node (default (array/nth @d 1) 0))) (let ((nodes (if (= @side 0) @entity.srcNodes @entity.tgtNodes)) (parent (if (= @side 0) @entity.srcParent @entity.tgtParent)) (restW (if (= @side 0) @entity.srcRestW @entity.tgtRestW)) (chain (default (array/nth (if (= @side 0) @entity.srcChain @entity.tgtChain) @node) []))) (array/map @chain (fn c (let ((p (default (array/nth @parent @c) -1))) { q: (if (< @p 0) (list 0 0 0 1) (default (array/nth @restW @p) (list 0 0 0 1))), v: (default (object/get (default (array/nth @nodes @c) { name: "" }) "translation") (list 0 0 0)) })))))))))
         (set @entity.phase 2)
         (emit RT_MUL { })
 
@@ -183,14 +206,41 @@ orbital RetargetOrbital {
         (let ((l1 (array/len (default (array/nth @entity.srcChain @entity.hipsSrc) []))) (l2 (array/len (default (array/nth @entity.srcChain @entity.refSrc) []))) (l3 (array/len (default (array/nth @entity.tgtChain @entity.hipsDst) []))) (l4 (array/len (default (array/nth @entity.tgtChain @entity.refDst) []))))
           (set @entity.heights (list (- (array/sum (array/map (array/slice @entity.rotated 0 @l1) (fn r (default (array/nth @r 1) 0)))) (array/sum (array/map (array/slice @entity.rotated @l1 (+ @l1 @l2)) (fn r (default (array/nth @r 1) 0))))) (- (array/sum (array/map (array/slice @entity.rotated (+ @l1 @l2) (+ @l1 @l2 @l3)) (fn r (default (array/nth @r 1) 0)))) (array/sum (array/map (array/slice @entity.rotated (+ @l1 @l2 @l3) (+ @l1 @l2 @l3 @l4)) (fn r (default (array/nth @r 1) 0))))))))
         (set @entity.hipsScale (if (> (default (array/nth @entity.heights 0) 0) 0) (default (/ (default (array/nth @entity.heights 1) 1) (default (array/nth @entity.heights 0) 1)) 1) 1))
-        (set @entity.chains (array/map (array/range 0 (array/len @entity.jobs)) (fn i (let ((b (default (array/nth @entity.bones (default (object/get (default (array/nth @entity.jobs @i) { clip: 0, bone: 0, k: 0 }) "bone") 0)) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }))) (list (default (array/nth @entity.rs @i) (list 0 0 0 1)) (let ((q (default (array/nth @entity.srcRestW @b.src) (list 0 0 0 1)))) (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1))) (default (array/nth @entity.tgtRestW @b.dst) (list 0 0 0 1)))))))
+        (set @entity.alignPos (array/map (array/range 0 (array/len @entity.alignNodes)) (fn j (let ((allN (array/concat (list (list 0 @entity.hipsSrc) (list 0 @entity.refSrc) (list 1 @entity.hipsDst) (list 1 @entity.refDst)) @entity.alignNodes))) (let ((lens (array/map @allN (fn d (array/len (default (array/nth (if (= (default (array/nth @d 0) 0) 0) @entity.srcChain @entity.tgtChain) (default (array/nth @d 1) 0)) [])))))) (let ((st (array/sum (array/slice @lens 0 (+ 4 @j)))) (n (default (array/nth @lens (+ 4 @j)) 0))) (let ((sl (array/slice @entity.rotated @st (+ @st @n)))) (list (array/sum (array/map @sl (fn r (default (array/nth @r 0) 0)))) (array/sum (array/map @sl (fn r (default (array/nth @r 1) 0)))) (array/sum (array/map @sl (fn r (default (array/nth @r 2) 0))))))))))))
+        (set @entity.alignQ (array/map (array/range 0 (array/len @config.align)) (fn e (let ((a (array/map (array/zip (default (array/nth @entity.alignPos (+ (* 4 @e) 3)) (list 0 0 0)) (default (array/nth @entity.alignPos (+ (* 4 @e) 2)) (list 0 0 0))) (fn p (- (default (array/nth @p 0) 0) (default (array/nth @p 1) 0))))) (b (array/map (array/zip (default (array/nth @entity.alignPos (+ (* 4 @e) 1)) (list 0 0 0)) (default (array/nth @entity.alignPos (* 4 @e)) (list 0 0 0))) (fn p (- (default (array/nth @p 0) 0) (default (array/nth @p 1) 0)))))) (let ((an (array/map @a (fn x (default (/ @x (let ((m (default (math/sqrt (array/sum (array/map @a (fn y (* @y @y))))) 1))) (if (> @m 0) @m 1))) 0)))) (bn (array/map @b (fn x (default (/ @x (let ((m (default (math/sqrt (array/sum (array/map @b (fn y (* @y @y))))) 1))) (if (> @m 0) @m 1))) 0))))) (let ((ax (default (array/nth @an 0) 0)) (ay (default (array/nth @an 1) 0)) (az (default (array/nth @an 2) 0)) (bx (default (array/nth @bn 0) 0)) (by (default (array/nth @bn 1) 0)) (bz (default (array/nth @bn 2) 0))) (let ((qx (- (* @ay @bz) (* @az @by))) (qy (- (* @az @bx) (* @ax @bz))) (qz (- (* @ax @by) (* @ay @bx))) (qw (+ 1 (* @ax @bx) (* @ay @by) (* @az @bz)))) (let ((l (default (math/sqrt (+ (* @qx @qx) (* @qy @qy) (* @qz @qz) (* @qw @qw))) 1))) (let ((d (if (> @l 0) @l 1))) (list (default (/ @qx @d) 0) (default (/ @qy @d) 0) (default (/ @qz @d) 0) (default (/ @qw @d) 1)))))))))))
+        (set @entity.alignByBone (array/map @entity.bones (fn b (let ((ei (array/findIndex @config.align (fn a (= (str/concat @config.namePrefix @a.bone) @b.name)))) (fi (array/findIndex @config.alignFollow (fn f (= (str/concat @config.namePrefix @f.bone) @b.name))))) (if (>= @ei 0) (default (array/nth @entity.alignQ @ei) (list 0 0 0 1)) (if (>= @fi 0) (let ((fr (default (array/nth @config.alignFollow @fi) { bone: "", from: "" }))) (default (array/nth @entity.alignQ (math/max 0 (array/findIndex @config.align (fn a (= @a.bone @fr.from))))) (list 0 0 0 1))) (list 0 0 0 1)))))))
+        (set @entity.chains (array/map (array/range 0 (array/len @entity.jobs)) (fn i (let ((b (default (array/nth @entity.bones (default (object/get (default (array/nth @entity.jobs @i) { clip: 0, bone: 0, k: 0 }) "bone") 0)) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }))) (array/concat (list (default (array/nth @entity.rs @i) (list 0 0 0 1)) (let ((q (default (array/nth @entity.srcRestW @b.src) (list 0 0 0 1)))) (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1)))) (if (> (array/len @config.align) 0) (list (default (array/nth @entity.alignByBone (default (object/get (default (array/nth @entity.jobs @i) { clip: 0, bone: 0, k: 0 }) "bone") 0)) (list 0 0 0 1))) []) (list (default (array/nth @entity.tgtRestW @b.dst) (list 0 0 0 1))))))))
+        (set @entity.clampJobs (array/filter (array/range 0 (array/len @entity.jobs)) (fn i (array/some @config.clamp (fn c (= (str/concat @config.namePrefix @c.bone) (default (object/get (default (array/nth @entity.bones (default (object/get (default (array/nth @entity.jobs @i) { clip: 0, bone: 0, k: 0 }) "bone") 0)) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }) "name") "")))))))
+        (set @entity.clampOf (array/map @entity.clampJobs (fn i (default (array/find @config.clamp (fn c (= (str/concat @config.namePrefix @c.bone) (default (object/get (default (array/nth @entity.bones (default (object/get (default (array/nth @entity.jobs @i) { clip: 0, bone: 0, k: 0 }) "bone") 0)) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }) "name") "")))) { bone: "", maxPitch: 0, bias: 0 }))))
+        (set @entity.chains (array/concat @entity.chains (array/map @entity.clampJobs (fn i (array/slice (default (array/nth @entity.chains @i) []) 0 2)))))
         (set @entity.rotJobs (array/flatten (array/map @entity.hipsTracks (fn t (array/map (array/range 0 (array/len @t.times)) (fn i { q: @entity.frameQ, v: (array/map (array/zip (array/slice @t.values (* 3 @i) (+ (* 3 @i) 3)) (default (object/get (default (array/nth @entity.srcNodes @entity.hipsSrc) { name: "" }) "translation") (list 0 0 0))) (fn p (- (default (array/nth @p 0) 0) (default (array/nth @p 1) 0)))) }))))))
         (set @entity.phase 3)
         (emit RT_MUL { })
 
-      RT_MULTIPLIED -> idle when (= @entity.phase 3)
-        (set @entity.rt @entity.products)
+      RT_MULTIPLIED -> idle when (and (= @entity.phase 3) (= (array/len @config.clamp) 0))
         (set @entity.hipsDelta @entity.rotated)
+        (emit RT_CLAMPED { })
+
+      RT_MULTIPLIED -> idle when (and (= @entity.phase 3) (> (array/len @config.clamp) 0))
+        (set @entity.hipsDelta @entity.rotated)
+        (set @entity.rt (array/slice @entity.products 0 (array/len @entity.jobs)))
+        (set @entity.clampD (array/slice @entity.products (array/len @entity.jobs) (array/len @entity.products)))
+        (set @entity.chains (array/map (array/range 0 (array/len @entity.clampJobs)) (fn j (list (list (math/sin (/ (- 0 (default (object/get (default (array/nth @entity.clampOf @j) { bone: "", maxPitch: 0, bias: 0 }) "bias") 0)) 2)) 0 0 (math/cos (/ (- 0 (default (object/get (default (array/nth @entity.clampOf @j) { bone: "", maxPitch: 0, bias: 0 }) "bias") 0)) 2))) (default (array/nth @entity.clampD @j) (list 0 0 0 1))))))
+        (set @entity.rotJobs [])
+        (set @entity.phase 6)
+        (emit RT_MUL { })
+
+      RT_MULTIPLIED -> idle when (= @entity.phase 6)
+        (set @entity.chains (array/map (array/range 0 (array/len @entity.clampJobs)) (fn j (let ((co (default (array/nth @entity.clampOf @j) { bone: "", maxPitch: 0, bias: 0 })) (q (default (array/nth @entity.products @j) (list 0 0 0 1)))) (let ((th (* 2 (default (math/atan2 (default (array/nth @q 0) 0) (default (array/nth @q 3) 1)) 0)))) (let ((wrapped (default (math/atan2 (math/sin @th) (math/cos @th)) 0))) (list (if (> @wrapped @co.maxPitch) (list (math/sin (/ (- @co.maxPitch @wrapped) 2)) 0 0 (math/cos (/ (- @co.maxPitch @wrapped) 2))) (list 0 0 0 1)) (list (math/sin (/ (- 0 @co.bias) 2)) 0 0 (math/cos (/ (- 0 @co.bias) 2))) (default (array/nth @entity.rt (default (array/nth @entity.clampJobs @j) 0)) (list 0 0 0 1)))))))))
+        (set @entity.phase 7)
+        (emit RT_MUL { })
+
+      RT_MULTIPLIED -> idle when (= @entity.phase 7)
+        (set @entity.products (array/map (array/range 0 (array/len @entity.jobs)) (fn i (let ((p (array/findIndex @entity.clampJobs (fn x (= @x @i))))) (if (< @p 0) (default (array/nth @entity.rt @i) (list 0 0 0 1)) (default (array/nth @entity.products @p) (list 0 0 0 1)))))))
+        (emit RT_CLAMPED { })
+
+      RT_CLAMPED -> idle
+        (set @entity.rt @entity.products)
         (set @entity.chains (array/map @entity.jobs (fn j (let ((b (default (array/nth @entity.bones @j.bone) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }))) (if (< @b.anchor 0) @b.tail (array/prepend @b.tail (default (array/nth @entity.rt (+ (default (array/nth @entity.clipBase @j.clip) 0) (* @b.anchor (array/len (default (array/nth @entity.timelines @j.clip) []))) @j.k)) (list 0 0 0 1))))))))
         (set @entity.rotJobs [])
         (set @entity.phase 4)
@@ -199,13 +249,14 @@ orbital RetargetOrbital {
       RT_MULTIPLIED -> idle when (= @entity.phase 4)
         (set @entity.pt @entity.products)
         (set @entity.chains (array/map (array/range 0 (array/len @entity.jobs)) (fn i (list (let ((q (default (array/nth @entity.pt @i) (list 0 0 0 1)))) (list (- 0 (default (array/nth @q 0) 0)) (- 0 (default (array/nth @q 1) 0)) (- 0 (default (array/nth @q 2) 0)) (default (array/nth @q 3) 1))) (default (array/nth @entity.rt @i) (list 0 0 0 1))))))
+        (set @entity.rotJobs (array/reduce (array/range 0 (array/len @config.clips)) [] (fn acc c (let ((len (array/len (default (array/nth @entity.timelines @c) []))) (base (default (array/nth @entity.clipBase @c) 0))) (array/concat @acc (array/map (array/range 0 (* (array/len @config.hang) @len)) (fn r (let ((hg (default (array/nth @config.hang (math/floor (default (/ @r @len) 0))) { bone: "", prop: 0, offset: [0, 0, 0] }))) (let ((bi (array/findIndex @entity.bones (fn b (= @b.name (str/concat @config.namePrefix @hg.bone)))))) { q: (let ((cq (default (array/nth @entity.rt (+ @base (* @bi @len) (default (math/mod @r @len) 0))) (list 0 0 0 1)))) (list (- 0 (default (array/nth @cq 0) 0)) (- 0 (default (array/nth @cq 1) 0)) (- 0 (default (array/nth @cq 2) 0)) (default (array/nth @cq 3) 1))), v: @hg.offset })))))))))
         (set @entity.phase 5)
         (emit RT_MUL { })
 
       RT_MULTIPLIED -> idle when (= @entity.phase 5)
         (set @entity.out (array/map (array/range 0 (array/len @config.clips)) (fn c (let ((len (array/len (default (array/nth @entity.timelines @c) []))) (base (default (array/nth @entity.clipBase @c) 0))) { name: (default (object/get (default (array/nth @config.clips @c) { from: "", to: "" }) "to") ""), channels: (array/concat (array/map (array/range 0 (array/len @entity.bones)) (fn bi { node: (default (object/get (default (array/nth @entity.bones @bi) { name: "", src: 0, dst: 0, srcChain: [], anchor: -1, tail: [] }) "dst") 0), path: "rotation", times: (default (array/nth @entity.timelines @c) []), values: (array/flatten (array/reduce (array/slice @entity.products (+ @base (* @bi @len)) (+ @base (* @bi @len) @len)) [] (fn acc q (if (= (array/len @acc) 0) (list @q) (array/append @acc (if (< (array/sum (array/map (array/zip (default (array/last @acc) @q) @q) (fn p (* (default (array/nth @p 0) 0) (default (array/nth @p 1) 0))))) 0) (array/map @q (fn x (- 0 @x))) @q)))))) })) (array/map (array/filter (array/range 0 (array/len @entity.hipsTracks)) (fn ti (= (default (object/get (default (array/nth @entity.hipsTracks @ti) { clip: -1, node: 0, path: "", times: [], values: [] }) "clip") -1) @c))) (fn ti (let ((tr (default (array/nth @entity.hipsTracks @ti) { clip: -1, node: 0, path: "", times: [], values: [] })) (off (array/sum (array/map (array/slice @entity.hipsTracks 0 @ti) (fn t (array/len @t.times)))))) { node: @entity.hipsDst, path: "translation", times: @tr.times, values: (array/flatten (array/map (array/slice @entity.hipsDelta @off (+ @off (array/len @tr.times))) (fn r (array/map (array/zip @r (default (object/get (default (array/nth @entity.tgtNodes @entity.hipsDst) { name: "" }) "translation") (list 0 0 0))) (fn p (+ (default (array/nth @p 1) 0) (* @entity.hipsScale (default (array/nth @p 0) 0)))))))) })))) }))))
+        (set @entity.out (array/map (array/range 0 (array/len @entity.out)) (fn c (let ((a (default (array/nth @entity.out @c) { name: "", channels: [] })) (len (array/len (default (array/nth @entity.timelines @c) []))) (base (default (array/nth @entity.clipBase @c) 0)) (hbase (* (array/len @config.hang) (array/sum (array/map (array/slice @entity.timelines 0 @c) (fn t (array/len @t))))))) { name: @a.name, channels: (array/concat @a.channels (array/reduce (array/range 0 (array/len @config.hang)) [] (fn acc h (let ((hg (default (array/nth @config.hang @h) { bone: "", prop: 0, offset: [0, 0, 0] }))) (let ((bi (array/findIndex @entity.bones (fn b (= @b.name (str/concat @config.namePrefix @hg.bone)))))) (array/concat @acc (list { node: (+ (array/len @entity.tgtNodes) @hg.prop), path: "rotation", times: (default (array/nth @entity.timelines @c) []), values: (array/flatten (array/reduce (array/map (array/range 0 @len) (fn k (let ((cq (default (array/nth @entity.rt (+ @base (* @bi @len) @k)) (list 0 0 0 1)))) (list (- 0 (default (array/nth @cq 0) 0)) (- 0 (default (array/nth @cq 1) 0)) (- 0 (default (array/nth @cq 2) 0)) (default (array/nth @cq 3) 1))))) [] (fn acc2 q (if (= (array/len @acc2) 0) (list @q) (array/append @acc2 (if (< (array/sum (array/map (array/zip (default (array/last @acc2) @q) @q) (fn p (* (default (array/nth @p 0) 0) (default (array/nth @p 1) 0))))) 0) (array/map @q (fn x (- 0 @x))) @q)))))) } { node: (+ (array/len @entity.tgtNodes) @hg.prop), path: "translation", times: (default (array/nth @entity.timelines @c) []), values: (array/flatten (array/slice @entity.rotated (+ @hbase (* @h @len)) (+ @hbase (* @h @len) @len))) }))))))) }))))
         (set @entity.out (let ((parts : [string] (array/flatten (array/map @config.joins (fn j @j.parts)))) (none : RetargetAnim { name: "", channels: [] }) (blank : RetargetChannel { node: 0, path: "", times: [], values: [] })) (array/concat (array/filter @entity.out (fn a (not (array/includes @parts @a.name)))) (array/map @config.joins (fn j (let ((anims : [RetargetAnim] (array/map @j.parts (fn pn (default (array/find @entity.out (fn a (= @a.name @pn))) @none))))) (let ((ends : [number] (array/map @anims (fn a (+ (array/reduce @a.channels 0 (fn m ch (math/max @m (default (array/nth @ch.times (- (array/len @ch.times) 1)) 0)))) (/ 1 30)))))) (let ((offs : [number] (array/map (array/range 0 (array/len @anims)) (fn i (array/sum (array/slice @ends 0 @i))))) (first : RetargetAnim (default (array/first @anims) @none))) { name: @j.name, channels: (array/map (array/range 0 (array/len @first.channels)) (fn ci (let ((c0 : RetargetChannel (default (array/nth @first.channels @ci) @blank))) { node: @c0.node, path: @c0.path, times: (array/flatten (array/map (array/range 0 (array/len @anims)) (fn ai (let ((an : RetargetAnim (default (array/nth @anims @ai) @none))) (let ((ch : RetargetChannel (default (array/nth @an.channels @ci) @blank)) (o (default (array/nth @offs @ai) 0))) (array/map @ch.times (fn t (+ @t @o)))))))), values: (array/flatten (array/map (array/range 0 (array/len @anims)) (fn ai (let ((an : RetargetAnim (default (array/nth @anims @ai) @none))) (let ((ch : RetargetChannel (default (array/nth @an.channels @ci) @blank))) @ch.values))))) }))) }))))))))
-        (set @entity.out (array/map @entity.out (fn a { name: @a.name, channels: (array/map @a.channels (fn ch (let ((sp : RtSpread (default (array/find @config.spread (fn sb (= (array/findIndex @entity.tgtNodes (fn nd (= (default @nd.name "") (str/concat @config.namePrefix @sb.bone)))) @ch.node))) { bone: "", degrees: 0 }))) (if (or (!= @ch.path "rotation") (= @sp.degrees 0)) @ch (let ((r : [number] (default (array/nth @entity.tgtRestW @ch.node) (list 0 0 0 1)))) (let ((ux (- 0 (default (array/nth @r 0) 0))) (uy (- 0 (default (array/nth @r 1) 0))) (uz (- 0 (default (array/nth @r 2) 0))) (rw (default (array/nth @r 3) 1))) (let ((h (/ (math/deg-rad @sp.degrees) 2))) (let ((ox (* (+ (* @rw 2 @uy) (* 2 @uz @ux)) (math/sin @h))) (oy (* (+ (* -2 @rw @ux) (* 2 @uz @uy)) (math/sin @h))) (oz (* (- 1 (+ (* 2 @ux @ux) (* 2 @uy @uy))) (math/sin @h))) (ow (math/cos @h))) { node: @ch.node, path: @ch.path, times: @ch.times, values: (array/flatten (array/map (array/range 0 (math/floor (default (/ (array/len @ch.values) 4) 0))) (fn k (let ((qx (default (array/nth @ch.values (* 4 @k)) 0)) (qy (default (array/nth @ch.values (+ (* 4 @k) 1)) 0)) (qz (default (array/nth @ch.values (+ (* 4 @k) 2)) 0)) (qw (default (array/nth @ch.values (+ (* 4 @k) 3)) 1))) (list (+ (* @qw @ox) (* @qx @ow) (* @qy @oz) (- 0 (* @qz @oy))) (+ (* @qw @oy) (- 0 (* @qx @oz)) (* @qy @ow) (* @qz @ox)) (+ (* @qw @oz) (* @qx @oy) (- 0 (* @qy @ox)) (* @qz @ow)) (- (* @qw @ow) (+ (* @qx @ox) (* @qy @oy) (* @qz @oz)))))))) })))))))) })))
         (emit RETARGET_DONE { tag: @entity.tag, animations: @entity.out, bones: (array/len @entity.bones), channels: (array/sum (array/map @entity.out (fn a (array/len @a.channels)))), keys: (array/len @entity.products) })
     }
 
@@ -235,6 +286,7 @@ orbital RetargetOrbital {
       RT_PREP2 -> internal { }
       RT_MUL -> internal { }
       RT_MULTIPLIED -> internal { }
+      RT_CLAMPED -> internal { }
     }
 
     listens {

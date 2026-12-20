@@ -1,0 +1,351 @@
+app std-agent-edit-gate [
+  version: "1.0.0",
+  exec: ["git"],
+  env: ["PATH", "HOME"],
+  description: "std-agent-edit-gate — stands in front of std-agent-file-tools and enforces editing rules on an agent. It offers the agent two tools in place of the file tools' own: EDIT_FILE { path, oldText, newText, reason?, lookedAt? } and WRITE_FILE { path, content, reason?, lookedAt? }. It hears the loop's TOOL_PENDING and keeps the call id when the tool is one of its own; it answers a call only to refuse it, with TOOL_FAILED. When a call is allowed it emits SCOPE_ALLOWED { paths: [path] } and then EDIT_ALLOWED { path, oldText, newText } or WRITE_ALLOWED { path, content }; the composer maps those onto the file tools' SCOPE_SET, EDIT_FILE and WRITE_FILE, and the file tools answer the call. GATE_OPENED { personId, folders, shared, program? } from the composer says whose work is open and the path prefixes they may write (folders, and shared: code other apps use); GATE_SHUT ends it. Rules, first one wins: 1 no open gate, or the caller is not personId: noWorkText. 2 a path with .., absolute, or outside folders and shared: outsideText naming the allowed folders. 3 a suffix not in suffixes, a path holding /registry/, /.orbital/, /node_modules/ or /dist/, or a .json catalog outside a /locales/<lang>/ or /spec/ folder: refused as generated or not yours. 4 refusedText: an edit under `under` whose new text holds `text` is refused with `why`. 5 a WRITE_FILE to a file that does not exist, or a new text that declares one of newNames (orbital, trait, entity at a line start) that the old text, or for a write the file now, does not: needs lookedAt and reason, both not blank, else newText. 6 a path under shared with no reason given for that file since the gate opened and none now: the files that use it are listed (git grep in usersCwd) and the call is refused with sharedText; a failed lookup still refuses with usersFailedText. An allowed shared edit or new thing is kept: GATE_NOTED { path, kind, names, lookedAt, reason, users, personId } for the composer's commit text. A call that arrives while a check of an earlier call runs is refused as busy. The fs grant for the root and the exec grant for git are the composer's to declare."
+]
+;; @capabilities "gate an agent's file edits: who may edit, which folders, generated files, shared code and new things need a reason"
+uses Cli from "std/behaviors/std-cli"
+
+type RefusedText = { under : string!, text : string!, why : string! }
+
+orbital AgentEditGateOrbital {
+  config {
+    usersCwd : string = ""
+      @label "Folder the users of a shared file are searched in"
+      @description "The absolute directory git grep runs in to list the .lolo files that use a shared file, covered by the composing program's fs read grant."
+      @tier "infra"
+  }
+
+  entity EditGateRun [runtime, shared] {
+    id : string!
+    callId : string @description "The tool call the loop waits on." = ""
+    open : boolean @description "A gate is open: GATE_OPENED came and GATE_SHUT did not." = false
+    personId : string @description "The person whose work the open gate is for." = ""
+    folders : [string] @description "The path prefixes the open gate lets the person write." = []
+    shared : [string] @description "The path prefixes of shared code the open gate lets the person write with a reason." = []
+    program : string @description "The program the open gate's work is about, as the composer named it." = ""
+    reasoned : [string] @description "The files a reason was given for since the gate opened." = []
+    op : "none" | "edit" | "write" @description "What the call in flight is." = none
+    path : string @description "The path of the call in flight." = ""
+    oldText : string @description "The text an edit replaces." = ""
+    newText : string @description "The text the call in flight puts in the file: the edit's new text or the write's content." = ""
+    reason : string @description "Why the call in flight is needed, trimmed; empty when none was given." = ""
+    lookedAt : [string] @description "The existing behaviors the agent says it looked at, blanks left out." = []
+    refusal : string @description "The refusal the static rules made for the call in flight; empty when none." = ""
+    isShared : boolean @description "The call's path is under a shared prefix." = false
+    isNew : boolean @description "The call adds something new: a file that did not exist or a declared name the old text lacks." = false
+    names : [string] @description "What the call adds that is new." = []
+  }
+
+  trait UsersCli = Cli.traits.CliRunner {
+    listens { AgentEditGate.GATE_USERS_ASKED -> CLI_RUN }
+    config {
+      commands: ["git"]
+      cwd: @config.usersCwd
+      passEnv: ["PATH", "HOME"]
+    }
+  }
+
+  trait AgentEditGate -> EditGateRun {
+    config {
+      rootDir : string
+        @label "Workspace root"
+        @description "A directory under the working directory, ending with /, that every path is relative to; the same root as the file tools'. Empty is the working directory itself."
+        @tier "policy"
+      suffixes : [string] = [".lolo", ".json"]
+        @label "Writable file endings"
+        @description "A file may be written only when its path ends with one of these."
+        @tier "policy"
+      closedFolders : [string] = ["registry/", ".orbital/", "node_modules/", "dist/"]
+        @label "Generated folders"
+        @description "A path that goes through one of these folders (each ending with /) is generated and never written."
+        @tier "policy"
+      refusedText : [RefusedText] = []
+        @label "Texts that are refused"
+        @description "Each rule: an edit under `under` whose new text holds `text` is refused with `why`."
+        @tier "policy"
+      newNames : [string] = ["orbital", "trait", "entity"]
+        @label "Declarations that are new things"
+        @description "A line starting with one of these words and a name declares something; a text that declares a name the old text does not is a new thing."
+        @tier "policy"
+      noWorkText : string = "You have no open request: call next_request first."
+        @label "No open request"
+        @description "The refusal when no gate is open or it is another person's."
+        @tier "domain"
+      outsideText : string = "That path is outside the folders open for this request:"
+        @label "Path outside the folders"
+        @description "The refusal for a path outside the open folders; the allowed folders follow it."
+        @tier "domain"
+      sharedText : string = "{{count}} files use this: {{users}}. If the fix belongs here and not in the app, send it again with reason = why."
+        @label "Shared file refusal"
+        @description "The refusal for a shared file with no reason; {{count}} and {{users}} are the files that use it."
+        @tier "domain"
+      usersFailedText : string = "The files that use this could not be listed. If the fix belongs here and not in the app, send it again with reason = why."
+        @label "Users could not be listed"
+        @description "The refusal for a shared file with no reason when the lookup of its users failed."
+        @tier "domain"
+      newText : string = "This adds something new ({{names}}). Search the existing behaviors first (orb_behaviors, orb_describe_behavior). If none fits, send this again with lookedAt = the behaviors you looked at and reason = why none fits."
+        @label "New thing refusal"
+        @description "The refusal for a new thing with no lookedAt or no reason; {{names}} is what is new."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TOOL_PENDING -> ready when (str/includes @payload.tool "AgentEditGate")
+        (set @entity.callId ?callId)
+      GATE_OPENED -> ready
+        (set @entity.open true)
+        (set @entity.personId ?personId)
+        (set @entity.folders ?folders)
+        (set @entity.shared ?shared)
+        (set @entity.program (default ?program ""))
+        (set @entity.reasoned [])
+      GATE_SHUT -> ready
+        (set @entity.open false)
+        (set @entity.op none)
+
+      EDIT_FILE -> ready
+        (set @entity.op edit)
+        (set @entity.path ?path)
+        (set @entity.oldText ?oldText)
+        (set @entity.newText ?newText)
+        (set @entity.reason (str/trim (default ?reason "")))
+        (set @entity.lookedAt (array/filter (default ?lookedAt []) (fn x (!= (str/trim @x) ""))))
+        (emit GATE_RULES { })
+      WRITE_FILE -> ready
+        (set @entity.op write)
+        (set @entity.path ?path)
+        (set @entity.oldText "")
+        (set @entity.newText ?content)
+        (set @entity.reason (str/trim (default ?reason "")))
+        (set @entity.lookedAt (array/filter (default ?lookedAt []) (fn x (!= (str/trim @x) ""))))
+        (emit GATE_RULES { })
+
+      GATE_RULES -> ready
+        (let ((parts : [string] (str/split @entity.path "/"))
+              (hit : RefusedText (default (array/find @config.refusedText (fn r (and (str/startsWith @entity.path @r.under) (str/includes @entity.newText @r.text)))) { under: "", text: "", why: "" }))
+              (li : number (array/findIndex (str/split @entity.path "/") (fn s (= @s "locales")))))
+          (do
+            (set @entity.isShared (array/some @entity.shared (fn p (str/startsWith @entity.path @p))))
+            (set @entity.refusal
+              (if (or (not @entity.open) (!= @entity.personId (default @user.id "")))
+                @config.noWorkText
+                (if (or (os/path-is-absolute @entity.path) (array/some @parts (fn s (= @s ".."))) (not (array/some (array/concat @entity.folders @entity.shared) (fn p (str/startsWith @entity.path @p)))))
+                  (str/concat @config.outsideText " " (str/join (array/concat @entity.folders @entity.shared) ", "))
+                  (if (or (not (array/some @config.suffixes (fn s (str/endsWith @entity.path @s)))) (array/some @config.closedFolders (fn g (str/includes (str/concat "/" @entity.path) (str/concat "/" @g)))) (and (str/endsWith @entity.path ".json") (not (str/includes (str/concat "/" @entity.path) "/spec/")) (not (and (>= @li 0) (= (array/len @parts) (+ @li 3))))))
+                    "This file is generated or not yours to write."
+                    @hit.why))))
+            (emit GATE_RULED { })))
+      GATE_RULED -> ready when (!= @entity.refusal "")
+        (set @entity.op none)
+        (emit TOOL_FAILED { callId: @entity.callId, error: @entity.refusal })
+      GATE_RULED -> ready when (and (= @entity.refusal "") (= @entity.op "edit"))
+        (emit GATE_NEWNESS { exists: true, before: @entity.oldText })
+      GATE_RULED -> reading when (and (= @entity.refusal "") (= @entity.op "write"))
+        (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } { emit: { success: FILE_NOW, failure: FILE_MISSING } })
+
+      GATE_NEWNESS -> ready
+        (let ((decl : [[string]] (array/map [@payload.before @entity.newText] (fn tx (array/filter (array/map (str/split @tx "\n") (fn l (let ((t : string (str/trim @l))) (default (array/first (array/filter (array/map @config.newNames (fn k (if (str/startsWith @t (str/concat @k " ")) (str/concat @k " " (default (array/first (str/split (str/slice @t (+ (str/len @k) 1) (str/len @t)) " ")) "")) ""))) (fn x (!= @x "")))) "")))) (fn x (!= @x ""))))))
+              (added : [string] (array/filter (default (array/nth @decl 1) []) (fn n (not (array/includes (default (array/nth @decl 0) []) @n))))))
+          (do
+            (set @entity.names (if (and (= (array/len @added) 0) (not @payload.exists)) [@entity.path] @added))
+            (set @entity.isNew (or (> (array/len @added) 0) (not @payload.exists)))
+            (emit GATE_DECIDE { })))
+
+      GATE_DECIDE -> ready when (and @entity.isNew (or (= (array/len @entity.lookedAt) 0) (= @entity.reason "")))
+        (set @entity.op none)
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/replace @config.newText "{{names}}" (str/join @entity.names ", ")) })
+      GATE_DECIDE -> asking when (and (not (and @entity.isNew (or (= (array/len @entity.lookedAt) 0) (= @entity.reason "")))) @entity.isShared (not (array/includes @entity.reasoned @entity.path)))
+        (emit GATE_USERS_ASKED { stage: @entity.path, argv: ["grep", "--no-index", "--exclude-standard", "-lF", (str/concat "/" (str/replace (default (array/last (str/split @entity.path "/")) "") ".lolo" "") "\""), "--", "*.lolo"] })
+      GATE_DECIDE -> ready when (and (not (and @entity.isNew (or (= (array/len @entity.lookedAt) 0) (= @entity.reason "")))) (not (and @entity.isShared (not (array/includes @entity.reasoned @entity.path)))))
+        (emit GATE_PASSED { users: [], listed: true })
+      GATE_PASSED -> ready
+        (set @entity.reasoned (if @entity.isShared (array/append (array/filter @entity.reasoned (fn p (!= @p @entity.path))) @entity.path) @entity.reasoned))
+        (emit SCOPE_ALLOWED { paths: [@entity.path] })
+        (if (= @entity.op "edit")
+          (emit EDIT_ALLOWED { path: @entity.path, oldText: @entity.oldText, newText: @entity.newText })
+          (emit WRITE_ALLOWED { path: @entity.path, content: @entity.newText }))
+        (when (and (!= @entity.reason "") (or @entity.isNew @entity.isShared)) (emit GATE_NOTED { path: @entity.path, kind: (if @entity.isNew "new" "shared"), names: (if @entity.isNew @entity.names []), lookedAt: @entity.lookedAt, reason: @entity.reason, users: ?users, usersKnown: ?listed, personId: @entity.personId }))
+        (set @entity.op none)
+    }
+
+    state reading {
+      INIT -> ready
+      FILE_NOW -> ready
+        (emit GATE_NEWNESS { exists: true, before: (default (bytes/to-string @payload.data) "") })
+      FILE_MISSING -> ready
+        (emit GATE_NEWNESS { exists: false, before: "" })
+      GATE_SHUT -> ready
+        (set @entity.open false)
+        (set @entity.op none)
+      EDIT_FILE -> reading
+        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+      WRITE_FILE -> reading
+        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+    }
+
+    state asking {
+      INIT -> ready
+      USERS_LISTED -> ready when (and (!= @entity.reason "") (<= ?exitCode 1))
+        (emit GATE_PASSED { users: (array/filter (str/split ?stdout "\n") (fn l (!= (str/trim @l) ""))), listed: true })
+      USERS_LISTED -> ready when (and (!= @entity.reason "") (> ?exitCode 1))
+        (emit GATE_PASSED { users: [], listed: false })
+      USERS_FAILED -> ready when (!= @entity.reason "")
+        (emit GATE_PASSED { users: [], listed: false })
+      USERS_LISTED -> ready when (and (= @entity.reason "") (<= ?exitCode 1))
+        (let ((users : [string] (array/filter (str/split @payload.stdout "\n") (fn l (!= (str/trim @l) "")))))
+          (do
+            (set @entity.op none)
+            (emit TOOL_FAILED { callId: @entity.callId, error: (str/replace (str/replace @config.sharedText "{{count}}" (str/concat "" (array/len @users))) "{{users}}" (str/join @users ", ")) })))
+      USERS_LISTED -> ready when (and (= @entity.reason "") (> ?exitCode 1))
+        (set @entity.op none)
+        (emit TOOL_FAILED { callId: @entity.callId, error: @config.usersFailedText })
+      USERS_FAILED -> ready when (= @entity.reason "")
+        (set @entity.op none)
+        (emit TOOL_FAILED { callId: @entity.callId, error: @config.usersFailedText })
+      GATE_SHUT -> ready
+        (set @entity.open false)
+        (set @entity.op none)
+      EDIT_FILE -> asking
+        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+      WRITE_FILE -> asking
+        (emit TOOL_FAILED { callId: @entity.callId, error: "busy: a check of an earlier call is running; send this again in a few seconds" })
+    }
+
+    emits {
+      TOOL_FAILED -> external {
+        callId : string!
+        error : string!
+      }
+        @description "A call was refused; std-agent-tool-loop hands the reason back to the model."
+        @tier "internal"
+      SCOPE_ALLOWED -> external {
+        paths : [string]!
+      }
+        @description "The call is allowed: the composer maps this onto the file tools' SCOPE_SET so only these files may be written."
+        @tier "domain"
+      EDIT_ALLOWED -> external {
+        path : string!
+        oldText : string!
+        newText : string!
+      }
+        @description "The edit is allowed: the composer maps this onto the file tools' EDIT_FILE, which answers the call."
+        @tier "domain"
+      WRITE_ALLOWED -> external {
+        path : string!
+        content : string!
+      }
+        @description "The write is allowed: the composer maps this onto the file tools' WRITE_FILE, which answers the call."
+        @tier "domain"
+      GATE_NOTED -> external {
+        path : string!
+        kind : "shared" | "new"!
+        names : [string]!
+        lookedAt : [string]!
+        reason : string!
+        users : [string]!
+        usersKnown : boolean!
+        personId : string!
+      }
+        @description "An allowed edit touched shared code or added something new: what, why, what was looked at, and whose work it is, for the composer's commit text."
+        @tier "domain"
+      GATE_USERS_ASKED -> external {
+        stage : string!
+        argv : [string]!
+      }
+        @description "Internal: ask the git runner which .lolo files use a shared file."
+        @tier "internal"
+      GATE_RULES -> internal {
+      }
+        @description "Internal: check the static rules for the call in flight."
+        @tier "internal"
+      GATE_RULED -> internal {
+      }
+        @description "Internal: the static rules are checked; refuse, or go on."
+        @tier "internal"
+      GATE_NEWNESS -> internal {
+        exists : boolean!
+        before : string!
+      }
+        @description "Internal: find what the call adds that is new, given the text it changes."
+        @tier "internal"
+      GATE_DECIDE -> internal {
+      }
+        @description "Internal: apply the new-thing and shared-code rules and allow or refuse."
+        @tier "internal"
+      GATE_PASSED -> internal {
+        users : [string]!
+        listed : boolean!
+      }
+        @description "Internal: the call passed every rule; users are the files that use the shared file it touches, listed is false when they could not be found."
+        @tier "internal"
+      FILE_NOW -> internal {
+        data : bytes!
+      }
+        @description "Internal: the os/read-file answer for the file a write replaces."
+        @tier "internal"
+      FILE_MISSING -> internal {
+        error : string
+      }
+        @description "Internal: the file a write targets could not be read, so it is new."
+        @tier "internal"
+    }
+
+    listens {
+      EDIT_FILE -> input {
+        path : string!
+        oldText : string!
+        newText : string!
+        reason : string?
+        lookedAt : [string]?
+      }
+        @description "Replace one exact text in a file. The text must be found exactly once. A change that adds an orbital, trait or entity needs lookedAt (the existing behaviors you searched) and reason (why none fits); a change to shared code needs reason."
+        @synonyms "replace text, change a line, patch file"
+      WRITE_FILE -> input {
+        path : string!
+        content : string!
+        reason : string?
+        lookedAt : [string]?
+      }
+        @description "Write a file whole. A file that does not exist, or a text that adds an orbital, trait or entity, needs lookedAt (the existing behaviors you searched) and reason (why none fits); a change to shared code needs reason."
+        @synonyms "create file, save file, new file"
+      GATE_OPENED {
+        personId : string!
+        folders : [string]!
+        shared : [string]!
+        program : string
+      }
+        @description "A person's work is open: they may write under these path prefixes, and under the shared ones with a reason."
+        @tier "domain"
+      GATE_SHUT {
+      }
+        @description "The open work ended: nothing may be written until a gate opens again."
+        @tier "domain"
+      *.TOOL_PENDING -> TOOL_PENDING
+      TOOL_PENDING {
+        callId : string!
+        tool : string!
+      }
+      UsersCli.CLI_DONE -> USERS_LISTED
+      UsersCli.CLI_FAILED -> USERS_FAILED
+      USERS_LISTED {
+        stage : string!
+        exitCode : number!
+        signal : number!
+        stdout : string!
+        stdoutBytes : bytes!
+        stderr : string!
+      }
+      USERS_FAILED {
+        stage : string!
+        error : string!
+        code : string!
+      }
+    }
+  }
+
+  page boot as AgentEditGateOrbitalStart -> AgentEditGate, UsersCli
+}

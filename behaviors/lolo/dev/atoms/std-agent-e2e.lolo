@@ -1,0 +1,137 @@
+app std-agent-e2e [
+  version: "1.0.0",
+  description: "std-agent-e2e — plays a connected coding agent from a script, for an end-to-end run of an app that serves MCP (std-mcp-http with std-agent-mcp). Once started it asks nextTool for work every pollMs. An answer that holds the when text of a plan starts that plan: its calls are sent one after the other, and an answer that does not hold a call's expect text is counted as wrong. {verdict} in a call's arguments becomes okText, or wrongText with the numbers of the wrong calls, so the note the agent leaves on the page tells the browser scenario whether every call was answered as expected. A call whose answer holds busyText is sent again. An answer that fits no plan is logged and asked past. The token travels as a secret the host fills in; the program never holds it."
+]
+;; @capabilities "scripted MCP agent for end-to-end runs: ask for work, send a plan's tool calls, judge each answer, report the verdict in a note"
+
+uses Http from "std/behaviors/std-http-client"
+uses Delay from "std/behaviors/std-delay"
+
+type AgentArg = string | number | boolean | [AgentArg?] | Map string AgentArg?
+type AgentCall = { tool : string!, args : Map string AgentArg?!, expect : string }
+type AgentPlan = { name : string!, when : string!, calls : [AgentCall]! }
+type AgentHeader = { name : string!, value : string! }
+
+orbital AgentE2eOrbital {
+  entity AgentE2eRun [runtime] {
+    id : string!
+    plan : AgentPlan? @description "The plan being played; none while asking for work."
+    at : number @description "The call of that plan being played, from 0." = 0
+    wrong : [string] @description "The calls of that plan whose answer was not as expected, counted from 1." = []
+    seq : number @description "Calls sent so far; each call's key, so a late answer is told apart." = 0
+  }
+
+  trait AgentE2eHttp = Http.traits.HttpClient {
+    listens {
+      AgentE2e.AGENT_SEND -> HTTP_SEND
+    }
+  }
+
+  trait AgentE2eDelay = Delay.traits.Delay {
+    listens {
+      AgentE2e.AGENT_WAIT -> START
+    }
+  }
+
+  trait AgentE2e -> AgentE2eRun {
+    config {
+      target : string = "/api/hooks/mcp"
+        @label "Path of the MCP endpoint"
+        @tier "domain"
+      nextTool : string = "next_request"
+        @label "Tool that answers the next request"
+        @tier "domain"
+      pollMs : number = 2000
+        @label "Time between two asks for work"
+        @tier "domain"
+      busyText : string = "busy: "
+        @label "Text of an answer that means send the call again"
+        @tier "domain"
+      okText : string = "every answer was as expected"
+        @label "What {verdict} says when every call was answered as expected"
+        @tier "domain"
+      wrongText : string = "not as expected, call"
+        @label "What {verdict} starts with when some were not"
+        @tier "domain"
+      plans : [AgentPlan] = []
+        @label "Plans"
+        @description "Each plan names the text its request must hold (when) and the tool calls to send; expect is a text the call's answer must hold."
+        @synonyms "agent script, scripted tool calls"
+        @tier "domain"
+    }
+
+    initial: running
+
+    state running {
+      INIT -> running
+        (emit AGENT_ASK {})
+      AGENT_ASK -> running
+        (set @entity.plan null)
+        (set @entity.seq (+ @entity.seq 1))
+        (emit AGENT_SEND { key: (str/concat "ask-" @entity.seq), method: "POST", target: @config.target, headers: [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }], stream: "none",
+          body: (bytes/from-string (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @config.nextTool, arguments: {} } })) })
+      AGENT_CALL -> running when (and (!= @entity.plan null) (< @entity.at (array/len @entity.plan.calls)))
+        (let ((c : AgentCall (default (array/nth @entity.plan.calls @entity.at) { tool: "", args: {}, expect: "" })))
+          (do
+            (set @entity.seq (+ @entity.seq 1))
+            (emit AGENT_SEND { key: (str/concat "call-" @entity.seq), method: "POST", target: @config.target, headers: [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }], stream: "none",
+              body: (bytes/from-string (str/replace (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @c.tool, arguments: @c.args } }) "{verdict}" (if (= (array/len @entity.wrong) 0) @config.okText (str/concat @config.wrongText " " (str/join @entity.wrong ", "))))) })))
+      AGENT_CALL -> running when (or (= @entity.plan null) (>= @entity.at (array/len @entity.plan.calls)))
+        (emit AGENT_ASK {})
+
+      AGENT_ANSWERED -> running when (= ?key (str/concat "ask-" @entity.seq))
+        (let ((text : string (default (bytes/to-string ?body) ""))
+              (plans : [AgentPlan] @config.plans))
+          (let ((p : AgentPlan? (array/find @plans (fn p (str/includes @text @p.when)))))
+            (do
+              (set @entity.plan @p)
+              (set @entity.at 0)
+              (set @entity.wrong [])
+              (log (if (= @p null) (str/concat "agent: no plan for this answer, status " ?status ": " @text) (str/concat "agent: starts " (default @p.name ""))))
+              (if (= @p null) (emit AGENT_WAIT { key: "ask", ms: @config.pollMs }) (emit AGENT_CALL {})))))
+      AGENT_ANSWERED -> running when (and (= ?key (str/concat "call-" @entity.seq)) (str/includes (default (bytes/to-string ?body) "") @config.busyText))
+        (emit AGENT_WAIT { key: "call", ms: @config.pollMs })
+      AGENT_ANSWERED -> running when (and (and (= ?key (str/concat "call-" @entity.seq)) (!= @entity.plan null)) (not (str/includes (default (bytes/to-string ?body) "") @config.busyText)))
+        (let ((c : AgentCall (default (array/nth @entity.plan.calls @entity.at) { tool: "", args: {}, expect: "" }))
+              (text : string (default (bytes/to-string ?body) "")))
+          (do
+            (log (str/concat "agent: call " (+ @entity.at 1) " " @c.tool " answered " @text))
+            (when (and (!= (default @c.expect "") "") (not (str/includes @text (default @c.expect "")))) (set @entity.wrong (array/append @entity.wrong (str/concat "" (+ @entity.at 1)))))
+            (set @entity.at (+ @entity.at 1))
+            (emit AGENT_CALL {})))
+      AGENT_UNANSWERED -> running
+        (log (str/concat "agent: not answered: " ?error))
+        (emit AGENT_WAIT { key: (if (= @entity.plan null) "ask" "call"), ms: @config.pollMs })
+      AGENT_WAITED -> running when (= ?key "ask")
+        (emit AGENT_ASK {})
+      AGENT_WAITED -> running when (= ?key "call")
+        (emit AGENT_CALL {})
+    }
+
+    emits {
+      AGENT_ASK { }
+        @description "Internal: ask for work."
+        @tier "internal"
+      AGENT_CALL { }
+        @description "Internal: send the next call of the plan."
+        @tier "internal"
+      AGENT_WAIT -> external { key : string! ms : number! }
+        @description "Wait before the next ask, or before a busy call is sent again."
+      AGENT_SEND -> external { key : string! method : string! target : string! headers : [AgentHeader]! body : bytes! stream : string! }
+        @description "One MCP call, for std-http-client."
+    }
+
+    listens {
+      AGENT_ASK { }
+      AGENT_CALL { }
+      AGENT_ANSWERED { key : string! status : number! body : bytes! }
+      AGENT_UNANSWERED { key : string! error : string! }
+      AGENT_WAITED { key : string! }
+      AgentE2eHttp.HTTP_REPLIED -> AGENT_ANSWERED
+      AgentE2eHttp.HTTP_FAILED -> AGENT_UNANSWERED
+      AgentE2eDelay.ELAPSED -> AGENT_WAITED
+    }
+  }
+
+  page boot as AgentE2eBoot -> AgentE2e, AgentE2eHttp, AgentE2eDelay
+}

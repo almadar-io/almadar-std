@@ -1,6 +1,6 @@
 app std-guest-session [
   version: "1.0.0",
-  description: "std-guest-session — runs a program picked at run time as a guest session on the kernel, and paints it. GuestSession (server) resolves std-mock-page-seed as it mounts, and takes GUEST_OPEN { program, route? } (a resolved program value, closing any guest already open; a non-empty route is opened in the guest with program/navigate as soon as it is open), resolves std-mock-page-seed once, composes it with the program (program/compose, unless the program already declares the mock_seed_marks store) and opens the composed program with program/open, so the guest seeds each routed page's entities on its first visit inside its own kernel (EXEC-SEED-7), keeps the latest paint of every trait per slot (embedded children included) and emits GUEST_PAINTS { guest, paints } and GUEST_MOVED { guest, moves } (the transitions its traits took); a failed open is GUEST_ERROR { message }, a failed step is GUEST_NOTICE { message }, and GUEST_FAIL { message } lets the host that could not obtain a program say so the same way. GUEST_NAVIGATE { guest, route } opens that route in the guest with program/navigate. GUEST_SEND { guest, address, event, payload } (from the stage, or from a composer through GuestOpener STAGE_SEND) steps the guest with program/dispatch when guest is the open one and is ignored for any other; GUEST_RESET closes it. GUEST_CLEARED tells the painter the guest is gone. GuestStage (client) keeps the paint, shows one guest-view for the configured slot holding the paint of every page-root trait in paint order (never an embedded child's; its source is the first root), and hands it every paint of the guest so an embedded @trait.X resolves to the guest's trait (a skeleton until the guest has painted, an alert when it failed) and turns a control of the guest it shows into GUEST_SEND. The host composes the traits under these names, supplies the program value, and embeds GuestStage inside its own chrome with @trait.GuestStage. Knob runs (server by default, on GuestSession and GuestLocal, keep them equal): with runs client, meant only for mock integrations, GuestSession ignores GUEST_OPEN and GuestLocal (client) opens the guest inside the viewer's browser kernel with program/open local, steps it with program/dispatch, navigates it with program/navigate and closes it with program/close, each carrying local, and emits the same GUEST_PAINTS, GUEST_MOVED, GUEST_ERROR, GUEST_NOTICE and GUEST_CLEARED GuestStage paints. program/compose runs only on the server, so under runs client the caller must pass an already composed program (std-mock-page-seed composed in) with GUEST_OPEN, and its seed trait is GuestLocal seedTrait. A local guest keeps its rows in its own in-memory store; persisting them to IndexedDB across reloads is not built. A split guest's host-run dispatches and pushed emits for its viewer (the dispatches of a GUEST_TICKED: a dispatch for this viewer, a push to this viewer as origin, or a push to the peers of another viewer) reach the stage as GUEST_DISPATCHED, and the view folds them into the viewer's kernel as host-run dispatches and pushes.",
+  description: "std-guest-session — runs a program picked at run time as a guest session on the kernel, and paints it. GuestSession (server) resolves std-mock-page-seed as it mounts, and takes GUEST_OPEN { program, route? } (a resolved program value, closing any guest already open; a non-empty route is opened in the guest with program/navigate as soon as it is open), resolves std-mock-page-seed once, composes it with the program (program/compose, unless the program already declares the mock_seed_marks store) and opens the composed program with program/open, so the guest seeds each routed page's entities on its first visit inside its own kernel (EXEC-SEED-7), keeps the latest paint of every trait per slot (embedded children included) and emits GUEST_PAINTS { guest, paints } and GUEST_MOVED { guest, moves } (the transitions its traits took); a failed open is GUEST_ERROR { message }, a failed step is GUEST_NOTICE { message }, and GUEST_FAIL { message } lets the host that could not obtain a program say so the same way. GUEST_NAVIGATE { guest, route } opens that route in the guest with program/navigate. GUEST_SEND { guest, address, event, payload } (from the stage, or from a composer through GuestOpener STAGE_SEND) steps the guest with program/dispatch when guest is the open one and is ignored for any other; GUEST_RESET closes it. GUEST_CLEARED tells the painter the guest is gone. GuestStage (client) keeps the paint, shows one guest-view for the configured slot holding the paint of every page-root trait in paint order (never an embedded child's; its source is the first root), and hands it every paint of the guest so an embedded @trait.X resolves to the guest's trait (a skeleton until the guest has painted, an alert when it failed) and turns a control of the guest it shows into GUEST_SEND. The host composes the traits under these names, supplies the program value, and embeds GuestStage inside its own chrome with @trait.GuestStage. Knob runs (server by default, on GuestSession and GuestLocal, keep them equal): with runs client, meant only for mock integrations, GuestSession ignores GUEST_OPEN and GuestLocal (client) opens the guest inside the viewer's browser kernel with program/open local, steps it with program/dispatch, navigates it with program/navigate and closes it with program/close, each carrying local, and emits the same GUEST_PAINTS, GUEST_MOVED, GUEST_ERROR, GUEST_NOTICE and GUEST_CLEARED GuestStage paints. program/compose runs only on the server, so under runs client the caller must pass an already composed program (std-mock-page-seed composed in) with GUEST_OPEN, and its seed trait is GuestLocal seedTrait. A local guest keeps its rows in its own in-memory store; persisting them to IndexedDB across reloads is not built. A split guest's host-run dispatches and pushed emits for its viewer (the dispatches of a GUEST_TICKED: a dispatch for this viewer, a push to this viewer as origin, or a push to the peers of another viewer) reach the stage as GUEST_DISPATCHED, and the view folds them into the viewer's kernel as host-run dispatches and pushes. GUEST_SWAP { program, path?, env? } (from GuestOpener STAGE_SWAP) replaces the open live guest on the native kernel without blanking the page: the old guest stays open and shown while the new one opens with the options a live open uses, and only when it is open does the stage take its paints (the route the viewer is on and the persona picked are kept, the old guest is closed after the new handle is set) and GUEST_SWAPPED_IN { guest } goes out; a swap that cannot start or fails leaves the old guest untouched and answers GUEST_SWAP_REFUSED { error }; one swap waits while another runs, the latest wins.",
   egress: [],
   kernel: { "guest": [spawn, declared, program, step] },
   env: ["ALMADAR_DEV_ISSUER", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ORB_LAUNCHPAD_HOST"],
@@ -88,6 +88,7 @@ type GuestSeed = { trait : string!, event : string! }
 type GuestHeldRun = { run : string!, trait : string!, kind : "tick"?, tick : string?, event : string? }
 type GuestKernelWork = { kind : "attach" | "mount" | "leg" | "viewer" | "plain" | "run"!, then : string!, address : string, payload : GuestJson?, row : string, orbital : string, leg : string, body : string, run : string, route : string, seeds : [GuestSeed], persona : string, clientId : string }
 type GuestOpened = { guest : string!, page : [string]!, route : string, rendered : [GuestPaint]!, outcomes : [GuestMove]!, hostAsks : [GuestHostAsk]?, client : GuestProgram?, seeds : [GuestSeed]?, browserRuns : [string]? }
+type GuestSwapRequest = { program : GuestProgram!, path : string?, env : (Map string string)? }
 type GuestJson = string | number | boolean | [GuestJson?] | Map string GuestJson?
 type GuestLegBody = { event : string, targetTrait : string, entityId : string, payload : GuestJson, clientId : string, locale : string, traits : [GuestJson], mount : [GuestJson], unmount : [string], route : string, crumb : string, entityByTrait : GuestJson, delivery : GuestJson, dispatchLog : GuestJson, framesSince : number }
 type GuestLegAnswer = { leg : string!, response : string?, error : string? }
@@ -144,6 +145,7 @@ orbital GuestSessionOrbital {
     guestReturnTo : string @description "The page a denied guest asked for, opened again once it has signed in." = ""
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
+    guestProgramPath : string @description "The program file a live guest is opened from (program/open path), so the kernel reads its lazy pages beside it; empty opens the value held in guestProgram." = ""
     guestSeed : behavior? @description "std-mock-page-seed, resolved while a mock guest opens and cleared once compose takes it: the entity rides every request a stateless host's client posts."
     guestOpenKey : string @description "SHA-256 of the program value the latest GUEST_OPEN carried: the identity of the program a mock guest is composed from." = ""
     guestComposed : behavior? @description "The composed mock guest (program + std-mock-page-seed + personas) the latest compose answered, kept so the next open of the same program reuses it; one slot, replaced by the next different program."
@@ -165,6 +167,8 @@ orbital GuestSessionOrbital {
     guestRevealSource : GuestRevealSource @description "Whether the pending reveal reads an environment name or a credential." = environment
     guestIntegrations : "mock" | "live" @description "How the guest reaches real services: mock opens it with no credentials and every row in its own store, live with the opener's credentials and its declared store drivers (program/open integrations)." = mock
     guestLocal : boolean @description "Whether the open guest runs in the viewer's browser (a mock guest under runs client): its operations go to GuestLocal, which answers them as the kernel answers a server guest's." = false
+    guestSwapping : boolean @description "A swap (GUEST_SWAP) is opening the next guest while the open one stays shown; GUEST_SWAPPED or GUEST_SWAP_FAILED ends it." = false
+    guestSwapNext : GuestSwapRequest? @description "The one swap waiting for the running swap to end (the latest GUEST_SWAP wins); started when that one ends either way."
   }
 
   entity GuestLocalRun [runtime] {
@@ -249,6 +253,10 @@ orbital GuestSessionOrbital {
         @label "Reveal refused"
         @description "Shown when the viewer asks to reveal an environment value on a launchpad bound beyond loopback."
         @tier "domain"
+      swapRefused : string = "A swap needs an open live guest."
+        @label "Swap refused"
+        @description "Shown (GUEST_SWAP_REFUSED error) when a swap is asked and no live guest on the native kernel, run by the server, is open."
+        @tier "domain"
       mockDevIssuer : string = "http://auth-dev.localhost:8088"
         @label "Development issuer a mocked guest signs its personas in through"
         @description "The ALMADAR_DEV_ISSUER a mocked guest is opened with: its std-dev-personas lists and signs in personas only when this names the development issuer."
@@ -319,6 +327,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestStartRoute (default ?route ""))
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
+        (set @entity.guestProgramPath (default ?path ""))
         (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
@@ -354,6 +363,11 @@ orbital GuestSessionOrbital {
       GUEST_LIVE_TARGET -> idle
       GUEST_LIVE_LINKED -> idle
       GUEST_PERSONAS_ASK -> idle
+      GUEST_SWAP -> idle
+        (emit GUEST_SWAP_REFUSED { error: @config.swapRefused })
+      GUEST_SWAPPED -> idle
+        (program/close ?result.guest { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } })
+      GUEST_SWAP_FAILED -> idle
       GUEST_NAVIGATE -> idle when (= @config.runs "server")
         (program/navigate { mount: (= @entity.guestKernel "native"), guest: ?guest, route: ?route } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } })
       GUEST_NAVIGATE -> idle when (= @config.runs "client")
@@ -417,6 +431,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestStartRoute (default ?route ""))
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
+        (set @entity.guestProgramPath (default ?path ""))
         (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
@@ -469,12 +484,12 @@ orbital GuestSessionOrbital {
         (os/symlink @payload.path (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") "/node_modules") { key: "guest-live-link", emit: { success: GUEST_LIVE_LINKED, failure: GUEST_FAILED } })
       GUEST_LIVE_CHECKED -> opening when @payload.ok
         (set @entity.guestSeeded false)
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open (if (= @entity.guestProgramPath "") @entity.guestProgram null) { path: (if (= @entity.guestProgramPath "") null @entity.guestProgramPath), split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
       GUEST_LIVE_LINKED -> opening
         (set @entity.guestSeeded false)
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open (if (= @entity.guestProgramPath "") @entity.guestProgram null) { path: (if (= @entity.guestProgramPath "") null @entity.guestProgramPath), split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
       GUEST_PREPARE -> opening when (and (= @entity.guestKernelRefusal "") (or (= @entity.guestKernel "native") (!= @entity.guestKernelClient null)) (= @entity.guestIntegrations "mock") (= @entity.guestSeed null) (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))))
@@ -566,6 +581,11 @@ orbital GuestSessionOrbital {
       GUEST_IDENTITY_SEEDED -> opening
       GUEST_IDENTITY_SEED_FAILED -> opening
       GUEST_PERSONAS_FAILED -> opening
+      GUEST_SWAP -> opening
+        (emit GUEST_SWAP_REFUSED { error: @config.swapRefused })
+      GUEST_SWAPPED -> opening
+        (program/close ?result.guest { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } })
+      GUEST_SWAP_FAILED -> opening
       GUEST_PERSONA_ACTED -> opening
         (let ((m (array/find (default ?result.outcomes []) (fn o (and (= (default @o.event "") "PERSONA_ACT_AS") @o.fired))))) (when (!= @m null) (set @entity.guestPersonaTrait @m.trait)))
       GUEST_NAVIGATE -> opening
@@ -629,6 +649,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestPaints [])
         (emit GUEST_CLEARED {})
         (set @entity.guestProgram ?program)
+        (set @entity.guestProgramPath (default ?path ""))
         (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
         (when (!= ?program.theme null) (emit GUEST_THEME { theme: ?program.theme }))
@@ -638,6 +659,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestViewer "")
         (set @entity.guestClientHeld null)
         (emit GUEST_PREPARE {})
+        (when @entity.guestSwapping (do (set @entity.guestSwapping false) (set @entity.guestSwapNext null)))
       GUEST_OPENED -> live when (= @entity.guestKernel "lolo")
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestKernelQueue [])
@@ -678,6 +700,53 @@ orbital GuestSessionOrbital {
       GUEST_LIVE_CHECKED -> live
       GUEST_LIVE_TARGET -> live
       GUEST_LIVE_LINKED -> live
+      GUEST_SWAP -> live when (and (not @entity.guestSwapping) (and (= @entity.guestIntegrations "live") (= @entity.guestKernel "native") (not @entity.guestLocal)))
+        (set @entity.guestSwapping true)
+        (set @entity.guestProgram ?program)
+        (set @entity.guestProgramPath (default ?path ""))
+        (set @entity.guestAppEnv (default ?env {}))
+        (program/open (if (= @entity.guestProgramPath "") @entity.guestProgram null) { path: (if (= @entity.guestProgramPath "") null @entity.guestProgramPath), split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, declared: true, integrations: "live", seed: (if (= @config.liveSeed "") null @config.liveSeed), env: (object/merge (object/merge @entity.guestAppEnv (if (= @config.liveAuthProvider "") {} { AUTH_PROVIDER: @config.liveAuthProvider })) (if (= @config.liveAudience "") {} { OIDC_AUDIENCE: @config.liveAudience })), cwd: (str/concat @config.liveRoot "/" (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest")) } { emit: { success: GUEST_SWAPPED, failure: GUEST_SWAP_FAILED } })
+      GUEST_SWAP -> live when @entity.guestSwapping
+        (set @entity.guestSwapNext { program: ?program, path: (default ?path ""), env: (default ?env {}) })
+      GUEST_SWAP -> live when (and (not @entity.guestSwapping) (not (and (= @entity.guestIntegrations "live") (= @entity.guestKernel "native") (not @entity.guestLocal))))
+        (emit GUEST_SWAP_REFUSED { error: @config.swapRefused })
+      GUEST_SWAPPED -> live when @entity.guestSwapping
+        (let ((oldGuest @entity.guestHandle) (swapRoute @entity.guestRoute) (swapTheme (default @entity.guestProgram { name: "guest", orbitals: [] })))
+          (do
+            (set @entity.guestSwapping false)
+            (set @entity.guestHandle ?result.guest)
+            (program/close @oldGuest { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } })
+            (set @entity.guestHeader (as (object/omit @swapTheme ["orbitals"]) GuestHeader))
+            (when (!= @swapTheme.theme null) (emit GUEST_THEME { theme: @swapTheme.theme }))
+            (set @entity.guestProgram null)
+            (set @entity.guestViewer "")
+            (set @entity.guestPendingToken "")
+            (set @entity.guestIdentitySeeded false)
+            (set @entity.guestClientHeld (if (and @config.split (!= @entity.guestPersona "")) null ?result.client))
+            (when (and @config.split (!= @entity.guestPersona "") (!= ?result.client null)) (emit GUEST_CLIENT { guest: ?result.guest, program: ?result.client, signedIn: true }))
+            (set @entity.guestPage ?result.page)
+            (set @entity.guestRoute (if (!= @swapRoute "") @swapRoute (default ?result.route "")))
+            (set @entity.guestPaints (array/reduce ?result.rendered [] (fn acc p (array/concat (array/filter @acc (fn q (or (!= @q.trait @p.trait) (!= @q.slot @p.slot)))) (array/filter [@p] (fn x (!= @x.content null)))))))
+            (set @entity.guestPaintSeq (+ @entity.guestPaintSeq 1))
+            (emit GUEST_PAINTS { guest: @entity.guestHandle, route: @entity.guestRoute, page: @entity.guestPage, paints: @entity.guestPaints, seq: @entity.guestPaintSeq })
+            (when (> (array/len (default ?result.hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?result.hostAsks []) }))
+            (emit GUEST_MOVED { guest: @entity.guestHandle, moves: ?result.outcomes })
+            (emit GUEST_PERSONAS_ASK {})
+            (when (!= @entity.guestPersona "") (program/dispatch (if (= @entity.guestPersonaTrait "") "PERSONA_ACT_AS" (str/concat @entity.guestPersonaTrait ".PERSONA_ACT_AS")) { persona: @entity.guestPersona } { guest: ?result.guest, emit: { success: GUEST_PERSONA_ACTED, failure: GUEST_STEP_FAILED } }))
+            (emit GUEST_INTEGRATIONS { guest: @entity.guestHandle, integrations: @entity.guestIntegrations })
+            (emit GUEST_READY { guest: @entity.guestHandle, integrations: @entity.guestIntegrations })
+            (when (and (!= @swapRoute "") (not @config.split) (= @entity.guestPersona "")) (program/navigate { mount: (= @entity.guestKernel "native"), guest: ?result.guest, route: @swapRoute } { emit: { success: GUEST_FOLLOWED, failure: GUEST_NAVIGATE_FAILED } }))
+            (program/live { kind: "guest", guest: ?result.guest } { key: (str/concat "guest-ticks-" ?result.guest), emit: { onMessage: GUEST_TICKED, failure: GUEST_TICKS_FAILED } })
+            (emit GUEST_SWAPPED_IN { guest: ?result.guest })
+            (when (!= @entity.guestSwapNext null) (do (emit GUEST_SWAP { program: @entity.guestSwapNext.program, path: @entity.guestSwapNext.path, env: @entity.guestSwapNext.env }) (set @entity.guestSwapNext null)))))
+      GUEST_SWAPPED -> live when (not @entity.guestSwapping)
+        (program/close ?result.guest { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } })
+      GUEST_SWAP_FAILED -> live when @entity.guestSwapping
+        (set @entity.guestSwapping false)
+        (set @entity.guestProgram null)
+        (emit GUEST_SWAP_REFUSED { error: ?error })
+        (when (!= @entity.guestSwapNext null) (do (emit GUEST_SWAP { program: @entity.guestSwapNext.program, path: @entity.guestSwapNext.path, env: @entity.guestSwapNext.env }) (set @entity.guestSwapNext null)))
+      GUEST_SWAP_FAILED -> live when (not @entity.guestSwapping)
       GUEST_PERSONAS_ASK -> live when (and @entity.guestSeeded (!= @entity.guestIdentityEntity "") (not @entity.guestIdentitySeeded))
         (set @entity.guestIdentitySeeded true)
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "identity-seed", guest: @entity.guestHandle, address: (str/concat @entity.guestSeedTrait ".SEED_PAGE"), entities: [@entity.guestIdentityEntity] }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "identity-seeded", address: (str/concat @entity.guestSeedTrait ".SEED_PAGE"), payload: { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } } }) (program/dispatch (str/concat @entity.guestSeedTrait ".SEED_PAGE") { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } { guest: @entity.guestHandle, emit: { success: GUEST_IDENTITY_SEEDED, failure: GUEST_IDENTITY_SEED_FAILED } })))
@@ -1097,11 +1166,13 @@ orbital GuestSessionOrbital {
         (set @entity.guestPaints [])
         (emit GUEST_CLEARED {})
         (emit GUEST_ERROR { message: ?message })
+        (when @entity.guestSwapping (do (set @entity.guestSwapping false) (set @entity.guestSwapNext null)))
       GUEST_RESET -> idle
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestHandle "")
         (set @entity.guestPaints [])
         (emit GUEST_CLEARED {})
+        (when @entity.guestSwapping (do (set @entity.guestSwapping false) (set @entity.guestSwapNext null)))
       GUEST_REACH -> live
         (set @entity.guestIntegrations ?integrations)
       GUEST_CLOSED -> live
@@ -1267,6 +1338,28 @@ orbital GuestSessionOrbital {
         value : string?
       }
         @description "The value of one environment name the viewer asked to reveal, answered only when the launchpad is bound to loopback."
+      GUEST_SWAP -> internal {
+        program : GuestProgram!
+        path : string?
+        env : (Map string string)?
+      }
+        @description "Open this program as the next guest while the open live guest stays shown (from GuestOpener STAGE_SWAP, or the waiting swap once the running one ends)."
+      GUEST_SWAPPED {
+        result : GuestOpened!
+      }
+        @description "The swap's guest opened: the stage takes its paints, the old guest is closed after."
+      GUEST_SWAP_FAILED {
+        error : string!
+      }
+        @description "The swap's guest did not open: the old guest stays untouched."
+      GUEST_SWAPPED_IN -> external {
+        guest : string!
+      }
+        @description "A swap finished: the new guest is the one shown, with the route and persona of the one it replaced."
+      GUEST_SWAP_REFUSED -> external {
+        error : string!
+      }
+        @description "A swap was not started (no open live guest on the native kernel) or the new guest did not open; the guest already open is unchanged and no GUEST_ERROR replaces the page."
       GUEST_REOPEN -> external { }
         @description "The open guest must be opened again (its integrations changed): the host sends GUEST_OPEN with the same program."
       GUEST_OPENED {
@@ -1425,6 +1518,7 @@ orbital GuestSessionOrbital {
       GuestLocal.GUEST_CLOSED -> GUEST_CLOSED
       GuestLocal.GUEST_CLOSE_FAILED -> GUEST_CLOSE_FAILED
       GuestOpener.GUEST_RESET -> GUEST_RESET
+      GuestOpener.GUEST_SWAP -> GUEST_SWAP
       GuestOpener.GUEST_REACH -> GUEST_REACH
       GUEST_REACH {
         integrations : "mock" | "live"!
@@ -1480,11 +1574,12 @@ orbital GuestSessionOrbital {
         @description "A persona was picked for the open guest: its session is signed in as that persona (PERSONA_ACT_AS into the guest's std-dev-personas), then every mounted trait of the guest runs its INIT again so its lists fetch as the new viewer."
       GUEST_OPEN -> input {
         program : GuestProgram!
+        path : string?
         route : string?
         env : (Map string string)?
         kernel : "native" | "lolo"?
       }
-        @description "Open a resolved program as the guest, closing the one already open."
+        @description "Open a resolved program as the guest, closing the one already open. `path` is the file the program was read from: a live guest is opened from it, so the lazy pages stored beside it open too; a mock guest, composed with its seed, opens from the value."
         @synonyms "run a program live, mount a behavior at run time, open a guest session"
       GUEST_FAIL -> input {
         message : string!
@@ -1588,9 +1683,11 @@ orbital GuestSessionOrbital {
         (set @entity.guestStartRoute ?route)
       STAGE_SHOW -> idle
         (when (!= ?integrations null) (emit GUEST_REACH { integrations: ?integrations }))
-        (emit GUEST_OPEN { program: ?program, route: @entity.guestStartRoute, env: (default ?env {}) })
+        (emit GUEST_OPEN { program: ?program, path: ?path, route: @entity.guestStartRoute, env: (default ?env {}) })
       STAGE_CLOSE -> idle
         (emit GUEST_RESET {})
+      STAGE_SWAP -> idle
+        (emit GUEST_SWAP { program: ?program, path: ?path, env: ?env })
       STAGE_SEND -> idle
         (emit GUEST_SEND { guest: ?guest, address: ?address, event: ?event, payload: ?payload })
       STAGE_RESOLVED -> idle
@@ -1602,6 +1699,7 @@ orbital GuestSessionOrbital {
     emits {
       GUEST_OPEN -> internal {
         program : GuestProgram!
+        path : string?
         route : string?
         env : (Map string string)?
       }
@@ -1611,6 +1709,12 @@ orbital GuestSessionOrbital {
       }
         @description "The behavior did not resolve into a program."
       GUEST_RESET -> internal { }
+      GUEST_SWAP -> internal {
+        program : GuestProgram!
+        path : string?
+        env : (Map string string)?
+      }
+        @description "The program to swap in, for the guest session; internal, so the program stays on the server."
       GUEST_SEND -> internal {
         guest : string!
         address : string!
@@ -1638,12 +1742,19 @@ orbital GuestSessionOrbital {
         @description "Open a behavior value on the stage: the stage is cleared at once (the guest already open is closed), then the value is resolved into a program and opened as the guest. `integrations` is the composer's choice of reach for this open; absent keeps the session's. `env` is the env the guest is opened with, as STAGE_SHOW env is (a live guest merges it under the session's liveAuthProvider); absent opens it with none."
       STAGE_SHOW {
         program : GuestProgram!
+        path : string?
         integrations : GuestReach?
         env : (Map string string)?
       }
-        @description "Open an already resolved program on the stage."
+        @description "Open an already resolved program on the stage; `path` is the file it was read from, when there is one (GUEST_OPEN path)."
       STAGE_CLOSE { }
         @description "Close the open guest and clear the stage."
+      STAGE_SWAP {
+        program : GuestProgram!
+        path : string?
+        env : (Map string string)?
+      }
+        @description "Replace the open live guest with this resolved program without blanking the stage: the old guest stays open and shown until the new one is open, keeping the route and persona; `path` and `env` are as STAGE_SHOW's. With no open live guest on the native kernel, or if the new guest does not open, the session answers GUEST_SWAP_REFUSED and the old guest is untouched."
       STAGE_SEND {
         guest : string!
         address : string!

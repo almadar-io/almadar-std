@@ -1,0 +1,3001 @@
+{
+ "atom": "dev/atoms/std-review-pins.lolo",
+ "trait": "ReviewPinsStore",
+ "note": "The server half of the pin board: reads and writes pins, checks who may ask for an action, and hands the composer the rows as stored, never as a browser sent them. Runs one case's config on this trait only, so these cases have their own file.",
+ "cases": [
+  {
+   "id": "opening a subject reads its pins",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_OPEN",
+     "from": "ready",
+     "payload": {
+      "subject": "project-friday-m1-1/1.1.0",
+      "route": "/"
+     },
+     "entity": {
+      "id": "s"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PINS_READ"
+       },
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "project-friday-m1-1/1.1.0"
+        }
+       }
+      ],
+      "entity": {
+       "viewSubject": "project-friday-m1-1/1.1.0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a written pin is announced with its subject and route",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 1,
+      "action": "",
+      "traits": [],
+      "route": "/projects",
+      "x": 12,
+      "y": 40,
+      "kind": "question",
+      "body": "Why two rates?",
+      "parentId": ""
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday-m1-1/1.1.0"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PIN_WRITTEN"
+       },
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 1,
+         "parentId": ""
+        }
+       },
+       {
+        "event": "PIN_LEFT",
+        "payload": {
+         "subject": "project-friday-m1-1/1.1.0",
+         "route": "/projects"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a reply with text is written",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 0,
+      "action": "",
+      "traits": [],
+      "route": "/projects",
+      "x": 0,
+      "y": 0,
+      "kind": "feedback",
+      "body": "Yes",
+      "parentId": "p1"
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday-m1-1/1.1.0"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PIN_WRITTEN"
+       },
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 0,
+         "parentId": "p1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PIN_LEFT"
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the opened program's traits are kept for the inspector",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_PROGRAM",
+     "from": "ready",
+     "payload": {
+      "program": {
+       "name": "friday",
+       "orbitals": [
+        {
+         "name": "A",
+         "traits": [
+          {
+           "name": "AppLayout"
+          },
+          {
+           "name": "PeopleCatalog"
+          }
+         ]
+        },
+        {
+         "name": "B",
+         "traits": [
+          {
+           "name": "TaskBoard"
+          },
+          {
+           "name": "AppLayout"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROGRAM_TRAITS",
+        "payload": {
+         "names": [
+          "AppLayout",
+          "PeopleCatalog",
+          "TaskBoard"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a program read while no review is open is still kept",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_PROGRAM",
+     "from": "ready",
+     "payload": {
+      "program": {
+       "name": "x",
+       "orbitals": []
+      }
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": ""
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROGRAM_TRAITS",
+        "payload": {
+         "names": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the store saves a pin written with an action, then reads back and asks for the action on that pin",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 0,
+      "action": "change",
+      "traits": [
+       "AppLayout"
+      ],
+      "route": "/my-week",
+      "x": 5,
+      "y": 6,
+      "kind": "feedback",
+      "body": "rename Workload",
+      "parentId": ""
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PIN_WRITTEN"
+       },
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 0,
+         "parentId": ""
+        }
+       },
+       {
+        "event": "PIN_LEFT",
+        "payload": {
+         "subject": "project-friday/1.2.0",
+         "route": "/my-week"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    },
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "project-friday/1.2.0",
+        "route": "/tasks",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 0,
+        "y": 0,
+        "kind": "feedback",
+        "body": "reply",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": [
+       "AppLayout"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 0,
+           "y": 0,
+           "kind": "feedback",
+           "body": "reply",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "traits": [
+          "AppLayout"
+         ]
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a role the action does not list cannot start it from the draft",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 0,
+      "action": "change",
+      "traits": [
+       "AppLayout"
+      ],
+      "route": "/my-week",
+      "x": 5,
+      "y": 6,
+      "kind": "feedback",
+      "body": "rename Workload",
+      "parentId": ""
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": false
+     },
+     "identity": {
+      "id": "u1",
+      "role": "reviewer"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the store writes nothing for an empty body",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 0,
+      "action": "change",
+      "traits": [
+       "AppLayout"
+      ],
+      "route": "/my-week",
+      "x": 5,
+      "y": 6,
+      "kind": "feedback",
+      "body": "  ",
+      "parentId": ""
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": false
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a written pin with a pending action is asked for once its row is read back",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "project-friday/1.2.0",
+        "route": "/tasks",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 0,
+        "y": 0,
+        "kind": "feedback",
+        "body": "reply",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": [
+       "AppLayout"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 0,
+           "y": 0,
+           "kind": "feedback",
+           "body": "reply",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "traits": [
+          "AppLayout"
+         ]
+        }
+       },
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "project-friday/1.2.0",
+         "rows": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "p2",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp2",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "p3",
+           "subject": "project-friday/1.2.0",
+           "route": "/tasks",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp3",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "r1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 0,
+           "y": 0,
+           "kind": "feedback",
+           "body": "reply",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "pendingAction": ""
+      }
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a read with no pending action asks for nothing",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "",
+      "pendingIds": [],
+      "pendingTraits": [
+       "AppLayout"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "PIN_ACTION"
+      ],
+      "emits": [
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "project-friday/1.2.0",
+         "rows": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the store asks once for every pin the selection named, with their replies",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "p1",
+       "p2"
+      ],
+      "resolve": false,
+      "traits": [
+       "AppLayout"
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "project-friday/1.2.0"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    },
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "project-friday/1.2.0",
+        "route": "/tasks",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 0,
+        "y": 0,
+        "kind": "feedback",
+        "body": "reply",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1",
+       "p2"
+      ],
+      "pendingTraits": [
+       "AppLayout"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "p2",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp2",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 0,
+           "y": 0,
+           "kind": "feedback",
+           "body": "reply",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "traits": [
+          "AppLayout"
+         ]
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a role the action does not list cannot act on the selection",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "p1"
+      ],
+      "resolve": false,
+      "traits": [
+       "AppLayout"
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": false
+     },
+     "identity": {
+      "id": "u1",
+      "role": "reviewer"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the store asks for the action on the pin its state offered it for",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "project-friday/1.2.0",
+        "route": "/tasks",
+        "x": 10,
+        "y": 20,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "AppLayout",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "project-friday/1.2.0",
+        "route": "/my-week",
+        "x": 0,
+        "y": 0,
+        "kind": "feedback",
+        "body": "reply",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "push",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": [
+       "AppLayout"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "push",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 10,
+           "y": 20,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "AppLayout",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "project-friday/1.2.0",
+           "route": "/my-week",
+           "x": 0,
+           "y": 0,
+           "kind": "feedback",
+           "body": "reply",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "traits": [
+          "AppLayout"
+         ]
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the store asks the composer for a start action on the pin it read back",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "push",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s",
+        "route": "/r",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "b",
+        "authorId": "u",
+        "authorName": "A",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "s",
+           "route": "/r",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "b",
+           "authorId": "u",
+           "authorName": "A",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [],
+         "traits": []
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-inspector-names-the-traits-of-a-lazy-page",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_PROGRAM",
+     "from": "ready",
+     "payload": {
+      "program": {
+       "orbitals": [
+        {
+         "name": "ShellOrbital",
+         "traits": [
+          {
+           "name": "AppShell"
+          }
+         ]
+        }
+       ],
+       "lazyPages": [
+        {
+         "places": [
+          "MyWeekDisplay",
+          "AppShell"
+         ]
+        },
+        {
+         "places": [
+          "TimeOffPanel"
+         ]
+        }
+       ]
+      }
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROGRAM_TRAITS",
+        "payload": {
+         "names": [
+          "AppShell",
+          "MyWeekDisplay",
+          "TimeOffPanel"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-program-with-no-lazy-pages-names-only-its-own-traits",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_PROGRAM",
+     "from": "ready",
+     "payload": {
+      "program": {
+       "orbitals": [
+        {
+         "name": "ShellOrbital",
+         "traits": [
+          {
+           "name": "AppShell"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROGRAM_TRAITS",
+        "payload": {
+         "names": [
+          "AppShell"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-lazy-page-that-places-nothing-adds-nothing",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "REVIEW_PROGRAM",
+     "from": "ready",
+     "payload": {
+      "program": {
+       "orbitals": [
+        {
+         "name": "ShellOrbital",
+         "traits": [
+          {
+           "name": "AppShell"
+          }
+         ]
+        }
+       ],
+       "lazyPages": [
+        {}
+       ]
+      }
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "project-friday/1.2.0"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROGRAM_TRAITS",
+        "payload": {
+         "names": [
+          "AppShell"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-05.03 the store reads back the one new comment and its reply and asks for them",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "s/1",
+        "route": "/b",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p4",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp4",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "resolved",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "T",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "br1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "traits": []
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-04.03 the store asks once for the pins the action named, with their replies",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "s/1",
+        "route": "/b",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p4",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp4",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "resolved",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1",
+       "p2"
+      ],
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "T",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "p2",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "bp2",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "T",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "br1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-10.02 the store asks, then resolves the pin in one batch",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "s/1",
+        "route": "/b",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p4",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp4",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "resolved",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "good",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingResolve": true,
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "good"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "when"
+       }
+      ],
+      "entity": {
+       "pendingResolve": false,
+       "pendingAction": ""
+      }
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "CONTROL the store, told not to resolve, asks and leaves the pin open",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p2",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp2",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p3",
+        "subject": "s/1",
+        "route": "/b",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp3",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "p4",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp4",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "resolved",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "change",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingResolve": false,
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "change"
+        }
+       }
+      ],
+      "neverEmits": [
+       "STATUS_WRITTEN"
+      ],
+      "neverEffects": [
+       "persist"
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-23.03 once the reply is written the action waits for the read back",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_WRITTEN",
+     "from": "ready",
+     "payload": {
+      "id": "r9"
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "again",
+      "pendingDraft": 0,
+      "pendingParent": "p1",
+      "pendingRoute": "/a",
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 0,
+         "parentId": "p1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PIN_LEFT"
+      ],
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "ReviewPin"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-15.03 the read back sends the pin with every reply including the new one",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r9",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "Still oldest first.",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "again",
+      "pendingIds": [
+       "p1"
+      ],
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PIN_ACTION",
+        "payload": {
+         "action": "again",
+         "pins": [
+          {
+           "id": "p1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "T",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ],
+         "replies": [
+          {
+           "id": "r1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "br1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "r9",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "Still oldest first.",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "pendingAction": ""
+      }
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-03.04 the store persists the pin it was given",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "targetTrait": "AppLayout",
+      "targetOrbital": "ShellOrbital",
+      "targetState": "idle",
+      "targetEvent": "INIT",
+      "targetSlot": "main",
+      "targetPath": "root.children.2",
+      "targetPattern": "button",
+      "targetText": "Save",
+      "draftNo": 1,
+      "action": "",
+      "traits": [],
+      "route": "/a",
+      "x": 5,
+      "y": 6,
+      "kind": "feedback",
+      "body": "rename it",
+      "parentId": ""
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "ReviewPin"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PIN_WRITTEN"
+       },
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 1,
+         "parentId": ""
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "RV-RE-03.04 the store persists that pin at its position",
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_PUT",
+     "from": "ready",
+     "payload": {
+      "draftNo": 1,
+      "action": "",
+      "traits": [],
+      "route": "/a",
+      "x": 12,
+      "y": 34,
+      "kind": "feedback",
+      "body": "Why two rates?",
+      "parentId": "",
+      "targetTrait": "",
+      "targetText": "Total due"
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "ReviewPin"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PIN_SAVED",
+        "payload": {
+         "draftNo": 1,
+         "parentId": ""
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the store asked for pins no row has asks for nothing but still answers with the rows",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "ghost"
+      ],
+      "resolve": false,
+      "traits": []
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "PIN_ACTION"
+      ],
+      "emits": [
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "s/1"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    },
+    {
+     "trait": "ReviewPinsStore",
+     "event": "ACT_READ",
+     "from": "ready",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "bp1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "",
+        "createdAt": "t",
+        "targetTrait": "T",
+        "targetPattern": "",
+        "targetText": ""
+       },
+       {
+        "id": "r1",
+        "subject": "s/1",
+        "route": "/a",
+        "x": 1,
+        "y": 1,
+        "kind": "feedback",
+        "body": "br1",
+        "authorId": "u2",
+        "authorName": "Maja",
+        "status": "open",
+        "parentId": "p1",
+        "createdAt": "t",
+        "targetTrait": "",
+        "targetPattern": "",
+        "targetText": ""
+       }
+      ]
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1",
+      "pendingAction": "change",
+      "pendingIds": [
+       "ghost"
+      ],
+      "pendingTraits": []
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "PIN_ACTION"
+      ],
+      "emits": [
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "s/1",
+         "rows": [
+          {
+           "id": "p1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "bp1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "",
+           "createdAt": "t",
+           "targetTrait": "T",
+           "targetPattern": "",
+           "targetText": ""
+          },
+          {
+           "id": "r1",
+           "subject": "s/1",
+           "route": "/a",
+           "x": 1,
+           "y": 1,
+           "kind": "feedback",
+           "body": "br1",
+           "authorId": "u2",
+           "authorName": "Maja",
+           "status": "open",
+           "parentId": "p1",
+           "createdAt": "t",
+           "targetTrait": "",
+           "targetPattern": "",
+           "targetText": ""
+          }
+         ]
+        }
+       }
+      ],
+      "entity": {
+       "pendingAction": ""
+      }
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a refresh before any subject is open reads nothing",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PINS_REFRESH",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "viewSubject": ""
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "PINS_ROWS",
+       "PINS_READ"
+      ],
+      "neverEffects": [
+       "fetch"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a refresh once a subject is open reads its pins",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PINS_REFRESH",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "ReviewPin"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a role the action does not list cannot ask for it",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "p1"
+      ],
+      "resolve": false,
+      "traits": []
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": false
+     },
+     "identity": {
+      "id": "u1",
+      "role": "reviewer"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a listed role can ask for it",
+   "config": {
+    "actionRoles": [
+     {
+      "id": "change",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "good",
+      "roles": [
+       "owner"
+      ]
+     },
+     {
+      "id": "again",
+      "roles": [
+       "owner"
+      ]
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "p1"
+      ],
+      "resolve": false,
+      "traits": []
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PINS_ROWS",
+        "payload": {
+         "subject": "s/1"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  },
+  {
+   "id": "with actionRoles left empty nobody can ask",
+   "config": {
+    "actionRoles": []
+   },
+   "steps": [
+    {
+     "trait": "ReviewPinsStore",
+     "event": "PIN_ACT",
+     "from": "ready",
+     "payload": {
+      "action": "change",
+      "ids": [
+       "p1"
+      ],
+      "resolve": false,
+      "traits": []
+     },
+     "entity": {
+      "id": "s",
+      "viewSubject": "s/1"
+     },
+     "expect": {
+      "fired": false
+     },
+     "identity": {
+      "id": "u1",
+      "role": "owner"
+     }
+    }
+   ]
+  }
+ ]
+}

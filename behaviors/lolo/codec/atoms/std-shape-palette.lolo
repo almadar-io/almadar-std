@@ -86,7 +86,7 @@ orbital SpOrbital {
       SP_NEXT -> idle when (= @entity.phase 3)
         (let ((res (+ (* 11 @entity.n) 128 (* (math/ceil (/ @entity.n 64)) @entity.k 4))))
           (do
-            (emit SHAPE_PALETTE_DONE { tag: @entity.tag, width: @entity.outW, height: @entity.outH, fg: (bytes/slice @entity.last (* 4 (+ @res 64)) (+ (* 4 (+ @res 64)) @entity.n)), label: (bytes/slice @entity.last (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) (+ (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) @entity.n)), palette: (array/map (array/range 0 @entity.k) (fn c [(default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c))) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 1)) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 2)) 4 "le") 0)])) })
+            (emit SHAPE_PALETTE_DONE { tag: @entity.tag, width: @entity.outW, height: @entity.outH, fg: (bytes/slice @entity.last (* 4 (+ @res 64)) (+ (* 4 (+ @res 64)) @entity.n)), label: (bytes/slice @entity.last (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) (+ (* 4 (+ @res 64 (math/ceil (/ @entity.n 4)))) @entity.n)), palette: (array/map (array/range 0 @entity.k) (fn c [(default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c))) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 1)) 4 "le") 0) (default (bytes/read-uint @entity.last (* 4 (+ @res (* 3 @c) 2)) 4 "le") 0)])), centres: (array/map (array/range 0 @entity.k) (fn c [(default (/ (default (bytes/read-int @entity.last (* 4 (+ (* 11 @entity.n) 64 (* 3 @c))) 4 "le") 0) 1000) 0) (default (/ (default (bytes/read-int @entity.last (* 4 (+ (* 11 @entity.n) 65 (* 3 @c))) 4 "le") 0) 1000) 0) (default (/ (default (bytes/read-int @entity.last (* 4 (+ (* 11 @entity.n) 66 (* 3 @c))) 4 "le") 0) 1000) 0)])) })
             (emit SP_CLOSE { })))
       SP_FAILED -> idle
         (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
@@ -103,8 +103,9 @@ orbital SpOrbital {
         fg : bytes!
         label : bytes!
         palette : [[number]]!
+        centres : [[number]]!
       }
-        @description "The foreground mask and smoothed cluster labels, one byte per pixel at outW x outH (label 255 is background), and the median RGB of each of the k clusters."
+        @description "The foreground mask and smoothed cluster labels, one byte per pixel at outW x outH (label 255 is background), the median RGB of each of the k clusters, and the k-means Lab centre of each (L, a, b)."
         @tier "primary"
       SHAPE_PALETTE_FAILED -> external {
         tag : string!
@@ -453,6 +454,7 @@ fn passMedian(t : u32) {
     }
   }
   st[resAt() + t] = med;
+  st[miscAt() + 64u + t] = bitcast<u32>(i32(floor(fget(miscAt() + 16u + t) * 1000.0 + 0.5)));
 }
 fn passLabels(i : u32) {
   if (st[reg(1u) + i] == 1u) { st[reg(9u) + i] = st[reg(8u) + i]; } else { st[reg(9u) + i] = 255u; }

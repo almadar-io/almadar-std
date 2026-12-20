@@ -1,0 +1,225 @@
+{
+  "atom": "dev/atoms/std-journey-step.lolo",
+  "trait": "JourneyStep",
+  "note": "The frame around one walkthrough step: the next click on top, Back disabled on step 1, the step count filled from config, Start over always available.",
+  "cases": [
+    {
+      "id": "a middle step shows its prompt, an enabled Back, the filled step count and Start over",
+      "config": {
+        "prompt": "Click Save",
+        "stepNumber": 2,
+        "stepCount": 5
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.1.content": "Click Save",
+                  "children.2.children.0.label": "Back",
+                  "children.2.children.0.disabled": false,
+                  "children.2.children.0.action": "GO_BACK",
+                  "children.2.children.1.content": "Step 2 of 5",
+                  "children.2.children.2.label": "Start over",
+                  "children.2.children.2.action": "GO_START"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the first step disables Back",
+      "config": {
+        "prompt": "Click Open",
+        "stepNumber": 1,
+        "stepCount": 4
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.0.disabled": true,
+                  "children.2.children.1.content": "Step 1 of 4"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the last step reads its own number and total and keeps Back enabled",
+      "config": {
+        "stepNumber": 4,
+        "stepCount": 4,
+        "stepLabel": "{n}/{total}",
+        "backLabel": "Previous",
+        "startLabel": "Restart"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "INIT",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.2.children.0.disabled": false,
+                  "children.2.children.0.label": "Previous",
+                  "children.2.children.1.content": "4/4",
+                  "children.2.children.2.label": "Restart"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Back on a later step goes to the previous step's path",
+      "config": {
+        "stepNumber": 3,
+        "stepCount": 5,
+        "backPath": "/step-2"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "GO_BACK",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": [
+              {
+                "type": "navigate",
+                "arg0": "/step-2"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "CONTROL Back on the first step goes nowhere",
+      "config": {
+        "stepNumber": 1,
+        "stepCount": 5,
+        "backPath": "/step-0"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "GO_BACK",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "neverEffects": [
+              "navigate"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "Start over goes to the first screen's path",
+      "config": {
+        "stepNumber": 3,
+        "stepCount": 5,
+        "startPath": "/first"
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "GO_START",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": [
+              {
+                "type": "navigate",
+                "arg0": "/first"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the previous step arriving changes nothing on screen",
+      "config": {
+        "stepNumber": 2,
+        "stepCount": 5
+      },
+      "steps": [
+        {
+          "from": "shown",
+          "event": "ARRIVED",
+          "payload": {},
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "neverEffects": [
+              "navigate",
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

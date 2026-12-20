@@ -11,8 +11,9 @@ type AuditRow = { kind : string!, state : string!, distinct : number!, empty : b
 type StorageKey = { key : string!, size : number!, lastModified : number! }
 type CellScore = { kind : string!, state : string!, facing : number!, iou : number!, agree : number!, agree1px : number! }
 type ArtBakeRef = { kind : string!, state : string!, facing : number!, mirror : boolean!, width : number!, height : number!, rgba : bytes, path : string, fg : bytes, label : bytes, palette : [[number]] }
-type RefPrep = { kind : string!, state : string!, facing : number!, mirror : boolean!, width : number!, height : number!, fg : [number]!, label : [number]!, pal : [[number]]!, y0 : number!, y1 : number!, feetX : number! }
-type LatPx = { x : number!, y : number!, b : number! }
+type RefPrep = { kind : string!, state : string!, facing : number!, mirror : boolean!, width : number!, height : number!, fg : [number]!, label : [number]!, pal : [[number]]! }
+type DrScore = { id : string!, iou : number!, agree : number!, agree1px : number!, inter : number!, union : number!, dx : number!, dy : number!, scale : number!, aspect : number! }
+type DrCell = { id : string!, render : bytes!, fg : bytes!, label : bytes!, centres : [[number]]!, mirror : boolean, skip : [number], figure : bytes }
 
 orbital ArtBakeDriverOrbital {
   entity ArtBakeDriverRun [runtime] {
@@ -52,27 +53,10 @@ orbital ArtBakeDriverOrbital {
     curPal : [[number]] = []
     curW : number = 0
     curH : number = 0
-    curY0 : number = 0
-    curY1 : number = 0
-    curFx : number = 0
     cw : number = 0
     ch : number = 0
     cellRgba : bytes = ""
     skip : [number] = []
-    cfg : [number] = []
-    fgi : [number] = []
-    cx0 : number = 0
-    cx1 : number = 0
-    cy0 : number = 0
-    cy1 : number = 0
-    feetR : number = 0
-    k0 : number = 1
-    stage : number = 1
-    stride : number = 4
-    lat : [LatPx] = []
-    coarse : [number] = []
-    finalists : [[number]] = []
-    best : [number] = []
   }
 
   trait ArtBakeDriver -> ArtBakeDriverRun {
@@ -145,7 +129,7 @@ orbital ArtBakeDriverOrbital {
         (set @entity.error ?message)
         (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
       REF_PREP -> referencing
-        (set @entity.refs (array/concat @entity.refs (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e (let ((w @e.width) (h @e.height) (pf @entity.pFg) (pl @entity.pLabel) (pal @entity.pPal) (lin @entity.lin) (rgb @entity.pRgba)) (let ((n (* @w @h)) (r0 (default (bytes/at @rgb 0) 0)) (g0 (default (bytes/at @rgb 1) 0)) (b0 (default (bytes/at @rgb 2) 0))) (let ((fg0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pf @i) 0)))) (lab0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pl @i) 255)))) (ds (array/map @pal (fn c (+ (math/abs (- (default (array/nth @c 0) 0) @r0)) (math/abs (- (default (array/nth @c 1) 0) @g0)) (math/abs (- (default (array/nth @c 2) 0) @b0))))))) (let ((hd (default (array/min @ds) 0)) (halo (array/indexOf @ds (default (array/min @ds) 0)))) (let ((fg1 (array/pmap (array/range 0 @n) (fn i (if (and (< @hd 80) (= (default (array/nth @lab0 @i) 0) @halo)) 0 (default (array/nth @fg0 @i) 0)))))) (let ((fi (array/filter (array/range 0 @n) (fn i (= (default (array/nth @fg1 @i) 0) 1))))) (let ((y0 (math/floor (default (/ (default (array/first @fi) 0) @w) 0))) (y1 (math/floor (default (/ (default (array/last @fi) 0) @w) 0))) (xa (default (array/min (array/map @fi (fn i (default (math/mod @i @w) 0)))) 0)) (xb (default (array/max (array/map @fi (fn i (default (math/mod @i @w) 0)))) 0))) (let ((yb (- @y1 (math/max 2 (math/floor (+ (* (- @y1 @y0) 0.06) 0.5)))))) (let ((feet (array/filter @fi (fn i (>= (math/floor (default (/ @i @w) 0)) @yb))))) (let ((feetX (if (> (array/len @feet) 0) (default (/ (array/sum (array/map @feet (fn i (default (math/mod @i @w) 0)))) (array/len @feet)) 0) (default (/ (+ @xa @xb) 2) 0))) (palLab (array/map @pal (fn c (let ((plr (default (array/nth @lin (default (array/nth @c 0) 0)) 0)) (plg (default (array/nth @lin (default (array/nth @c 1) 0)) 0)) (plb (default (array/nth @lin (default (array/nth @c 2) 0)) 0))) (let ((ptx (default (/ (+ (* @plr 0.4124) (* @plg 0.3576) (* @plb 0.1805)) 0.95047) 0)) (pty (+ (* @plr 0.2126) (* @plg 0.7152) (* @plb 0.0722))) (ptz (default (/ (+ (* @plr 0.0193) (* @plg 0.1192) (* @plb 0.9505)) 1.08883) 0))) (let ((pfx (if (> @ptx 0.008856) (math/pow @ptx 0.3333333333333333) (+ (* 7.787 @ptx) 0.13793103448275862))) (pfy (if (> @pty 0.008856) (math/pow @pty 0.3333333333333333) (+ (* 7.787 @pty) 0.13793103448275862))) (pfz (if (> @ptz 0.008856) (math/pow @ptz 0.3333333333333333) (+ (* 7.787 @ptz) 0.13793103448275862)))) [(- (* 116 @pfy) 16) (* 500 (- @pfx @pfy)) (* 200 (- @pfy @pfz))]))))))) { kind: @e.kind, state: @e.state, facing: @e.facing, mirror: @e.mirror, width: @w, height: @h, fg: @fg1, label: @lab0, pal: @palLab, y0: @y0, y1: @y1, feetX: @feetX }))))))))))))))
+        (set @entity.refs (array/concat @entity.refs (array/map (array/slice @config.references @entity.refAt (+ @entity.refAt 1)) (fn e (let ((w @e.width) (h @e.height) (pf @entity.pFg) (pl @entity.pLabel) (pal @entity.pPal) (lin @entity.lin) (rgb @entity.pRgba)) (let ((n (* @w @h)) (r0 (default (bytes/at @rgb 0) 0)) (g0 (default (bytes/at @rgb 1) 0)) (b0 (default (bytes/at @rgb 2) 0))) (let ((fg0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pf @i) 0)))) (lab0 (array/pmap (array/range 0 @n) (fn i (default (bytes/at @pl @i) 255)))) (ds (array/map @pal (fn c (+ (math/abs (- (default (array/nth @c 0) 0) @r0)) (math/abs (- (default (array/nth @c 1) 0) @g0)) (math/abs (- (default (array/nth @c 2) 0) @b0))))))) (let ((hd (default (array/min @ds) 0)) (halo (array/indexOf @ds (default (array/min @ds) 0)))) (let ((fg1 (array/pmap (array/range 0 @n) (fn i (if (and (< @hd 80) (= (default (array/nth @lab0 @i) 0) @halo)) 0 (default (array/nth @fg0 @i) 0)))))) (let ((palLab (array/map @pal (fn c (let ((plr (default (array/nth @lin (default (array/nth @c 0) 0)) 0)) (plg (default (array/nth @lin (default (array/nth @c 1) 0)) 0)) (plb (default (array/nth @lin (default (array/nth @c 2) 0)) 0))) (let ((ptx (default (/ (+ (* @plr 0.4124) (* @plg 0.3576) (* @plb 0.1805)) 0.95047) 0)) (pty (+ (* @plr 0.2126) (* @plg 0.7152) (* @plb 0.0722))) (ptz (default (/ (+ (* @plr 0.0193) (* @plg 0.1192) (* @plb 0.9505)) 1.08883) 0))) (let ((pfx (if (> @ptx 0.008856) (math/pow @ptx 0.3333333333333333) (+ (* 7.787 @ptx) 0.13793103448275862))) (pfy (if (> @pty 0.008856) (math/pow @pty 0.3333333333333333) (+ (* 7.787 @pty) 0.13793103448275862))) (pfz (if (> @ptz 0.008856) (math/pow @ptz 0.3333333333333333) (+ (* 7.787 @ptz) 0.13793103448275862)))) [(- (* 116 @pfy) 16) (* 500 (- @pfx @pfy)) (* 200 (- @pfy @pfz))]))))))) { kind: @e.kind, state: @e.state, facing: @e.facing, mirror: @e.mirror, width: @w, height: @h, fg: @fg1, label: @lab0, pal: @palLab }))))))))))
         (set @entity.pFg (bytes/from-string ""))
         (set @entity.pLabel (bytes/from-string ""))
         (set @entity.pPal [])
@@ -175,9 +159,6 @@ orbital ArtBakeDriverOrbital {
             (set @entity.curPal (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.pal))) []))
             (set @entity.curW (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.width))) 0))
             (set @entity.curH (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.height))) 0))
-            (set @entity.curY0 (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.y0))) 0))
-            (set @entity.curY1 (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.y1))) 0))
-            (set @entity.curFx (default (array/first (array/map (array/slice @entity.refs @i (+ @i 1)) (fn r @r.feetX))) 0))
             (set @entity.frame 0)
             (set @entity.bIou -1)
             (set @entity.bAgree 0)
@@ -194,73 +175,20 @@ orbital ArtBakeDriverOrbital {
         (set @entity.skip (let ((f @config.scoreSkip)) (if (= (array/len @f) 4) [(math/floor (+ (* (default (array/nth @f 0) 0) ?width) 0.5)) (math/floor (+ (* (default (array/nth @f 1) 0) ?height) 0.5)) (math/floor (+ (* (default (array/nth @f 2) 0) ?width) 0.5)) (math/floor (+ (* (default (array/nth @f 3) 0) ?height) 0.5))] [0, 0, 0, 0])))
         (emit SC_CELL {})
       SC_CELL -> scoring
-        (set @entity.cfg (let ((cw @entity.cw) (rgb @entity.cellRgba) (mir @entity.curMirror) (sk @entity.skip)) (array/pmap (array/range 0 (* @entity.cw @entity.ch)) (fn i (let ((x (default (math/mod @i @cw) 0)) (y (math/floor (default (/ @i @cw) 0)))) (let ((base (* 4 (+ (* @y @cw) (if @mir (- (- @cw 1) @x) @x))))) (let ((r (default (bytes/at @rgb @base) 0)) (g (default (bytes/at @rgb (+ @base 1)) 0)) (b (default (bytes/at @rgb (+ @base 2)) 0))) (if (or (and (>= @x (default (array/nth @sk 0) 0)) (< @x (default (array/nth @sk 2) 0)) (>= @y (default (array/nth @sk 1) 0)) (< @y (default (array/nth @sk 3) 0))) (< (+ @r @g @b) 40) (and (> @r 0) (< (math/abs (- (default (/ @g @r) 0) 0.72)) 0.07) (< (math/abs (- (default (/ @b @r) 0) 0.22)) 0.07) (< @r 200))) 0 1))))))))
-        (set @entity.fgi (let ((c @entity.cfg)) (array/filter (array/range 0 (array/len @c)) (fn i (= (default (array/nth @c @i) 0) 1)))))
-        (emit SC_CELLED {})
-      SC_CELLED -> scoring when (= (array/len @entity.fgi) 0)
-        (set @entity.bIou (math/max @entity.bIou 0))
-        (emit SC_FRAMED {})
-      SC_CELLED -> scoring when (> (array/len @entity.fgi) 0)
-        (emit SC_BOX {})
-      SC_BOX -> scoring
-        (let ((cw @entity.cw) (fi @entity.fgi))
-          (let ((y0 (math/floor (default (/ (default (array/first @fi) 0) @cw) 0))) (y1 (math/floor (default (/ (default (array/last @fi) 0) @cw) 0))) (x0 (default (array/min (array/map @fi (fn i (default (math/mod @i @cw) 0)))) 0)) (x1 (default (array/max (array/map @fi (fn i (default (math/mod @i @cw) 0)))) 0)))
-            (let ((m (math/max 2 (math/floor (+ (* (- @y1 @y0) 0.06) 0.5)))))
-              (let ((feet (array/filter @fi (fn i (>= (math/floor (default (/ @i @cw) 0)) (- @y1 @m))))))
-                (do
-                  (set @entity.cx0 @x0)
-                  (set @entity.cx1 @x1)
-                  (set @entity.cy0 @y0)
-                  (set @entity.cy1 @y1)
-                  (set @entity.feetR (if (> (array/len @feet) 0) (default (/ (array/sum (array/map @feet (fn i (default (math/mod @i @cw) 0)))) (array/len @feet)) 0) (default (/ (+ @x0 @x1) 2) 0)))
-                  (set @entity.k0 (default (/ (- @entity.curY1 @entity.curY0) (math/max 1 (- @y1 @y0))) 0))
-                  (set @entity.stage 1)
-                  (set @entity.stride 4)
-                  (emit SC_LATTICE {}))))))
-      SC_LATTICE -> scoring
-        (let ((cw @entity.cw) (cfg @entity.cfg) (sk @entity.skip) (s @entity.stride))
-          (let ((mg (+ (math/floor (* (- @entity.cy1 @entity.cy0) 0.12)) (* 2 @s))))
-            (let ((xs (array/filter (array/range (math/max 0 (- @entity.cx0 @mg)) (+ (math/min (- @cw 1) (+ @entity.cx1 @mg)) 1)) (fn x (= (default (math/mod @x @s) 0) 0)))) (ys (array/filter (array/range (math/max 0 (- @entity.cy0 @mg)) (+ (math/min (- @entity.ch 1) (+ @entity.cy1 @mg)) 1)) (fn y (= (default (math/mod @y @s) 0) 0)))))
-              (set @entity.lat (array/flatten (array/pmap @ys (fn y (array/filter (array/map @xs (fn x { x: @x, y: @y, b: (default (array/nth @cfg (+ (* @y @cw) @x)) 0) })) (fn p (not (and (>= @p.x (default (array/nth @sk 0) 0)) (< @p.x (default (array/nth @sk 2) 0)) (>= @p.y (default (array/nth @sk 1) 0)) (< @p.y (default (array/nth @sk 3) 0)))))))))))))
-        (emit SC_LATTICED {})
-      SC_LATTICED -> scoring when (= @entity.stage 1)
-        (emit SC_COARSE {})
-      SC_LATTICED -> scoring when (= @entity.stage 3)
-        (emit SC_RESCORE {})
-      SC_COARSE -> scoring
-        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0))
-          (let ((cands (array/flatten (array/map [0.95, 0.97, 0.99, 1.01, 1.03, 1.05] (fn ks (array/flatten (array/map (array/range -5 6) (fn a (array/map (array/range -5 6) (fn b [(* 2 @a), (* 2 @b), @ks, 1]))))))))))
-            (let ((vals (array/pmap @cands (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
-              (do
-                (set @entity.coarse (default (array/nth @cands (array/indexOf @vals (default (array/max @vals) 0))) [0, 0, 1, 1]))
-                (emit SC_FINE {})))))
-      SC_FINE -> scoring
-        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (c0 @entity.coarse))
-          (let ((cands (array/flatten (array/map [-0.01, 0, 0.01] (fn da (array/flatten (array/map [0.98, 0.99, 1, 1.01, 1.02] (fn kx (array/flatten (array/map (array/range -4 5) (fn a (array/map (array/range -4 5) (fn b [(+ (default (array/nth @c0 0) 0) (* 0.5 @a)), (+ (default (array/nth @c0 1) 0) (* 0.5 @b)), (+ (default (array/nth @c0 2) 0) @da), @kx])))))))))))))
-            (let ((vals (array/pmap @cands (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
-              (let ((cut (default (array/nth (array/sort @vals) (math/max 0 (- (array/len @vals) 8))) 0)))
-                (do
-                  (set @entity.finalists (array/slice (array/map (array/filter (array/range 0 (array/len @vals)) (fn i (>= (default (array/nth @vals @i) 0) @cut))) (fn i (default (array/nth @cands @i) [0, 0, 1, 1]))) 0 12))
-                  (set @entity.stage 3)
-                  (set @entity.stride 1)
-                  (emit SC_LATTICE {}))))))
-      SC_RESCORE -> scoring
-        (let ((lat @entity.lat) (F @entity.curFg) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (fin @entity.finalists))
-          (let ((vals (array/pmap @fin (fn cc (let ((qdx (default (array/nth @cc 0) 0)) (qdy (default (array/nth @cc 1) 0)) (qks (default (array/nth @cc 2) 0)) (qkx (default (array/nth @cc 3) 0))) (let ((qk (* @k0 @qks))) (let ((qt (array/sum (array/map @lat (fn p (let ((qrx (math/floor (+ @fx (* (* (- @p.x @fr) @qk) @qkx) @qdx 0.5))) (qry (math/floor (+ @fy (* (- @p.y @cy) @qk) @qdy 0.5)))) (let ((qa (if (and (>= @qrx 0) (>= @qry 0) (< @qrx @rw) (< @qry @rh)) (default (array/nth @F (+ (* @qry @rw) @qrx)) 0) 0))) (+ (* @qa @p.b) (* 1048576 (- (+ @qa @p.b) (* @qa @p.b))))))))))) (default (/ (default (math/mod @qt 1048576) 0) (math/max 1 (math/floor (default (/ @qt 1048576) 0)))) 0))))))))
-            (do
-              (set @entity.best (default (array/nth @fin (math/max 0 (array/indexOf @vals (default (array/max @vals) 0)))) [0, 0, 1, 1]))
-              (emit SC_FINAL {}))))
-      SC_FINAL -> scoring
-        (let ((cw @entity.cw) (cfg @entity.cfg) (sk @entity.skip) (F @entity.curFg) (LB @entity.curLabel) (pal @entity.curPal) (rw @entity.curW) (rh @entity.curH) (fx @entity.curFx) (fy @entity.curY1) (fr @entity.feetR) (cy @entity.cy1) (k0 @entity.k0) (lin @entity.lin) (rgb @entity.cellRgba) (mir @entity.curMirror) (bp @entity.best))
-          (let ((dx (default (array/nth @bp 0) 0)) (dy (default (array/nth @bp 1) 0)) (ks (default (array/nth @bp 2) 0)) (kx (default (array/nth @bp 3) 0)))
-            (let ((k (* @k0 @ks)))
-              (let ((codes (array/pmap (array/range 0 (* @entity.cw @entity.ch)) (fn i (let ((x (default (math/mod @i @cw) 0)) (y (math/floor (default (/ @i @cw) 0)))) (if (and (>= @x (default (array/nth @sk 0) 0)) (< @x (default (array/nth @sk 2) 0)) (>= @y (default (array/nth @sk 1) 0)) (< @y (default (array/nth @sk 3) 0))) 0 (let ((rx (math/floor (+ @fx (* (* (- @x @fr) @k) @kx) @dx 0.5))) (ry (math/floor (+ @fy (* (- @y @cy) @k) @dy 0.5)))) (let ((ri (if (and (>= @rx 0) (>= @ry 0) (< @rx @rw) (< @ry @rh)) (+ (* @ry @rw) @rx) -1))) (let ((a (if (>= @ri 0) (default (array/nth @F @ri) 0) 0)) (b (default (array/nth @cfg @i) 0))) (if (and (= @a 1) (= @b 1)) (let ((base (* 4 (+ (* @y @cw) (if @mir (- (- @cw 1) @x) @x))))) (let ((L (let ((zlr (default (array/nth @lin (default (bytes/at @rgb @base) 0)) 0)) (zlg (default (array/nth @lin (default (bytes/at @rgb (+ @base 1)) 0)) 0)) (zlb (default (array/nth @lin (default (bytes/at @rgb (+ @base 2)) 0)) 0))) (let ((ztx (default (/ (+ (* @zlr 0.4124) (* @zlg 0.3576) (* @zlb 0.1805)) 0.95047) 0)) (zty (+ (* @zlr 0.2126) (* @zlg 0.7152) (* @zlb 0.0722))) (ztz (default (/ (+ (* @zlr 0.0193) (* @zlg 0.1192) (* @zlb 0.9505)) 1.08883) 0))) (let ((zfx (if (> @ztx 0.008856) (math/pow @ztx 0.3333333333333333) (+ (* 7.787 @ztx) 0.13793103448275862))) (zfy (if (> @zty 0.008856) (math/pow @zty 0.3333333333333333) (+ (* 7.787 @zty) 0.13793103448275862))) (zfz (if (> @ztz 0.008856) (math/pow @ztz 0.3333333333333333) (+ (* 7.787 @ztz) 0.13793103448275862)))) [(- (* 116 @zfy) 16) (* 500 (- @zfx @zfy)) (* 200 (- @zfy @zfz))]))))) (let ((ds (array/map @pal (fn pc (+ (* (- (default (array/nth @L 0) 0) (default (array/nth @pc 0) 0)) (- (default (array/nth @L 0) 0) (default (array/nth @pc 0) 0))) (* (- (default (array/nth @L 1) 0) (default (array/nth @pc 1) 0)) (- (default (array/nth @L 1) 0) (default (array/nth @pc 1) 0))) (* (- (default (array/nth @L 2) 0) (default (array/nth @pc 2) 0)) (- (default (array/nth @L 2) 0) (default (array/nth @pc 2) 0)))))))) (let ((bi (array/indexOf @ds (default (array/min @ds) 0)))) (if (= @bi (default (array/nth @LB @ri) 0)) 4 (if (array/some [-1, 0, 1] (fn oy (array/some [-1, 0, 1] (fn ox (let ((j (+ @ri (* @oy @rw) @ox))) (and (>= @j 0) (< @j (* @rw @rh)) (= (default (array/nth @LB @j) 0) @bi))))))) 3 2)))))) (if (or (= @a 1) (= @b 1)) 1 0)))))))))))
-                (let ((uni (math/max 1 (array/count @codes (fn v (> @v 0))))))
-                  (do
-                    (set @entity.bAgree (if (> (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0) @entity.bIou) (default (/ (array/count @codes (fn v (= @v 4))) @uni) 0) @entity.bAgree))
-                    (set @entity.bTol (if (> (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0) @entity.bIou) (default (/ (array/count @codes (fn v (>= @v 3))) @uni) 0) @entity.bTol))
-                    (set @entity.bIou (math/max @entity.bIou (default (/ (array/count @codes (fn v (>= @v 2))) @uni) 0)))
-                    (emit SC_FRAMED {})))))))
+        (let ((n (* @entity.cw @entity.ch)) (rgb @entity.cellRgba))
+          (let ((fig (bytes/concat (array/map (array/pmap (array/range 0 @n) (fn i (let ((r (default (bytes/at @rgb (* 4 @i)) 0)) (g (default (bytes/at @rgb (+ (* 4 @i) 1)) 0)) (b (default (bytes/at @rgb (+ (* 4 @i) 2)) 0))) (if (or (< (+ @r @g @b) 40) (and (> @r 0) (< (math/abs (- (default (/ @g @r) 0) 0.72)) 0.07) (< (math/abs (- (default (/ @b @r) 0) 0.22)) 0.07) (< @r 200))) 0 1)))) (fn v (default (bytes/write-uint @v 1 "le") (bytes/from-string "")))))) (fg (bytes/concat (array/map @entity.curFg (fn v (default (bytes/write-uint @v 1 "le") (bytes/from-string "")))))) (lb (bytes/concat (array/map @entity.curLabel (fn v (default (bytes/write-uint @v 1 "le") (bytes/from-string "")))))))
+            (emit RENDER_SCORE { tag: "cell", width: @entity.cw, height: @entity.ch, refWidth: @entity.curW, refHeight: @entity.curH, cells: [{ id: "cell", render: @rgb, fg: @fg, label: @lb, centres: @entity.curPal, mirror: @entity.curMirror, skip: @entity.skip, figure: @fig }] })))
+      SC_SCORED -> scoring
+        (let ((q (default (array/first ?scores) { id: "", iou: 0, agree: 0, agree1px: 0, inter: 0, union: 0, dx: 0, dy: 0, scale: 1, aspect: 1 })))
+          (do
+            (set @entity.bAgree (if (> @q.iou @entity.bIou) @q.agree @entity.bAgree))
+            (set @entity.bTol (if (> @q.iou @entity.bIou) @q.agree1px @entity.bTol))
+            (set @entity.bIou (math/max @entity.bIou @q.iou))
+            (emit SC_FRAMED {})))
+      SC_SCORE_FAILED -> reporting
+        (set @entity.step "score")
+        (set @entity.error ?message)
+        (os/mkdir { anchor: "cwd", path: @config.reportDir } true { emit: { success: BAKE_DIR_READY, failure: BAKE_WRITE_FAILED } })
       SC_FRAMED -> scoring when (< (+ @entity.frame 1) @config.scoreFrames)
         (set @entity.frame (+ @entity.frame 1))
         (emit BAKE_TIMER_ARM { key: "score", delayMs: @config.scoreGapMs })
@@ -481,14 +409,9 @@ orbital ArtBakeDriverOrbital {
       SC_NEXT -> internal {}
       SC_SHOOT -> internal {}
       SC_CELL -> internal {}
-      SC_CELLED -> internal {}
-      SC_BOX -> internal {}
-      SC_LATTICE -> internal {}
-      SC_LATTICED -> internal {}
-      SC_COARSE -> internal {}
-      SC_FINE -> internal {}
-      SC_RESCORE -> internal {}
-      SC_FINAL -> internal {}
+      RENDER_SCORE -> external { tag : string!  width : number!  height : number!  refWidth : number  refHeight : number  cells : [DrCell]! }
+        @description "A RENDER_SCORE request for std-render-score: the shot cell against its reference, with the keyed background left out of the figure; the composing organism routes it there and routes RENDER_SCORE_DONE and RENDER_SCORE_FAILED back to SC_SCORED and SC_SCORE_FAILED. Only an audit with references asks."
+        @tier "internal"
       SC_FRAMED -> internal {}
       PAGE_CLICK -> external { key : string!  selector : string!  at : { x : number!, y : number! }! }
         @description "Move the page to the next sheet."
@@ -505,6 +428,8 @@ orbital ArtBakeDriverOrbital {
     }
 
     listens {
+      SC_SCORED { tag : string!  scores : [DrScore]! }
+      SC_SCORE_FAILED { tag : string!  message : string! }
       STORAGE_LISTED { keys : [StorageKey]!  truncated : boolean!  nextToken : string }
         @description "The stored keys."
       STORAGE_UPLOADED { key : string! }

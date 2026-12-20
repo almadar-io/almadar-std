@@ -27,7 +27,14 @@
                     "orbitals": []
                   },
                   "integrations": "mock",
-                  "env": {}
+                  "env": {},
+                  "path": ""
+                }
+              },
+              {
+                "event": "PROGRAM_TRAITS",
+                "payload": {
+                  "names": []
                 }
               }
             ]
@@ -71,7 +78,14 @@
                   "env": {
                     "FIRESTORE_AUTH": "emulator",
                     "LLM_HOST": "192.168.5.2"
-                  }
+                  },
+                  "path": "/srv/orb/apps/project-friday-m1-2/current/app.orb"
+                }
+              },
+              {
+                "event": "PROGRAM_TRAITS",
+                "payload": {
+                  "names": []
                 }
               }
             ]
@@ -314,6 +328,73 @@
                   "title": "This review could not be opened",
                   "message": "no such file"
                 }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a file in the preview folder is read when one is declared",
+      "config": {
+        "stageDir": "/srv/orb/qa/stage"
+      },
+      "steps": [
+        {
+          "event": "LOAD_PROGRAM_FILE",
+          "payload": {
+            "path": "/srv/orb/qa/stage/a/1/app.orb"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "os/read-file"
+              }
+            ],
+            "entity": {
+              "programPath": "/srv/orb/qa/stage/a/1/app.orb"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no preview folder declared the same file is refused",
+      "config": {},
+      "steps": [
+        {
+          "event": "LOAD_PROGRAM_FILE",
+          "payload": {
+            "path": "/srv/orb/qa/stage/a/1/app.orb"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "REVIEW_REFUSED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a file beside the preview folder is refused",
+      "config": {
+        "stageDir": "/srv/orb/qa/stage"
+      },
+      "steps": [
+        {
+          "event": "LOAD_PROGRAM_FILE",
+          "payload": {
+            "path": "/srv/orb/qa/stage-x/app.orb"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "REVIEW_REFUSED"
               }
             ]
           }

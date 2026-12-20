@@ -1,0 +1,337 @@
+app std-render-score [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-render-score — the one render score of the art pipeline: how well a rendered figure matches a reference figure, as registered silhouette IoU plus palette-label agreement, strict and within one pixel, with every pixel loop on the GPU through the composed std-gpu-compute. RENDER_SCORE { tag, width, height, cells } takes cells, each { id, render, fg, label, centres, mirror, skip }: render is raw 8-bit RGBA rows top to bottom (alpha above 127 is the figure), fg is one byte a pixel (1 inside the reference figure), label is one byte a pixel (the reference palette entry, 255 outside), centres are the reference palette's k-means Lab centres (1 to 12 entries of L, a, b), mirror reads the render flipped left to right, skip is [x0, y0, x1, y1] of render pixels left out of the score (empty for none), figure is optional: one byte a render pixel (1 where the render shows the figure), read in place of the alpha when given; every render is width by height and every fg and label is refWidth by refHeight (the render's size when 0 or left out). Each render pixel takes the nearest centre as its label. The render is registered to the reference by the figure's height and feet, then a coarse search over 726 shifts and scales and a fine search over 1215 pick the registration with the best IoU; at that registration IoU is the shared figure pixels over the union, agree the share of the union whose labels match, and agree1px the share whose render label is found within one pixel of the reference pixel. It answers RENDER_SCORE_DONE { tag, scores } (one per cell in request order) or RENDER_SCORE_FAILED { tag, message }."
+]
+;; @capabilities "score a rendered figure against a reference figure: registered silhouette IoU and 12-colour palette-label agreement, strict and within one pixel, on the GPU"
+
+type RsCell = { id : string!, render : bytes!, fg : bytes!, label : bytes!, centres : [[number]]!, mirror : boolean, skip : [number], figure : bytes }
+type RsScore = { id : string!, iou : number!, agree : number!, agree1px : number!, inter : number!, union : number!, dx : number!, dy : number!, scale : number!, aspect : number! }
+
+orbital RsOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity RsRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    cells : [RsCell] = []
+    width : number = 0
+    height : number = 0
+    refW : number = 0
+    refH : number = 0
+    scores : [RsScore] = []
+    step : number @description "0 before the first pass, 1 once the scoring passes are asked." = 0
+    err : string = ""
+  }
+
+  trait RenderScore -> @rebindable RsRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RENDER_SCORE -> idle
+        (set @entity.tag ?tag)
+        (set @entity.cells ?cells)
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.refW (if (> (default ?refWidth 0) 0) ?refWidth ?width))
+        (set @entity.refH (if (> (default ?refHeight 0) 0) ?refHeight ?height))
+        (set @entity.scores [])
+        (set @entity.step 0)
+        (set @entity.err (if (or (< ?width 1) (< ?height 1)) "size: width and height must be at least 1" (if (= (array/len ?cells) 0) "cells: no cell to score" (if (> (array/len (array/filter ?cells (fn c (or (!= (bytes/length @c.render) (* 4 ?width ?height)) (!= (bytes/length @c.fg) (* @entity.refW @entity.refH)) (!= (bytes/length @c.label) (* @entity.refW @entity.refH)) (and (> (bytes/length (default @c.figure (bytes/from-string ""))) 0) (!= (bytes/length (default @c.figure (bytes/from-string ""))) (* ?width ?height))) (< (array/len @c.centres) 1) (> (array/len @c.centres) 12) (> (array/len (array/filter @c.centres (fn q (!= (array/len @q) 3)))) 0) (and (> (array/len (default @c.skip [])) 0) (!= (array/len (default @c.skip [])) 4)))))) 0) "cells: each cell needs render 4 * width * height bytes, fg and label refWidth * refHeight bytes, figure empty or width * height bytes, 1 to 12 centres of 3 numbers, and skip empty or 4 numbers" ""))))
+        (emit RS_CHECKED { })
+      RS_CHECKED -> idle when (!= @entity.err "")
+        (emit RENDER_SCORE_FAILED { tag: @entity.tag, message: @entity.err })
+      RS_CHECKED -> idle when (= @entity.err "")
+        (emit RS_OPEN { })
+      RS_OPENED -> idle
+        (let ((V (array/len @entity.cells)) (W @entity.width) (H @entity.height))
+          (let ((N (* @W @H)) (RN (* @entity.refW @entity.refH)))
+            (let ((pad (- (* 4 (math/ceil (/ @N 4))) @N)) (padR (- (* 4 (math/ceil (/ @RN 4))) @RN)) (sb (+ 16 (* 48 @V))))
+              (let ((aLen (* @V (+ (* 4 @N) (* 2 (+ @RN @padR)) (+ @N @pad)))) (bWords (+ @sb (* @V 2080) (* @V @N) (* @V @RN))) (oWords (+ 64 (* 16 @V))))
+                (let ((need (math/max @aLen (* 4 @bWords) (* 4 @oWords))))
+                  (let ((z (array/reduce (array/range 0 30) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc j (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
+                    (let ((planes (array/flatten (array/map @entity.cells (fn c [@c.render, @c.fg, (bytes/slice @z 0 @padR), @c.label, (bytes/slice @z 0 @padR), (if (> (bytes/length (default @c.figure (bytes/from-string ""))) 0) @c.figure (bytes/slice @z 0 @N)), (bytes/slice @z 0 @pad)]))))
+                          (cellWords (array/flatten (array/map @entity.cells (fn c (array/concat [(if (default @c.mirror false) 1 0), (default (array/nth (default @c.skip []) 0) 0), (default (array/nth (default @c.skip []) 1) 0), (default (array/nth (default @c.skip []) 2) 0), (default (array/nth (default @c.skip []) 3) 0), (array/len @c.centres), (if (> (bytes/length (default @c.figure (bytes/from-string ""))) 0) 1 0), 0] (array/flatten (array/map (array/range 0 12) (fn k (let ((q (default (array/nth @c.centres @k) [0, 0, 0]))) (array/map [0, 1, 2] (fn ch (let ((s (math/floor (+ (* (default (array/nth @q @ch) 0) 1000) 0.5)))) (if (< @s 0) (+ 4294967296 @s) @s)))))))) [0, 0, 0, 0]))))))
+                      (emit RS_RUN { a: (bytes/slice (bytes/concat (array/concat @planes [@z])) 0 @need), b: (bytes/concat (array/map (array/concat [1, 0, 0, 0, @V, @W, @H, @entity.refW, @entity.refH, 0, 0, 0, 0, 0, 0, 0] @cellWords) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) }))))))))
+      RS_RESULT -> idle when (= @entity.step 0)
+        (set @entity.step 1)
+        (emit RS_STEP { params: (array/map [2, 3, 4, 5, 6, 7] (fn p (bytes/concat (array/map [@p, 0, 0, 0, (array/len @entity.cells), @entity.width, @entity.height, @entity.refW, @entity.refH] (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))))) })
+      RS_RESULT -> idle when (= @entity.step 1)
+        (set @entity.step 2)
+        (set @entity.scores (array/map (array/range 0 (array/len @entity.cells)) (fn v (let ((r (* 4 (+ 64 (* 16 @v)))) (id (default (object/get (default (array/nth @entity.cells @v) { id: "" }) "id") "")))
+          (let ((inter (default (bytes/read-uint ?data @r 4 "le") 0)) (uni (default (bytes/read-uint ?data (+ @r 4) 4 "le") 0)) (agree (default (bytes/read-uint ?data (+ @r 8) 4 "le") 0)) (tol (default (bytes/read-uint ?data (+ @r 12) 4 "le") 0)))
+            { id: @id, iou: (default (/ @inter @uni) 0), agree: (default (/ @agree @uni) 0), agree1px: (default (/ @tol @uni) 0), inter: @inter, union: @uni, dx: (default (/ (default (bytes/read-int ?data (+ @r 16) 4 "le") 0) 1000) 0), dy: (default (/ (default (bytes/read-int ?data (+ @r 20) 4 "le") 0) 1000) 0), scale: (default (/ (default (bytes/read-int ?data (+ @r 24) 4 "le") 0) 1000) 0), aspect: (default (/ (default (bytes/read-int ?data (+ @r 28) 4 "le") 0) 1000) 0) } )))))
+        (emit RS_CLOSE { })
+      RS_CLOSED -> idle
+        (set @entity.cells [])
+        (emit RENDER_SCORE_DONE { tag: @entity.tag, scores: @entity.scores })
+      RS_FAILED -> idle
+        (set @entity.err "")
+        (set @entity.cells [])
+        (emit RENDER_SCORE_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit RS_CLOSE { })
+    }
+
+    emits {
+      RENDER_SCORE_DONE -> external {
+        tag : string!
+        scores : [RsScore]!
+      }
+        @description "One score per cell in request order: iou, agree and agree1px as shares of the union, inter and union as pixel counts, and the registration the best IoU was found at (dx and dy in pixels, scale and aspect as factors)."
+        @tier "primary"
+      RENDER_SCORE_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed or the device failed."
+        @tier "primary"
+      RS_CHECKED -> internal { }
+      RS_OPEN -> internal { }
+      RS_RUN -> internal { a : bytes!, b : bytes! }
+      RS_STEP -> internal { params : [bytes]! }
+      RS_CLOSE -> internal { }
+    }
+
+    listens {
+      RENDER_SCORE {
+        tag : string!
+        width : number!
+        height : number!
+        refWidth : number
+        refHeight : number
+        cells : [RsCell]!
+      }
+        @description "Score these renders against their references."
+        @synonyms "render score, silhouette iou, palette agreement, gate metric, compare a render with a reference, art audit score"
+      Gpu.GPU_OPENED -> RS_OPENED
+      RS_OPENED { }
+      Gpu.GPU_RESULT -> RS_RESULT
+      RS_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> RS_FAILED
+      RS_FAILED { error : string!, kind : string! }
+      Gpu.GPU_CLOSED -> RS_CLOSED
+      RS_CLOSED { }
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// render score: every pass in one program; word 0 of buffer b names the pass
+// A: per cell render rgba, reference fg bytes, reference label bytes (each plane padded to 4)
+// B: parameters, per-cell parameters, then scratch;  O: results
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<atomic<u32>>;
+
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn bw(i : u32, v : u32) { atomicStore(&B[i], v); }
+fn bf(i : u32) -> f32 { return bitcast<f32>(atomicLoad(&B[i])); }
+fn bwf(i : u32, v : f32) { atomicStore(&B[i], bitcast<u32>(v)); }
+fn oset(i : u32, v : u32) { atomicStore(&O[i], v); }
+fn aByte(i : u32) -> u32 { return (A[i >> 2u] >> ((i & 3u) * 8u)) & 255u; }
+
+fn nV() -> u32 { return P(4u); }
+fn nW() -> u32 { return P(5u); }
+fn nH() -> u32 { return P(6u); }
+fn rW() -> u32 { return P(7u); }
+fn rH() -> u32 { return P(8u); }
+fn nPix() -> u32 { return nW() * nH(); }
+fn rPix() -> u32 { return rW() * rH(); }
+fn padN() -> u32 { return (nPix() + 3u) & 0xfffffffcu; }
+fn padR() -> u32 { return (rPix() + 3u) & 0xfffffffcu; }
+fn cellBytes() -> u32 { return 4u * nPix() + 2u * padR() + padN(); }
+fn cellP(v : u32) -> u32 { return 16u + v * 48u; }
+fn sbase() -> u32 { return 16u + 48u * nV(); }
+fn bCam(v : u32) -> u32 { return sbase() + v * 2080u; }
+fn bCand(v : u32) -> u32 { return bCam(v) + 32u; }
+fn bRen(v : u32) -> u32 { return sbase() + nV() * 2080u + v * nPix(); }
+fn bRef(v : u32) -> u32 { return sbase() + nV() * 2080u + nV() * nPix() + v * rPix(); }
+
+fn lin(c : f32) -> f32 { let s = c / 255.0; if (s <= 0.04045) { return s / 12.92; } return pow((s + 0.055) / 1.055, 2.4); }
+fn labf(t : f32) -> f32 { if (t > 0.008856) { return pow(t, 0.3333333333333333); } return 7.787 * t + 0.13793103448275862; }
+fn lab(rgb : vec3<f32>) -> vec3<f32> {
+  let r = lin(rgb.x); let g = lin(rgb.y); let b = lin(rgb.z);
+  let x = labf((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  let y = labf(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  let z = labf((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return vec3<f32>(116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z));
+}
+fn centre(v : u32, k : u32) -> vec3<f32> {
+  let b = cellP(v) + 8u + k * 3u;
+  return vec3<f32>(f32(bitcast<i32>(P(b))) * 0.001, f32(bitcast<i32>(P(b + 1u))) * 0.001, f32(bitcast<i32>(P(b + 2u))) * 0.001);
+}
+fn nearest(v : u32, c : vec3<f32>) -> u32 {
+  var bi = 0u; var bd = 1.0e30;
+  for (var j = 0u; j < P(cellP(v) + 5u); j = j + 1u) { let d = c - centre(v, j); let q = dot(d, d); if (q < bd) { bd = q; bi = j; } }
+  return bi;
+}
+fn roundh(x : f32) -> f32 { return floor(x + 0.5); }
+
+fn passPack(i0 : u32, st : u32) {
+  let W = nW(); let N = nPix(); let RN = rPix();
+  for (var i = i0; i < nV() * N; i = i + st) {
+    let v = i / N; let px = i % N; let x = px % W; let y = px / W;
+    let c = cellP(v);
+    var sx = x; if (P(c) == 1u) { sx = W - 1u - x; }
+    let w = A[(v * cellBytes() + (y * W + sx) * 4u) >> 2u];
+    let skip = x >= P(c + 1u) && x < P(c + 3u) && y >= P(c + 2u) && y < P(c + 4u);
+    var inFig = ((w >> 24u) & 255u) > 127u;
+    if (P(c + 6u) == 1u) { inFig = aByte(v * cellBytes() + 4u * N + 2u * padR() + y * W + sx) == 1u; }
+    var out = 0u;
+    if (inFig && !skip) {
+      let l = nearest(v, lab(vec3<f32>(f32(w & 255u), f32((w >> 8u) & 255u), f32((w >> 16u) & 255u))));
+      out = (l << 1u) | 1u;
+    }
+    bw(bRen(v) + px, out);
+  }
+  for (var i = i0; i < nV() * RN; i = i + st) {
+    let v = i / RN; let px = i % RN;
+    let fb = v * cellBytes() + 4u * N;
+    let fgb = aByte(fb + px); let lb = aByte(fb + padR() + px);
+    var l7 = lb; if (lb == 255u) { l7 = 127u; }
+    bw(bRef(v) + px, (l7 << 1u) | (fgb & 1u));
+  }
+}
+fn refFg(v : u32, px : u32) -> bool { return (P(bRef(v) + px) & 1u) == 1u; }
+fn refLab(v : u32, px : u32) -> u32 { return (P(bRef(v) + px) >> 1u) & 127u; }
+fn renFg(v : u32, px : u32) -> bool { return (P(bRen(v) + px) & 1u) == 1u; }
+
+fn passFrame(i0 : u32, st : u32) {
+  let W = nW(); let H = nH(); let N = nPix(); let RW = rW(); let RH = rH();
+  for (var v = i0; v < nV(); v = v + st) {
+    let b = bCam(v);
+    var rx0 = RW; var rx1 = 0u; var ry0 = RH; var ry1 = 0u;
+    for (var i = 0u; i < rPix(); i = i + 1u) { if (refFg(v, i)) { let x = i % RW; let y = i / RW; rx0 = min(rx0, x); rx1 = max(rx1, x); ry0 = min(ry0, y); ry1 = max(ry1, y); } }
+    var x0 = W; var x1 = 0u; var y0 = H; var y1 = 0u;
+    for (var i = 0u; i < N; i = i + 1u) { if (renFg(v, i)) { let x = i % W; let y = i / W; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); } }
+    if (x1 < x0 || rx1 < rx0) { bw(b + 16u, 0u); continue; }
+    let rm = max(2.0, roundh(f32(ry1 - ry0) * 0.06));
+    var rsx = 0.0; var rn = 0.0;
+    for (var y = max(0, i32(f32(ry1) - rm)); y <= i32(ry1); y = y + 1) { for (var x = rx0; x <= rx1; x = x + 1u) { if (refFg(v, u32(y) * RW + x)) { rsx = rsx + f32(x); rn = rn + 1.0; } } }
+    var rfeet = f32(rx0 + rx1) * 0.5; if (rn > 0.0) { rfeet = rsx / rn; }
+    bw(b + 12u, ry0); bw(b + 13u, ry1); bwf(b + 14u, rfeet);
+    let m = max(2.0, roundh(f32(y1 - y0) * 0.06));
+    var sx = 0.0; var n = 0.0;
+    for (var y = max(0, i32(f32(y1) - m)); y <= i32(y1); y = y + 1) { for (var x = x0; x <= x1; x = x + 1u) { if (renFg(v, u32(y) * W + x)) { sx = sx + f32(x); n = n + 1.0; } } }
+    var feet = f32(x0 + x1) * 0.5; if (n > 0.0) { feet = sx / n; }
+    bw(b + 16u, 1u); bwf(b + 17u, feet); bw(b + 18u, y1);
+    bwf(b + 19u, f32(ry1 - ry0) / max(1.0, f32(y1 - y0)));
+  }
+}
+struct Meas { inter : u32, uni : u32, agree : u32, tol : u32 };
+fn measure(v : u32, dx : f32, dy : f32, ks : f32, kx : f32, full : bool) -> Meas {
+  let W = nW(); let H = nH(); let RW = rW(); let RH = rH(); let b = bCam(v); let c = cellP(v);
+  let k = bf(b + 19u) * ks; let feetR = bf(b + 17u); let y1r = f32(P(b + 18u));
+  let fx = bf(b + 14u); let fy = f32(P(b + 13u));
+  var m = Meas(0u, 0u, 0u, 0u);
+  for (var y = 0u; y < H; y = y + 1u) { for (var x = 0u; x < W; x = x + 1u) {
+    if (x >= P(c + 1u) && x < P(c + 3u) && y >= P(c + 2u) && y < P(c + 4u)) { continue; }
+    let i = y * W + x;
+    let rx = i32(floor(fx + (f32(x) - feetR) * k * kx + dx + 0.5)); let ry = i32(floor(fy + (f32(y) - y1r) * k + dy + 0.5));
+    let inb = rx >= 0 && ry >= 0 && rx < i32(RW) && ry < i32(RH);
+    let ri = select(0u, u32(ry) * RW + u32(rx), inb);
+    let a = inb && refFg(v, ri); let r = renFg(v, i);
+    if (!(a || r)) { continue; }
+    m.uni = m.uni + 1u;
+    if (a && r) {
+      m.inter = m.inter + 1u;
+      if (full) {
+        let bi = (P(bRen(v) + i) >> 1u) & 127u;
+        if (bi == refLab(v, ri)) { m.agree = m.agree + 1u; m.tol = m.tol + 1u; }
+        else {
+          var near = false;
+          for (var oy = -1; oy <= 1; oy = oy + 1) { for (var ox = -1; ox <= 1; ox = ox + 1) {
+            let j = i32(ri) + oy * i32(RW) + ox;
+            if (j >= 0 && j < i32(RW * RH) && refLab(v, u32(j)) == bi) { near = true; }
+          } }
+          if (near) { m.tol = m.tol + 1u; }
+        }
+      }
+    }
+  } }
+  return m;
+}
+fn ratio(m : Meas) -> f32 { return f32(m.inter) / f32(max(m.uni, 1u)); }
+fn coarseArg(c : u32) -> vec4<f32> {
+  var ks = array<f32, 6>(0.95, 0.97, 0.99, 1.01, 1.03, 1.05);
+  return vec4<f32>(f32(i32((c / 11u) % 11u) - 5) * 2.0, f32(i32(c % 11u) - 5) * 2.0, ks[c / 121u], 1.0);
+}
+fn fineArg(v : u32, c : u32) -> vec4<f32> {
+  let b = bCam(v);
+  var kxs = array<f32, 5>(0.98, 0.99, 1.0, 1.01, 1.02);
+  let c0 = bf(b + 20u); let c1 = bf(b + 21u); let c2 = bf(b + 22u);
+  return vec4<f32>(c0 - 2.0 + 0.5 * f32((c / 9u) % 9u), c1 - 2.0 + 0.5 * f32(c % 9u), c2 + (f32((c / 405u) % 3u) - 1.0) * 0.01, kxs[(c / 81u) % 5u]);
+}
+fn passScoreCoarse(i0 : u32, st : u32) {
+  for (var i = i0; i < nV() * 726u; i = i + st) {
+    let v = i / 726u; let c = i % 726u;
+    if (P(bCam(v) + 16u) == 0u) { continue; }
+    let a = coarseArg(c); let m = measure(v, a.x, a.y, a.z, a.w, false);
+    bwf(bCand(v) + c, ratio(m));
+  }
+}
+fn passScorePickCoarse(i0 : u32, st : u32) {
+  for (var v = i0; v < nV(); v = v + st) {
+    let b = bCam(v);
+    var best = -1.0; var bi = 0u;
+    for (var c = 0u; c < 726u; c = c + 1u) { let q = bf(bCand(v) + c); if (q > best) { best = q; bi = c; } }
+    let a = coarseArg(bi);
+    bwf(b + 20u, a.x); bwf(b + 21u, a.y); bwf(b + 22u, a.z); bwf(b + 23u, 1.0); bwf(b + 24u, best);
+  }
+}
+fn passScoreFine(i0 : u32, st : u32) {
+  for (var i = i0; i < nV() * 1215u; i = i + st) {
+    let v = i / 1215u; let c = i % 1215u;
+    if (P(bCam(v) + 16u) == 0u) { continue; }
+    let a = fineArg(v, c); let m = measure(v, a.x, a.y, a.z, a.w, false);
+    bwf(bCand(v) + 726u + c, ratio(m));
+  }
+}
+fn passScorePickFine(i0 : u32, st : u32) {
+  for (var v = i0; v < nV(); v = v + st) {
+    let b = bCam(v);
+    var best = bf(b + 24u); var bi = 99999u;
+    for (var c = 0u; c < 1215u; c = c + 1u) { let q = bf(bCand(v) + 726u + c); if (q > best) { best = q; bi = c; } }
+    if (bi != 99999u) { let a = fineArg(v, bi); bwf(b + 20u, a.x); bwf(b + 21u, a.y); bwf(b + 22u, a.z); bwf(b + 23u, a.w); }
+  }
+}
+fn fx(x : f32) -> u32 { return bitcast<u32>(i32(floor(x * 1000.0 + 0.5))); }
+fn passScoreFinal(i0 : u32, st : u32) {
+  for (var v = i0; v < nV(); v = v + st) {
+    let b = bCam(v); let r = 64u + v * 16u;
+    if (P(b + 16u) == 0u) { for (var j = 0u; j < 16u; j = j + 1u) { oset(r + j, 0u); } continue; }
+    let m = measure(v, bf(b + 20u), bf(b + 21u), bf(b + 22u), bf(b + 23u), true);
+    oset(r, m.inter); oset(r + 1u, m.uni); oset(r + 2u, m.agree); oset(r + 3u, m.tol);
+    oset(r + 4u, fx(bf(b + 20u))); oset(r + 5u, fx(bf(b + 21u))); oset(r + 6u, fx(bf(b + 22u))); oset(r + 7u, fx(bf(b + 23u)));
+  }
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let i = gid.x; let st = nw.x * 64u;
+  let pid = P(0u);
+  if (pid == 1u) { passPack(i, st); }
+  else if (pid == 2u) { passFrame(i, st); }
+  else if (pid == 3u) { passScoreCoarse(i, st); }
+  else if (pid == 4u) { passScorePickCoarse(i, st); }
+  else if (pid == 5u) { passScoreFine(i, st); }
+  else if (pid == 6u) { passScorePickFine(i, st); }
+  else if (pid == 7u) { passScoreFinal(i, st); }
+}
+"
+      readback: true
+    }
+    listens {
+      RenderScore.RS_OPEN -> GPU_OPEN
+      RenderScore.RS_RUN -> GPU_RUN
+      RenderScore.RS_STEP -> GPU_STEP
+      RenderScore.RS_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as RenderScorePage -> RenderScore, Gpu
+}

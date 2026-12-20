@@ -1,0 +1,1221 @@
+{
+  "atom": "dev/atoms/std-agent-e2e.lolo",
+  "trait": "AgentE2e",
+  "note": "the scripted agent: asks for work, plays a plan, judges each answer, reports the verdict in a note",
+  "cases": [
+    {
+      "id": "started it asks for work",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "INIT",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "asking drops the plan and numbers the call",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ASK",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "ask-3"
+                }
+              }
+            ],
+            "entity": {
+              "plan": null,
+              "seq": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answer that holds a plan's text starts that plan",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "ask-3",
+            "status": 200,
+            "body": "UGxlYXNlIGZpeCB0aGlz"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 1,
+            "wrong": [
+              "1"
+            ],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CALL"
+              }
+            ],
+            "neverEmits": [
+              "AGENT_WAIT"
+            ],
+            "entity": {
+              "plan": {
+                "name": "one",
+                "when": "Please fix",
+                "calls": [
+                  {
+                    "tool": "READ",
+                    "args": {
+                      "path": "a"
+                    },
+                    "expect": "hello"
+                  },
+                  {
+                    "tool": "FINISH",
+                    "args": {
+                      "note": "It says: {verdict}"
+                    }
+                  }
+                ]
+              },
+              "at": 0,
+              "wrong": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an answer that fits no plan is asked past",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "ask-3",
+            "status": 200,
+            "body": "Tm8gd29yaw=="
+          },
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "ask",
+                  "ms": 2000
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_CALL"
+            ],
+            "entity": {
+              "plan": null
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the next call of the plan is sent",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3"
+                }
+              }
+            ],
+            "entity": {
+              "seq": 3,
+              "at": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the last call it asks for work again",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 2,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              },
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "ask-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answer as expected moves on",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-3",
+            "status": 200,
+            "body": "aGVsbG8gdGhlcmU="
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CALL"
+              }
+            ],
+            "entity": {
+              "at": 1,
+              "wrong": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an answer not as expected is counted as wrong and moves on",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-3",
+            "status": 200,
+            "body": "Ynll"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CALL"
+              }
+            ],
+            "entity": {
+              "at": 1,
+              "wrong": [
+                "1"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a call without an expected text is never wrong",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-3",
+            "status": 200,
+            "body": "Ynll"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 1,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CALL"
+              }
+            ],
+            "entity": {
+              "at": 2,
+              "wrong": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a busy answer sends the same call again",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-3",
+            "status": 200,
+            "body": "YnVzeTogb25lIHRvb2wgY2FsbCBydW5zIGF0IGEgdGltZQ=="
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "call",
+                  "ms": 2000
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_CALL"
+            ],
+            "entity": {
+              "at": 0,
+              "wrong": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "no answer while asking waits to ask again",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_UNANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "ask-3",
+            "error": "closed"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "ask"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no answer to a call waits to send it again",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_UNANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-3",
+            "error": "closed"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "call"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the wait it asks",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_WAITED",
+          "from": "running",
+          "payload": {
+            "key": "ask"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the wait it sends the call",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_WAITED",
+          "from": "running",
+          "payload": {
+            "key": "call"
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CALL"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the verdict in a note says all is well",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 1,
+            "wrong": [],
+            "seq": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IkZJTklTSCIsImFyZ3VtZW50cyI6eyJub3RlIjoiSXQgc2F5czogZXZlcnkgYW5zd2VyIHdhcyBhcyBleHBlY3RlZCJ9fX0="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the verdict in a note says which calls were wrong",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 1,
+            "wrong": [
+              "1"
+            ],
+            "seq": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IkZJTklTSCIsImFyZ3VtZW50cyI6eyJub3RlIjoiSXQgc2F5czogbm90IGFzIGV4cGVjdGVkLCBjYWxsIDEifX19"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a late answer to an older call changes nothing",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "READ",
+                "args": {
+                  "path": "a"
+                },
+                "expect": "hello"
+              },
+              {
+                "tool": "FINISH",
+                "args": {
+                  "note": "It says: {verdict}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "call-2",
+            "status": 200,
+            "body": "aGVsbG8="
+          },
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "READ",
+                  "args": {
+                    "path": "a"
+                  },
+                  "expect": "hello"
+                },
+                {
+                  "tool": "FINISH",
+                  "args": {
+                    "note": "It says: {verdict}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 3
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    }
+  ]
+}

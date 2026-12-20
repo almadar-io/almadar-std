@@ -1,0 +1,196 @@
+app std-gltf-declared-rig [
+  version: "1.0.0",
+  description: "std-gltf-declared-rig — skins an unskinned binary glTF (.glb) mesh to a declared skeleton, in .lolo, whatever the creature: wings, six legs, two legs, four legs. GLTF_RIG { tag, data, skeleton } takes the .glb bytes and a skeleton { armature, space, falloff, flipXZ, bones }. Each bone is { name, parent, joint, head, tail, radius }: parent names an earlier bone (none for a root), head and tail are the ends of the bone segment that attracts vertices, joint is where the bone pivots (head when absent), radius fattens the segment into a capsule. space bbox reads every point as a fraction of the bounding box of mesh 0 primitive 0 POSITION (min + (max - min) * f per axis); space model reads them as model units. falloff { kind, scale, influences, bias } weights each vertex from its nearest bone segments: gaussian gives the nearest influences bones exp(-0.5 (d / scale)^2) plus bias for a bone tied with the nearest, capsule gives exp(-(d - nearest d) / scale) with d the distance to the segment less its radius (floor 0); the weights are normalised, written as unsigned 16-bit normalized WEIGHTS_0 summing to exactly 65535 (the nearest bone takes the rounding), the bone indices as unsigned 8-bit JOINTS_0 (at most 4 influences, at most 255 bones). flipXZ turns the mesh half a turn about y first: x and z of POSITION and NORMAL change sign (the sign bit of each float, accessor min and max mirrored). The skin appends an armature node under the scene, one node per bone (translation relative to its parent), a skin and its inverse bind matrices (translation by minus the joint), and gives every mesh node the skin. GLTF_RIG_ENCODE { tag, values } asks std-f32 to encode the inverse bind matrices; the caller answers with GR_ENCODED. Answers GLTF_RIG_DONE { tag, data, nodes, bones, vertices, weightMin, weightMax } (nodes are the output nodes, bones name each bone's node and joint index, weightMin and weightMax the smallest and largest per-vertex weight sum, 1 when sound) or GLTF_RIG_FAILED { tag, message } for a bad header or chunk, a file that already holds a skin or animations, a mesh that is not an indexed float32 VEC3 POSITION, or a skeleton that names an unknown parent, repeats a name, or has a bad falloff. The skeleton is data: this atom names no creature. Floats are rebuilt from bytes/read-uint as in std-gltf-read."
+]
+;; @capabilities "skin a .glb mesh to a declared skeleton: bones from bounding-box fractions, nearest-segment weights, any creature shape"
+
+type DrAsset = { version : string!, generator : string?, copyright : string? }
+type DrScene = { name : string?, nodes : [number]? }
+type DrAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, normalized : boolean?, count : number!, type : string!, max : [number]?, min : [number]?, name : string? }
+type DrBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number?, target : number?, name : string? }
+type DrBuffer = { byteLength : number!, uri : string?, name : string? }
+type DrTexRef = { index : number!, texCoord : number?, scale : number?, strength : number? }
+type DrPbr = { baseColorFactor : [number]?, baseColorTexture : DrTexRef?, metallicFactor : number?, roughnessFactor : number?, metallicRoughnessTexture : DrTexRef? }
+type DrMaterial = { name : string?, pbrMetallicRoughness : DrPbr?, normalTexture : DrTexRef?, occlusionTexture : DrTexRef?, emissiveTexture : DrTexRef?, emissiveFactor : [number]?, alphaMode : string?, alphaCutoff : number?, doubleSided : boolean? }
+type DrImage = { name : string?, uri : string?, mimeType : string?, bufferView : number? }
+type DrTexture = { name : string?, sampler : number?, source : number? }
+type DrSampler = { magFilter : number?, minFilter : number?, wrapS : number?, wrapT : number? }
+type DrPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number? }
+type DrMesh = { name : string?, primitives : [DrPrimitive]!, weights : [number]? }
+type DrNode = { name : string?, mesh : number?, skin : number?, camera : number?, children : [number]?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]?, weights : [number]? }
+type DrSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type DrAnimation = { name : string? }
+type DrDoc = { asset : DrAsset!, scene : number?, scenes : [DrScene]?, nodes : [DrNode]?, meshes : [DrMesh]?, materials : [DrMaterial]?, textures : [DrTexture]?, images : [DrImage]?, samplers : [DrSampler]?, accessors : [DrAccessor]?, bufferViews : [DrBufferView]?, buffers : [DrBuffer]?, skins : [DrSkin]?, animations : [DrAnimation]?, extensionsUsed : [string]?, extensionsRequired : [string]? }
+type DrBone = { name : string!, parent : string?, joint : [number]?, head : [number]!, tail : [number]!, radius : number? }
+type DrFalloff = { kind : string!, scale : number!, influences : number!, bias : number? }
+type DrSkeleton = { armature : string!, space : string!, falloff : DrFalloff!, flipXZ : boolean?, bones : [DrBone]! }
+type DrWb = { i : number!, name : string!, parent : number!, jx : number!, jy : number!, jz : number!, hx : number!, hy : number!, hz : number!, tx : number!, ty : number!, tz : number!, r : number! }
+type DrVert = { j : [number]!, w : [number]! }
+type DrBoneOut = { name : string!, node : number!, joint : number! }
+
+orbital DrOrbital {
+  entity DrRun [runtime] {
+    id : string!
+    tag : string = ""
+    data : bytes = ""
+    doc : DrDoc?
+    skel : DrSkeleton?
+    jsonLen : number = 0
+    binLen : number = 0
+    binStart : number = 0
+    posAcc : DrAccessor = { componentType: 0, count: 0, type: "" }
+    posBv : DrBufferView = { buffer: 0, byteLength: 0 }
+    posBase : number = 0
+    nrmAcc : DrAccessor = { componentType: 0, count: 0, type: "" }
+    nrmBv : DrBufferView = { buffer: 0, byteLength: 0 }
+    nrmBase : number = 0
+    hasNrm : boolean = false
+    n : number = 0
+    pos : [number] = []
+    lo : [number] = []
+    hi : [number] = []
+    wb : [DrWb] = []
+    vw : [DrVert] = []
+    bin : bytes = ""
+    outAccessors : [DrAccessor] = []
+    outViews : [DrBufferView] = []
+    outMeshes : [DrMesh] = []
+    outNodes : [DrNode] = []
+    outScenes : [DrScene] = []
+    outSkins : [DrSkin] = []
+    prim : DrPrimitive = { attributes: {} }
+    posIdx : number = -1
+    nrmIdx : number = -1
+    jointBytes : bytes = ""
+    weightBytes : bytes = ""
+    ibmBytes : bytes = ""
+    wMin : number = 0
+    wMax : number = 0
+    err : string = ""
+  }
+
+  trait DeclaredRig -> @rebindable DrRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLTF_RIG -> idle
+        (set @entity.tag ?tag)
+        (set @entity.data ?data)
+        (set @entity.skel ?skeleton)
+        (set @entity.err "")
+        (set @entity.jsonLen (default (bytes/read-uint ?data 12 4 "le") 0))
+        (set @entity.binStart (+ 28 @entity.jsonLen))
+        (set @entity.binLen (default (bytes/read-uint ?data (+ 20 @entity.jsonLen) 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (default (bytes/slice ?data 20 (+ 20 @entity.jsonLen)) (bytes/from-string ""))) "") DrDoc))
+        (set @entity.err (if (< (bytes/length ?data) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?data 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?data 4 4 "le") 0) 2) "glb: version is not 2" (if (!= (default (bytes/read-uint ?data 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (> @entity.binStart (bytes/length ?data)) "glb: JSON chunk runs past the file" (if (!= (default (bytes/read-uint ?data (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (!= (array/len (default @entity.doc.buffers [])) 1) "glb: the file does not hold exactly one buffer" (if (or (> (array/len (default @entity.doc.skins [])) 0) (> (array/len (default @entity.doc.animations [])) 0)) "glb: the model already holds a skin or animations; the declared rig needs an unskinned mesh" ""))))))))))
+        (emit DR_HEADED { })
+      DR_HEADED -> idle when (!= @entity.err "")
+        (emit GLTF_RIG_FAILED { tag: @entity.tag, message: @entity.err })
+      DR_HEADED -> idle when (= @entity.err "")
+        (set @entity.err (let ((bs (default @entity.skel.bones [])) (fl (default @entity.skel.falloff { kind: "", scale: 0, influences: 0 }))) (if (or (< (array/len @bs) 1) (> (array/len @bs) 255)) "skeleton: a skeleton holds 1 to 255 bones" (if (not (array/every @bs (fn b (and (= (array/len @b.head) 3) (= (array/len @b.tail) 3) (or (= @b.joint null) (= (array/len (default @b.joint [])) 3)))))) "skeleton: a bone head, tail and joint are 3 numbers" (if (!= (array/len (array/unique (array/map @bs (fn b @b.name)))) (array/len @bs)) "skeleton: a bone name is repeated" (if (array/some (array/range 0 (array/len @bs)) (fn i (let ((b (default (array/nth @bs @i) { name: "", head: [], tail: [] }))) (and (!= @b.parent null) (< (array/findIndex (array/take @bs @i) (fn x (= @x.name @b.parent))) 0))))) "skeleton: a bone parent is not an earlier bone" (if (not (or (= (default @entity.skel.space "") "bbox") (= (default @entity.skel.space "") "model"))) "skeleton: space is bbox or model" (if (not (or (= @fl.kind "gaussian") (= @fl.kind "capsule"))) "skeleton: falloff kind is gaussian or capsule" (if (or (<= @fl.scale 0) (< @fl.influences 1) (> @fl.influences 4)) "skeleton: falloff scale is positive and influences 1 to 4" "")))))))))
+        (emit DR_SKELETON_CHECKED { })
+      DR_SKELETON_CHECKED -> idle when (!= @entity.err "")
+        (emit GLTF_RIG_FAILED { tag: @entity.tag, message: @entity.err })
+      DR_SKELETON_CHECKED -> idle when (= @entity.err "")
+        (set @entity.prim (default (array/nth (default (object/get (default (array/nth (default @entity.doc.meshes []) 0) { primitives: [] }) "primitives") []) 0) { attributes: {} }))
+        (set @entity.posIdx (default (object/get (default @entity.prim.attributes {}) "POSITION") -1))
+        (set @entity.nrmIdx (default (object/get (default @entity.prim.attributes {}) "NORMAL") -1))
+        (set @entity.hasNrm (>= @entity.nrmIdx 0))
+        (set @entity.posAcc (default (array/nth (default @entity.doc.accessors []) (math/max 0 @entity.posIdx)) { componentType: 0, count: 0, type: "" }))
+        (set @entity.nrmAcc (default (array/nth (default @entity.doc.accessors []) (math/max 0 @entity.nrmIdx)) { componentType: 0, count: 0, type: "" }))
+        (set @entity.posBv (default (array/nth (default @entity.doc.bufferViews []) (math/max 0 (default @entity.posAcc.bufferView 0))) { buffer: 0, byteLength: 0 }))
+        (set @entity.nrmBv (default (array/nth (default @entity.doc.bufferViews []) (math/max 0 (default @entity.nrmAcc.bufferView 0))) { buffer: 0, byteLength: 0 }))
+        (set @entity.n @entity.posAcc.count)
+        (set @entity.posBase (+ @entity.binStart (default @entity.posBv.byteOffset 0) (default @entity.posAcc.byteOffset 0)))
+        (set @entity.nrmBase (+ @entity.binStart (default @entity.nrmBv.byteOffset 0) (default @entity.nrmAcc.byteOffset 0)))
+        (set @entity.err (if (or (= (array/len (default @entity.doc.meshes [])) 0) (< @entity.posIdx 0)) "glb: mesh 0 primitive 0 has no POSITION" (if (or (!= @entity.posAcc.componentType 5126) (!= @entity.posAcc.type "VEC3")) "glb: POSITION is not float32 VEC3" (if (or (< @entity.n 1) (>= @entity.n 67108864)) "glb: vertex count is out of range" (if (= (default @entity.posAcc.bufferView -1) -1) "glb: POSITION has no bufferView" (if (> (+ @entity.posBase (* (- @entity.n 1) (default @entity.posBv.byteStride 12)) 12) (bytes/length @entity.data)) "glb: POSITION runs past the BIN chunk" (if (and (default @entity.skel.flipXZ false) @entity.hasNrm (or (!= @entity.nrmAcc.componentType 5126) (!= @entity.nrmAcc.type "VEC3") (!= @entity.nrmAcc.count @entity.n) (= (default @entity.nrmAcc.bufferView -1) -1) (> (+ @entity.nrmBase (* (- @entity.n 1) (default @entity.nrmBv.byteStride 12)) 12) (bytes/length @entity.data)))) "glb: flipXZ needs NORMAL to be float32 VEC3 of the same count inside the BIN chunk" "")))))))
+        (emit DR_PLANNED { })
+      DR_PLANNED -> idle when (!= @entity.err "")
+        (emit GLTF_RIG_FAILED { tag: @entity.tag, message: @entity.err })
+      DR_PLANNED -> idle when (= @entity.err "")
+        (set @entity.pos (let ((region (bytes/slice @entity.data @entity.posBase (+ @entity.posBase (* (- @entity.n 1) (default @entity.posBv.byteStride 12)) 12))) (st (default @entity.posBv.byteStride 12)) (fl (default @entity.skel.flipXZ false))) (array/map (array/range 0 (* 3 @entity.n)) (fn j (let ((u (default (bytes/read-uint @region (+ (* (math/floor (/ @j 3)) @st) (* 4 (math/mod @j 3))) 4 "le") 0))) (let ((s (math/floor (/ @u 2147483648))) (e (math/mod (math/floor (/ @u 8388608)) 256)) (m (math/mod @u 8388608))) (let ((v (if (= @e 255) 0 (* (- 1 (* 2 @s)) (if (= @e 0) (* @m (math/pow 2 -149)) (* (math/pow 2 (- @e 127)) (+ 1 (/ @m 8388608)))))))) (if (and @fl (!= (math/mod @j 3) 1)) (* -1 @v) @v))))))))
+        (set @entity.lo (array/map (array/range 0 3) (fn k (default (array/min (array/map (array/range 0 @entity.n) (fn v (default (array/nth @entity.pos (+ @k (* 3 @v))) 0)))) 0))))
+        (set @entity.hi (array/map (array/range 0 3) (fn k (default (array/max (array/map (array/range 0 @entity.n) (fn v (default (array/nth @entity.pos (+ @k (* 3 @v))) 0)))) 0))))
+        (set @entity.wb (let ((bs (default @entity.skel.bones [])) (bbox (= (default @entity.skel.space "") "bbox"))) (array/map (array/range 0 (array/len @bs)) (fn i (let ((b (default (array/nth @bs @i) { name: "", head: [0, 0, 0], tail: [0, 0, 0] }))) (let ((jw (array/map (array/range 0 3) (fn k (let ((f (default (array/nth (default @b.joint @b.head) @k) 0))) (if @bbox (+ (default (array/nth @entity.lo @k) 0) (* (- (default (array/nth @entity.hi @k) 0) (default (array/nth @entity.lo @k) 0)) @f)) @f))))) (hw (array/map (array/range 0 3) (fn k (let ((f (default (array/nth @b.head @k) 0))) (if @bbox (+ (default (array/nth @entity.lo @k) 0) (* (- (default (array/nth @entity.hi @k) 0) (default (array/nth @entity.lo @k) 0)) @f)) @f))))) (tw (array/map (array/range 0 3) (fn k (let ((f (default (array/nth @b.tail @k) 0))) (if @bbox (+ (default (array/nth @entity.lo @k) 0) (* (- (default (array/nth @entity.hi @k) 0) (default (array/nth @entity.lo @k) 0)) @f)) @f)))))) { i: @i, name: @b.name, parent: (if (= @b.parent null) -1 (array/findIndex @bs (fn x (= @x.name @b.parent)))), jx: (default (array/nth @jw 0) 0), jy: (default (array/nth @jw 1) 0), jz: (default (array/nth @jw 2) 0), hx: (default (array/nth @hw 0) 0), hy: (default (array/nth @hw 1) 0), hz: (default (array/nth @hw 2) 0), tx: (default (array/nth @tw 0) 0), ty: (default (array/nth @tw 1) 0), tz: (default (array/nth @tw 2) 0), r: (default @b.radius 0) }))))))
+        (emit DR_BONES { })
+      DR_BONES -> idle
+        (set @entity.vw (let ((fl (default @entity.skel.falloff { kind: "", scale: 1, influences: 1 })) (gauss (= (default @entity.skel.falloff.kind "") "gaussian"))) (array/map (array/range 0 @entity.n) (fn v (let ((px (default (array/nth @entity.pos (* 3 @v)) 0)) (py (default (array/nth @entity.pos (+ 1 (* 3 @v))) 0)) (pz (default (array/nth @entity.pos (+ 2 (* 3 @v))) 0))) (let ((top (array/take (array/sort (array/map @entity.wb (fn b (let ((abx (- @b.tx @b.hx)) (aby (- @b.ty @b.hy)) (abz (- @b.tz @b.hz)) (apx (- @px @b.hx)) (apy (- @py @b.hy)) (apz (- @pz @b.hz))) (let ((tt (math/clamp (/ (+ (* @apx @abx) (* @apy @aby) (* @apz @abz)) (math/max 0.000000001 (+ (* @abx @abx) (* @aby @aby) (* @abz @abz)))) 0 1))) (let ((qx (- (+ @b.hx (* @abx @tt)) @px)) (qy (- (+ @b.hy (* @aby @tt)) @py)) (qz (- (+ @b.hz (* @abz @tt)) @pz))) { i: @b.i, d: (math/max 0 (- (math/sqrt (+ (* @qx @qx) (* @qy @qy) (* @qz @qz))) @b.r)) }))))) "d" "asc") @fl.influences))) (let ((d0 (default (object/get (default (array/nth @top 0) { i: 0, d: 0 }) "d") 0))) (let ((raw (array/map @top (fn t (if @gauss (+ (math/pow 2.718281828459045 (* -0.5 (default (/ (* @t.d @t.d) (* @fl.scale @fl.scale)) 0))) (if (= @t.d @d0) (default @fl.bias 0) 0)) (math/pow 2.718281828459045 (* -1 (default (/ (- @t.d @d0) @fl.scale) 0)))))))) (let ((sum (array/sum @raw))) (let ((q (array/map @raw (fn w (math/round (* 65535 (default (/ @w @sum) 0))))))) { j: (array/take (array/concat (array/map @top (fn t @t.i)) [0, 0, 0, 0]) 4), w: (array/take (array/concat (array/concat (list (- 65535 (array/sum (array/drop @q 1)))) (array/drop @q 1)) [0, 0, 0, 0]) 4) }))))))))))
+        (set @entity.wMin (default (/ (default (array/min (array/map @entity.vw (fn x (array/sum @x.w)))) 0) 65535) 0))
+        (set @entity.wMax (default (/ (default (array/max (array/map @entity.vw (fn x (array/sum @x.w)))) 0) 65535) 0))
+        (set @entity.jointBytes (bytes/concat (array/flatten (array/map @entity.vw (fn x (array/map @x.j (fn j (default (bytes/write-uint @j 1 "le") (bytes/from-string "")))))))))
+        (set @entity.weightBytes (bytes/concat (array/flatten (array/map @entity.vw (fn x (array/map @x.w (fn w (default (bytes/write-uint @w 2 "le") (bytes/from-string "")))))))))
+        (emit GLTF_RIG_ENCODE { tag: @entity.tag, values: (array/flatten (array/map @entity.wb (fn b (list 1 0 0 0 0 1 0 0 0 0 1 0 (* -1 @b.jx) (* -1 @b.jy) (* -1 @b.jz) 1)))) })
+      GR_REFUSED -> idle
+        (emit GLTF_RIG_FAILED { tag: @entity.tag, message: (str/concat "float " ?index " is not a finite binary32: " ?reason) })
+      GR_ENCODED -> idle
+        (set @entity.ibmBytes (bytes/concat (array/map ?bits (fn b (default (bytes/write-uint @b 4 "le") (bytes/from-string ""))))))
+        (set @entity.bin (let ((bin (bytes/slice @entity.data @entity.binStart (+ @entity.binStart @entity.binLen))) (flip (default @entity.skel.flipXZ false))) (let ((offs (array/sort (if @flip (array/flatten (array/map (array/range 0 @entity.n) (fn v (array/concat (list (- (+ @entity.posBase (* @v (default @entity.posBv.byteStride 12))) @entity.binStart) (- (+ @entity.posBase (* @v (default @entity.posBv.byteStride 12)) 8) @entity.binStart)) (if @entity.hasNrm (list (- (+ @entity.nrmBase (* @v (default @entity.nrmBv.byteStride 12))) @entity.binStart) (- (+ @entity.nrmBase (* @v (default @entity.nrmBv.byteStride 12)) 8) @entity.binStart)) []))))) [])))) (bytes/concat (array/concat (array/flatten (array/map (array/range 0 (array/len @offs)) (fn i (let ((o (default (array/nth @offs @i) 0)) (pe (if (= @i 0) 0 (+ 4 (default (array/nth @offs (- @i 1)) 0))))) (list (bytes/slice @bin @pe @o) (default (bytes/write-uint (math/mod (+ (default (bytes/read-uint @bin @o 4 "le") 0) 2147483648) 4294967296) 4 "le") (bytes/from-string ""))))))) (list (bytes/slice @bin (if (= (array/len @offs) 0) 0 (+ 4 (default (array/nth @offs (- (array/len @offs) 1)) 0))) @entity.binLen)))))))
+        (emit DR_BINNED { })
+      DR_BINNED -> idle
+        (set @entity.outAccessors (let ((d (default @entity.doc { asset: { version: "2.0" } })) (nb (array/len @entity.wb)) (flip (default @entity.skel.flipXZ false))) (let ((acc0 (array/len (default @d.accessors []))) (prim (default (array/nth (default (object/get (default (array/nth (default @d.meshes []) 0) { primitives: [] }) "primitives") []) 0) { attributes: {} }))) (let ((posIdx (default (object/get (default @prim.attributes {}) "POSITION") -1)) (nrmIdx (default (object/get (default @prim.attributes {}) "NORMAL") -1))) (array/concat (array/map (array/range 0 @acc0) (fn i (let ((a (default (array/nth (default @d.accessors []) @i) { componentType: 0, count: 0, type: "" }))) (if (and @flip (or (= @i @posIdx) (= @i @nrmIdx)) (!= @a.min null) (!= @a.max null)) (object/merge @a { min: (list (* -1 (default (array/nth @a.max 0) 0)) (default (array/nth @a.min 1) 0) (* -1 (default (array/nth @a.max 2) 0))), max: (list (* -1 (default (array/nth @a.min 0) 0)) (default (array/nth @a.max 1) 0) (* -1 (default (array/nth @a.min 2) 0))) }) @a)))) (list { bufferView: (array/len (default @d.bufferViews [])), componentType: 5121, count: @entity.n, type: "VEC4" } { bufferView: (+ (array/len (default @d.bufferViews [])) 1), componentType: 5123, normalized: true, count: @entity.n, type: "VEC4" } { bufferView: (+ (array/len (default @d.bufferViews [])) 2), componentType: 5126, count: @nb, type: "MAT4" }))))))
+        (set @entity.outViews (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (array/concat (default @d.bufferViews []) (list { buffer: 0, byteOffset: @entity.binLen, byteLength: (bytes/length @entity.jointBytes), target: 34962 } { buffer: 0, byteOffset: (+ @entity.binLen (bytes/length @entity.jointBytes)), byteLength: (bytes/length @entity.weightBytes), target: 34962 } { buffer: 0, byteOffset: (+ @entity.binLen (bytes/length @entity.jointBytes) (bytes/length @entity.weightBytes)), byteLength: (bytes/length @entity.ibmBytes) }))))
+        (set @entity.outMeshes (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (let ((acc0 (array/len (default @d.accessors [])))) (array/map (array/range 0 (array/len (default @d.meshes []))) (fn mi (let ((m (default (array/nth (default @d.meshes []) @mi) { primitives: [] }))) (if (!= @mi 0) @m (object/merge @m { primitives: (array/map (array/range 0 (array/len @m.primitives)) (fn pi (let ((pr (default (array/nth @m.primitives @pi) { attributes: {} }))) (if (!= @pi 0) @pr (object/merge @pr { attributes: (object/merge (default @pr.attributes {}) { JOINTS_0: @acc0, WEIGHTS_0: (+ @acc0 1) }) }))))) }))))))))
+        (set @entity.outNodes (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (let ((n0 (array/len (default @d.nodes [])))) (array/concat (array/map (default @d.nodes []) (fn n (if (= @n.mesh null) @n (object/merge @n { skin: 0 })))) (array/concat (list { name: (default @entity.skel.armature "Armature"), children: (array/map (array/filter @entity.wb (fn b (< @b.parent 0))) (fn b (+ @n0 1 @b.i))) }) (array/map @entity.wb (fn b (let ((p (if (< @b.parent 0) { i: 0, name: "", parent: -1, jx: 0, jy: 0, jz: 0, hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, r: 0 } (default (array/nth @entity.wb @b.parent) { i: 0, name: "", parent: -1, jx: 0, jy: 0, jz: 0, hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, r: 0 })))) (let ((kids (array/map (array/filter @entity.wb (fn c (= @c.parent @b.i))) (fn c (+ @n0 1 @c.i))))) (if (= (array/len @kids) 0) { name: @b.name, translation: (list (- @b.jx @p.jx) (- @b.jy @p.jy) (- @b.jz @p.jz)) } { name: @b.name, translation: (list (- @b.jx @p.jx) (- @b.jy @p.jy) (- @b.jz @p.jz)), children: @kids }))))))))))
+        (set @entity.outScenes (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (let ((n0 (array/len (default @d.nodes []))) (sc (default @d.scene 0))) (array/map (array/range 0 (array/len (default @d.scenes []))) (fn si (let ((s (default (array/nth (default @d.scenes []) @si) { }))) (if (!= @si @sc) @s (object/merge @s { nodes: (array/concat (default @s.nodes []) (list @n0)) }))))))))
+        (set @entity.outSkins (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (let ((n0 (array/len (default @d.nodes [])))) (list { name: "skin", joints: (array/map @entity.wb (fn b (+ @n0 1 @b.i))), inverseBindMatrices: (+ (array/len (default @d.accessors [])) 2), skeleton: (+ @n0 1 (default (object/get (default (array/find @entity.wb (fn b (< @b.parent 0))) { i: 0, name: "", parent: -1, jx: 0, jy: 0, jz: 0, hx: 0, hy: 0, hz: 0, tx: 0, ty: 0, tz: 0, r: 0 }) "i") 0)) }))))
+        (emit DR_BUILT { })
+      DR_BUILT -> idle
+        (let ((jsonBytes (bytes/from-string (json/stringify (let ((d (default @entity.doc { asset: { version: "2.0" } }))) (object/merge @d { accessors: @entity.outAccessors, bufferViews: @entity.outViews, buffers: (list { byteLength: (+ @entity.binLen (bytes/length @entity.jointBytes) (bytes/length @entity.weightBytes) (bytes/length @entity.ibmBytes)) }), meshes: @entity.outMeshes, nodes: @entity.outNodes, scenes: @entity.outScenes, skins: @entity.outSkins })))))) (let ((jpad (math/mod (- 4 (math/mod (bytes/length @jsonBytes) 4)) 4)) (bl (+ @entity.binLen (bytes/length @entity.jointBytes) (bytes/length @entity.weightBytes) (bytes/length @entity.ibmBytes)))) (let ((jlen (+ (bytes/length @jsonBytes) @jpad))) (emit GLTF_RIG_DONE { tag: @entity.tag, data: (bytes/concat (list (default (bytes/write-uint 1179937895 4 "le") (bytes/from-string "")) (default (bytes/write-uint 2 4 "le") (bytes/from-string "")) (default (bytes/write-uint (+ 12 8 @jlen 8 @bl) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 1313821514 4 "le") (bytes/from-string "")) @jsonBytes (bytes/from-string (str/repeat " " @jpad)) (default (bytes/write-uint @bl 4 "le") (bytes/from-string "")) (default (bytes/write-uint 5130562 4 "le") (bytes/from-string "")) @entity.bin @entity.jointBytes @entity.weightBytes @entity.ibmBytes)), nodes: @entity.outNodes, bones: (array/map @entity.wb (fn b { name: @b.name, node: (+ (array/len (default @entity.doc.nodes [])) 1 @b.i), joint: @b.i })), vertices: @entity.n, weightMin: @entity.wMin, weightMax: @entity.wMax }))))
+    }
+
+    emits {
+      GLTF_RIG_ENCODE -> external {
+        tag : string!
+        values : [number]!
+      }
+        @description "The inverse bind matrices, 16 floats per bone in column-major order, for std-f32 to encode."
+        @tier "primary"
+      GLTF_RIG_DONE -> external {
+        tag : string!
+        data : bytes!
+        nodes : [DrNode]!
+        bones : [DrBoneOut]!
+        vertices : number!
+        weightMin : number!
+        weightMax : number!
+      }
+        @description "The skinned .glb bytes; nodes are every node of the output in index order, bones name each declared bone's node index and skin joint index."
+        @tier "primary"
+      GLTF_RIG_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The model could not be skinned."
+        @tier "primary"
+      DR_HEADED -> internal { }
+      DR_SKELETON_CHECKED -> internal { }
+      DR_PLANNED -> internal { }
+      DR_BONES -> internal { }
+      DR_BINNED -> internal { }
+      DR_BUILT -> internal { }
+    }
+
+    listens {
+      GLTF_RIG {
+        tag : string!
+        data : bytes!
+        skeleton : DrSkeleton!
+      }
+        @description "Skin the unskinned mesh 0 primitive 0 of this .glb to this declared skeleton."
+        @synonyms "rig a mesh, add a skeleton, skin weights, declared bones, bone weights from bounding box"
+      GR_ENCODED {
+        bits : [number]!
+        rounded : [number]!
+        tag : string
+      }
+      GR_REFUSED {
+        index : number!
+        reason : string!
+        tag : string
+      }
+    }
+  }
+
+  page boot as DrPage -> DeclaredRig
+}

@@ -1,0 +1,84 @@
+app std-anim-procedural [
+  version: "1.0.0",
+  description: "std-anim-procedural — turns declared per-bone keyframe curves into named glTF animation channels, no I/O, in .lolo. ANIM_PROCEDURAL { tag, nodes, set } takes the nodes of the rigged .glb (std-gltf-read's GLTF_READ_DONE nodes, or std-gltf-declared-rig's GLTF_RIG_DONE nodes: name, translation and rotation are read) and a set { fps, degrees, order, clips }. A clip is { name, duration, tracks, mirrors }: duration seconds sampled at fps give round(duration * fps) + 1 frames at times f / fps, each frame at u = f / frames in 0 to 1. A track is { bone, rot, pos } naming a node; rot and pos are each three channels (x, y, z) and a channel is { terms, scale }: its value at u is scale (1 when absent) times the sum of its terms. A term is a wave { kind: wave, amp, cycles, phase, rectify } = amp * sin(2 pi cycles u + phase) (rectify abs takes the sine's absolute value, positive its max with 0, before amp), or keys { kind: keys, keys } where a key is { at, angle, ease } as std-clip-2d's keys are (at in 0 to 1, sorted, holds the first key before it and the last after it, a repeated at is a step) with ease linear, smooth (smoothstep), sine (sin of a quarter turn) or quad (t squared) shaping the segment that starts at that key. rot channels are Euler angles in degrees when set.degrees else radians, composed in set.order (XYZ or YXZ) into a quaternion and multiplied onto the node's rest rotation (euler on the left); pos channels are offsets added to the node's rest translation. A mirror { bone, of, signs } adds a track for bone that plays of's rot channels each times the matching sign. Answers ANIM_PROCEDURAL_DONE { tag, animations, clips, channels, keys } with animations in std-gltf-write's GLTF_WRITE shape ({ name, channels: [{ node, path, times, values }] }), or ANIM_PROCEDURAL_FAILED { tag, message } for a track naming a node the file does not hold, a bad ease or term, a channel list that is not three, an unknown order or a non-positive fps or duration. It names no creature and no bone: every curve is the caller's data."
+]
+;; @capabilities "turn declared per-bone keyframe and wave curves into named glTF animations, any skeleton, any clip"
+
+type PaNode = { name : string?, mesh : number?, skin : number?, children : [number]?, translation : [number]?, rotation : [number]?, scale : [number]? }
+type PaKey = { at : number!, angle : number!, ease : string? }
+type PaTerm = { kind : string!, keys : [PaKey]?, amp : number?, cycles : number?, phase : number?, rectify : string? }
+type PaChannel = { terms : [PaTerm]!, scale : number? }
+type PaTrack = { bone : string!, rot : [PaChannel]?, pos : [PaChannel]? }
+type PaMirror = { bone : string!, of : string!, signs : [number]! }
+type PaClip = { name : string!, duration : number!, tracks : [PaTrack]!, mirrors : [PaMirror]? }
+type PaSet = { fps : number!, degrees : boolean!, order : string!, clips : [PaClip]! }
+type PaOutChannel = { node : number!, path : string!, times : [number]!, values : [number]! }
+type PaOutAnim = { name : string!, channels : [PaOutChannel]! }
+type PaPath = { path : string!, ch : [PaChannel]! }
+
+orbital PaOrbital {
+  entity PaRun [runtime] {
+    id : string!
+    tag : string = ""
+    nodes : [PaNode] = []
+    fps : number = 24
+    degrees : boolean = false
+    order : string = "XYZ"
+    clips : [PaClip] = []
+    anims : [PaOutAnim] = []
+    err : string = ""
+  }
+
+  trait AnimProcedural -> @rebindable PaRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ANIM_PROCEDURAL -> idle
+        (set @entity.tag ?tag)
+        (set @entity.nodes ?nodes)
+        (set @entity.fps ?set.fps)
+        (set @entity.degrees ?set.degrees)
+        (set @entity.order ?set.order)
+        (set @entity.clips ?set.clips)
+        (set @entity.err (if (or (<= ?set.fps 0) (not (or (= ?set.order "XYZ") (= ?set.order "YXZ")))) "set: fps is positive and order is XYZ or YXZ" (let ((bad (array/find ?set.clips (fn c (or (<= @c.duration 0) (array/some (array/concat @c.tracks (array/map (default @c.mirrors []) (fn m { bone: @m.bone }))) (fn t (or (< (array/findIndex ?nodes (fn nd (= @nd.name @t.bone))) 0) (and (!= @t.rot null) (!= (array/len (default @t.rot [])) 3)) (and (!= @t.pos null) (!= (array/len (default @t.pos [])) 3)) (array/some (array/concat (default @t.rot []) (default @t.pos [])) (fn ch (array/some @ch.terms (fn tm (not (or (and (= @tm.kind "wave") (!= @tm.amp null) (!= @tm.cycles null) (or (= @tm.rectify null) (array/includes (list "abs" "positive") (default @tm.rectify "")))) (and (= @tm.kind "keys") (> (array/len (default @tm.keys [])) 0) (array/every (default @tm.keys []) (fn k (array/includes (list "linear" "smooth" "sine" "quad") (default @k.ease "linear")))))))))))))) (array/some (default @c.mirrors []) (fn m (or (!= (array/len @m.signs) 3) (not (array/some @c.tracks (fn t (= @t.bone @m.of)))))))))))) (if (= @bad null) "" (str/concat "clip " @bad.name ": a duration is not positive, a track names no node, a channel list is not three, a term or ease is unknown, or a mirror has no source")))))
+        (emit PA_CHECKED { })
+      PA_CHECKED -> idle when (!= @entity.err "")
+        (emit ANIM_PROCEDURAL_FAILED { tag: @entity.tag, message: @entity.err })
+      PA_CHECKED -> idle when (= @entity.err "")
+        (set @entity.anims (array/map @entity.clips (fn c (let ((nF (math/round (* @c.duration @entity.fps))) (tracks : [PaTrack] (array/concat @c.tracks (array/map (default @c.mirrors []) (fn m (let ((src (default (array/find @c.tracks (fn t (= @t.bone @m.of))) { bone: "", rot: [] }))) { bone: @m.bone, rot: (array/map (array/range 0 3) (fn k { terms: (default (object/get (default (array/nth (default @src.rot []) @k) { terms: [] }) "terms") []), scale: (default (array/nth @m.signs @k) 1) })) })))))) { name: @c.name, channels: (array/flatten (array/map @tracks (fn tr (let ((ni (array/findIndex @entity.nodes (fn x (= @x.name @tr.bone))))) (let ((nd (default (array/nth @entity.nodes @ni) { name: "" }))) (array/flatten (array/map (list { path: "rotation", ch: (default @tr.rot []) } { path: "translation", ch: (default @tr.pos []) }) (fn pp (if (= (array/len @pp.ch) 0) [] (list { node: @ni, path: @pp.path, times: (array/map (array/range 0 (+ @nF 1)) (fn f (default (/ @f @entity.fps) 0))), values: (array/flatten (array/map (array/range 0 (+ @nF 1)) (fn f (let ((u (default (/ @f @nF) 0))) (let ((ev (array/map @pp.ch (fn ch (* (default @ch.scale 1) (array/sum (array/map @ch.terms (fn t (if (= @t.kind "wave") (let ((wv (math/sin (+ (* 6.283185307179586 (default @t.cycles 0) @u) (default @t.phase 0))))) (* (default @t.amp 0) (if (= (default @t.rectify "") "abs") (math/abs @wv) (if (= (default @t.rectify "") "positive") (math/max 0 @wv) @wv)))) (let ((ks (default @t.keys [])) (i (- (array/count (default @t.keys []) (fn k (<= @k.at @u))) 1))) (if (< @i 0) (default (object/get (default (array/nth @ks 0) { at: 0, angle: 0 }) "angle") 0) (let ((a (default (array/nth @ks @i) { at: 0, angle: 0 }))) (if (>= @i (- (array/len @ks) 1)) @a.angle (let ((b (default (array/nth @ks (+ @i 1)) { at: 1, angle: 0 }))) (let ((x (default (/ (- @u @a.at) (- @b.at @a.at)) 0))) (+ @a.angle (* (- @b.angle @a.angle) (let ((es (default @a.ease "linear"))) (if (= @es "smooth") (* @x @x (- 3 (* 2 @x))) (if (= @es "sine") (math/sin (* @x 1.5707963267948966)) (if (= @es "quad") (* @x @x) @x))))))))))))))))))))) (if (= @pp.path "translation") (array/map (array/range 0 3) (fn k (+ (default (array/nth (default @nd.translation [0, 0, 0]) @k) 0) (default (array/nth @ev @k) 0)))) (let ((deg (if @entity.degrees 0.017453292519943295 1))) (let ((hx (* 0.5 @deg (default (array/nth @ev 0) 0))) (hy (* 0.5 @deg (default (array/nth @ev 1) 0))) (hz (* 0.5 @deg (default (array/nth @ev 2) 0)))) (let ((s1 (math/sin @hx)) (c1 (math/cos @hx)) (s2 (math/sin @hy)) (c2 (math/cos @hy)) (s3 (math/sin @hz)) (c3 (math/cos @hz)) (r (default @nd.rotation [0, 0, 0, 1]))) (let ((ex (+ (* @s1 @c2 @c3) (* @c1 @s2 @s3))) (ey (- (* @c1 @s2 @c3) (* @s1 @c2 @s3))) (ez (if (= @entity.order "XYZ") (+ (* @c1 @c2 @s3) (* @s1 @s2 @c3)) (- (* @c1 @c2 @s3) (* @s1 @s2 @c3)))) (ew (if (= @entity.order "XYZ") (- (* @c1 @c2 @c3) (* @s1 @s2 @s3)) (+ (* @c1 @c2 @c3) (* @s1 @s2 @s3)))) (rx (default (array/nth @r 0) 0)) (ry (default (array/nth @r 1) 0)) (rz (default (array/nth @r 2) 0)) (rw (default (array/nth @r 3) 1))) (list (+ (* @ew @rx) (* @ex @rw) (* @ey @rz) (* -1 @ez @ry)) (+ (* @ew @ry) (* -1 @ex @rz) (* @ey @rw) (* @ez @rx)) (+ (* @ew @rz) (* @ex @ry) (* -1 @ey @rx) (* @ez @rw)) (- (* @ew @rw) (+ (* @ex @rx) (* @ey @ry) (* @ez @rz)))))))))))))) })))))))))) }))))
+        (emit ANIM_PROCEDURAL_DONE { tag: @entity.tag, animations: @entity.anims, clips: (array/len @entity.anims), channels: (array/sum (array/map @entity.anims (fn a (array/len @a.channels)))), keys: (array/sum (array/map @entity.anims (fn a (array/sum (array/map @a.channels (fn c (array/len @c.times))))))) })
+    }
+
+    emits {
+      ANIM_PROCEDURAL_DONE -> external {
+        tag : string!
+        animations : [PaOutAnim]!
+        clips : number!
+        channels : number!
+        keys : number!
+      }
+        @description "The named animations in std-gltf-write's GLTF_WRITE shape; keys counts every time sample of every channel."
+        @tier "primary"
+      ANIM_PROCEDURAL_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The curves name a node the model does not hold, or a term, ease, order or duration is not valid."
+        @tier "primary"
+      PA_CHECKED -> internal { }
+    }
+
+    listens {
+      ANIM_PROCEDURAL {
+        tag : string!
+        nodes : [PaNode]!
+        set : PaSet!
+      }
+        @description "Sample these declared per-bone curves into glTF animations on these nodes."
+        @synonyms "procedural animation, keyframe curves, bone angle curves, flap, walk cycle, turret recoil, generated clips"
+    }
+  }
+
+  page boot as PaPage -> AnimProcedural
+}

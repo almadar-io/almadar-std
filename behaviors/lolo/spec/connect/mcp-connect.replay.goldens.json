@@ -1,0 +1,1403 @@
+{
+ "atom": "connect/atoms/std-mcp-connect.lolo",
+ "trait": "McpConnectPanel",
+ "note": "std-mcp-connect draws the person's agent state and the command that connects or restarts it; the status line, the first and start commands, refused text, presence off, and the state change announced once. The 10 second ask is a tick: not replayed here.",
+ "cases": [
+  {
+   "id": "before any answer a loading line is drawn",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.type": "typography",
+         "children.0.content": "Checking..."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "never: not connected, the first command with a copy button, what happens next, and the short-line button",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.0.name": "unplug",
+         "children.0.children.1.content": "Not connected",
+         "children.1.content": "Connect once.",
+         "children.2.type": "code-block",
+         "children.2.showCopyButton": true,
+         "children.2.code": "claude mcp add --transport http app https://app.example/api/hooks/mcp && claude mcp login app && claude --allowedTools \"mcp__app__*\" \"Work the queue.\"",
+         "children.3.content": "A browser opens.",
+         "children.4.label": "Connected before?",
+         "children.4.action": "SHOW_SHORT"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "never, short: the start command and the button back to the first command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "short"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.2.code": "claude --allowedTools \"mcp__app__*\" \"Work the queue.\"",
+         "children.3.label": "Set it up again",
+         "children.3.action": "SHOW_FIRST"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "gone: warning status with the time, the kept line, the start command with one exact Bash rule, and Set it up again",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "gone",
+      "agent": "claude-code",
+      "since": "2023-11-14 22:12",
+      "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.0.name": "wifi-off",
+         "children.0.children.0.color": "warning",
+         "children.1.content": "Changes are kept.",
+         "children.2.code": "claude --allowedTools \"mcp__app__*\" 'Bash(curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait)' \"Work the queue.\"",
+         "children.3.label": "Set it up again",
+         "children.3.action": "SHOW_FIRST"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: gone with no wait command has no Bash rule",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "gone",
+      "agent": "",
+      "since": "2023-11-14 22:12",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.2.code": "claude --allowedTools \"mcp__app__*\" \"Work the queue.\""
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "gone, first: Set it up again shows the first command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "gone",
+      "agent": "",
+      "since": "2023-11-14 22:12",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "first"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.2.code": "claude mcp add --transport http app https://app.example/api/hooks/mcp && claude mcp login app && claude --allowedTools \"mcp__app__*\" \"Work the queue.\"",
+         "children.4.action": "SHOW_SHORT"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "waiting: plug icon in success, the agent name muted, no command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "waiting",
+      "agent": "claude-code",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.0.name": "plug",
+         "children.0.children.0.color": "success",
+         "children.0.children.2.content": "claude-code"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "working: loader icon and working status",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "working",
+      "agent": "claude-code",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.0.name": "loader"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a startText holding '\"' is refused with a visible error and no command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "say \"x",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.1.type": "alert",
+         "children.1.variant": "error",
+         "children.1.message": "Refused."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a startText holding '`' is refused with a visible error and no command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "say `x",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.1.type": "alert",
+         "children.1.variant": "error",
+         "children.1.message": "Refused."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a startText holding '$' is refused with a visible error and no command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "say $x",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.1.type": "alert",
+         "children.1.variant": "error",
+         "children.1.message": "Refused."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a startText holding '\\\\' is refused with a visible error and no command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "say \\x",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.1.type": "alert",
+         "children.1.variant": "error",
+         "children.1.message": "Refused."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a wait command holding a single quote is refused the same way",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "gone",
+      "agent": "",
+      "since": "",
+      "waitCommand": "curl 'x'",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.1.type": "alert",
+         "children.1.message": "Refused."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "presence off: no status line, the commands only",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": false,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.content": "Connect once.",
+         "children.1.code": "claude mcp add --transport http app https://app.example/api/hooks/mcp && claude mcp login app && claude --allowedTools \"mcp__app__*\" \"Work the queue.\"",
+         "children.3.action": "SHOW_SHORT"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "no origin yet: the loading line instead of a command",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "DRAW",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.content": "Checking..."
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT asks for presence and draws; with presence off it only draws",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "INIT",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CONNECT_ASK"
+       },
+       {
+        "event": "DRAW"
+       },
+       {
+        "event": "PRESENCE_ASKED",
+        "payload": {
+         "askId": "u1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: INIT with presence off asks nothing",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": false,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "INIT",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DRAW"
+       }
+      ],
+      "neverEmits": [
+       "PRESENCE_ASKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a state change is announced once; the same answer again is not",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "PRESENCE",
+     "from": "ready",
+     "payload": {
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": ""
+     },
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CONNECT_STATE",
+        "payload": {
+         "state": "never"
+        }
+       },
+       {
+        "event": "DRAW"
+       }
+      ],
+      "entity": {
+       "state": "never",
+       "mode": "auto"
+      }
+     }
+    },
+    {
+     "trait": "McpConnectPanel",
+     "event": "PRESENCE",
+     "from": "ready",
+     "payload": {
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": ""
+     },
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "DRAW"
+       }
+      ],
+      "neverEmits": [
+       "CONNECT_STATE"
+      ]
+     }
+    },
+    {
+     "trait": "McpConnectPanel",
+     "event": "PRESENCE",
+     "from": "ready",
+     "payload": {
+      "state": "gone",
+      "agent": "c",
+      "since": "2023-11-14 22:12",
+      "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait"
+     },
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "short"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CONNECT_STATE",
+        "payload": {
+         "state": "gone"
+        }
+       }
+      ],
+      "entity": {
+       "state": "gone",
+       "since": "2023-11-14 22:12",
+       "waitCommand": "curl -sf -X POST --retry 100 --retry-delay 1 -H \"x-agent-wait: K1\" https://app.example/api/hooks/agent-wait",
+       "mode": "auto"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "the buttons choose the command and the origin is kept",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": true,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "SHOW_FIRST",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "gone",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "mode": "first"
+      },
+      "emits": [
+       {
+        "event": "DRAW"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "McpConnectPanel",
+     "event": "SHOW_SHORT",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "v",
+      "state": "never",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "mode": "short"
+      }
+     }
+    },
+    {
+     "trait": "McpConnectPanel",
+     "event": "ORIGIN_KNOWN",
+     "from": "ready",
+     "payload": {
+      "origin": "https://app.example"
+     },
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "origin": "https://app.example"
+      },
+      "emits": [
+       {
+        "event": "DRAW"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with presence off an answer changes nothing",
+   "config": {
+    "serverName": "app",
+    "mcpPath": "/api/hooks/mcp",
+    "startText": "Work the queue.",
+    "presence": false,
+    "introText": "Connect once.",
+    "keptText": "Changes are kept.",
+    "nextText": "A browser opens.",
+    "notConnectedText": "Not connected",
+    "goneText": "{who}'s agent · not answering since {since}",
+    "waitingText": "{who}'s agent · waiting",
+    "workingText": "{who}'s agent · working",
+    "loadingText": "Checking...",
+    "connectedBeforeLabel": "Connected before?",
+    "setUpAgainLabel": "Set it up again",
+    "badCommandText": "Refused."
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "McpConnectPanel",
+     "event": "PRESENCE",
+     "from": "ready",
+     "payload": {
+      "state": "working",
+      "agent": "c",
+      "since": "x",
+      "waitCommand": ""
+     },
+     "entity": {
+      "id": "v",
+      "state": "loading",
+      "agent": "",
+      "since": "",
+      "waitCommand": "",
+      "origin": "https://app.example",
+      "mode": "auto"
+     },
+     "identity": {
+      "id": "u1",
+      "name": "Ana",
+      "role": "member"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "neverEmits": [
+       "CONNECT_STATE",
+       "DRAW"
+      ],
+      "entity": {
+       "state": "loading"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an address in the settings is used until one is named",
+   "config": {
+    "origin": "https://a.b"
+   },
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "entity": {
+      "id": "c"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "origin": "https://a.b"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a named address is kept",
+   "config": {
+    "origin": "https://a.b"
+   },
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "entity": {
+      "id": "c",
+      "origin": "https://c.d"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "origin": "https://c.d"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

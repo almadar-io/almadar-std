@@ -1,0 +1,169 @@
+app std-journey-step [
+  version: "1.0.0",
+  locales: [en],
+  description: "std-journey-step — the frame around one step of a click-through walkthrough: the next click as a line on top, the step's own screen in the middle (contentTrait), Back, the step count and Start over underneath, and a separate trait for the floating notes button that opens the step's notes and badges. Everything shown comes from config, so one atom frames every step of every walkthrough. A composer may wire ARRIVED from the previous step so a journey map can draw an arrow."
+]
+;; @capabilities "walkthrough step frame, journey step, click-through step, guided tour step with notes, prototype step chrome"
+
+type JourneyNote = { heading : string!, text : string! }
+
+orbital JourneyStepOrbital {
+  entity JourneyStepData [runtime] {
+    id : string!
+  }
+
+  trait JourneyStepEmpty -> @rebindable JourneyStepData [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main null)
+    }
+  }
+
+  trait JourneyStep -> @rebindable JourneyStepData [client] {
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: md
+          className: "w-full pb-24"
+          children: [
+            { type: stack, direction: horizontal, gap: sm, align: center, className: "mb-2", children: [{ type: box, className: "h-2.5 w-2.5 rounded-full bg-info shrink-0" }, { type: typography, size: sm, weight: bold, content: @config.prompt }] },
+            @config.contentTrait,
+            { type: stack, direction: horizontal, gap: md, align: center, justify: between, children: [
+              { type: button, variant: ghost, size: sm, icon: arrow-left, label: @config.backLabel, action: GO_BACK, disabled: (<= @config.stepNumber 1) },
+              { type: typography, variant: caption, color: muted, content: (str/replace (str/replace @config.stepLabel "{n}" (str/concat "" @config.stepNumber)) "{total}" (str/concat "" @config.stepCount)) },
+              { type: button, variant: ghost, size: sm, icon: rotate-ccw, label: @config.startLabel, action: GO_START }
+            ] },
+            @config.notesTrait,
+            @config.dialogTrait
+          ]
+        })
+      GO_BACK -> shown when (> @config.stepNumber 1)
+        (navigate @config.backPath)
+      GO_BACK -> shown when (<= @config.stepNumber 1)
+      GO_START -> shown
+        (navigate @config.startPath)
+      ARRIVED -> shown
+    }
+
+    listens {
+      ARRIVED { }
+        @description "The previous step's click happened; a composer wires it from that step so a journey map can draw an arrow between the two."
+        @synonyms "step reached, previous step done"
+        @tier "domain"
+    }
+
+    config {
+      contentTrait : trait = @trait.JourneyStepEmpty
+        @label "Step screen"
+        @description "The trait that draws this step's own screen between the top line and the Back row."
+        @synonyms "step content, screen, page content"
+        @tier "presentation"
+      notesTrait : trait = @trait.JourneyStepEmpty
+        @label "Step notes"
+        @description "The trait that shows this step's notes, usually JourneyStepNotes. Mounted inside the frame so a journey map draws the whole step."
+        @synonyms "notes slot, annotations"
+        @tier "presentation"
+      dialogTrait : trait = @trait.JourneyStepEmpty
+        @label "Step dialog"
+        @description "The trait that opens a dialog over this step's screen, if the step has one."
+        @synonyms "dialog slot, question, confirmation"
+        @tier "presentation"
+      prompt : string = ""
+        @label "What should the top line say?"
+        @description "The line on top of the step: the next click the person makes."
+        @synonyms "next click, instruction, step title"
+        @tier "presentation"
+      stepNumber : number = 1
+        @label "Which step is this?"
+        @description "The number of this step, filled into {n} of the step label."
+        @tier "presentation"
+      stepCount : number = 1
+        @label "How many steps are there?"
+        @description "The number of steps in the walkthrough, filled into {total} of the step label."
+        @tier "presentation"
+      backPath : string = "/"
+        @label "Where does Back go?"
+        @description "The path of the previous step. Not used on step 1, where Back is disabled."
+        @synonyms "previous step, back link"
+        @tier "presentation"
+      startPath : string = "/"
+        @label "Where does Start over go?"
+        @description "The path of the first screen of the walkthrough."
+        @synonyms "restart, first step, home"
+        @tier "presentation"
+      backLabel : string = "Back"
+        @label "Back button label"
+        @description "The words on the Back button."
+        @tier "presentation"
+      startLabel : string = "Start over"
+        @label "Start over button label"
+        @description "The words on the Start over button."
+        @tier "presentation"
+      stepLabel : string = "Step {n} of {total}"
+        @label "Step count wording"
+        @description "The step count text; {n} becomes the step number and {total} the number of steps."
+        @tier "presentation"
+    }
+  }
+
+  trait JourneyStepNotes -> @rebindable JourneyStepData [client] {
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (render-ui floating { type: floating-action-button, position: "bottom-left", icon: notebook-pen, label: @config.notesLabel, action: SHOW_NOTES })
+      SHOW_NOTES -> open
+        (render-ui floating null)
+        (render-ui modal { type: modal, isOpen: true, title: @config.persona, size: lg, closeEvent: CLOSE, children: [{ type: stack, direction: vertical, gap: sm, children: [
+            { type: typography, variant: h4, content: @config.moment },
+            { type: stack, direction: horizontal, gap: xs, children: (array/map @config.badges (fn b { type: badge, label: @b, variant: primary })) },
+            { type: stack, direction: vertical, gap: sm, children: (array/map @config.notes (fn note { type: stack, direction: vertical, gap: xs, children: [{ type: typography, variant: subheading, content: @note.heading }, { type: typography, size: sm, content: @note.text }] })) }
+          ] }] })
+    }
+
+    state open {
+      INIT -> closed
+        (render-ui modal null)
+        (render-ui floating { type: floating-action-button, position: "bottom-left", icon: notebook-pen, label: @config.notesLabel, action: SHOW_NOTES })
+      SHOW_NOTES -> open
+      CLOSE -> closed
+        (render-ui modal null)
+        (render-ui floating { type: floating-action-button, position: "bottom-left", icon: notebook-pen, label: @config.notesLabel, action: SHOW_NOTES })
+    }
+
+    config {
+      persona : string = ""
+        @label "Notes title"
+        @description "The title of the notes window, for example who walks this journey."
+        @synonyms "who, role, journey name"
+        @tier "presentation"
+      moment : string = ""
+        @label "Notes subtitle"
+        @description "The line under the notes title that says where in the journey the person is."
+        @synonyms "when, situation, scene"
+        @tier "presentation"
+      badges : [string] = []
+        @label "Badges"
+        @description "Short labels shown as badges at the top of the notes, one per requirement this step covers."
+        @synonyms "tags, requirement codes, labels"
+        @tier "presentation"
+      notes : [JourneyNote] = []
+        @label "Notes"
+        @description "The notes of this step, each a heading with its text, in the order shown."
+        @synonyms "explanations, annotations, comments, commentary"
+        @tier "presentation"
+      notesLabel : string = "Notes for this step"
+        @label "Notes button label"
+        @description "The words on the floating notes button."
+        @tier "presentation"
+    }
+  }
+
+  page "/journey-step" as JourneyStepPage -> JourneyStep, JourneyStepNotes
+}

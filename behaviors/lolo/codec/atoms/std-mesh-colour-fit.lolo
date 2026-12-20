@@ -1,0 +1,1218 @@
+app std-mesh-colour-fit [
+  version: "1.0.0",
+  gpu: { "device:536870912": [open, compute, readback] },
+  description: "std-mesh-colour-fit — colours a textured 3D mesh from reference views, in .lolo with every pixel and texel loop on the GPU through the composed std-gpu-compute; the 3D twin of the 2D shape fit's reference loop. MESH_COLOUR_FIT { tag, glb, views } takes a .glb (one mesh, its first primitive with POSITION, TEXCOORD_0, indices and a base colour texture) and views, each { id, rgba, width, height, yaw, pitch } (raw 8-bit RGBA of a reference figure on a plain background, rows top to bottom; yaw and pitch in degrees of its orthographic camera, declared by the caller; every view has the same size). It answers MESH_COLOUR_FIT_DONE { tag, glb, texture, scores, renders, covered, confident, filled } or MESH_COLOUR_FIT_FAILED { tag, message }. Colour palettes come from std-shape-palette, never a second k-means: MC_PALETTE carries the SHAPE_PALETTE payload and MC_PALETTE_DONE the SHAPE_PALETTE_DONE one, wired by the composer. Per view the palette runs twice: once on the reference, for its figure mask, then on the reference with the shadow pixels (low-chroma pixels darker than the background by shadowDark, in the bottom shadowBand of the figure's height) painted background; pixels whose cluster is the background-like entry (within haloWithin of the background in summed RGB) leave the mask but keep their label. One unified palette of k colours comes from the pooled figure pixels of every view (a mosaic of the views with everything but the figure painted background). Each view's camera is its declared yaw and pitch with an orthographic registration: the figure's height and feet match the reference frame, then alignStages of alignRounds steepest-ascent rounds over scale and shift (alignStages is a list of [scale step, shift step, rounds]) maximise the silhouette IoU against the reference mask on the GPU. Each texel of the 1024-square (texSize) texture takes its 3D point and normal from the triangle that owns it (the last triangle in index order covering it, with a 0.02 barycentric margin); a view sees a texel when the normal faces the camera by more than normalCutoff, the point lies inside the reference with a one-pixel margin and its depth is within visTolerance of the nearest surface in the 3 by 3 pixels around it; among the unified palette entries it takes the one minimising the cost: the cos squared weighted share of the seeing views whose reference label disagrees with that entry's nearest view-palette label, plus 0.15 times the Lab distance to the weighted mean colour over 100. A texel unseen, or whose best cost exceeds disagree, is uncertain: it takes the vote, weighted 1 over (distance + cell size), of the fillNeighbours nearest confident texels in 3D whose interpolated normal has a dot product with its own of at least fillNormalDot (nearest by squared distance then texel index, found through a uniform grid of cellsPerAxis cells on the confident points, the search cube growing until it holds three times fillNeighbours qualifying texels or 24 rings); a texel with no candidate takes the most common confident label. Then smoothRounds of 3 by 3 majority smoothing over covered texels and padRounds of 4-neighbour dilation outside the charts. The texture is a palette-indexed PNG of the unified palette (deflate through gzip/compress, adler32 on the device) written into the .glb in place of the base colour image. Scores: the textured mesh is rasterised on the device from every view's registered camera (nearest surface, the texel's palette colour) and scored against the reference with the 2D gate's metric: registration by feet centre and height with a coarse grid of 726 candidates then a fine grid of 1215 on silhouette IoU, then the IoU, the palette-label agreement and the agreement within one pixel (a render pixel's label is the nearest view-palette entry in Lab). Each McScore holds id, iou, agree, agree1px, the pixel counts behind them, the registration arguments, the aligned camera and the alignment IoU; renders holds each view's render as RGBA (alpha 0 off the mesh). The bake audit's own copy of this metric is inline in std-art-bake-driver, not an atom, so this is a second expression of it until that driver composes one scorer. The device does f32 arithmetic and its pow, sin and cos are the driver's. The dispatch covers 4096 workgroups of 64 and every pass strides over its work."
+]
+;; @capabilities "colour a textured 3D mesh from orthographic reference views with a palette lock, a 3D neighbour fill for uncertain texels and a gate-metric score, on the GPU"
+
+type McGz = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
+type McView = { id : string!, rgba : bytes!, width : number!, height : number!, yaw : number!, pitch : number! }
+type McPal = { fg : bytes!, label : bytes!, palette : [[number]]!, centres : [[number]]! }
+type McRef = { fg : bytes!, label : bytes! }
+type McScore = { id : string!, iou : number!, agree : number!, agree1px : number!, inter : number!, union : number!, scale : number!, shiftX : number!, shiftY : number!, aspect : number!, camScale : number!, camX : number!, camY : number!, alignIou : number! }
+type McRender = { id : string!, rgba : bytes! }
+type McCell = { id : string!, render : bytes!, fg : bytes!, label : bytes!, centres : [[number]]!, mirror : boolean, skip : [number] }
+type McRs = { id : string!, iou : number!, agree : number!, agree1px : number!, inter : number!, union : number!, dx : number!, dy : number!, scale : number!, aspect : number! }
+type McAsset = { version : string!, generator : string?, copyright : string? }
+type McScene = { name : string?, nodes : [number]? }
+type McAccessor = { bufferView : number?, byteOffset : number?, componentType : number!, normalized : boolean?, count : number!, type : string!, max : [number]?, min : [number]?, name : string? }
+type McBufferView = { buffer : number!, byteOffset : number?, byteLength : number!, byteStride : number?, target : number?, name : string? }
+type McBuffer = { byteLength : number!, uri : string?, name : string? }
+type McTexRef = { index : number!, texCoord : number?, scale : number?, strength : number? }
+type McPbr = { baseColorFactor : [number]?, baseColorTexture : McTexRef?, metallicFactor : number?, roughnessFactor : number?, metallicRoughnessTexture : McTexRef? }
+type McMaterial = { name : string?, pbrMetallicRoughness : McPbr?, normalTexture : McTexRef?, occlusionTexture : McTexRef?, emissiveTexture : McTexRef?, emissiveFactor : [number]?, alphaMode : string?, alphaCutoff : number?, doubleSided : boolean? }
+type McImage = { name : string?, uri : string?, mimeType : string?, bufferView : number? }
+type McTexture = { name : string?, sampler : number?, source : number? }
+type McSampler = { magFilter : number?, minFilter : number?, wrapS : number?, wrapT : number? }
+type McPrimitive = { attributes : Map string number, indices : number?, material : number?, mode : number? }
+type McMesh = { name : string?, primitives : [McPrimitive]!, weights : [number]? }
+type McNode = { name : string?, mesh : number?, skin : number?, camera : number?, children : [number]?, matrix : [number]?, translation : [number]?, rotation : [number]?, scale : [number]?, weights : [number]? }
+type McSkin = { name : string?, joints : [number]!, inverseBindMatrices : number?, skeleton : number? }
+type McTarget = { node : number?, path : string! }
+type McChannel = { sampler : number!, target : McTarget! }
+type McAnimSampler = { input : number!, output : number!, interpolation : string? }
+type McAnimation = { name : string?, channels : [McChannel]!, samplers : [McAnimSampler]! }
+type McDoc = { asset : McAsset!, scene : number?, scenes : [McScene]?, nodes : [McNode]?, meshes : [McMesh]?, materials : [McMaterial]?, textures : [McTexture]?, images : [McImage]?, samplers : [McSampler]?, accessors : [McAccessor]?, bufferViews : [McBufferView]?, buffers : [McBuffer]?, skins : [McSkin]?, animations : [McAnimation]?, extensionsUsed : [string]?, extensionsRequired : [string]? }
+
+orbital McOrbital {
+  uses Gpu from "std/behaviors/std-gpu-compute"
+
+  entity McRun [runtime] {
+    id : string!
+    tag : string @description "The caller's name for the request in flight." = ""
+    glb : bytes = ""
+    doc : McDoc?
+    jsonLen : number = 0
+    binLen : number = 0
+    views : [McView] = []
+    nV : number = 0
+    nT : number = 0
+    geom : [number] @description "POSITION offset and stride, TEXCOORD_0 offset and stride, index offset and byte size, image index, in the BIN chunk." = []
+    width : number = 0
+    height : number = 0
+    srcW : number = 0
+    srcH : number = 0
+    vi : number @description "The view the palette stage is on." = 0
+    phase : number @description "0 idle, 1 first palette, 2 mask job opening, 3 mask job, 4 mask closing, 5 second palette, 6 pool job opening, 7 pool job, 8 pool closing, 9 pooled palette, 10 main job opening, 11 main job, 12 closing." = 0
+    fg1 : bytes = ""
+    pals : [McPal] = []
+    sref : [McPal] @description "Each view's first palette, on the reference as it is: the score reference." = []
+    refs : [McRef] @description "Each view's score reference as the device cut it: figure mask without the halo, and labels." = []
+    cams : [[number]] @description "Per view: camera scale, x, y and the alignment IoU." = []
+    halos1 : [number] = []
+    floods : number @description "Flood chunks run." = 0
+    uniC : [[number]] = []
+    halos : [number] = []
+    uni : [[number]] = []
+    stat : [number] @description "Parameter words 4 and up, the same in every pass." = []
+    plan : [[[number]]] = []
+    step : number = 0
+    layout : [number] @description "Word offsets in the output buffer: raw scanlines, render export, total words." = []
+    gz : McGz?
+    chunks : [bytes] = []
+    crcs : [number] = []
+    mask : bytes @description "The current view reference with its shadow pixels painted background." = ""
+    mosaic : bytes = ""
+    rawTex : bytes = ""
+    adler : number = 0
+    texture : bytes = ""
+    outGlb : bytes = ""
+    scores : [McScore] = []
+    renders : [McRender] = []
+    covered : number = 0
+    confident : number = 0
+    err : string = ""
+  }
+
+  trait MeshColourFit -> @rebindable McRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MESH_COLOUR_FIT -> idle
+        (set @entity.tag ?tag)
+        (set @entity.glb ?glb)
+        (set @entity.views ?views)
+        (set @entity.jsonLen (default (bytes/read-uint ?glb 12 4 "le") 0))
+        (set @entity.binLen (default (bytes/read-uint ?glb (+ 20 @entity.jsonLen) 4 "le") 0))
+        (set @entity.doc (json/parse (default (bytes/to-string (bytes/slice ?glb 20 (+ 20 @entity.jsonLen))) "") McDoc))
+        (set @entity.width @config.workWidth)
+        (set @entity.height @config.workHeight)
+        (set @entity.srcW (default (object/get (default (array/first ?views) { id: "", rgba: (bytes/from-string ""), width: 0, height: 0, yaw: 0, pitch: 0 }) "width") 0))
+        (set @entity.srcH (default (object/get (default (array/first ?views) { id: "", rgba: (bytes/from-string ""), width: 0, height: 0, yaw: 0, pitch: 0 }) "height") 0))
+        (set @entity.err (if (< (bytes/length ?glb) 28) "glb: file shorter than a header and two chunk headers" (if (!= (default (bytes/read-uint ?glb 0 4 "le") 0) 1179937895) "glb: bad magic, not glTF" (if (!= (default (bytes/read-uint ?glb 16 4 "le") 0) 1313821514) "glb: first chunk is not JSON" (if (!= (default (bytes/read-uint ?glb (+ 24 @entity.jsonLen) 4 "le") 0) 5130562) "glb: second chunk is not BIN" (if (= @entity.doc null) "glb: JSON chunk is not a glTF document of the expected shape" (if (or (< (array/len ?views) 1) (> (array/len ?views) 6)) "views: one to six reference views" (if (array/some ?views (fn v (or (!= @v.width @entity.srcW) (!= @v.height @entity.srcH) (!= (bytes/length @v.rgba) (* 4 @v.width @v.height))))) "views: every view must have one size and rgba of 4 * width * height bytes" (if (or (< @config.k 1) (> @config.k 12) (< @config.kView 1) (> @config.kView 12)) "k and kView: 1 to 12" (if (or (> (* @config.workWidth @config.workHeight) 262144) (> @config.workWidth @entity.srcW) (> @config.workHeight @entity.srcH)) "work size: at most 262144 pixels and no larger than the views" (if (> @config.fillNeighbours 256) "fillNeighbours: at most 256" "")))))))))))
+        (emit MC_CHECKED { })
+      MC_CHECKED -> idle when (!= @entity.err "")
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: @entity.err })
+      MC_CHECKED -> idle when (= @entity.err "")
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })))
+          (let ((accs (default @d.accessors [])) (bvs (default @d.bufferViews [])) (m0 (default (array/nth (default @d.meshes []) 0) { primitives: [] })))
+            (let ((pr (default (array/nth @m0.primitives 0) { attributes: { } })))
+              (let ((pa (object/get (default @pr.attributes { }) "POSITION")) (ua (object/get (default @pr.attributes { }) "TEXCOORD_0")) (ia @pr.indices) (ma @pr.material))
+                (let ((pc (default (array/nth @accs (default @pa 0)) { componentType: 0, count: 0, type: "" })) (uc (default (array/nth @accs (default @ua 0)) { componentType: 0, count: 0, type: "" })) (ic (default (array/nth @accs (default @ia 0)) { componentType: 0, count: 0, type: "" })) (mat (default (array/nth (default @d.materials []) (default @ma 0)) { name: "" })))
+                  (let ((pbr (default @mat.pbrMetallicRoughness { })) (pv (default (array/nth @bvs (default @pc.bufferView 0)) { buffer: 0, byteLength: 0 })) (uv (default (array/nth @bvs (default @uc.bufferView 0)) { buffer: 0, byteLength: 0 })) (iv (default (array/nth @bvs (default @ic.bufferView 0)) { buffer: 0, byteLength: 0 })))
+                    (let ((bct @pbr.baseColorTexture)) (let ((btx (default @bct { index: 0 }))) (let ((tx (default (array/nth (default @d.textures []) @btx.index) { name: "" })) (isz (if (= @ic.componentType 5125) 4 (if (= @ic.componentType 5123) 2 0))))
+                      (do
+                        (set @entity.nV @pc.count)
+                        (set @entity.nT (math/floor (/ @ic.count 3)))
+                        (set @entity.geom [(+ (default @pv.byteOffset 0) (default @pc.byteOffset 0)), (default @pv.byteStride 12), (+ (default @uv.byteOffset 0) (default @uc.byteOffset 0)), (default @uv.byteStride 8), (+ (default @iv.byteOffset 0) (default @ic.byteOffset 0)), @isz, (default @tx.source 0)])
+                        (set @entity.err (if (or (= @pa null) (= @ua null) (= @ia null) (!= @pc.type "VEC3") (!= @pc.componentType 5126) (!= @uc.type "VEC2") (!= @uc.componentType 5126)) "mesh: the first primitive needs float POSITION, float TEXCOORD_0 and indices" (if (or (= @bct null) (= @tx.source null)) "mesh: the first primitive's material has no base colour texture" (if (= @isz 0) "mesh: indices must be uint16 or uint32" (if (!= (math/mod @entity.binLen 4) 0) "glb: the BIN chunk is not 4-byte aligned" "")))))
+                        (set @entity.layout (let ((T (* @config.texSize @config.texSize)) (N (* @config.workWidth @config.workHeight)) (V (array/len @entity.views)) (cells (+ 1 (* (+ @config.cellsPerAxis 2) (+ @config.cellsPerAxis 2) (+ @config.cellsPerAxis 2)))) (rawW (math/ceil (/ (* (+ @config.texSize 1) @config.texSize) 4)))) (let ((oRaw (+ 512 (* 12 @T) (* 2 @cells)))) [@oRaw, @rawW, (+ @oRaw @rawW), (+ @oRaw @rawW (* @V @N) (* @V 2 (math/ceil (/ @N 4)))), (+ 512 (* 4 @V @N) (* 27 @V (math/ceil (/ @N 32))) (* @V 4032) (* 3 @entity.nV) (* 3 @entity.nT) @entity.nV 48 (* @V 48) (* @V 16) 32)])))
+                        (emit MC_GEOMETRY { })))))))))))
+      MC_GEOMETRY -> idle when (!= @entity.err "")
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: @entity.err })
+      MC_GEOMETRY -> idle when (= @entity.err "")
+        (set @entity.vi 0)
+        (set @entity.pals [])
+        (set @entity.sref [])
+        (set @entity.halos [])
+        (set @entity.phase 1)
+        (emit MC_PALETTE { tag: "p1", rgba: (default (object/get (default (array/first @entity.views) { rgba: (bytes/from-string "") }) "rgba") (bytes/from-string "")), width: @entity.srcW, height: @entity.srcH, outW: @config.workWidth, outH: @config.workHeight, k: @config.kView, seed: @config.seed, tile: false })
+
+      MC_PALETTE_DONE -> idle when (= @entity.phase 1)
+        (set @entity.fg1 ?fg)
+        (set @entity.sref (array/append @entity.sref { fg: ?fg, label: ?label, palette: ?palette, centres: ?centres }))
+        (set @entity.phase 2)
+        (emit MC_GPU_OPEN { })
+      MC_PALETTE_DONE -> idle when (= @entity.phase 5)
+        (set @entity.pals (array/append @entity.pals { fg: ?fg, label: ?label, palette: ?palette, centres: ?centres }))
+        (set @entity.vi (+ @entity.vi 1))
+        (emit MC_NEXT_VIEW { })
+      MC_NEXT_VIEW -> idle when (< @entity.vi (array/len @entity.views))
+        (set @entity.phase 1)
+        (emit MC_PALETTE { tag: "p1", rgba: (default (object/get (default (array/nth @entity.views @entity.vi) { rgba: (bytes/from-string "") }) "rgba") (bytes/from-string "")), width: @entity.srcW, height: @entity.srcH, outW: @config.workWidth, outH: @config.workHeight, k: @config.kView, seed: @config.seed, tile: false })
+      MC_NEXT_VIEW -> idle when (>= @entity.vi (array/len @entity.views))
+        (set @entity.halos (array/map (array/range 0 (array/len @entity.views)) (fn i (let ((v (default (array/nth @entity.views @i) { rgba: (bytes/from-string ""), id: "", width: 0, height: 0, yaw: 0, pitch: 0 })) (p (default (array/nth @entity.pals @i) { fg: (bytes/from-string ""), label: (bytes/from-string ""), palette: [] }))) (let ((bg [(default (bytes/at @v.rgba 0) 0), (default (bytes/at @v.rgba 1) 0), (default (bytes/at @v.rgba 2) 0)])) (let ((ds (array/map @p.palette (fn c (+ (math/abs (- (default (array/nth @c 0) 0) (default (array/nth @bg 0) 0))) (math/abs (- (default (array/nth @c 1) 0) (default (array/nth @bg 1) 0))) (math/abs (- (default (array/nth @c 2) 0) (default (array/nth @bg 2) 0)))))))) (let ((mn (default (array/min @ds) 9999))) (if (< @mn @config.haloWithin) (array/indexOf @ds @mn) 255))))))))
+        (set @entity.halos1 (array/map (array/range 0 (array/len @entity.views)) (fn i (let ((v (default (array/nth @entity.views @i) { rgba: (bytes/from-string ""), id: "", width: 0, height: 0, yaw: 0, pitch: 0 })) (p (default (array/nth @entity.sref @i) { fg: (bytes/from-string ""), label: (bytes/from-string ""), palette: [], centres: [] }))) (let ((bg [(default (bytes/at @v.rgba 0) 0), (default (bytes/at @v.rgba 1) 0), (default (bytes/at @v.rgba 2) 0)])) (let ((ds (array/map @p.palette (fn c (+ (math/abs (- (default (array/nth @c 0) 0) (default (array/nth @bg 0) 0))) (math/abs (- (default (array/nth @c 1) 0) (default (array/nth @bg 1) 0))) (math/abs (- (default (array/nth @c 2) 0) (default (array/nth @bg 2) 0)))))))) (let ((mn (default (array/min @ds) 9999))) (if (< @mn @config.haloWithin) (array/indexOf @ds @mn) 255))))))))
+        (set @entity.phase 6)
+        (emit MC_GPU_OPEN { })
+      MC_PALETTE_DONE -> idle when (= @entity.phase 9)
+        (set @entity.uni ?palette)
+        (set @entity.uniC ?centres)
+        (set @entity.phase 10)
+        (emit MC_GPU_OPEN { })
+      MC_PALETTE_FAILED -> idle
+        (set @entity.phase 0)
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: (str/concat "palette: " ?message) })
+
+      MC_GPU_OPENED -> idle when (or (= @entity.phase 2) (= @entity.phase 6) (= @entity.phase 10))
+        (set @entity.step 0)
+        (let ((ph @entity.phase) (V (array/len @entity.views)) (W @config.workWidth) (H @config.workHeight))
+          (let ((N (* @W @H)) (srcB (* 4 @entity.srcW @entity.srcH)) (cols (math/min @V 3)) (binP (* 4 (math/ceil (/ @entity.binLen 4)))))
+            (let ((rows (math/ceil (default (/ @V @cols) 1)))
+                  (zw (array/map (array/range 0 48) (fn i 0))))
+              (let ((vin (array/map (array/range 0 @V) (fn i (let ((v (default (array/nth @entity.views @i) { rgba: (bytes/from-string ""), id: "", width: 0, height: 0, yaw: 0, pitch: 0 })) (p (default (array/nth @entity.pals @i) { fg: (bytes/from-string ""), label: (bytes/from-string ""), palette: [], centres: [] }))) (let ((s1 (default (array/nth @entity.sref @i) { fg: (bytes/from-string ""), label: (bytes/from-string ""), palette: [], centres: [] })) (pp (default (bytes/slice (default (bytes/write-uint 0 4 "le") (bytes/from-string "")) 0 (- (* 4 (math/ceil (/ @N 4))) @N)) (bytes/from-string "")))) (bytes/concat [@v.rgba, @p.fg, @pp, @p.label, @pp, @s1.fg, @pp, @s1.label, @pp])))))))
+                (let ((inp (if (= @ph 2) (bytes/concat [(default (object/get (default (array/nth @entity.views @entity.vi) { rgba: (bytes/from-string "") }) "rgba") (bytes/from-string "")), @entity.fg1]) (if (= @ph 6) (bytes/concat @vin) (bytes/concat (array/concat [(bytes/slice @entity.glb (+ 28 @entity.jsonLen) (+ 28 @entity.jsonLen @entity.binLen))] @vin))))))
+                  (let ((need (if (= @ph 2) (math/max (bytes/length @inp) 4096) (if (= @ph 6) (math/max (bytes/length @inp) (* 4 (+ 520 (* @V @N))) (* 4 @cols @rows @N)) (math/max (bytes/length @inp) (* 4 (default (array/nth @entity.layout 4) 0)) (* 4 (default (array/nth @entity.layout 3) 0)))))))
+                    (let ((z (array/reduce (array/range 0 30) (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) (fn acc j (if (>= (bytes/length @acc) @need) @acc (bytes/concat [@acc, @acc]))))))
+                      (do
+                        (set @entity.stat (array/concat [@entity.nV, @entity.nT, (if (= @ph 2) 1 @V), @W, @H, @config.texSize, @config.k, @config.kView, @config.fillNeighbours, (default (array/nth @entity.geom 0) 0), (default (array/nth @entity.geom 1) 0), (default (array/nth @entity.geom 2) 0), (default (array/nth @entity.geom 3) 0), (default (array/nth @entity.geom 4) 0), (default (array/nth @entity.geom 5) 0), (math/floor (+ (* @config.normalCutoff 1000000) 0.5)), (math/floor (+ (* @config.visTolerance 1000000) 0.5)), (math/floor (+ (* @config.disagree 1000000) 0.5)), (math/floor (+ (* @config.fillNormalDot 1000000) 0.5)), @config.smoothRounds, @config.padRounds, @entity.srcW, @entity.srcH, @config.cellsPerAxis, (if (= @ph 10) @binP 0), (math/floor (+ (* @config.shadowBand 1000000) 0.5)), @config.shadowChroma, (math/floor (+ (* @config.shadowDark 1000000) 0.5))] (array/concat (array/slice (array/concat (array/flatten (array/map @entity.views (fn v [(let ((m (math/floor (+ (* @v.yaw 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)), (let ((m (math/floor (+ (* @v.pitch 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m))]))) @zw) 0 16) (array/concat (array/slice (array/concat (array/flatten @entity.uni) @zw) 0 48) (array/concat (array/flatten (array/map (array/range 0 6) (fn v (array/slice (array/concat (array/map (array/flatten (default (object/get (default (array/nth @entity.pals @v) { centres: [] }) "centres") [])) (fn q (let ((m (math/floor (+ (* @q 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)))) @zw) 0 36)))) (array/concat (array/slice (array/concat @entity.halos @zw) 0 8) (array/concat (array/slice (array/concat @entity.halos1 @zw) 0 8) (array/slice (array/concat (array/map (array/flatten @entity.uniC) (fn q (let ((m (math/floor (+ (* @q 1000) 0.5)))) (if (< @m 0) (+ @m 4294967296) @m)))) @zw) 0 48))))))))
+                        (emit MC_GPU_RUN { a: (bytes/slice (bytes/concat [@inp, @z]) 0 @need), b: (bytes/concat (array/map (array/concat [(if (= @ph 2) 38 (if (= @ph 6) 4 0)), 0, 0, 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string ""))))) })
+                        (set @entity.phase (if (= @ph 2) 3 (if (= @ph 6) 7 11)))
+                        (set @entity.floods 0)
+                        (when (= @ph 10)
+                          (set @entity.plan (let ((smi @config.smoothRounds) (pad @config.padRounds))
+                            (let ((align (array/flatten (array/map @config.alignStages (fn st (array/flatten (array/map (array/range 0 (math/floor (default (array/nth @st 2) 0))) (fn r [[6, 0, 0], [7, (math/floor (+ (* (default (array/nth @st 0) 0) 1000000) 0.5)), (math/floor (+ (* (default (array/nth @st 1) 0) 1000000) 0.5))], [8, 0, 0], [9, (math/floor (+ (* (default (array/nth @st 0) 0) 1000000) 0.5)), (math/floor (+ (* (default (array/nth @st 1) 0) 1000000) 0.5))]])))))))
+                                  (sm (array/map (array/range 0 (+ @smi @pad)) (fn i (if (< @i @smi) [26, (math/mod @i 2), 0] [27, (math/mod @i 2), 0]))))
+                                  (fs (math/mod (+ @smi @pad) 2)))
+                              (if (= @config.fillMode "island")
+                                [(array/concat [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0], [5, 0, 0]] (array/concat @align [[10, 0, 0], [11, 0, 0], [12, 0, 0], [13, 0, 0]])), (array/concat [[14, 0, 0], [15, 0, 0], [16, 0, 0], [17, 0, 0], [18, 0, 0], [33, 0, 0]] (array/concat (array/flatten (array/map (array/range 0 @config.islandRounds) (fn r [[34, 0, 0], [35, 0, 0], [35, 0, 0]]))) [[36, 0, 0], [42, 0, 0], [43, 0, 0]])), (array/flatten (array/map (array/range 0 32) (fn r [[44, 0, 0], [45, (math/mod @r 2), 0]]))), (array/concat [[32, 0, 0]] (array/concat (array/map (array/range 0 @config.uncRounds) (fn r [46, (math/mod @r 2), 0])) (array/concat [[25, 1, 0]] (array/concat @sm [[28, @fs, 0], [29, @fs, 0]])))), [[30, @fs, 0], [31, 0, 0], [37, 0, 0], [41, 0, 0]]]
+                                [(array/concat [[1, 0, 0], [2, 0, 0], [3, 0, 0], [4, 0, 0], [5, 0, 0]] (array/concat @align [[10, 0, 0], [11, 0, 0], [12, 0, 0], [13, 0, 0]])), (array/concat [[14, 0, 0], [15, 0, 0], [16, 0, 0], [17, 0, 0], [18, 0, 0], [19, 0, 0], [20, 0, 0], [21, 0, 0], [22, 0, 0], [23, 0, 0], [24, 0, 0], [25, 0, 0]] (array/concat @sm [[28, @fs, 0], [29, @fs, 0]])), [[30, @fs, 0], [31, 0, 0], [37, 0, 0], [41, 0, 0]]])))))))))))))
+      MC_GPU_RESULT -> idle when (and (or (= @entity.phase 3) (= @entity.phase 7)) (= @entity.step 0))
+        (set @entity.step 1)
+        (emit MC_GPU_STEP { params: [(bytes/concat (array/map (array/concat [(if (= @entity.phase 3) 39 40), (if (= @entity.phase 3) 0 (math/min (array/len @entity.views) 3)), 0, 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))] })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 3) (= @entity.step 1))
+        (set @entity.mask (bytes/slice ?data 0 (* 4 @entity.srcW @entity.srcH)))
+        (set @entity.phase 4)
+        (emit MC_GPU_CLOSE { })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 7) (= @entity.step 1))
+        (set @entity.mosaic (bytes/slice ?data 0 (* 4 (math/min (array/len @entity.views) 3) (math/ceil (default (/ (array/len @entity.views) (math/min (array/len @entity.views) 3)) 1)) @config.workWidth @config.workHeight)))
+        (set @entity.phase 8)
+        (emit MC_GPU_CLOSE { })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 11) (= @config.fillMode "island") (= @entity.step 2) (> (default (bytes/read-uint ?data 164 4 "le") 0) 0))
+        (set @entity.phase 0)
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: "islands: the label propagation did not settle, raise islandRounds" })
+        (emit MC_GPU_CLOSE { })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 11) (= @config.fillMode "island") (= @entity.step 3) (> (default (bytes/read-uint ?data 160 4 "le") 0) 0) (< @entity.floods (math/ceil (/ @config.floodRounds 32))))
+        (set @entity.floods (+ @entity.floods 1))
+        (emit MC_GPU_STEP { params: (array/map (default (array/nth @entity.plan 2) []) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0), (default (array/nth @d 1) 0), (default (array/nth @d 2) 0), 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))) ) })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 11) (< @entity.step (array/len @entity.plan)) (not (and (= @entity.phase 11) (= @config.fillMode "island") (= @entity.step 2) (> (default (bytes/read-uint ?data 164 4 "le") 0) 0))) (not (and (= @entity.phase 11) (= @config.fillMode "island") (= @entity.step 3) (> (default (bytes/read-uint ?data 160 4 "le") 0) 0) (< @entity.floods (math/ceil (/ @config.floodRounds 32))))))
+        (set @entity.step (+ @entity.step 1))
+        (emit MC_GPU_STEP { params: (array/map (default (array/nth @entity.plan (- @entity.step 1)) []) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0), (default (array/nth @d 1) 0), (default (array/nth @d 2) 0), 0] @entity.stat) (fn w (default (bytes/write-uint @w 4 "le") (bytes/from-string "")))))) ) })
+      MC_GPU_RESULT -> idle when (and (= @entity.phase 11) (= @entity.step (array/len @entity.plan)))
+        (let ((V (array/len @entity.views)) (N (* @config.workWidth @config.workHeight)) (oRaw (default (array/nth @entity.layout 0) 0)) (oRen (default (array/nth @entity.layout 2) 0)))
+          (let ((wN (math/ceil (/ @N 4))))
+            (do
+              (set @entity.cams (array/map (array/range 0 @V) (fn v (let ((r (* 4 (+ 64 (* 16 @v))))) [(default (/ (default (bytes/read-int ?data (+ @r 32) 4 "le") 0) 1000) 0), (default (/ (default (bytes/read-int ?data (+ @r 36) 4 "le") 0) 1000) 0), (default (/ (default (bytes/read-int ?data (+ @r 40) 4 "le") 0) 1000) 0), (default (/ (default (bytes/read-uint ?data (+ @r 44) 4 "le") 0) 1000000) 0)]))))
+              (set @entity.renders (array/map (array/range 0 @V) (fn v { id: (default (object/get (default (array/nth @entity.views @v) { id: "" }) "id") ""), rgba: (bytes/slice ?data (* 4 (+ @oRen (* @v @N))) (* 4 (+ @oRen (* (+ @v 1) @N)))) })))
+              (set @entity.refs (array/map (array/range 0 @V) (fn v (let ((b (* 4 (+ @oRen (* @V @N) (* @v 2 @wN))))) { fg: (bytes/slice ?data @b (+ @b @N)), label: (bytes/slice ?data (+ @b (* 4 @wN)) (+ @b (* 4 @wN) @N)) }))))
+              (set @entity.covered (default (bytes/read-uint ?data 148 4 "le") 0))
+              (set @entity.confident (default (bytes/read-uint ?data 144 4 "le") 0))
+              (set @entity.adler (default (bytes/read-uint ?data 156 4 "le") 0))
+              (set @entity.rawTex (bytes/slice ?data (* 4 @oRaw) (+ (* 4 @oRaw) (* @config.texSize (+ @config.texSize 1)))))
+              (set @entity.phase 12)
+              (emit MC_GPU_CLOSE { }))))
+      MC_GPU_CLOSED -> idle when (= @entity.phase 4)
+        (set @entity.phase 5)
+        (emit MC_PALETTE { tag: "p2", rgba: @entity.mask, width: @entity.srcW, height: @entity.srcH, outW: @config.workWidth, outH: @config.workHeight, k: @config.kView, seed: @config.seed, tile: false })
+        (set @entity.mask (bytes/from-string ""))
+      MC_GPU_CLOSED -> idle when (= @entity.phase 8)
+        (set @entity.phase 9)
+        (let ((cols (math/min (array/len @entity.views) 3)))
+          (emit MC_PALETTE { tag: "pool", rgba: @entity.mosaic, width: (* @cols @config.workWidth), height: (* (math/ceil (default (/ (array/len @entity.views) @cols) 1)) @config.workHeight), outW: @config.workWidth, outH: @config.workHeight, k: @config.k, seed: @config.seed, tile: false }))
+        (set @entity.mosaic (bytes/from-string ""))
+      MC_GPU_CLOSED -> idle when (= @entity.phase 12)
+        (set @entity.phase 13)
+        (emit RENDER_SCORE { tag: @entity.tag, width: @config.workWidth, height: @config.workHeight, cells: (array/map (array/range 0 (array/len @entity.views)) (fn v (let ((r (default (array/nth @entity.renders @v) { id: "", rgba: (bytes/from-string "") })) (rf (default (array/nth @entity.refs @v) { fg: (bytes/from-string ""), label: (bytes/from-string "") })) (sr (default (array/nth @entity.sref @v) { fg: (bytes/from-string ""), label: (bytes/from-string ""), palette: [], centres: [] }))) { id: @r.id, render: @r.rgba, fg: @rf.fg, label: @rf.label, centres: @sr.centres, mirror: false, skip: [] }))) })
+      MC_SCORED -> idle when (= @entity.phase 13)
+        (set @entity.scores (array/map (array/range 0 (array/len ?scores)) (fn v (let ((q (default (array/nth ?scores @v) { id: "", iou: 0, agree: 0, agree1px: 0, inter: 0, union: 0, dx: 0, dy: 0, scale: 1, aspect: 1 })) (c (default (array/nth @entity.cams @v) [0, 0, 0, 0]))) { id: @q.id, iou: @q.iou, agree: @q.agree, agree1px: @q.agree1px, inter: @q.inter, union: @q.union, scale: @q.scale, shiftX: @q.dx, shiftY: @q.dy, aspect: @q.aspect, camScale: (default (array/nth @c 0) 0), camX: (default (array/nth @c 1) 0), camY: (default (array/nth @c 2) 0), alignIou: (default (array/nth @c 3) 0) }))))
+        (set @entity.refs [])
+        (set @entity.sref [])
+        (emit MC_ENCODE { })
+      MC_SCORE_FAILED -> idle when (= @entity.phase 13)
+        (set @entity.phase 0)
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: (str/concat "score: " ?message) })
+      MC_ENCODE -> idle
+        (set @entity.gz (gzip/compress @entity.rawTex { result: true, level: 6 }))
+        (emit MC_ZLIB { })
+      MC_ZLIB -> idle
+        (let ((gd (default @entity.gz.data (bytes/from-string ""))))
+          (do
+            (set @entity.chunks [(bytes/concat (array/concat [(default (bytes/write-uint @config.texSize 4 "be") (bytes/from-string "")), (default (bytes/write-uint @config.texSize 4 "be") (bytes/from-string ""))] (array/map [8, 3, 0, 0, 0] (fn x (default (bytes/write-uint @x 1 "be") (bytes/from-string "")))))), (bytes/concat (array/map (array/flatten @entity.uni) (fn x (default (bytes/write-uint @x 1 "be") (bytes/from-string ""))))), (bytes/concat [(default (bytes/write-uint 30876 2 "be") (bytes/from-string "")), (bytes/slice @gd 10 (- (bytes/length @gd) 8)), (default (bytes/write-uint @entity.adler 4 "be") (bytes/from-string ""))]), (bytes/from-string "")])
+            (set @entity.crcs [])
+            (set @entity.rawTex (bytes/from-string ""))
+            (emit MC_CRC { })))
+      MC_CRC -> idle when (< (array/len @entity.crcs) 4)
+        (set @entity.gz (gzip/compress (bytes/concat [(bytes/from-string (default (array/nth ["IHDR", "PLTE", "IDAT", "IEND"] (array/len @entity.crcs)) "")), (default (array/nth @entity.chunks (array/len @entity.crcs)) (bytes/from-string ""))]) { result: true, level: 0 }))
+        (emit MC_CRCD { })
+      MC_CRCD -> idle
+        (set @entity.crcs (array/append @entity.crcs (default @entity.gz.crc 0)))
+        (emit MC_CRC { })
+      MC_CRC -> idle when (>= (array/len @entity.crcs) 4)
+        (set @entity.texture (bytes/concat (array/concat [(default (bytes/from-base64 "iVBORw0KGgo=") (bytes/from-string ""))] (array/map (array/range 0 4) (fn i (let ((dt (default (array/nth @entity.chunks @i) (bytes/from-string "")))) (bytes/concat [(default (bytes/write-uint (bytes/length @dt) 4 "be") (bytes/from-string "")), (bytes/from-string (default (array/nth ["IHDR", "PLTE", "IDAT", "IEND"] @i) "")), @dt, (default (bytes/write-uint (default (array/nth @entity.crcs @i) 0) 4 "be") (bytes/from-string ""))]))))))) 
+        (set @entity.chunks [])
+        (set @entity.gz null)
+        (emit MC_PACKED { })
+      MC_PACKED -> idle
+        (let ((d (default @entity.doc { asset: { version: "2.0" } })) (pl (bytes/length @entity.texture)) (bl @entity.binLen) (img (default (array/nth @entity.geom 6) 0)))
+          (let ((ppad (math/mod (- 4 (math/mod @pl 4)) 4)))
+            (let ((d2 (object/merge @d { images: (array/map (array/range 0 (array/len (default @d.images []))) (fn i (let ((im (default (array/nth (default @d.images []) @i) { }))) (if (= @i @img) (object/merge @im { bufferView: (array/len (default @d.bufferViews [])), mimeType: "image/png" }) @im)))), bufferViews: (array/append (default @d.bufferViews []) { buffer: 0, byteOffset: @bl, byteLength: @pl }), buffers: (list { byteLength: (+ @bl @pl @ppad) }) })))
+              (let ((jb (bytes/from-string (json/stringify @d2))))
+                (let ((jpad (math/mod (- 4 (math/mod (bytes/length @jb) 4)) 4)))
+                  (let ((jlen (+ (bytes/length @jb) @jpad)) (blen (+ @bl @pl @ppad)))
+                    (do
+                      (set @entity.outGlb (bytes/concat (list (default (bytes/write-uint 1179937895 4 "le") (bytes/from-string "")) (default (bytes/write-uint 2 4 "le") (bytes/from-string "")) (default (bytes/write-uint (+ 12 8 @jlen 8 @blen) 4 "le") (bytes/from-string "")) (default (bytes/write-uint @jlen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 1313821514 4 "le") (bytes/from-string "")) @jb (bytes/from-string (str/repeat " " @jpad)) (default (bytes/write-uint @blen 4 "le") (bytes/from-string "")) (default (bytes/write-uint 5130562 4 "le") (bytes/from-string "")) (bytes/slice @entity.glb (+ 28 @entity.jsonLen) (+ 28 @entity.jsonLen @bl)) @entity.texture (bytes/slice (default (bytes/write-uint 0 8 "le") (bytes/from-string "")) 0 @ppad))))
+                      (emit MESH_COLOUR_FIT_DONE { tag: @entity.tag, glb: @entity.outGlb, texture: @entity.texture, scores: @entity.scores, renders: @entity.renders, covered: @entity.covered, confident: @entity.confident, filled: (- @entity.covered @entity.confident) })
+                      (set @entity.phase 0)
+                      (set @entity.outGlb (bytes/from-string ""))
+                      (set @entity.texture (bytes/from-string ""))
+                      (set @entity.renders [])
+                      (set @entity.pals []))))))))
+      MC_GPU_FAILED -> idle
+        (set @entity.phase 0)
+        (emit MESH_COLOUR_FIT_FAILED { tag: @entity.tag, message: (str/concat "gpu: " ?error " (" ?kind ")") })
+        (emit MC_GPU_CLOSE { })
+    }
+
+    emits {
+      MESH_COLOUR_FIT_DONE -> external {
+        tag : string!
+        glb : bytes!
+        texture : bytes!
+        scores : [McScore]!
+        renders : [McRender]!
+        covered : number!
+        confident : number!
+        filled : number!
+      }
+        @description "The .glb with its base colour texture replaced by the fitted palette texture, the PNG itself, one score per view in request order, each view's render as RGBA, and the texel counts: covered by a triangle, confident, and filled from neighbours."
+        @tier "primary"
+      MESH_COLOUR_FIT_FAILED -> external {
+        tag : string!
+        message : string!
+      }
+        @description "The request was malformed, a palette or the device failed."
+        @tier "primary"
+      MC_PALETTE -> external {
+        tag : string!
+        rgba : bytes!
+        width : number!
+        height : number!
+        outW : number!
+        outH : number!
+        k : number!
+        seed : number!
+        tile : boolean
+      }
+        @description "A SHAPE_PALETTE request; the composer routes it to std-shape-palette."
+        @tier "internal"
+      RENDER_SCORE -> external {
+        tag : string!
+        width : number!
+        height : number!
+        cells : [McCell]!
+      }
+        @description "A RENDER_SCORE request for std-render-score: each view's render against the view's reference as the gate sees it; the composer routes it there and routes RENDER_SCORE_DONE and RENDER_SCORE_FAILED back to MC_SCORED and MC_SCORE_FAILED."
+        @tier "internal"
+      MC_CHECKED -> internal { }
+      MC_GEOMETRY -> internal { }
+      MC_ENCODE -> internal { }
+      MC_ZLIB -> internal { }
+      MC_CRC -> internal { }
+      MC_CRCD -> internal { }
+      MC_PACKED -> internal { }
+      MC_NEXT_VIEW -> internal { }
+      MC_GPU_OPEN -> internal { }
+      MC_GPU_RUN -> internal { a : bytes!, b : bytes! }
+      MC_GPU_STEP -> internal { params : [bytes]! }
+      MC_GPU_CLOSE -> internal { }
+    }
+
+    listens {
+      MESH_COLOUR_FIT {
+        tag : string!
+        glb : bytes!
+        views : [McView]!
+      }
+        @description "Colour this mesh's base colour texture from these reference views and score the result against them."
+        @synonyms "mesh texture fit, colour a 3d model from reference images, multi view texture projection, palette locked texture, 3d render score"
+      MC_PALETTE_DONE {
+        tag : string!
+        width : number!
+        height : number!
+        fg : bytes!
+        label : bytes!
+        palette : [[number]]!
+        centres : [[number]]!
+      }
+      MC_SCORED { tag : string!, scores : [McRs]! }
+      MC_SCORE_FAILED { tag : string!, message : string! }
+      MC_PALETTE_FAILED { tag : string!, message : string! }
+      Gpu.GPU_OPENED -> MC_GPU_OPENED
+      MC_GPU_OPENED { }
+      Gpu.GPU_RESULT -> MC_GPU_RESULT
+      MC_GPU_RESULT { data : bytes! }
+      Gpu.GPU_ERROR -> MC_GPU_FAILED
+      MC_GPU_FAILED { error : string!, kind : string! }
+      Gpu.GPU_CLOSED -> MC_GPU_CLOSED
+      MC_GPU_CLOSED { }
+    }
+
+    config {
+      workWidth : number = 680
+        @description "Width the references are brought to for the fit and the score (an exact 2:1 reduction is a box average, any other size nearest)."
+      workHeight : number = 384
+        @description "Height the references are brought to."
+      k : number = 12
+        @description "Colours of the unified palette (1 to 12)."
+      kView : number = 12
+        @description "Colours of each view's palette (1 to 12)."
+      seed : number = 7
+        @description "Seed of every palette's k-means++."
+      texSize : number = 1024
+        @description "Texture side in texels."
+      disagree : number = 0.6
+        @description "A texel whose best cost exceeds this is uncertain."
+      normalCutoff : number = 0.25
+        @description "A view sees a texel only when the interpolated normal's cosine with its direction is at least this."
+      visTolerance : number = 0.012
+        @description "Depth slack when comparing a texel with the nearest surface."
+      fillMode : "island" | "surface" = "island"
+        @description "How an uncertain texel is coloured: island floods labels from the confident texels of its own UV island, then smooths the filled texels; surface votes the nearest confident texels in 3D."
+      islandRounds : number = 24
+        @description "Rounds of island label propagation (each a hook and two pointer jumps); the run fails when they do not settle."
+      floodRounds : number = 2000
+        @description "Most flood iterations of the island fill, run 32 at a time until none changes a texel."
+      uncRounds : number = 30
+        @description "Majority rounds over the filled texels of an island, an even number."
+      fillNeighbours : number = 200
+        @description "Nearest confident texels that vote for an uncertain one (at most 256)."
+      fillNormalDot : number = 0.5
+        @description "Smallest dot product of the interpolated normals for a texel to vote."
+      cellsPerAxis : number = 48
+        @description "Cells per axis of the uniform grid over the confident texels."
+      smoothRounds : number = 2
+        @description "3 by 3 majority rounds over covered texels."
+      padRounds : number = 6
+        @description "4-neighbour dilation rounds outside the charts."
+      shadowBand : number = 0.1
+        @description "Bottom share of the figure's height searched for shadow pixels."
+      shadowChroma : number = 14
+        @description "A shadow pixel's channel spread is under this."
+      shadowDark : number = 0.93
+        @description "A shadow pixel's mean is under this share of the background mean."
+      haloWithin : number = 80
+        @description "A palette entry within this summed RGB distance of the background is the halo and leaves the mask."
+      alignStages : [[number]] = [[0.04, 8, 24], [0.015, 3, 16], [0.006, 1.2, 10], [0.003, 0.5, 8]]
+        @description "Alignment stages: scale step, shift step in pixels, rounds."
+    }
+  }
+
+  trait Gpu = Gpu.traits.GpuCompute {
+    config {
+      entry: "main"
+      workgroups: [4096, 1, 1]
+      wgsl: "
+// mesh colour fit: every pass in one program; word 0 of buffer b names the pass
+// A: inputs (glb BIN chunk, then per view source rgba, foreground bytes, label bytes)
+// B: parameters at the start, then scratch;  O: results and large per-texel state
+@group(0) @binding(0) var<storage, read> A : array<u32>;
+@group(0) @binding(1) var<storage, read_write> B : array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> O : array<atomic<u32>>;
+
+const PW : u32 = 512u;
+const NONE : u32 = 255u;
+const KNMAX : u32 = 256u;
+
+fn P(i : u32) -> u32 { return atomicLoad(&B[i]); }
+fn PI(i : u32) -> i32 { return bitcast<i32>(atomicLoad(&B[i])); }
+fn bw(i : u32, v : u32) { atomicStore(&B[i], v); }
+fn bf(i : u32) -> f32 { return bitcast<f32>(atomicLoad(&B[i])); }
+fn bwf(i : u32, v : f32) { atomicStore(&B[i], bitcast<u32>(v)); }
+fn oset(i : u32, v : u32) { atomicStore(&O[i], v); }
+fn oget(i : u32) -> u32 { return atomicLoad(&O[i]); }
+fn ogetf(i : u32) -> f32 { return bitcast<f32>(atomicLoad(&O[i])); }
+fn osetf(i : u32, v : f32) { atomicStore(&O[i], bitcast<u32>(v)); }
+fn aByte(i : u32) -> u32 { return (A[i >> 2u] >> ((i & 3u) * 8u)) & 255u; }
+
+const I_NV : u32 = 4u;  const I_NT : u32 = 5u;  const I_V : u32 = 6u;  const I_W : u32 = 7u;  const I_H : u32 = 8u;
+const I_TS : u32 = 9u;  const I_K : u32 = 10u; const I_KV : u32 = 11u; const I_KN : u32 = 12u;
+const I_POSO : u32 = 13u; const I_POSS : u32 = 14u; const I_UVO : u32 = 15u; const I_UVS : u32 = 16u; const I_IDXO : u32 = 17u; const I_IDXS : u32 = 18u;
+const I_NCUT : u32 = 19u; const I_VTOL : u32 = 20u; const I_DIS : u32 = 21u; const I_NDOT : u32 = 22u; const I_SMI : u32 = 23u; const I_PADI : u32 = 24u;
+const I_SRCW : u32 = 25u; const I_SRCH : u32 = 26u; const I_CELLD : u32 = 27u; const I_BINP : u32 = 28u;
+const I_SHF : u32 = 29u; const I_SHC : u32 = 30u; const I_SHD : u32 = 31u;
+const I_CAM : u32 = 32u; const I_UNI : u32 = 48u; const I_VPAL : u32 = 96u; const I_HALO : u32 = 312u; const I_HALO1 : u32 = 320u; const I_UNIL : u32 = 328u;
+
+fn nPix() -> u32 { return P(I_W) * P(I_H); }
+fn nTex() -> u32 { return P(I_TS) * P(I_TS); }
+fn maskW() -> u32 { return (nPix() + 31u) / 32u; }
+fn bRef(v : u32) -> u32 { return PW + v * nPix(); }
+fn bZb(v : u32) -> u32 { return PW + (P(I_V) + v) * nPix(); }
+fn bTid(v : u32) -> u32 { return PW + (2u * P(I_V) + v) * nPix(); }
+fn bRen(v : u32) -> u32 { return PW + (3u * P(I_V) + v) * nPix(); }
+fn bMask(vc : u32) -> u32 { return PW + 4u * P(I_V) * nPix() + vc * maskW(); }
+fn bTail() -> u32 { return PW + 4u * P(I_V) * nPix() + 27u * P(I_V) * maskW(); }
+fn bCam(v : u32) -> u32 { return bTail() + v * 32u; }
+fn bCand(v : u32) -> u32 { return bTail() + P(I_V) * 32u + v * 4000u; }
+fn bNrm(i : u32) -> u32 { return bTail() + P(I_V) * 4032u + i * 3u; }
+fn bFn(t : u32) -> u32 { return bTail() + P(I_V) * 4032u + P(I_NV) * 3u + t * 3u; }
+fn bRep(i : u32) -> u32 { return bTail() + P(I_V) * 4032u + P(I_NV) * 3u + P(I_NT) * 3u + i; }
+fn bLab() -> u32 { return bTail() + P(I_V) * 4032u + P(I_NV) * 3u + P(I_NT) * 3u + P(I_NV); }
+fn bMap() -> u32 { return bLab() + 48u + P(I_V) * 48u; }
+fn bTmp() -> u32 { return bMap() + P(I_V) * 16u + 16u; }
+
+const R_STAT : u32 = 0u;
+fn oCells() -> u32 { let d = P(I_CELLD) + 2u; return d * d * d; }
+fn oOwner() -> u32 { return 512u; }
+fn oTp() -> u32 { return oOwner() + nTex(); }
+fn oTn() -> u32 { return oTp() + 3u * nTex(); }
+fn oLa() -> u32 { return oTn() + 3u * nTex(); }
+fn oLb() -> u32 { return oLa() + nTex(); }
+fn oCellOf() -> u32 { return oLb() + nTex(); }
+fn oSorted() -> u32 { return oCellOf() + nTex(); }
+fn oCnt() -> u32 { return oSorted() + nTex(); }
+fn oCur() -> u32 { return oCnt() + oCells() + 1u; }
+fn oIslT() -> u32 { return oCur() + oCells() + 1u; }
+fn oRaw() -> u32 { return oIslT() + nTex(); }
+fn oRen() -> u32 { return oRaw() + ((P(I_TS) + 1u) * P(I_TS) + 3u) / 4u; }
+fn oSref() -> u32 { return oRen() + P(I_V) * nPix(); }
+fn bIsl(i : u32) -> u32 { return bRep(i); }
+
+struct Cam { dir : vec3<f32>, r : vec3<f32>, up : vec3<f32> };
+fn camOf(v : u32) -> Cam {
+  let a = f32(PI(I_CAM + 2u * v)) * 0.001 * 0.017453292519943295;
+  let e = f32(PI(I_CAM + 2u * v + 1u)) * 0.001 * 0.017453292519943295;
+  let dir = vec3<f32>(sin(a) * cos(e), sin(e), cos(a) * cos(e));
+  let r = vec3<f32>(cos(a), 0.0, -sin(a));
+  return Cam(dir, r, cross(dir, r));
+}
+fn proj(p : vec3<f32>, c : Cam) -> vec3<f32> { return vec3<f32>(dot(p, c.r), dot(p, c.up), dot(p, c.dir)); }
+
+fn vpos(i : u32) -> vec3<f32> {
+  let o = P(I_POSO) + i * P(I_POSS);
+  return vec3<f32>(bitcast<f32>(A[o >> 2u]), bitcast<f32>(A[(o + 4u) >> 2u]), bitcast<f32>(A[(o + 8u) >> 2u]));
+}
+fn vuv(i : u32) -> vec2<f32> {
+  let o = P(I_UVO) + i * P(I_UVS);
+  return vec2<f32>(bitcast<f32>(A[o >> 2u]), bitcast<f32>(A[(o + 4u) >> 2u]));
+}
+fn vidx(k : u32) -> u32 {
+  if (P(I_IDXS) == 4u) { return A[(P(I_IDXO) + k * 4u) >> 2u]; }
+  let o = P(I_IDXO) + k * 2u;
+  return (A[o >> 2u] >> ((o & 2u) * 8u)) & 65535u;
+}
+
+fn encZ(z : f32) -> u32 { let u = bitcast<u32>(z); return select(u | 0x80000000u, ~u, (u >> 31u) == 1u); }
+fn decZ(e : u32) -> f32 { if (e == 0u) { return -1000000000.0; } return bitcast<f32>(select(~e, e & 0x7fffffffu, (e >> 31u) == 1u)); }
+
+fn vbase(v : u32) -> u32 {
+  let np = (nPix() + 3u) & 0xfffffffcu;
+  return P(I_BINP) + v * (P(I_SRCW) * P(I_SRCH) * 4u + 4u * np);
+}
+fn srcWord(v : u32, sx : u32, sy : u32) -> u32 { return A[(vbase(v) + (sy * P(I_SRCW) + sx) * 4u) >> 2u]; }
+fn workRgb(v : u32, x : u32, y : u32) -> vec3<u32> {
+  let sw = P(I_SRCW); let sh = P(I_SRCH); let W = P(I_W); let H = P(I_H);
+  if (sw == 2u * W && sh == 2u * H) {
+    var s = vec3<u32>(2u, 2u, 2u);
+    for (var j = 0u; j < 4u; j = j + 1u) {
+      let w = srcWord(v, 2u * x + (j & 1u), 2u * y + (j >> 1u));
+      s = s + vec3<u32>(w & 255u, (w >> 8u) & 255u, (w >> 16u) & 255u);
+    }
+    return s / 4u;
+  }
+  let sx = min(sw - 1u, ((2u * x + 1u) * sw) / (2u * W));
+  let sy = min(sh - 1u, ((2u * y + 1u) * sh) / (2u * H));
+  let w = srcWord(v, sx, sy);
+  return vec3<u32>(w & 255u, (w >> 8u) & 255u, (w >> 16u) & 255u);
+}
+
+fn lin(c : f32) -> f32 { let s = c / 255.0; if (s <= 0.04045) { return s / 12.92; } return pow((s + 0.055) / 1.055, 2.4); }
+fn labf(t : f32) -> f32 { if (t > 0.008856) { return pow(t, 0.3333333333333333); } return 7.787 * t + 0.13793103448275862; }
+fn lab(rgb : vec3<f32>) -> vec3<f32> {
+  let r = lin(rgb.x); let g = lin(rgb.y); let b = lin(rgb.z);
+  let x = labf((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047);
+  let y = labf(r * 0.2126 + g * 0.7152 + b * 0.0722);
+  let z = labf((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883);
+  return vec3<f32>(116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z));
+}
+fn uniLab(k : u32) -> vec3<f32> { return vec3<f32>(bf(bLab() + k * 3u), bf(bLab() + k * 3u + 1u), bf(bLab() + k * 3u + 2u)); }
+fn viewLab(v : u32, k : u32) -> vec3<f32> { let b = bLab() + 48u + v * 48u + k * 3u; return vec3<f32>(bf(b), bf(b + 1u), bf(b + 2u)); }
+fn nearestView(v : u32, c : vec3<f32>) -> u32 {
+  var bi = 0u; var bd = 1.0e30;
+  for (var j = 0u; j < P(I_KV); j = j + 1u) { let d = c - viewLab(v, j); let q = dot(d, d); if (q < bd) { bd = q; bi = j; } }
+  return bi;
+}
+
+fn bary(t : u32, px : f32, py : f32, sc : f32, cx : f32, cy : f32, c : Cam, outL : ptr<function, vec3<f32>>, outZ : ptr<function, f32>) -> bool {
+  let a = vidx(t * 3u); let b = vidx(t * 3u + 1u); let d = vidx(t * 3u + 2u);
+  let pa = proj(vpos(a), c); let pb = proj(vpos(b), c); let pc = proj(vpos(d), c);
+  let ax = pa.x * sc + cx; let ay = cy - pa.y * sc; let bx = pb.x * sc + cx; let by = cy - pb.y * sc; let dx = pc.x * sc + cx; let dy = cy - pc.y * sc;
+  let den = (by - dy) * (ax - dx) + (dx - bx) * (ay - dy);
+  if (abs(den) < 1.0e-12) { return false; }
+  let l0 = ((by - dy) * (px - dx) + (dx - bx) * (py - dy)) / den;
+  let l1 = ((dy - ay) * (px - dx) + (ax - dx) * (py - dy)) / den;
+  let l2 = 1.0 - l0 - l1;
+  *outL = vec3<f32>(l0, l1, l2);
+  *outZ = l0 * pa.z + l1 * pb.z + l2 * pc.z;
+  return l0 >= -1.0e-6 && l1 >= -1.0e-6 && l2 >= -1.0e-6;
+}
+
+// mode 0 depth max, 1 smallest triangle at the nearest depth, 2 silhouette bit at mbase
+fn rasterTri(t : u32, sc : f32, cx : f32, cy : f32, c : Cam, mode : u32, v : u32, mbase : u32) {
+  let W = i32(P(I_W)); let H = i32(P(I_H));
+  let a = vidx(t * 3u); let b = vidx(t * 3u + 1u); let d = vidx(t * 3u + 2u);
+  let pa = proj(vpos(a), c); let pb = proj(vpos(b), c); let pc = proj(vpos(d), c);
+  let ax = pa.x * sc + cx; let ay = cy - pa.y * sc; let bx = pb.x * sc + cx; let by = cy - pb.y * sc; let dx = pc.x * sc + cx; let dy = cy - pc.y * sc;
+  let x0 = max(0, i32(floor(min(ax, min(bx, dx)) - 0.5))); let x1 = min(W - 1, i32(ceil(max(ax, max(bx, dx)))));
+  let y0 = max(0, i32(floor(min(ay, min(by, dy)) - 0.5))); let y1 = min(H - 1, i32(ceil(max(ay, max(by, dy)))));
+  let den = (by - dy) * (ax - dx) + (dx - bx) * (ay - dy);
+  if (abs(den) < 1.0e-12) { return; }
+  for (var y = y0; y <= y1; y = y + 1) {
+    for (var x = x0; x <= x1; x = x + 1) {
+      let px = f32(x) + 0.5; let py = f32(y) + 0.5;
+      let l0 = ((by - dy) * (px - dx) + (dx - bx) * (py - dy)) / den;
+      let l1 = ((dy - ay) * (px - dx) + (ax - dx) * (py - dy)) / den;
+      let l2 = 1.0 - l0 - l1;
+      if (l0 < -1.0e-6 || l1 < -1.0e-6 || l2 < -1.0e-6) { continue; }
+      let o = u32(y * W + x);
+      if (mode == 2u) { atomicOr(&B[mbase + (o >> 5u)], 1u << (o & 31u)); continue; }
+      let e = encZ(l0 * pa.z + l1 * pb.z + l2 * pc.z);
+      if (mode == 0u) { atomicMax(&B[bZb(v) + o], e); }
+      else if (e == atomicLoad(&B[bZb(v) + o])) { atomicMin(&B[bTid(v) + o], t); }
+    }
+  }
+}
+
+fn roundh(x : f32) -> f32 { return floor(x + 0.5); }
+
+fn passWeld(i0 : u32, st : u32) {
+  for (var i = i0; i < P(I_NV); i = i + st) {
+    let p = vec3<i32>(vec3<f32>(floor(vpos(i) * 10000.0 + 0.5)));
+    var r = i;
+    for (var j = 0u; j < i; j = j + 1u) {
+      let q = vec3<i32>(vec3<f32>(floor(vpos(j) * 10000.0 + 0.5)));
+      if (all(p == q)) { r = j; break; }
+    }
+    bw(bRep(i), r);
+  }
+}
+fn passFaceN(i0 : u32, st : u32) {
+  for (var t = i0; t < P(I_NT); t = t + st) {
+    let a = vpos(vidx(t * 3u)); let b = vpos(vidx(t * 3u + 1u)); let c = vpos(vidx(t * 3u + 2u));
+    let n = cross(b - a, c - a);
+    bwf(bFn(t), n.x); bwf(bFn(t) + 1u, n.y); bwf(bFn(t) + 2u, n.z);
+  }
+}
+fn passNormals(i0 : u32, st : u32) {
+  for (var i = i0; i < P(I_NV); i = i + st) {
+    let r = P(bRep(i));
+    var acc = vec3<f32>(0.0);
+    for (var t = 0u; t < P(I_NT); t = t + 1u) {
+      for (var j = 0u; j < 3u; j = j + 1u) {
+        if (P(bRep(vidx(t * 3u + j))) == r) { acc = acc + vec3<f32>(bf(bFn(t)), bf(bFn(t) + 1u), bf(bFn(t) + 2u)); }
+      }
+    }
+    var l = length(acc); if (l == 0.0) { l = 1.0; }
+    let n = acc / l;
+    bwf(bNrm(i), n.x); bwf(bNrm(i) + 1u, n.y); bwf(bNrm(i) + 2u, n.z);
+  }
+}
+fn vnrm(i : u32) -> vec3<f32> { return vec3<f32>(bf(bNrm(i)), bf(bNrm(i) + 1u), bf(bNrm(i) + 2u)); }
+
+fn passRef(i0 : u32, st : u32) {
+  let N = nPix();
+  for (var i = i0; i < P(I_V) * N; i = i + st) {
+    let v = i / N; let px = i % N;
+    let x = px % P(I_W); let y = px / P(I_W);
+    let rgb = workRgb(v, x, y);
+    let np = (N + 3u) & 0xfffffffcu;
+    let fb = vbase(v) + P(I_SRCW) * P(I_SRCH) * 4u;
+    let fg = aByte(fb + px); let lb = aByte(fb + np + px);
+    let halo = P(I_HALO + v);
+    let fg2 = select(0u, 1u, fg == 1u && lb != halo && lb != NONE);
+    let l7 = select(lb, 127u, lb == NONE);
+    bw(bRef(v) + px, ((rgb.x | (rgb.y << 8u) | (rgb.z << 16u)) << 8u) | (fg2 << 7u) | l7);
+  }
+}
+fn refFg(v : u32, px : u32) -> bool { return ((P(bRef(v) + px) >> 7u) & 1u) == 1u; }
+fn refLab(v : u32, px : u32) -> u32 { return P(bRef(v) + px) & 127u; }
+
+fn passFrame(i0 : u32, st : u32) {
+  let W = P(I_W); let H = P(I_H); let N = nPix();
+  for (var v = i0; v < P(I_V); v = v + st) {
+    var x0 = W; var x1 = 0u; var y0 = H; var y1 = 0u; var cnt = 0u;
+    for (var i = 0u; i < N; i = i + 1u) {
+      if (refFg(v, i)) { let x = i % W; let y = i / W; x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y); cnt = cnt + 1u; }
+    }
+    let m = max(2.0, roundh(f32(y1 - y0) * 0.06));
+    let yb = f32(y1) - m;
+    var sx = 0.0; var n = 0.0;
+    for (var y = max(0, i32(yb)); y <= i32(y1); y = y + 1) { for (var x = x0; x <= x1; x = x + 1u) { if (refFg(v, u32(y) * W + x)) { sx = sx + f32(x); n = n + 1.0; } } }
+    var feet = f32(x0 + x1) * 0.5; if (n > 0.0) { feet = sx / n; }
+    let c = camOf(v);
+    var mnv = 1.0e30; var mxv = -1.0e30;
+    for (var i = 0u; i < P(I_NV); i = i + 1u) { let q = proj(vpos(i), c); mnv = min(mnv, q.y); mxv = max(mxv, q.y); }
+    let lim = mnv + 0.06 * (mxv - mnv);
+    var su = 0.0; var sc2 = 0.0;
+    for (var i = 0u; i < P(I_NV); i = i + 1u) { let q = proj(vpos(i), c); if (q.y <= lim) { su = su + q.x; sc2 = sc2 + 1.0; } }
+    var uf = 0.0; if (sc2 > 0.0) { uf = su / sc2; }
+    let sc = f32(y1 - y0) / (mxv - mnv);
+    let b = bCam(v);
+    bwf(b + 3u, sc); bwf(b + 4u, feet - uf * sc); bwf(b + 5u, f32(y1) + mnv * sc);
+    bwf(b + 6u, 1.0); bwf(b + 7u, 0.0); bwf(b + 8u, 0.0); bwf(b + 9u, -1.0);
+    bw(b + 10u, x0); bw(b + 11u, x1); bw(b + 12u, y0); bw(b + 13u, y1); bwf(b + 14u, feet); bw(b + 15u, cnt);
+  }
+}
+fn passClearMasks(i0 : u32, st : u32) { for (var i = i0; i < 27u * P(I_V) * maskW(); i = i + st) { bw(bMask(0u) + i, 0u); } }
+fn candCam(v : u32, c : u32, sk : f32, sd : f32) -> vec3<f32> {
+  let b = bCam(v);
+  let k = bf(b + 6u) * (1.0 + (f32(c / 9u) - 1.0) * sk);
+  let dx = bf(b + 7u) + (f32((c / 3u) % 3u) - 1.0) * sd;
+  let dy = bf(b + 8u) + (f32(c % 3u) - 1.0) * sd;
+  return vec3<f32>(bf(b + 3u) * k, bf(b + 4u) + dx, bf(b + 5u) + dy);
+}
+fn passAlignRaster(i0 : u32, st : u32, sk : f32, sd : f32) {
+  let nT = P(I_NT);
+  for (var i = i0; i < 27u * P(I_V) * nT; i = i + st) {
+    let t = i % nT; let vc = i / nT; let v = vc / 27u; let c = vc % 27u;
+    let cc = candCam(v, c, sk, sd);
+    rasterTri(t, cc.x, cc.y, cc.z, camOf(v), 2u, v, bMask(vc));
+  }
+}
+fn passAlignScore(i0 : u32, st : u32) {
+  let N = nPix();
+  for (var i = i0; i < 27u * P(I_V); i = i + st) {
+    let v = i / 27u; let c = i % 27u; let mb = bMask(i);
+    var inter = 0u; var mc = 0u;
+    for (var px = 0u; px < N; px = px + 1u) {
+      let m = (P(mb + (px >> 5u)) >> (px & 31u)) & 1u;
+      if (m == 1u) { mc = mc + 1u; if (refFg(v, px)) { inter = inter + 1u; } }
+    }
+    let rc = P(bCam(v) + 15u);
+    let uni = mc + rc - inter;
+    var q = 0.0; if (uni > 0u) { q = f32(inter) / f32(uni); }
+    bwf(bCand(v) + c, q);
+  }
+}
+fn passAlignPick(i0 : u32, st : u32, sk : f32, sd : f32) {
+  for (var v = i0; v < P(I_V); v = v + st) {
+    var best = bf(bCand(v) + 13u); var bi = 13u;
+    for (var c = 0u; c < 27u; c = c + 1u) { if (c != 13u) { let q = bf(bCand(v) + c); if (q > best + 0.00001) { best = q; bi = c; } } }
+    let cc = candCam(v, bi, sk, sd); let b = bCam(v);
+    bwf(b + 6u, cc.x / bf(b + 3u)); bwf(b + 7u, cc.y - bf(b + 4u)); bwf(b + 8u, cc.z - bf(b + 5u)); bwf(b + 9u, best);
+  }
+}
+fn passFinalCam(i0 : u32, st : u32) {
+  for (var v = i0; v < P(I_V); v = v + st) {
+    let b = bCam(v);
+    bwf(b, bf(b + 3u) * bf(b + 6u)); bwf(b + 1u, bf(b + 4u) + bf(b + 7u)); bwf(b + 2u, bf(b + 5u) + bf(b + 8u));
+  }
+}
+fn passClearZ(i0 : u32, st : u32) {
+  let N = nPix();
+  for (var i = i0; i < P(I_V) * N; i = i + st) { bw(bZb(0u) + i, 0u); bw(bTid(0u) + i, 0xffffffffu); }
+}
+fn passZ(i0 : u32, st : u32, mode : u32) {
+  let nT = P(I_NT);
+  for (var i = i0; i < P(I_V) * nT; i = i + st) {
+    let v = i / nT; let t = i % nT; let b = bCam(v);
+    rasterTri(t, bf(b), bf(b + 1u), bf(b + 2u), camOf(v), mode, v, 0u);
+  }
+}
+
+fn passOwnerClear(i0 : u32, st : u32) { for (var i = i0; i < nTex(); i = i + st) { oset(oOwner() + i, 0u); } }
+fn passOwner(i0 : u32, st : u32) {
+  let TS = P(I_TS); let fts = f32(TS);
+  for (var t = i0; t < P(I_NT); t = t + st) {
+    let a = vidx(t * 3u); let b = vidx(t * 3u + 1u); let c = vidx(t * 3u + 2u);
+    let ua = vuv(a) * fts; let ub = vuv(b) * fts; let uc = vuv(c) * fts;
+    let x0 = max(0, i32(floor(min(ua.x, min(ub.x, uc.x))))); let x1 = min(i32(TS) - 1, i32(ceil(max(ua.x, max(ub.x, uc.x)))));
+    let y0 = max(0, i32(floor(min(ua.y, min(ub.y, uc.y))))); let y1 = min(i32(TS) - 1, i32(ceil(max(ua.y, max(ub.y, uc.y)))));
+    let den = (ub.y - uc.y) * (ua.x - uc.x) + (uc.x - ub.x) * (ua.y - uc.y);
+    if (abs(den) < 1.0e-9) { continue; }
+    for (var y = y0; y <= y1; y = y + 1) { for (var x = x0; x <= x1; x = x + 1) {
+      let px = f32(x) + 0.5; let py = f32(y) + 0.5;
+      let l0 = ((ub.y - uc.y) * (px - uc.x) + (uc.x - ub.x) * (py - uc.y)) / den;
+      let l1 = ((uc.y - ua.y) * (px - uc.x) + (ua.x - uc.x) * (py - uc.y)) / den;
+      let l2 = 1.0 - l0 - l1;
+      if (l0 < -0.02 || l1 < -0.02 || l2 < -0.02) { continue; }
+      atomicMax(&O[oOwner() + u32(y) * TS + u32(x)], t + 1u);
+    } }
+  }
+}
+fn texBary(o : u32, t : u32) -> vec3<f32> {
+  let TS = P(I_TS); let fts = f32(TS);
+  let ua = vuv(vidx(t * 3u)) * fts; let ub = vuv(vidx(t * 3u + 1u)) * fts; let uc = vuv(vidx(t * 3u + 2u)) * fts;
+  let den = (ub.y - uc.y) * (ua.x - uc.x) + (uc.x - ub.x) * (ua.y - uc.y);
+  let px = f32(o % TS) + 0.5; let py = f32(o / TS) + 0.5;
+  let l0 = ((ub.y - uc.y) * (px - uc.x) + (uc.x - ub.x) * (py - uc.y)) / den;
+  let l1 = ((uc.y - ua.y) * (px - uc.x) + (ua.x - uc.x) * (py - uc.y)) / den;
+  return vec3<f32>(l0, l1, 1.0 - l0 - l1);
+}
+fn passTexAttr(i0 : u32, st : u32) {
+  for (var o = i0; o < nTex(); o = o + st) {
+    let ow1 = oget(oOwner() + o);
+    if (ow1 == 0u) { continue; }
+    let t = ow1 - 1u; let l = texBary(o, t);
+    let a = vidx(t * 3u); let b = vidx(t * 3u + 1u); let c = vidx(t * 3u + 2u);
+    let p = l.x * vpos(a) + l.y * vpos(b) + l.z * vpos(c);
+    let n = l.x * vnrm(a) + l.y * vnrm(b) + l.z * vnrm(c);
+    osetf(oTp() + o * 3u, p.x); osetf(oTp() + o * 3u + 1u, p.y); osetf(oTp() + o * 3u + 2u, p.z);
+    osetf(oTn() + o * 3u, n.x); osetf(oTn() + o * 3u + 1u, n.y); osetf(oTn() + o * 3u + 2u, n.z);
+  }
+}
+fn tpAt(o : u32) -> vec3<f32> { return vec3<f32>(ogetf(oTp() + o * 3u), ogetf(oTp() + o * 3u + 1u), ogetf(oTp() + o * 3u + 2u)); }
+fn tnAt(o : u32) -> vec3<f32> { return vec3<f32>(ogetf(oTn() + o * 3u), ogetf(oTn() + o * 3u + 1u), ogetf(oTn() + o * 3u + 2u)); }
+
+fn lint(i : u32) -> f32 { return f32(bitcast<i32>(P(i))) * 0.001; }
+fn passPalPrep(i0 : u32, st : u32) {
+  if (i0 != 0u) { return; }
+  for (var k = 0u; k < P(I_K); k = k + 1u) {
+    bwf(bLab() + k * 3u, lint(I_UNIL + k * 3u)); bwf(bLab() + k * 3u + 1u, lint(I_UNIL + k * 3u + 1u)); bwf(bLab() + k * 3u + 2u, lint(I_UNIL + k * 3u + 2u));
+  }
+  for (var v = 0u; v < P(I_V); v = v + 1u) {
+    for (var j = 0u; j < P(I_KV); j = j + 1u) {
+      let b = I_VPAL + v * 36u + j * 3u;
+      let d = bLab() + 48u + v * 48u + j * 3u;
+      bwf(d, lint(b)); bwf(d + 1u, lint(b + 1u)); bwf(d + 2u, lint(b + 2u));
+    }
+    for (var k = 0u; k < P(I_K); k = k + 1u) { bw(bMap() + v * 16u + k, nearestView(v, uniLab(k))); }
+  }
+}
+
+fn passFit(i0 : u32, st : u32) {
+  let W = P(I_W); let H = P(I_H); let K = P(I_K);
+  let ncut = f32(P(I_NCUT)) * 0.000001; let vtol = f32(P(I_VTOL)) * 0.000001; let dis = f32(P(I_DIS)) * 0.000001;
+  for (var o = i0; o < nTex(); o = o + st) {
+    if (oget(oOwner() + o) == 0u) { oset(oLa() + o, NONE); continue; }
+    let tp = tpAt(o); let tn = tnAt(o);
+    var cost : array<f32, 12>;
+    var wsum = 0.0; var mean = vec3<f32>(0.0);
+    for (var v = 0u; v < P(I_V); v = v + 1u) {
+      let c = camOf(v); let cs = dot(tn, c.dir);
+      if (cs < ncut) { continue; }
+      let q = proj(tp, c); let b = bCam(v);
+      let px = bf(b + 1u) + q.x * bf(b); let py = bf(b + 2u) - q.y * bf(b);
+      let xi = i32(floor(px)); let yi = i32(floor(py));
+      if (xi < 1 || yi < 1 || xi >= i32(W) - 1 || yi >= i32(H) - 1) { continue; }
+      var vis = false;
+      for (var dy = -1; dy <= 1; dy = dy + 1) { for (var dx = -1; dx <= 1; dx = dx + 1) {
+        if (q.z >= decZ(P(bZb(v) + u32((yi + dy) * i32(W) + xi + dx))) - vtol) { vis = true; }
+      } }
+      if (!vis) { continue; }
+      let ri = u32(yi) * W + u32(xi);
+      let L = refLab(v, ri); if (L == 127u) { continue; }
+      let w = cs * cs; wsum = wsum + w;
+      for (var k = 0u; k < K; k = k + 1u) { if (P(bMap() + v * 16u + k) != L) { cost[k] = cost[k] + w; } }
+      let rw = P(bRef(v) + ri) >> 8u;
+      mean = mean + w * vec3<f32>(f32(rw & 255u), f32((rw >> 8u) & 255u), f32((rw >> 16u) & 255u));
+    }
+    if (wsum <= 0.0) { oset(oLa() + o, NONE); continue; }
+    let ml = lab(mean / wsum);
+    var bi = 0u; var bc = 1.0e30;
+    for (var k = 0u; k < K; k = k + 1u) {
+      let dd = length(uniLab(k) - ml) / 100.0;
+      let q = cost[k] / wsum + 0.15 * dd;
+      if (q < bc) { bc = q; bi = k; }
+    }
+    if (bc > dis) { oset(oLa() + o, NONE); continue; }
+    oset(oLa() + o, bi);
+    atomicAdd(&O[16u + bi], 1u);
+  }
+}
+
+fn passGridBox(i0 : u32, st : u32) {
+  if (i0 != 0u) { return; }
+  var mn = vec3<f32>(1.0e30); var mx = vec3<f32>(-1.0e30); var n = 0u; var cov = 0u;
+  for (var o = 0u; o < nTex(); o = o + 1u) {
+    if (oget(oOwner() + o) != 0u) { cov = cov + 1u; }
+    if (oget(oLa() + o) < NONE) { let p = tpAt(o); mn = min(mn, p); mx = max(mx, p); n = n + 1u; }
+  }
+  let e = mx - mn;
+  let ext = max(e.x, max(e.y, e.z));
+  osetf(32u, mn.x); osetf(33u, mn.y); osetf(34u, mn.z); osetf(35u, ext / f32(P(I_CELLD)));
+  oset(36u, n); oset(37u, cov);
+  var body = 0u;
+  for (var k = 1u; k < P(I_K); k = k + 1u) { if (oget(16u + k) > oget(16u + body)) { body = k; } }
+  oset(38u, body);
+}
+fn cellOfP(p : vec3<f32>) -> vec3<i32> {
+  let mn = vec3<f32>(ogetf(32u), ogetf(33u), ogetf(34u)); let cs = ogetf(35u);
+  return vec3<i32>(floor((p - mn) / cs));
+}
+fn cellId(c : vec3<i32>) -> u32 { let d = i32(P(I_CELLD) + 2u); return u32((c.z * d + c.y) * d + c.x); }
+fn passCellClear(i0 : u32, st : u32) { for (var i = i0; i < oCells() + 1u; i = i + st) { oset(oCnt() + i, 0u); oset(oCur() + i, 0u); } }
+fn passCellCount(i0 : u32, st : u32) {
+  if (oget(36u) == 0u) { return; }
+  for (var o = i0; o < nTex(); o = o + st) {
+    if (oget(oLa() + o) < NONE) {
+      let c = cellId(clamp(cellOfP(tpAt(o)), vec3<i32>(0), vec3<i32>(i32(P(I_CELLD) + 1u))));
+      oset(oCellOf() + o, c); atomicAdd(&O[oCnt() + c], 1u);
+    }
+  }
+}
+fn passCellPrefix(i0 : u32, st : u32) {
+  if (i0 != 0u) { return; }
+  var s = 0u;
+  for (var c = 0u; c < oCells(); c = c + 1u) { let n = oget(oCnt() + c); oset(oCnt() + c, s); s = s + n; }
+  oset(oCnt() + oCells(), s);
+}
+fn passCellScatter(i0 : u32, st : u32) {
+  if (oget(36u) == 0u) { return; }
+  for (var o = i0; o < nTex(); o = o + st) {
+    if (oget(oLa() + o) < NONE) {
+      let c = oget(oCellOf() + o);
+      let slot = atomicAdd(&O[oCur() + c], 1u);
+      oset(oSorted() + oget(oCnt() + c) + slot, o);
+    }
+  }
+}
+fn passFill(i0 : u32, st : u32) {
+  let K = P(I_K); let KN = min(P(I_KN), KNMAX); let D = i32(P(I_CELLD) + 2u);
+  let ndot = f32(P(I_NDOT)) * 0.000001;
+  let cs = ogetf(35u);
+  for (var o = i0; o < nTex(); o = o + st) {
+    if (oget(oOwner() + o) == 0u) { oset(oLb() + o, NONE); continue; }
+    let la = oget(oLa() + o);
+    if (la < NONE) { oset(oLb() + o, la); continue; }
+    if (oget(36u) == 0u) { oset(oLb() + o, 254u); continue; }
+    let tp = tpAt(o); let tn = tnAt(o);
+    let c0 = cellOfP(tp);
+    var kd : array<f32, 256>; var ki : array<u32, 256>;
+    var cnt = 0u; var found = 0u;
+    for (var r = 1; r <= 24; r = r + 1) {
+      cnt = 0u; found = 0u;
+      for (var a = -r; a <= r; a = a + 1) { for (var b = -r; b <= r; b = b + 1) { for (var c = -r; c <= r; c = c + 1) {
+        let cc = vec3<i32>(c0.x + a, c0.y + b, c0.z + c);
+        if (cc.x < 0 || cc.y < 0 || cc.z < 0 || cc.x >= D || cc.y >= D || cc.z >= D) { continue; }
+        let id = cellId(cc);
+        let s0 = oget(oCnt() + id); let s1 = oget(oCnt() + id + 1u);
+        for (var j = s0; j < s1; j = j + 1u) {
+          let q = oget(oSorted() + j);
+          if (dot(tn, tnAt(q)) < ndot) { continue; }
+          found = found + 1u;
+          let dv = tp - tpAt(q); let d = dot(dv, dv);
+          if (cnt >= KN && !(d < kd[cnt - 1u] || (d == kd[cnt - 1u] && q < ki[cnt - 1u]))) { continue; }
+          var p = min(cnt, KN - 1u);
+          loop { if (p == 0u) { break; } if (kd[p - 1u] > d || (kd[p - 1u] == d && ki[p - 1u] > q)) { kd[p] = kd[p - 1u]; ki[p] = ki[p - 1u]; p = p - 1u; } else { break; } }
+          kd[p] = d; ki[p] = q;
+          if (cnt < KN) { cnt = cnt + 1u; }
+        }
+      } } }
+      if (found >= KN * 3u) { break; }
+    }
+    if (cnt == 0u) { oset(oLb() + o, 254u); continue; }
+    var vote : array<f32, 12>;
+    for (var j = 0u; j < cnt; j = j + 1u) { vote[oget(oLa() + ki[j])] = vote[oget(oLa() + ki[j])] + 1.0 / (0.000000001 + sqrt(kd[j]) + cs); }
+    var bi = 0u;
+    for (var k = 1u; k < K; k = k + 1u) { if (vote[k] > vote[bi]) { bi = k; } }
+    oset(oLb() + o, bi);
+  }
+}
+fn lblBuf(sel : u32) -> u32 { return select(oLa(), oLb(), sel == 1u); }
+fn passBodyFill(i0 : u32, st : u32, mode : u32) {
+  let body = oget(38u); let K = P(I_K);
+  for (var o = i0; o < nTex(); o = o + st) {
+    let c = oget(oOwner() + o) != 0u;
+    if (mode == 0u) { let l = oget(oLb() + o); oset(oLa() + o, select(NONE, select(l, body, l >= 254u), c)); }
+    else { let l = oget(oLa() + o); oset(oLa() + o, select(NONE, select(l, body, l >= K), c)); }
+  }
+}
+fn passBody(i0 : u32, st : u32) {
+  if (i0 != 0u) { return; }
+  var body = 0u; var conf = oget(16u);
+  for (var k = 1u; k < P(I_K); k = k + 1u) { conf = conf + oget(16u + k); if (oget(16u + k) > oget(16u + body)) { body = k; } }
+  var cov = 0u;
+  for (var o = 0u; o < nTex(); o = o + 1u) { if (oget(oOwner() + o) != 0u) { cov = cov + 1u; } }
+  oset(36u, conf); oset(37u, cov); oset(38u, body);
+}
+fn passIslInit(i0 : u32, st : u32) { for (var i = i0; i < P(I_NV); i = i + st) { bw(bIsl(i), i); } }
+fn passIslHook(i0 : u32, st : u32) {
+  for (var t = i0; t < P(I_NT); t = t + st) {
+    let ra = P(bIsl(vidx(t * 3u))); let rb = P(bIsl(vidx(t * 3u + 1u))); let rc = P(bIsl(vidx(t * 3u + 2u)));
+    let lo = min(ra, min(rb, rc));
+    if (ra != lo) { atomicMin(&B[bIsl(ra)], lo); }
+    if (rb != lo) { atomicMin(&B[bIsl(rb)], lo); }
+    if (rc != lo) { atomicMin(&B[bIsl(rc)], lo); }
+  }
+}
+fn passIslJump(i0 : u32, st : u32) {
+  for (var i = i0; i < P(I_NV); i = i + st) { let p = P(bIsl(i)); bw(bIsl(i), P(bIsl(p))); }
+}
+fn passIslClear(i0 : u32, st : u32) { if (i0 == 0u) { oset(41u, 0u); } }
+fn passIslCheck(i0 : u32, st : u32) {
+  for (var t = i0; t < P(I_NT); t = t + st) {
+    let ra = P(bIsl(vidx(t * 3u))); let rb = P(bIsl(vidx(t * 3u + 1u))); let rc = P(bIsl(vidx(t * 3u + 2u)));
+    if (ra != rb || rb != rc) { atomicAdd(&O[41u], 1u); }
+  }
+}
+fn passIslTex(i0 : u32, st : u32) {
+  for (var o = i0; o < nTex(); o = o + st) {
+    let ow = oget(oOwner() + o);
+    if (ow == 0u) { oset(oIslT() + o, 0u); continue; }
+    let isl = P(bIsl(vidx((ow - 1u) * 3u)));
+    var unc = 0u; if (oget(oLa() + o) >= P(I_K)) { unc = 1u; }
+    oset(oIslT() + o, isl | (unc << 31u));
+  }
+}
+fn islOf(o : u32) -> u32 { return oget(oIslT() + o) & 0x7fffffffu; }
+fn passFloodClear(i0 : u32, st : u32) { if (i0 == 0u) { oset(40u, 0u); } }
+fn passFlood(i0 : u32, st : u32, sel : u32) {
+  let TS = i32(P(I_TS)); let K = P(I_K);
+  let src = lblBuf(sel); let dst = lblBuf(1u - sel);
+  for (var o = i0; o < nTex(); o = o + st) {
+    let me = oget(src + o);
+    if (oget(oOwner() + o) == 0u || me < K) { oset(dst + o, me); continue; }
+    let x = i32(o) % TS; let y = i32(o) / TS; let isl = islOf(o);
+    var v : array<u32, 12>; var n = 0u;
+    for (var dy = -1; dy <= 1; dy = dy + 1) { for (var dx = -1; dx <= 1; dx = dx + 1) {
+      let X = x + dx; let Y = y + dy;
+      if (X < 0 || Y < 0 || X >= TS || Y >= TS) { continue; }
+      let q = u32(Y * TS + X);
+      if (oget(oOwner() + q) == 0u || islOf(q) != isl) { continue; }
+      let l = oget(src + q); if (l < K) { v[l] = v[l] + 1u; n = n + 1u; }
+    } }
+    if (n == 0u) { oset(dst + o, me); continue; }
+    var bi = 0u;
+    for (var k = 1u; k < K; k = k + 1u) { if (v[k] > v[bi]) { bi = k; } }
+    oset(dst + o, bi); atomicAdd(&O[40u], 1u);
+  }
+}
+fn passUncSmooth(i0 : u32, st : u32, sel : u32) {
+  let TS = i32(P(I_TS)); let K = P(I_K);
+  let src = lblBuf(sel); let dst = lblBuf(1u - sel);
+  for (var o = i0; o < nTex(); o = o + st) {
+    let me = oget(src + o);
+    let x = i32(o) % TS; let y = i32(o) / TS;
+    if (oget(oOwner() + o) == 0u || (oget(oIslT() + o) >> 31u) == 0u || me >= K || x < 2 || y < 2 || x >= TS - 2 || y >= TS - 2) { oset(dst + o, me); continue; }
+    let isl = islOf(o);
+    var v : array<u32, 12>;
+    for (var dy = -2; dy <= 2; dy = dy + 1) { for (var dx = -2; dx <= 2; dx = dx + 1) {
+      let q = u32((y + dy) * TS + x + dx);
+      if (oget(oOwner() + q) == 0u || islOf(q) != isl) { continue; }
+      let l = oget(src + q); if (l < K) { v[l] = v[l] + 1u; }
+    } }
+    var bi = me;
+    for (var k = 0u; k < K; k = k + 1u) { if (v[k] > v[bi]) { bi = k; } }
+    oset(dst + o, bi);
+  }
+}
+fn passSmooth(i0 : u32, st : u32, sel : u32) {
+  let TS = i32(P(I_TS)); let K = P(I_K);
+  let src = lblBuf(sel); let dst = lblBuf(1u - sel);
+  for (var o = i0; o < nTex(); o = o + st) {
+    let me = oget(src + o);
+    if (oget(oOwner() + o) == 0u) { oset(dst + o, me); continue; }
+    let x = i32(o) % TS; let y = i32(o) / TS;
+    var v : array<u32, 12>;
+    for (var dy = -1; dy <= 1; dy = dy + 1) { for (var dx = -1; dx <= 1; dx = dx + 1) {
+      let X = x + dx; let Y = y + dy;
+      if (X < 0 || Y < 0 || X >= TS || Y >= TS) { continue; }
+      let l = oget(src + u32(Y * TS + X)); if (l < K) { v[l] = v[l] + 1u; }
+    } }
+    var bi = 0u;
+    for (var k = 1u; k < K; k = k + 1u) { if (v[k] > v[bi]) { bi = k; } }
+    var keep = false; if (me < K) { keep = v[me] >= v[bi]; }
+    oset(dst + o, select(bi, me, keep));
+  }
+}
+fn passDilate(i0 : u32, st : u32, sel : u32) {
+  let TS = i32(P(I_TS)); let K = P(I_K);
+  let src = lblBuf(sel); let dst = lblBuf(1u - sel);
+  for (var o = i0; o < nTex(); o = o + st) {
+    let me = oget(src + o);
+    if (me < K) { oset(dst + o, me); continue; }
+    let x = i32(o) % TS; let y = i32(o) / TS;
+    var v : array<u32, 12>; var n = 0u;
+    for (var j = 0u; j < 4u; j = j + 1u) {
+      var ox = array<i32, 4>(1, -1, 0, 0); var oy = array<i32, 4>(0, 0, 1, -1);
+      let X = x + ox[j]; let Y = y + oy[j];
+      if (X < 0 || Y < 0 || X >= TS || Y >= TS) { continue; }
+      let l = oget(src + u32(Y * TS + X)); if (l < K) { v[l] = v[l] + 1u; n = n + 1u; }
+    }
+    if (n == 0u) { oset(dst + o, me); continue; }
+    var bi = 0u;
+    for (var k = 1u; k < K; k = k + 1u) { if (v[k] > v[bi]) { bi = k; } }
+    oset(dst + o, bi);
+  }
+}
+fn texLabel(sel : u32, o : u32) -> u32 { let l = oget(lblBuf(sel) + o); return select(oget(38u), l, l < P(I_K)); }
+fn rawByte(sel : u32, i : u32) -> u32 {
+  let TS = P(I_TS); let row = i / (TS + 1u); let col = i % (TS + 1u);
+  if (col == 0u) { return 0u; }
+  return texLabel(sel, row * TS + col - 1u);
+}
+fn passRaw(i0 : u32, st : u32, sel : u32) {
+  let TS = P(I_TS); let n = (TS + 1u) * TS;
+  for (var w = i0; w < (n + 3u) / 4u; w = w + st) {
+    var word = 0u;
+    for (var j = 0u; j < 4u; j = j + 1u) { let i = w * 4u + j; if (i < n) { word = word | (rawByte(sel, i) << (j * 8u)); } }
+    oset(oRaw() + w, word);
+  }
+}
+fn passAdler(i0 : u32, st : u32, sel : u32) {
+  if (i0 != 0u) { return; }
+  let TS = P(I_TS); let n = (TS + 1u) * TS;
+  var a = 1u; var b = 0u;
+  for (var i = 0u; i < n; i = i + 1u) { a = (a + rawByte(sel, i)) % 65521u; b = (b + a) % 65521u; }
+  oset(39u, (b << 16u) | a);
+}
+
+fn passRender(i0 : u32, st : u32, sel : u32) {
+  let N = nPix(); let TS = P(I_TS); let fts = f32(TS); let W = P(I_W);
+  for (var i = i0; i < P(I_V) * N; i = i + st) {
+    let v = i / N; let px = i % N;
+    let tid = P(bTid(v) + px);
+    if (tid == 0xffffffffu) { bw(bRen(v) + px, 0u); continue; }
+    let c = camOf(v); let b = bCam(v);
+    var l = vec3<f32>(0.0); var z = 0.0;
+    _ = bary(tid, f32(px % W) + 0.5, f32(px / W) + 0.5, bf(b), bf(b + 1u), bf(b + 2u), c, &l, &z);
+    let uv = l.x * vuv(vidx(tid * 3u)) + l.y * vuv(vidx(tid * 3u + 1u)) + l.z * vuv(vidx(tid * 3u + 2u));
+    let tx = u32(clamp(i32(floor(uv.x * fts)), 0, i32(TS) - 1)); let ty = u32(clamp(i32(floor(uv.y * fts)), 0, i32(TS) - 1));
+    let k = texLabel(sel, ty * TS + tx);
+    let rgb = vec3<u32>(P(I_UNI + k * 3u), P(I_UNI + k * 3u + 1u), P(I_UNI + k * 3u + 2u));
+    bw(bRen(v) + px, ((rgb.x | (rgb.y << 8u) | (rgb.z << 16u)) << 8u) | 1u);
+  }
+}
+fn passExportRender(i0 : u32, st : u32) {
+  let N = nPix();
+  for (var i = i0; i < P(I_V) * N; i = i + st) {
+    let v = i / N; let w = P(bRen(v) + i % N);
+    var out = 0u;
+    if ((w & 1u) == 1u) { out = (w >> 8u) | 0xff000000u; }
+    oset(oRen() + i, out);
+  }
+}
+
+fn fx(x : f32) -> u32 { return bitcast<u32>(i32(floor(x * 1000.0 + 0.5))); }
+fn passCamOut(i0 : u32, st : u32) {
+  for (var v = i0; v < P(I_V); v = v + st) {
+    let b = bCam(v); let r = 64u + v * 16u;
+    oset(r + 8u, fx(bf(b))); oset(r + 9u, fx(bf(b + 1u))); oset(r + 10u, fx(bf(b + 2u))); oset(r + 11u, u32(max(0.0, bf(b + 9u)) * 1000000.0));
+  }
+}
+fn passScoreRef(i0 : u32, st : u32) {
+  let N = nPix(); let wN = (N + 3u) / 4u; let np = (N + 3u) & 0xfffffffcu;
+  for (var i = i0; i < P(I_V) * 2u * wN; i = i + st) {
+    let v = i / (2u * wN); let r = i % (2u * wN); let plane = r / wN; let w = r % wN;
+    let fb = vbase(v) + P(I_SRCW) * P(I_SRCH) * 4u + 2u * np;
+    let halo = P(I_HALO1 + v);
+    var word = 0u;
+    for (var j = 0u; j < 4u; j = j + 1u) {
+      let px = w * 4u + j;
+      if (px < N) {
+        let fg1 = aByte(fb + px); let l1 = aByte(fb + np + px);
+        var b = l1;
+        if (plane == 0u) { b = select(0u, 1u, fg1 == 1u && l1 != halo && l1 != NONE); }
+        word = word | (b << (j * 8u));
+      }
+    }
+    oset(oSref() + i, word);
+  }
+}
+fn passShadowBox(i0 : u32, st : u32) {
+  if (i0 != 0u) { return; }
+  let W = P(I_W); let H = P(I_H);
+  var y0 = H; var y1 = 0u;
+  let fb = vbase(0u) + P(I_SRCW) * P(I_SRCH) * 4u;
+  for (var i = 0u; i < nPix(); i = i + 1u) { if (aByte(fb + i) == 1u) { let y = i / W; y0 = min(y0, y); y1 = max(y1, y); } }
+  bw(PW, y0); bw(PW + 1u, y1);
+}
+fn passShadow(i0 : u32, st : u32) {
+  let sw = P(I_SRCW); let sh = P(I_SRCH); let W = P(I_W); let H = P(I_H);
+  let fb = vbase(0u) + sw * sh * 4u;
+  let y0 = f32(P(PW)); let y1 = f32(P(PW + 1u));
+  let cut = y1 - f32(P(I_SHF)) * 0.000001 * (y1 - y0);
+  let bg = A[vbase(0u) >> 2u];
+  let bgs = f32((bg & 255u) + ((bg >> 8u) & 255u) + ((bg >> 16u) & 255u)) / 3.0;
+  for (var i = i0; i < sw * sh; i = i + st) {
+    let w = A[(vbase(0u) >> 2u) + i];
+    let sx = i % sw; let sy = i / sw;
+    let wx = min(W - 1u, (sx * W) / sw); let wy = min(H - 1u, (sy * H) / sh);
+    var out = w;
+    if (aByte(fb + wy * W + wx) == 1u && f32(wy) >= cut) {
+      let r = w & 255u; let g = (w >> 8u) & 255u; let b = (w >> 16u) & 255u;
+      if (max(r, max(g, b)) - min(r, min(g, b)) < P(I_SHC) && f32(r + g + b) / 3.0 < bgs * (f32(P(I_SHD)) * 0.000001)) { out = bg; }
+    }
+    oset(i, out);
+  }
+}
+fn passMosaic(i0 : u32, st : u32, cols : u32) {
+  let W = P(I_W); let H = P(I_H); let rows = (P(I_V) + cols - 1u) / cols;
+  let mw = cols * W; let bg = A[vbase(0u) >> 2u];
+  for (var i = i0; i < mw * rows * H; i = i + st) {
+    let mx = i % mw; let my = i / mw;
+    let v = (my / H) * cols + mx / W;
+    var out = bg;
+    if (v < P(I_V)) {
+      let px = (my % H) * W + mx % W;
+      if (refFg(v, px)) { out = (P(bRef(v) + px) >> 8u) | 0xff000000u; }
+    }
+    oset(i, out);
+  }
+}
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid : vec3<u32>, @builtin(num_workgroups) nw : vec3<u32>) {
+  let i = gid.x; let st = nw.x * 64u;
+  let pid = P(0u); let a1 = P(1u); let a2 = P(2u);
+  if (pid == 1u) { passWeld(i, st); }
+  else if (pid == 2u) { passFaceN(i, st); }
+  else if (pid == 3u) { passNormals(i, st); }
+  else if (pid == 4u) { passRef(i, st); }
+  else if (pid == 5u) { passFrame(i, st); }
+  else if (pid == 6u) { passClearMasks(i, st); }
+  else if (pid == 7u) { passAlignRaster(i, st, f32(a1) * 0.000001, f32(a2) * 0.000001); }
+  else if (pid == 8u) { passAlignScore(i, st); }
+  else if (pid == 9u) { passAlignPick(i, st, f32(a1) * 0.000001, f32(a2) * 0.000001); }
+  else if (pid == 10u) { passFinalCam(i, st); }
+  else if (pid == 11u) { passClearZ(i, st); }
+  else if (pid == 12u) { passZ(i, st, 0u); }
+  else if (pid == 13u) { passZ(i, st, 1u); }
+  else if (pid == 14u) { passOwnerClear(i, st); }
+  else if (pid == 15u) { passOwner(i, st); }
+  else if (pid == 16u) { passTexAttr(i, st); }
+  else if (pid == 17u) { passPalPrep(i, st); }
+  else if (pid == 18u) { passFit(i, st); }
+  else if (pid == 19u) { passGridBox(i, st); }
+  else if (pid == 20u) { passCellClear(i, st); }
+  else if (pid == 21u) { passCellCount(i, st); }
+  else if (pid == 22u) { passCellPrefix(i, st); }
+  else if (pid == 23u) { passCellScatter(i, st); }
+  else if (pid == 24u) { passFill(i, st); }
+  else if (pid == 25u) { passBodyFill(i, st, a1); }
+  else if (pid == 26u) { passSmooth(i, st, a1); }
+  else if (pid == 27u) { passDilate(i, st, a1); }
+  else if (pid == 28u) { passRaw(i, st, a1); }
+  else if (pid == 29u) { passAdler(i, st, a1); }
+  else if (pid == 30u) { passRender(i, st, a1); }
+  else if (pid == 31u) { passExportRender(i, st); }
+  else if (pid == 32u) { passBody(i, st); }
+  else if (pid == 33u) { passIslInit(i, st); }
+  else if (pid == 34u) { passIslHook(i, st); }
+  else if (pid == 35u) { passIslJump(i, st); }
+  else if (pid == 36u) { passIslClear(i, st); }
+  else if (pid == 37u) { passCamOut(i, st); }
+  else if (pid == 41u) { passScoreRef(i, st); }
+  else if (pid == 42u) { passIslCheck(i, st); }
+  else if (pid == 43u) { passIslTex(i, st); }
+  else if (pid == 44u) { passFloodClear(i, st); }
+  else if (pid == 45u) { passFlood(i, st, a1); }
+  else if (pid == 46u) { passUncSmooth(i, st, a1); }
+  else if (pid == 38u) { passShadowBox(i, st); }
+  else if (pid == 39u) { passShadow(i, st); }
+  else if (pid == 40u) { passMosaic(i, st, a1); }
+}
+"
+      readback: true
+    }
+    listens {
+      MeshColourFit.MC_GPU_OPEN -> GPU_OPEN
+      MeshColourFit.MC_GPU_RUN -> GPU_RUN
+      MeshColourFit.MC_GPU_STEP -> GPU_STEP
+      MeshColourFit.MC_GPU_CLOSE -> GPU_CLOSE
+    }
+  }
+
+  page boot as MeshColourFitPage -> MeshColourFit, Gpu
+}

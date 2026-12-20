@@ -1,0 +1,121 @@
+{
+ "atom": "codec/atoms/std-render-score.lolo",
+ "trait": "RenderScore",
+ "note": "render and the planes are standard base64; the cell is a 1x1 figure with one Lab centre. The GPU passes are not replayed here: the score numbers are pinned by the proof runs.",
+ "cases": [
+  {
+   "id": "a request without cells is refused",
+   "steps": [
+    {
+     "event": "RENDER_SCORE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 1,
+      "height": 1,
+      "cells": []
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a cell with a short render is refused",
+   "steps": [
+    {
+     "event": "RENDER_SCORE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 2,
+      "height": 2,
+      "cells": [
+       {
+        "id": "c",
+        "render": "AAAA/w==",
+        "fg": "AQ==",
+        "label": "AA==",
+        "centres": [
+         [
+          50,
+          0,
+          0
+         ]
+        ],
+        "mirror": false,
+        "skip": []
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a good cell asks the device to open",
+   "steps": [
+    {
+     "event": "RENDER_SCORE",
+     "from": "idle",
+     "payload": {
+      "tag": "t",
+      "width": 1,
+      "height": 1,
+      "cells": [
+       {
+        "id": "c",
+        "render": "AAAA/w==",
+        "fg": "AQ==",
+        "label": "AA==",
+        "centres": [
+         [
+          50,
+          0,
+          0
+         ]
+        ],
+        "mirror": false,
+        "skip": []
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "RS_CHECKED",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "RS_CHECKED",
+     "from": "idle",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "RS_OPEN",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

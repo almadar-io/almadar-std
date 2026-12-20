@@ -1,0 +1,2508 @@
+{
+  "atom": "agent/atoms/std-agent-mcp.lolo",
+  "trait": "AgentMcp",
+  "note": "the connected-agent bridge: an MCP call is one loop turn; the loop's and the protocol's answers are played as events; every ending of a turn asks CONFIRM_NEXT",
+  "cases": [
+    {
+      "id": "an agent asking for the tool list opens a loop turn as its caller",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOLS_ASKED",
+          "from": "idle",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "CONVERSE",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "List the tools you offer."
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "byId": "p1",
+              "byName": "Ann"
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CALL_TOOLS",
+          "from": "opening",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "List the tools you offer."
+              }
+            ],
+            "tools": [
+              {
+                "name": "WRITE_FILE_1",
+                "description": "Write a file",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ]
+                }
+              }
+            ],
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOLS_LISTED",
+                "payload": {
+                  "tools": [
+                    {
+                      "name": "WRITE_FILE_1",
+                      "description": "Write a file",
+                      "inputSchema": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "LLM_CALL_TOOLS_RESULT",
+                "payload": {
+                  "reply": "",
+                  "steps": [],
+                  "usage": {
+                    "promptTokens": 0,
+                    "completionTokens": 0,
+                    "totalTokens": 0,
+                    "modelCalls": 0
+                  },
+                  "key": "agent-tool-loop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_TOOLS_REQUESTED"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an agent calling a tool opens a loop turn naming it, and the call goes to the loop as the model's request",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOL_CALL",
+          "from": "idle",
+          "payload": {
+            "name": "WRITE_FILE_1",
+            "arguments": {
+              "path": "a.txt"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "CONVERSE",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "Run the tool WRITE_FILE_1."
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "callName": "WRITE_FILE_1",
+              "callArgs": {
+                "path": "a.txt"
+              }
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CALL_TOOLS",
+          "from": "opening",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "Run the tool WRITE_FILE_1."
+              }
+            ],
+            "tools": [],
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_REQUESTED",
+                "payload": {
+                  "session": "mcp-1",
+                  "key": "agent-tool-loop",
+                  "calls": [
+                    {
+                      "id": "mcp-1",
+                      "name": "WRITE_FILE_1",
+                      "arguments": {
+                        "path": "a.txt"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOLS_LISTED",
+              "MCP_TOOL_RESULT"
+            ],
+            "entity": {
+              "seq": 1,
+              "callId": "mcp-1"
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {
+              "path": "a.txt"
+            },
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second call id is a new one",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CALL_TOOLS",
+          "from": "opening",
+          "payload": {
+            "messages": [],
+            "tools": [],
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_REQUESTED",
+                "payload": {
+                  "session": "mcp-5",
+                  "calls": [
+                    {
+                      "id": "mcp-5",
+                      "name": "READ_FILE_2",
+                      "arguments": {}
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 4,
+            "callId": "",
+            "callName": "READ_FILE_2",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished call answers the agent its result, logs the step under the client name and ends the loop's turn",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "WRITE_FILE",
+                "kind": "input",
+                "success": true,
+                "content": "written",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_RESULT",
+                "payload": {
+                  "result": "written"
+                }
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "personId": "p1",
+                  "personName": "Ann",
+                  "agent": "claude-code",
+                  "tool": "WRITE_FILE_1",
+                  "ok": true,
+                  "text": "written"
+                }
+              },
+              {
+                "event": "LLM_CALL_TOOLS_RESULT",
+                "payload": {
+                  "reply": "",
+                  "steps": [],
+                  "usage": {
+                    "promptTokens": 0,
+                    "completionTokens": 0,
+                    "totalTokens": 0,
+                    "modelCalls": 0
+                  },
+                  "key": "agent-tool-loop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "mcp-1",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": [
+              {
+                "personId": "p1",
+                "name": "claude-code"
+              },
+              {
+                "personId": "p2",
+                "name": "other"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed call answers the agent an error and logs it not ok",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "WRITE_FILE",
+                "kind": "input",
+                "success": false,
+                "detail": "denied",
+                "content": "{\"ok\":false,\"error\":\"denied\"}",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "{\"ok\":false,\"error\":\"denied\"}"
+                }
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "agent": "",
+                  "tool": "WRITE_FILE_1",
+                  "ok": false
+                }
+              },
+              {
+                "event": "LLM_CALL_TOOLS_RESULT",
+                "payload": {
+                  "reply": "",
+                  "steps": [],
+                  "usage": {
+                    "promptTokens": 0,
+                    "completionTokens": 0,
+                    "totalTokens": 0,
+                    "modelCalls": 0
+                  },
+                  "key": "agent-tool-loop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_RESULT"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "mcp-1",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed call with no content answers its detail",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "x",
+                "kind": "invalid",
+                "success": false,
+                "detail": "not an allowed tool",
+                "content": "",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "not an allowed tool"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "x",
+            "callArgs": {},
+            "key": "k",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a caller whose role has no tool is refused by the loop and the agent reads why",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "ASSISTANT_REPLY_FAILED",
+          "from": "opening",
+          "payload": {
+            "error": "None of the assistant's 2 tools is granted to the role 'viewer': add the role to a tool's roles, or offer it no tools."
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "None of the assistant's 2 tools is granted to the role 'viewer': add the role to a tool's roles, or offer it no tools."
+                }
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "ok": false,
+                  "tool": "WRITE_FILE_1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_TOOLS_REQUESTED"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "viewer"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "ASSISTANT_REPLY_FAILED",
+          "from": "opening",
+          "payload": {
+            "error": "no role"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "no role"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "ASSISTANT_REPLY_FAILED",
+          "from": "opening",
+          "payload": {
+            "error": "no role"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "askId": "ask-1",
+                  "ok": false,
+                  "text": "no role",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a call or list that arrives while another runs is answered busy and opens no turn",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOL_CALL",
+          "from": "running",
+          "payload": {
+            "name": "WRITE_FILE_1",
+            "arguments": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "CONVERSE"
+            ],
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "busy: another call is running; send this again in a few seconds"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOLS_ASKED",
+          "from": "opening",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "neverEmits": [
+              "CONVERSE"
+            ],
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "busy: another call is running; send this again in a few seconds"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOL_CALL",
+          "from": "idle",
+          "payload": {
+            "name": "WRITE_FILE_1",
+            "arguments": {}
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "CONVERSE",
+                "payload": {}
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a call past its time limit is cancelled and answered as an error",
+      "config": {
+        "callTimeoutMs": 60000
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "running",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CANCEL",
+                "payload": {}
+              },
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "The tool did not answer in 60 seconds."
+                }
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "ok": false,
+                  "text": "The tool did not answer in 60 seconds.",
+                  "tool": "WRITE_FILE_1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 55000,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "opening",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CANCEL",
+                "payload": {}
+              },
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "The tool did not answer in 60 seconds."
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 55000,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "opening",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CANCEL",
+                "payload": {}
+              },
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {}
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "ok": false
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "X",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 55000,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "running",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CANCEL",
+                "payload": {}
+              },
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "askId": "ask-1",
+                  "ok": false,
+                  "text": "The tool did not answer in 60 seconds."
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 55000,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "running",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CANCEL",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR",
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": true,
+            "waited": 55000,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "running",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "waited": 5000
+            },
+            "neverEmits": [
+              "CANCEL",
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "opening",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "waited": 10000
+            },
+            "neverEmits": [
+              "CANCEL",
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 5000,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a shorter time limit applies",
+      "config": {
+        "callTimeoutMs": 5000
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "CALL_WAITED",
+          "from": "running",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "The tool did not answer in 5 seconds."
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "X",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "the loop's cancel of its model call is confirmed",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CANCEL",
+          "from": "running",
+          "payload": {
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "LLM_CANCELLED",
+                "payload": {
+                  "key": "agent-tool-loop"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CANCEL",
+          "from": "opening",
+          "payload": {
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "LLM_CANCELLED",
+                "payload": {
+                  "key": "agent-tool-loop"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a tool that needs a person is not run for the agent: the agent is answered at once, a person is asked and the declined turn is not sent twice",
+      "config": {
+        "askedNote": "A person was asked to confirm this. Go on with other work; you will be told the answer."
+      },
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "ASSISTANT_CONFIRM_REQUESTED",
+          "from": "running",
+          "payload": {
+            "callId": "mcp-1",
+            "tool": "AgentFileTools.WRITE_FILE",
+            "says": "Write a file",
+            "arguments": "{\"path\":\"a.txt\"}",
+            "summary": "Path: a.txt"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_WANTED",
+                "payload": {
+                  "askId": "ask-1",
+                  "name": "WRITE_FILE_1",
+                  "tool": "AgentFileTools.WRITE_FILE",
+                  "says": "Write a file",
+                  "summary": "Path: a.txt",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              },
+              {
+                "event": "MCP_TOOL_RESULT",
+                "payload": {
+                  "result": "A person was asked to confirm this. Go on with other work; you will be told the answer."
+                }
+              },
+              {
+                "event": "AGENT_STEP",
+                "payload": {
+                  "ok": true,
+                  "tool": "WRITE_FILE_1",
+                  "agent": "claude-code"
+                }
+              },
+              {
+                "event": "TOOL_DECLINED",
+                "payload": {
+                  "callId": "mcp-1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "TOOL_CONFIRMED",
+              "MCP_TOOL_ERROR"
+            ],
+            "entity": {
+              "answered": true,
+              "seq": 1,
+              "asks": [
+                {
+                  "askId": "ask-1",
+                  "name": "WRITE_FILE_1",
+                  "arguments": {
+                    "path": "a.txt"
+                  },
+                  "tool": "AgentFileTools.WRITE_FILE",
+                  "says": "Write a file",
+                  "summary": "Path: a.txt",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "mcp-1",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {
+              "path": "a.txt"
+            },
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "",
+            "asks": [],
+            "clients": [
+              {
+                "personId": "p1",
+                "name": "claude-code"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "x",
+                "kind": "input",
+                "success": false,
+                "detail": "declined",
+                "content": "{\"ok\":false,\"declined\":true}",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "LLM_CALL_TOOLS_RESULT",
+                "payload": {
+                  "reply": "",
+                  "steps": [],
+                  "usage": {
+                    "promptTokens": 0,
+                    "completionTokens": 0,
+                    "totalTokens": 0,
+                    "modelCalls": 0
+                  },
+                  "key": "agent-tool-loop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR",
+              "MCP_TOOL_RESULT",
+              "AGENT_STEP"
+            ],
+            "entity": {
+              "answered": false
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "WRITE_FILE_1",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": true,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a confirm request in a call a person confirmed answers yes to the loop and asks nobody",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "ASSISTANT_CONFIRM_REQUESTED",
+          "from": "running",
+          "payload": {
+            "callId": "mcp-2",
+            "tool": "AgentFileTools.WRITE_FILE",
+            "says": "Write a file",
+            "arguments": "{}"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "TOOL_CONFIRMED",
+                "payload": {
+                  "callId": "mcp-2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_CONFIRM_WANTED",
+              "MCP_TOOL_RESULT",
+              "TOOL_DECLINED"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "mcp-2",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a person's yes runs the same call in a new turn as that person and reports AGENT_CONFIRM_DONE, never an MCP reply",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_YES",
+          "from": "idle",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "CONVERSE",
+                "payload": {
+                  "messages": [
+                    {
+                      "role": "user",
+                      "content": "Run the tool read_file, confirmed by a person."
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "askId": "ask-1",
+              "callName": "read_file",
+              "callArgs": {
+                "path": "a.txt"
+              },
+              "byId": "p1",
+              "byName": "Ann",
+              "asks": []
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_CALL_TOOLS",
+          "from": "opening",
+          "payload": {
+            "messages": [],
+            "tools": [],
+            "key": "agent-tool-loop"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_REQUESTED",
+                "payload": {
+                  "session": "mcp-1",
+                  "calls": [
+                    {
+                      "id": "mcp-1",
+                      "name": "read_file",
+                      "arguments": {
+                        "path": "a.txt"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "",
+            "callName": "read_file",
+            "callArgs": {
+              "path": "a.txt"
+            },
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "x",
+                "kind": "input",
+                "success": true,
+                "content": "written",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "askId": "ask-1",
+                  "ok": true,
+                  "text": "written",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              },
+              {
+                "event": "LLM_CALL_TOOLS_RESULT",
+                "payload": {
+                  "reply": "",
+                  "steps": [],
+                  "usage": {
+                    "promptTokens": 0,
+                    "completionTokens": 0,
+                    "totalTokens": 0,
+                    "modelCalls": 0
+                  },
+                  "key": "agent-tool-loop"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_RESULT",
+              "MCP_TOOL_ERROR",
+              "AGENT_STEP"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "",
+            "callName": "read_file",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "waited": 0,
+            "byId": "p1",
+            "byName": "Ann",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "LLM_TOOLS_ANSWERED",
+          "from": "running",
+          "payload": {
+            "session": "mcp-1",
+            "results": [
+              {
+                "id": "mcp-1",
+                "tool": "x",
+                "kind": "input",
+                "success": false,
+                "detail": "denied",
+                "content": "{\"ok\":false}",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "askId": "ask-1",
+                  "ok": false,
+                  "text": "{\"ok\":false}"
+                }
+              }
+            ],
+            "neverEmits": [
+              "MCP_TOOL_ERROR"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "confirmed",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "agent-tool-loop",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "ask-1",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a no drops the ask and says so, an unknown ask id changes nothing",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_NO",
+          "from": "idle",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "askId": "ask-1",
+                  "ok": false,
+                  "text": "A person chose not to do this.",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              }
+            ],
+            "entity": {
+              "asks": []
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_NO",
+          "from": "idle",
+          "payload": {
+            "askId": "nope"
+          },
+          "expect": {
+            "fired": false,
+            "state": "idle",
+            "neverEmits": [
+              "AGENT_CONFIRM_DONE"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_YES",
+          "from": "idle",
+          "payload": {
+            "askId": "nope"
+          },
+          "expect": {
+            "fired": false,
+            "state": "idle",
+            "neverEmits": [
+              "CONVERSE"
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor",
+            "name": "Bob"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_NO",
+          "from": "running",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "ok": false
+                }
+              }
+            ],
+            "entity": {
+              "asks": []
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_NO",
+          "from": "opening",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_DONE",
+                "payload": {
+                  "ok": false
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_NO",
+          "from": "running",
+          "payload": {
+            "askId": "nope"
+          },
+          "expect": {
+            "fired": false,
+            "state": "running"
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a yes that arrives while another call runs runs nothing, is answered busy and keeps the ask",
+      "config": {},
+      "defaults": [],
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_YES",
+          "from": "running",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "asks": [
+                {
+                  "askId": "ask-1",
+                  "name": "read_file",
+                  "arguments": {
+                    "path": "a.txt"
+                  },
+                  "tool": "AgentFileTools.WRITE_FILE",
+                  "says": "Write a file",
+                  "summary": "Path: a.txt",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              ]
+            },
+            "neverEmits": [
+              "CONVERSE",
+              "CONVERSE"
+            ],
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_BUSY",
+                "payload": {
+                  "askId": "ask-1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "call",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "AGENT_CONFIRM_YES",
+          "from": "opening",
+          "payload": {
+            "askId": "ask-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "asks": [
+                {
+                  "askId": "ask-1",
+                  "name": "read_file",
+                  "arguments": {
+                    "path": "a.txt"
+                  },
+                  "tool": "AgentFileTools.WRITE_FILE",
+                  "says": "Write a file",
+                  "summary": "Path: a.txt",
+                  "byId": "p1",
+                  "byName": "Ann"
+                }
+              ]
+            },
+            "neverEmits": [
+              "CONVERSE",
+              "CONVERSE"
+            ],
+            "emits": [
+              {
+                "event": "AGENT_CONFIRM_BUSY",
+                "payload": {
+                  "askId": "ask-1"
+                }
+              }
+            ]
+          },
+          "entity": {
+            "id": "m",
+            "op": "list",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [
+              {
+                "askId": "ask-1",
+                "name": "read_file",
+                "arguments": {
+                  "path": "a.txt"
+                },
+                "tool": "AgentFileTools.WRITE_FILE",
+                "says": "Write a file",
+                "summary": "Path: a.txt",
+                "byId": "p1",
+                "byName": "Ann"
+              }
+            ],
+            "clients": []
+          },
+          "identity": {
+            "id": "p9",
+            "role": "editor"
+          }
+        }
+      ]
+    },
+    {
+      "id": "initialize remembers the client name of the person, one per person",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_CLIENT",
+          "from": "idle",
+          "payload": {
+            "name": "claude-code",
+            "version": "2.1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "clients": [
+                {
+                  "personId": "p1",
+                  "name": "claude-code"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_CLIENT",
+          "from": "idle",
+          "payload": {
+            "name": "cursor",
+            "version": "1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "clients": [
+                {
+                  "personId": "p2",
+                  "name": "other"
+                },
+                {
+                  "personId": "p1",
+                  "name": "cursor"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": [
+              {
+                "personId": "p1",
+                "name": "claude-code"
+              },
+              {
+                "personId": "p2",
+                "name": "other"
+              }
+            ]
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          }
+        }
+      ]
+    },
+    {
+      "id": "an argument that is null is refused, not dropped; control: the same call without it runs",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOL_CALL",
+          "from": "idle",
+          "payload": {
+            "name": "x",
+            "arguments": {
+              "path": null
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MCP_TOOL_ERROR",
+                "payload": {
+                  "error": "an argument is null: leave out what you do not set"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CONVERSE"
+            ]
+          }
+        },
+        {
+          "trait": "AgentMcp",
+          "event": "MCP_TOOL_CALL",
+          "from": "idle",
+          "payload": {
+            "name": "x",
+            "arguments": {
+              "path": "a"
+            }
+          },
+          "entity": {
+            "id": "m",
+            "op": "none",
+            "seq": 0,
+            "callId": "",
+            "callName": "",
+            "callArgs": {},
+            "key": "",
+            "answered": false,
+            "waited": 0,
+            "byId": "",
+            "byName": "",
+            "askId": "",
+            "asks": [],
+            "clients": []
+          },
+          "identity": {
+            "id": "p1",
+            "role": "agent",
+            "name": "Ann"
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "callArgs": {
+                "path": "a"
+              }
+            },
+            "emits": [
+              {
+                "event": "CONVERSE"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
