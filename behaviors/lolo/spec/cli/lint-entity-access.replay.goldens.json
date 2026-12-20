@@ -10409,6 +10409,152 @@
         }
       ],
       "note": "control: the canonical arm `(= @user.roster false)` as a top-level arm of an `or` is clean"
+    },
+    {
+      "id": "a-spec-contract-orbital-is-not-checked-for-policies",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "fixture",
+              "orbitals": [
+                {
+                  "name": "DemoSpec",
+                  "spec": true,
+                  "entity": {
+                    "name": "DemoSpec",
+                    "fields": []
+                  },
+                  "traits": [],
+                  "expects": [
+                    {
+                      "kind": "entity",
+                      "name": "Thing"
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintEntityAccess"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-access",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintEntityAccess"
+        }
+      ],
+      "note": "G-CROSS-1247: a design-contract orbital (spec: true) lowers to a synthesized stand-in entity with no persistence, and is not checked for policies"
+    },
+    {
+      "id": "control-a-program-orbital-with-the-same-persistent-entity-is-checked",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "fixture",
+              "orbitals": [
+                {
+                  "name": "DemoSpec",
+                  "entity": {
+                    "name": "DemoSpec",
+                    "persistence": "persistent",
+                    "collection": "demospecs",
+                    "fields": []
+                  },
+                  "traits": [],
+                  "expects": [
+                    {
+                      "kind": "entity",
+                      "name": "Thing"
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintEntityAccess"
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-access",
+                  "findings": [
+                    {
+                      "code": "ORB_ENTITY_WRITE_UNDECLARED",
+                      "path": "DemoSpec.@create",
+                      "message": "persistent entity `DemoSpec` declares no @create — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, may create rows, and nothing in the program says so",
+                      "suggestion": "this program signs no one in: state who may create with `@create (or (= @user.roster false) (!= @user.role \"anonymous\"))` (open while the program signs no one in, signed-in viewers once it does), or `@create anyone` when every visitor, signed in or not, is meant to, or `@create none \"<why>\"` when only a program step may",
+                      "severity": "error",
+                      "entity": "DemoSpec"
+                    },
+                    {
+                      "code": "ORB_ENTITY_READ_UNDECLARED",
+                      "path": "DemoSpec.@read",
+                      "message": "persistent entity `DemoSpec` declares no @read — an undeclared policy denies every viewer step by default, so no visitor, signed in or not, reads any row, and nothing in the program says so",
+                      "suggestion": "declare who reads DemoSpec: `@read <predicate>` (for example `@read (!= @user.role \"anonymous\")` for signed-in viewers only), `@read anyone` when every visitor, signed in or not, is meant to read it, or `@read none \"<reason>\"` when only a program step reads it",
+                      "severity": "error",
+                      "entity": "DemoSpec"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintEntityAccess"
+        }
+      ],
+      "note": "control for G-CROSS-1247: the same orbital without spec, with a persistent entity, is checked"
     }
   ]
 }
