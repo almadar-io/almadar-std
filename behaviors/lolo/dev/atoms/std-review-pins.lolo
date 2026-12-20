@@ -334,8 +334,8 @@ orbital ReviewPinsOrbital {
               (pop (array/find @entity.rows (fn p (= @p.id @entity.popoverId))))
               (popState (array/find @entity.states (fn st (= @st.pin @entity.popoverId)))))
           (do
-          (render-ui main { type: box, position: relative, className: "h-full min-h-0 w-full", children: [
-            { type: annotated-media, mediaType: content, children: @config.contentTrait, title: @config.title,
+          (render-ui main { type: box, className: "flex h-full min-h-0 w-full flex-col", children: [
+            { type: box, className: "min-h-0 w-full flex-1", children: [{ type: annotated-media, mediaType: content, children: @config.contentTrait, title: @config.title,
               pins: (array/concat
                 (array/map (if @entity.pinsHidden [] @here) (fn p { id: @p.id, x: @p.x, y: @p.y, time: 0, label: @p.body, resolved: (= @p.status "resolved"), selected: (array/includes @entity.selectedIds @p.id), status: (let ((st (array/find @entity.states (fn x (= @x.pin @p.id))))) (if (= @st null) "" (object/get @config.stateLabels @st.status @st.label))) }))
                 (if (and @entity.draftOpen (!= @entity.draftNo @entity.savedNo)) [{ id: "draft", x: @entity.draftX, y: @entity.draftY, time: 0, label: @config.newPinTitle, resolved: false, selected: false, status: "" }] [])),
@@ -359,9 +359,9 @@ orbital ReviewPinsOrbital {
                   (array/map (array/filter @mine (fn act (if (= @popState null) (default @act.compose false) (array/includes (default @popState.actions []) @act.id)))) (fn act { type: button, label: (object/get @config.actionLabels @act.id @act.label), icon: (default @act.icon "check"), variant: primary, size: sm, action: (if (default @act.reopens false) PIN_SELECT PIN_ACTION_ASK), actionPayload: (if (default @act.reopens false) { id: @entity.popoverId, route: @entity.viewRoute } { action: @act.id, id: @entity.popoverId }) }))
                   [{ type: button, label: @config.viewLabel, variant: ghost, size: sm, action: PIN_SELECT, actionPayload: { id: @entity.popoverId, route: @entity.viewRoute } }]) }
               ] }),
-              className: "grid h-full w-full overflow-auto" },
-            { type: box, className: "pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3", children: [
-              { type: stack, direction: horizontal, gap: xs, align: center, justify: center, wrap: true, className: "pointer-events-auto max-w-full rounded-lg border border-border bg-surface p-1 shadow-md", children: (array/concat
+              className: "grid h-full w-full overflow-auto" }] },
+            { type: box, className: "flex shrink-0 justify-center px-3 py-2", children: [
+              { type: stack, direction: horizontal, gap: xs, align: center, justify: center, wrap: true, className: "max-w-full rounded-lg border border-border bg-surface p-1 shadow-md", children: (array/concat
                   (if @entity.placing [{ type: typography, size: sm, content: @config.placingHint }] [])
                   (if @entity.placing [{ type: button, variant: secondary, icon: x, label: @config.cancelLabel, action: BOARD_ACTION, actionPayload: { id: @config.inspectAction } }] [])
                   (if @entity.placing [] [{ type: button, variant: primary, icon: map-pin, label: @config.pinLabel, disabled: (and @config.pinWhenShown (= @entity.viewRoute "")), action: BOARD_ACTION, actionPayload: { id: @config.inspectAction } },
