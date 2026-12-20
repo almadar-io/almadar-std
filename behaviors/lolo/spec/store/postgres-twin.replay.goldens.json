@@ -12687,7 +12687,7 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": 3
+              "closing": [3]
             }
           }
         }
@@ -12807,7 +12807,7 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": 3
+              "closing": [3]
             }
           }
         }
@@ -13063,7 +13063,7 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": 3
+              "closing": [3]
             }
           }
         }
@@ -13161,7 +13161,7 @@
             ],
             "entity": {
               "sock": -1,
-              "closing": 3
+              "closing": [3]
             }
           }
         }
@@ -14574,6 +14574,8 @@
           }
         }
       ]
-    }
+    },
+    {"id": "bad-back-to-back-sql-closes-every-session-it-ended", "steps": [{"event": "ROWS_SQL", "payload": {"key": "k2", "sql": "SELECT id FROM tickets WHERE id = $1", "params": ["none"]}, "from": "ready", "expect": {"state": "running", "emits": [{"event": "PG_WIRE_SENT", "payload": {"stage": "statement", "sql": "SELECT id FROM tickets WHERE id = $1", "params": [{"kind": "text", "text": "none"}], "frame": "UAAAACwAU0VMRUNUIGlkIEZST00gdGlja2V0cyBXSEVSRSBpZCA9ICQxAAAAQgAAABQAAAAAAAEAAAAEbm9uZQAARAAAAAZQAEUAAAAJAAAAAABTAAAABA=="}}], "neverEmits": ["STORE_FAILED"]}, "entity": {"id": "f", "sock": 3, "closing": [7]}}, {"event": "PG_RECEIVED", "payload": {"key": "recv", "value": {"data": "MQAAAAQyAAAABFQAAAAbAAFpZAAAAEABAAEAAAAZ////////AABDAAAADVNFTEVDVCAwAFoAAAAFSQ==", "eof": false}}, "expect": {"state": "ready", "emits": [{"event": "SQL_ROWS", "payload": {"key": "k2", "rows": [], "rowCount": 0, "columns": [{"name": "id", "typeOid": 25}]}}], "entity": {"sock": -1, "closing": [7, 3]}}}, {"event": "PG_TERMINATED", "payload": {}, "from": "ready", "expect": {"state": "ready", "effects": [{"type": "os/close"}], "entity": {"closing": [3]}}}, {"event": "PG_TERMINATED", "payload": {}, "from": "ready", "expect": {"state": "ready", "effects": [{"type": "os/close"}], "entity": {"closing": []}}}], "note": "Session 7's Terminate has not settled when the next statement ends on session 3: both are closed, in turn. With one slot for the closing session, 3 was closed twice and 7 never, so a server asking back to back kept one ended connection per statement until it stopped (2026-12-20, erlang box).", "defaults": ["ReplyTimer"]},
+    {"id": "good-one-ended-sql-session-closes-once", "steps": [{"event": "ROWS_SQL", "payload": {"key": "k2", "sql": "SELECT id FROM tickets WHERE id = $1", "params": ["none"]}, "from": "ready", "expect": {"state": "running", "emits": [{"event": "PG_WIRE_SENT", "payload": {"stage": "statement", "sql": "SELECT id FROM tickets WHERE id = $1", "params": [{"kind": "text", "text": "none"}], "frame": "UAAAACwAU0VMRUNUIGlkIEZST00gdGlja2V0cyBXSEVSRSBpZCA9ICQxAAAAQgAAABQAAAAAAAEAAAAEbm9uZQAARAAAAAZQAEUAAAAJAAAAAABTAAAABA=="}}], "neverEmits": ["STORE_FAILED"]}, "entity": {"id": "f", "sock": 3, "closing": []}}, {"event": "PG_RECEIVED", "payload": {"key": "recv", "value": {"data": "MQAAAAQyAAAABFQAAAAbAAFpZAAAAEABAAEAAAAZ////////AABDAAAADVNFTEVDVCAwAFoAAAAFSQ==", "eof": false}}, "expect": {"state": "ready", "emits": [{"event": "SQL_ROWS", "payload": {"key": "k2", "rows": [], "rowCount": 0, "columns": [{"name": "id", "typeOid": 25}]}}], "entity": {"sock": -1, "closing": [3]}}}, {"event": "PG_TERMINATED", "payload": {}, "from": "ready", "expect": {"state": "ready", "effects": [{"type": "os/close"}], "entity": {"closing": []}}}], "note": "CONTROL: one statement, one session, one close.", "defaults": ["ReplyTimer"]}
   ]
 }
