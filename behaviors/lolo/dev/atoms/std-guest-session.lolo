@@ -216,7 +216,7 @@ orbital GuestSessionOrbital {
     guestInputText : string @description "The payload text, JSON, of the input being composed." = ""
     guestAsks : [GuestHostAsk] @description "The guest's client asks the stage relays to this viewer's host, oldest first; the first is the one being answered." = []
     guestClient : GuestProgram? @description "A split guest's client program, which the view runs in a kernel of its own; none for a guest that runs every trait itself."
-    guestPrograms : [GuestKeptProgram] @description "The client programs this stage was handed whole, by content hash; a later hand-over may name one by its hash alone." = []
+    guestPrograms : [GuestKeptProgram] @description "The last two client programs this stage was handed whole, by content hash: a later hand-over may name one by its hash alone, and one no longer held is asked for whole." = []
     guestLegs : [GuestLegAnswer] @description "Answered server legs of a split guest the view has not taken yet." = []
     guestLazy : [GuestLazyAnswer] @description "Answered lazy page asks of a split guest's view (program/lazy) the view has not taken yet." = []
     guestDispatches : [GuestStagedDispatch] @description "Dispatches the split guest's host ran on its own in this viewer's session that the view has not folded yet, each with its running seq." = []
@@ -2077,7 +2077,7 @@ orbital GuestSessionOrbital {
         (emit GUEST_SHOWN {})
         (when (!= ?digest "")
           (do
-            (set @entity.guestPrograms (array/append (array/filter @entity.guestPrograms (fn p (!= @p.digest ?digest))) { digest: ?digest, program: ?program }))
+            (set @entity.guestPrograms (let ((others (array/filter @entity.guestPrograms (fn p (!= @p.digest ?digest))))) (array/append (array/drop @others (math/max 0 (- (array/len @others) 1))) { digest: ?digest, program: ?program })))
             (emit GUEST_CLIENT_HELD { guest: ?guest, digests: (array/map @entity.guestPrograms (fn p @p.digest)), missing: false })))
       GUEST_CLIENT -> idle when (and (= ?program null) (array/some @entity.guestPrograms (fn p (= @p.digest ?digest))))
         (set @entity.guestSignedIn ?signedIn)
