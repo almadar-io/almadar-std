@@ -1,5 +1,6 @@
 app std-kernel-scheduler [
   version: "0.1.0",
+  proc: { "mailbox": [take] },
   sched: { "introspect": [read], "queue": [take, run, steal] },
   description: "std-kernel-scheduler — the pick rule on the real floor (P-092 Phase 7), driven over the sched/ operators. SCHED_PICK { guest? } reads the run queues, chooses one runnable across all of them (lowest rank, then earliest arrival, EXEC-CONC-2), takes it and runs one turn of it in one sched/submit, then answers SCHED_RAN { process, more }; with nothing runnable it answers SCHED_IDLE, and a refused submit answers SCHED_REFUSED { reason }. SCHED_DRAIN repeats the pick until the queues are idle or messagesPerTurn picks ran, then answers SCHED_DRAINED { ran }. SCHED_BALANCE moves the last runnable of a slot queue holding two or more into an empty slot queue and answers SCHED_BALANCED { from, to, process }; with no slot queue (the calling-thread scheduler holds only here), or no empty slot beside a loaded one, it answers SCHED_IDLE. Each pick is one event round trip, never a loop inside one step (EXEC-CONC-9).",
 ]
@@ -9,6 +10,10 @@ type SEntry = { process : string!, rank : number!, arrival : number! }
 type SQueue = { queue : string!, entries : [SEntry]! }
 type SRunnable = { queue : string!, process : string!, rank : number!, arrival : number! }
 type SRunAnswer = { process : string!, more : boolean! }
+type SProc = { id : string!, kind : string!, mailbox : number!, held : boolean!, asking : boolean!, arrival : number!, rank : number! }
+type SUsed = { id : string!, units : number! }
+type STakeSubmitted = { answers : [SExpr?]!, failed : number? }
+type STaken = { event : string!, payload : SExpr }
 type SSubmitted = { answers : [SExpr]!, failed : number? }
 
 orbital SchedulerOrbital {
@@ -21,6 +26,12 @@ orbital SchedulerOrbital {
     from : string! = ""
     to : string! = ""
     process : string! = ""
+    table : [SProc]! = []
+    open : [string]! = []
+    plan : [string]! = []
+    used : [SUsed]! = []
+    yielded : [string]! = []
+    takeId : string! = ""
   }
 
   trait Scheduler -> SchedulerRun [server] {
@@ -31,6 +42,10 @@ orbital SchedulerOrbital {
         @label "Messages per turn"
         @description "The most picks one SCHED_DRAIN runs before it yields (UNITS_PER_TURN, EXEC-CONC-9)."
         @tier "infra"
+      unitsPerTurn : number = 1000
+        @label "Units per turn"
+        @description "The units one process may use before it yields: its next pick goes after every other eligible process (SCHED_TURN_USED)."
+        @tier "infra"
       guest : string = "self"
         @label "Guest"
         @description "The program whose run queues are read: the handle program/open answered, or self for the running kernel."
@@ -39,6 +54,36 @@ orbital SchedulerOrbital {
 
     state idle {
       INIT -> idle
+      SCHED_NEXT -> idle
+        (set @entity.guest (default ?guest @config.guest))
+        (set @entity.table (proc/table { guest: @entity.guest }))
+        (set @entity.open ?open)
+        (set @entity.plan (default ?plan []))
+        (emit SCHED_PICK_CHOOSE {})
+      SCHED_PICK_CHOOSE -> idle when (> (array/len @entity.plan) 0)
+        (let ((head : string (default (array/first @entity.plan) ""))
+              (ok : boolean (array/some (array/filter @entity.table (fn p (and (> @p.mailbox 0) (not (array/includes @entity.open @p.id))))) (fn p (= @p.id @head)))))
+          (if @ok (emit SCHED_PICKED { id: @head }) (emit SCHED_MISSED { id: @head })))
+      SCHED_PICK_CHOOSE -> idle when (= (array/len (array/filter @entity.table (fn p (and (> @p.mailbox 0) (not (array/includes @entity.open @p.id)))))) 0)
+        (emit SCHED_IDLE {})
+      SCHED_PICK_CHOOSE -> idle
+        (let ((el : [SProc] (array/filter @entity.table (fn p (and (> @p.mailbox 0) (not (array/includes @entity.open @p.id))))))
+              (ids : [string] (array/map @el (fn p @p.id)))
+              (fresh : [SProc] (array/filter @el (fn p (not (array/includes @entity.yielded @p.id)))))
+              (pool : [SProc] (if (> (array/len @fresh) 0) @fresh @el))
+              (none : SProc { id: "", kind: "", mailbox: 0, held: false, asking: false, arrival: 0, rank: 1 })
+              (best : SProc (array/reduce @pool (default (array/first @pool) @none) (fn (mn x) (if (or (< @x.rank @mn.rank) (and (= @x.rank @mn.rank) (< @x.arrival @mn.arrival))) @x @mn)))))
+          (do (set @entity.yielded (array/filter @entity.yielded (fn y (not (array/includes @ids @y)))))
+              (set @entity.used (array/filter @entity.used (fn u (not (array/includes @ids @u.id)))))
+              (emit SCHED_PICKED { id: @best.id })))
+      SCHED_TURN_USED -> idle
+        (let ((total : number (+ (array/sum (array/map (array/filter @entity.used (fn u (= @u.id ?id))) (fn u @u.units))) ?units)))
+          (do (set @entity.used (array/append (array/filter @entity.used (fn u (!= @u.id ?id))) { id: ?id, units: @total }))
+              (when (>= @total @config.unitsPerTurn)
+                (set @entity.yielded (array/unique (array/append @entity.yielded ?id))))))
+      SCHED_TAKE -> taking
+        (set @entity.takeId ?id)
+        (proc/submit [{ take: { id: ?id, guest: (default ?guest @config.guest) } }] { emit: { success: SCHED_TAKE_ANSWER, failure: SCHED_TAKE_ASK_FAILED } })
       SCHED_PICK -> idle
         (set @entity.guest (default ?guest @config.guest))
         (set @entity.runnable (array/filter (array/flatten (array/map (sched/queues) (fn q (array/map @q.entries (fn e { queue: @q.queue, process: @e.process, rank: @e.rank, arrival: @e.arrival }))))) (fn r (!= @r.process ""))))
@@ -94,6 +139,19 @@ orbital SchedulerOrbital {
         (emit SCHED_REFUSED { reason: (default ?error "the scheduler refused the ask") })
     }
 
+    state taking {
+      INIT -> taking
+      SCHED_TAKE_ANSWER -> idle when (!= (default ?value.failed null) null)
+        (emit SCHED_TAKE_FAILED { id: @entity.takeId, reason: "the take was refused" })
+      SCHED_TAKE_ANSWER -> idle when (= (default (array/first ?value.answers) null) null)
+        (emit SCHED_TAKE_FAILED { id: @entity.takeId, reason: "nothing to take" })
+      SCHED_TAKE_ANSWER -> idle
+        (let ((t : STaken (default (as (array/first ?value.answers) STaken) { event: "", payload: {} })))
+          (emit SCHED_TAKEN { id: @entity.takeId, event: @t.event, payload: @t.payload }))
+      SCHED_TAKE_ASK_FAILED -> idle
+        (emit SCHED_TAKE_FAILED { id: @entity.takeId, reason: (default ?error "the take failed") })
+    }
+
     state stealing {
       INIT -> stealing
       SCHED_ANSWER -> idle when (!= ?value.failed null)
@@ -105,6 +163,16 @@ orbital SchedulerOrbital {
     }
 
     emits {
+      SCHED_PICK_CHOOSE -> internal { }
+        @description "Choose from the process table just read."
+      SCHED_PICKED -> external { id : string! }
+        @description "The process the pick rule chose: lowest rank, then earliest arrival, a yielded process only when nothing else is eligible."
+      SCHED_MISSED -> external { id : string! }
+        @description "The first planned process has no mail or is open."
+      SCHED_TAKEN -> external { id : string!, event : string!, payload : SExpr }
+        @description "One message taken from the process mailbox."
+      SCHED_TAKE_FAILED -> external { id : string!, reason : string! }
+        @description "The take answered nothing or was refused."
       SCHED_CHOOSE -> internal { }
         @description "Choose the runnable to run from the queues just read."
       SCHED_STEAL_CHOOSE -> internal { }
@@ -126,6 +194,17 @@ orbital SchedulerOrbital {
     listens {
       SCHED_PICK -> input { guest : string? }
         @description "Pick and run one runnable across the run queues."
+      SCHED_NEXT -> input { guest : string?, open : [string]!, plan : [string]? }
+        @description "Choose the next process to take from the process table, skipping open ones, without running it; the plan's first entry wins when it has mail."
+      SCHED_TAKE -> input { guest : string?, id : string! }
+        @description "Take one message from the mailbox of id."
+      SCHED_TURN_USED -> input { id : string!, units : number! }
+        @description "Count units a process used this turn; at unitsPerTurn it yields."
+      SCHED_TAKE_ANSWER { value : STakeSubmitted! }
+      SCHED_TAKE_ASK_FAILED {
+        error : string
+        kind : string
+      }
       SCHED_DRAIN -> input { guest : string? }
         @description "Pick until the queues are idle or messagesPerTurn picks ran."
       SCHED_BALANCE -> input { guest : string? }

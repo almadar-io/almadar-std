@@ -7,6 +7,9 @@ app std-kernel-tick [
 
 type TickRow = { key : string!, at : number!, trait : string!, kind : string! }
 type TickBound = { state : string!, seconds : number!, event : string! }
+type TickRows = [TickRow]
+type KDueTick = { trait : string!, tick : string!, rows : [string]!, session : string?, key : string! }
+type KDueTicks = [KDueTick]
 type TickSubmitted = { answers : [SExpr]!, failed : number? }
 
 orbital TickOrbital {
@@ -41,6 +44,18 @@ orbital TickOrbital {
         (set @entity.guest (default ?guest @config.guest))
         (set @entity.rows (clock/table { guest: @entity.guest }))
         (emit TICK_PLAN {})
+      TICK_DUE -> idle
+        (let ((table : TickRows (default (clock/table { guest: (default ?guest @config.guest) }) [])))
+          (let ((due : TickRows (array/filter @table (fn r (<= @r.at ?now))))
+                (later : TickRows (array/filter @table (fn r (> @r.at ?now)))))
+            (let ((f : TickRow (default (array/first @later) { key: "", at: -1, trait: "", kind: "" })))
+              (emit TICK_DUE_LIST { ticks: (array/map @due (fn r { trait: @r.trait, tick: @r.key, rows: [], session: null, key: @r.key })), next: (if (= @f.at -1) null @f.at) }))))
+      TICK_GUEST -> idle
+        (let ((table : TickRows (default (clock/table { guest: ?guest }) [])))
+          (let ((due : TickRows (array/filter @table (fn r (<= @r.at ?now))))
+                (later : TickRows (array/filter @table (fn r (> @r.at ?now)))))
+            (let ((f : TickRow (default (array/first @later) { key: "", at: -1, trait: "", kind: "" })))
+              (emit TICK_DUE_LIST { ticks: (array/map @due (fn r { trait: @r.trait, tick: @r.key, rows: [], session: null, key: @r.key })), next: (if (= @f.at -1) null @f.at) }))))
       TICK_PLAN -> idle when (= (array/len @entity.rows) 0)
         (emit TICK_IDLE {})
       TICK_PLAN -> idle
@@ -97,6 +112,8 @@ orbital TickOrbital {
         @description "A bounded state's deadline row was armed."
       TICK_CANCELLED -> external { key : string! }
         @description "A bounded state's deadline row was cancelled."
+      TICK_DUE_LIST -> external { ticks : [KDueTick]!, next : number? }
+        @description "The rows due at now, ordered by instant then table order, and the earliest instant after now or null."
       TICK_REFUSED -> external { reason : string! }
         @description "The clock refused the arm or the cancel; a missing key is a refusal."
     }
@@ -104,6 +121,10 @@ orbital TickOrbital {
     listens {
       TICK_READ -> input { guest : string? }
         @description "Read the clock table and plan the earliest row."
+      TICK_DUE -> input { guest : string?, now : number! }
+        @description "Which rows of the clock table are due at now."
+      TICK_GUEST -> input { guest : string!, now : number! }
+        @description "TICK_DUE for an opened guest's table, the handle program/open answered."
       TICK_ENTERED -> input { trait : string!, state : string!, at : number!, guest : string? }
         @description "A trait entered a state at the instant at."
       TICK_LEFT -> input { trait : string!, state : string!, guest : string? }

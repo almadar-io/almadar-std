@@ -577,6 +577,196 @@
      }
     }
    ]
+  },
+  {
+   "id": "due-lists-rows-at-or-before-now",
+   "note": "clock/table is empty in a replay, so the list is empty and next is null; the due split is pinned by the guest-ticker twin.",
+   "config": {
+    "guest": "self",
+    "boundedStates": [
+     {
+      "state": "waiting",
+      "seconds": 30,
+      "event": "TIMEOUT"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_DUE",
+     "payload": {
+      "now": 1500
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [],
+         "next": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-due-ignores-now-with-no-rows",
+   "note": "control: a later now over the same empty table answers the same empty list.",
+   "config": {
+    "guest": "self",
+    "boundedStates": [
+     {
+      "state": "waiting",
+      "seconds": 30,
+      "event": "TIMEOUT"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_DUE",
+     "payload": {
+      "now": 9999
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [],
+         "next": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "guest-ticker-reads-the-guest-table",
+   "note": "TICK_GUEST is TICK_DUE over the guest handle's table.",
+   "config": {
+    "guest": "self",
+    "boundedStates": [
+     {
+      "state": "waiting",
+      "seconds": 30,
+      "event": "TIMEOUT"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_GUEST",
+     "payload": {
+      "guest": "self",
+      "now": 1500
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [],
+         "next": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-guest-ticker-other-guest",
+   "note": "control: another handle answers its own (empty) table.",
+   "config": {
+    "guest": "self",
+    "boundedStates": [
+     {
+      "state": "waiting",
+      "seconds": 30,
+      "event": "TIMEOUT"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "Tick",
+     "from": "idle",
+     "event": "TICK_GUEST",
+     "payload": {
+      "guest": "self",
+      "now": 0
+     },
+     "entity": {
+      "id": "t",
+      "guest": "self",
+      "rows": [],
+      "key": "",
+      "trait": "",
+      "at": 0,
+      "event": "",
+      "seconds": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "exactEmits": [
+       {
+        "event": "TICK_DUE_LIST",
+        "payload": {
+         "ticks": [],
+         "next": null
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

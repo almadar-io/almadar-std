@@ -69,6 +69,7 @@
      "event": "PROCESS_CHOOSE",
      "payload": {
       "id": "Line#r1",
+      "trait": "Line",
       "event": "WORK",
       "payload": {
        "n": 1
@@ -112,7 +113,7 @@
    ]
   },
   {
-   "id": "control-mailbox-under-the-bound-posts",
+   "id": "control-mailbox-under-the-bound-plans-the-post",
    "config": {
     "mailboxBound": 2
    },
@@ -123,6 +124,7 @@
      "event": "PROCESS_CHOOSE",
      "payload": {
       "id": "Line#r1",
+      "trait": "Line",
       "event": "WORK",
       "payload": {
        "n": 1
@@ -152,15 +154,27 @@
      "expect": {
       "fired": true,
       "state": "ready",
-      "entity": {
-       "last": "Line#r1"
-      },
-      "effects": [
+      "emits": [
        {
-        "type": "set"
-       },
-       {
-        "type": "proc/submit"
+        "event": "PROCESS_PLAN",
+        "payload": {
+         "many": false,
+         "posts": [
+          {
+           "id": "Line#r1",
+           "trait": "Line",
+           "event": "WORK",
+           "message": {
+            "payload": {
+             "n": 1
+            },
+            "context": {
+             "session": "s1"
+            }
+           }
+          }
+         ]
+        }
        }
       ]
      }
@@ -168,22 +182,429 @@
    ]
   },
   {
-   "id": "a-row-absent-from-the-table-is-created-and-posted-in-one-list",
-   "note": "the create and the post are one proc/submit list.",
+   "id": "a-session-absent-from-the-table-is-created-and-posted-in-one-list",
+   "note": "kind session, key is the id after session:; the post carries the trait.",
    "steps": [
     {
      "trait": "Process",
      "from": "ready",
-     "event": "PROCESS_CHOOSE",
+     "event": "PROCESS_PLAN",
      "payload": {
-      "id": "Line#r9",
-      "event": "WORK",
-      "payload": {
-       "n": 1
+      "many": false,
+      "posts": [
+       {
+        "id": "session:s1",
+        "trait": "Main",
+        "event": "WORK",
+        "message": {
+         "payload": {
+          "n": 1
+         }
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [],
+      "owners": [],
+      "table": [],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "last": "session:s1",
+       "many": false,
+       "plan": {
+        "cmds": [
+         {
+          "create": {
+           "kind": "session",
+           "key": "s1",
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "session:s1",
+           "trait": "Main",
+           "message": {
+            "event": "WORK",
+            "payload": {
+             "payload": {
+              "n": 1
+             }
+            }
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "session:s1",
+         "session:s1"
+        ],
+        "made": [
+         "session:s1"
+        ],
+        "posted": [
+         "session:s1"
+        ]
+       }
       },
-      "context": {
-       "session": "s1"
+      "effects": [
+       {
+        "type": "let"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-session-in-the-table-is-only-posted",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_PLAN",
+     "payload": {
+      "many": false,
+      "posts": [
+       {
+        "id": "session:s1",
+        "trait": "Main",
+        "event": "WORK",
+        "message": {
+         "payload": {
+          "n": 1
+         }
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [],
+      "owners": [],
+      "table": [
+       {
+        "id": "session:s1",
+        "kind": "session",
+        "mailbox": 0,
+        "held": false,
+        "asking": false
+       }
+      ],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "plan": {
+        "cmds": [
+         {
+          "post": {
+           "id": "session:s1",
+           "trait": "Main",
+           "message": {
+            "event": "WORK",
+            "payload": {
+             "payload": {
+              "n": 1
+             }
+            }
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "session:s1"
+        ],
+        "made": [],
+        "posted": [
+         "session:s1"
+        ]
+       }
       }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-store-call-and-a-row-absent-from-the-table-are-created",
+   "note": "store-call key is the id after store-call:; a row key is the whole id and its post trait is the row trait.",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_PLAN",
+     "payload": {
+      "many": true,
+      "posts": [
+       {
+        "id": "store-call:k1",
+        "trait": "Store",
+        "event": "DONE",
+        "message": {}
+       },
+       {
+        "id": "Line#r9",
+        "trait": "ignored",
+        "event": "WORK",
+        "message": {}
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "plan": {
+        "cmds": [
+         {
+          "create": {
+           "kind": "store-call",
+           "key": "k1",
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "store-call:k1",
+           "trait": "Store",
+           "message": {
+            "event": "DONE",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         },
+         {
+          "create": {
+           "kind": "row",
+           "key": "Line#r9",
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "Line#r9",
+           "trait": "Line",
+           "message": {
+            "event": "WORK",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "store-call:k1",
+         "store-call:k1",
+         "Line#r9",
+         "Line#r9"
+        ],
+        "made": [
+         "store-call:k1",
+         "Line#r9"
+        ],
+        "posted": [
+         "store-call:k1",
+         "Line#r9"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-program-is-never-created",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_PLAN",
+     "payload": {
+      "many": false,
+      "posts": [
+       {
+        "id": "program",
+        "trait": "Main",
+        "event": "WORK",
+        "message": {}
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [],
+      "owners": [],
+      "table": [],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "plan": {
+        "cmds": [
+         {
+          "post": {
+           "id": "program",
+           "trait": "Main",
+           "message": {
+            "event": "WORK",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "program"
+        ],
+        "made": [],
+        "posted": [
+         "program"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "many-creates-a-process-once-for-two-posts-in-one-list",
+   "note": "the second post to the same absent id has no create of its own.",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_PLAN",
+     "payload": {
+      "many": true,
+      "posts": [
+       {
+        "id": "Line#r1",
+        "trait": "Line",
+        "event": "FIRST",
+        "message": {}
+       },
+       {
+        "id": "Line#r1",
+        "trait": "Line",
+        "event": "SECOND",
+        "message": {}
+       }
+      ]
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [
+       "Line"
+      ],
+      "owners": [],
+      "table": [],
+      "last": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "many": true,
+       "plan": {
+        "cmds": [
+         {
+          "create": {
+           "kind": "row",
+           "key": "Line#r1",
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "Line#r1",
+           "trait": "Line",
+           "message": {
+            "event": "FIRST",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "Line#r1",
+           "trait": "Line",
+           "message": {
+            "event": "SECOND",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "Line#r1",
+         "Line#r1",
+         "Line#r1"
+        ],
+        "made": [
+         "Line#r1"
+        ],
+        "posted": [
+         "Line#r1",
+         "Line#r1"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-many-with-the-process-in-the-table-creates-nothing",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_PLAN",
+     "payload": {
+      "many": true,
+      "posts": [
+       {
+        "id": "Line#r1",
+        "trait": "Line",
+        "event": "FIRST",
+        "message": {}
+       },
+       {
+        "id": "Line#r1",
+        "trait": "Line",
+        "event": "SECOND",
+        "message": {}
+       }
+      ]
      },
      "entity": {
       "id": "p",
@@ -207,14 +628,97 @@
       "fired": true,
       "state": "ready",
       "entity": {
-       "last": "Line#r9"
-      },
-      "effects": [
+       "plan": {
+        "cmds": [
+         {
+          "post": {
+           "id": "Line#r1",
+           "trait": "Line",
+           "message": {
+            "event": "FIRST",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         },
+         {
+          "post": {
+           "id": "Line#r1",
+           "trait": "Line",
+           "message": {
+            "event": "SECOND",
+            "payload": {}
+           },
+           "guest": "self"
+          }
+         }
+        ],
+        "ids": [
+         "Line#r1",
+         "Line#r1"
+        ],
+        "made": [],
+        "posted": [
+         "Line#r1",
+         "Line#r1"
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "post-many-success-answers-the-posted-ids",
+   "steps": [
+    {
+     "trait": "Process",
+     "from": "ready",
+     "event": "PROCESS_SUBMITTED",
+     "payload": {
+      "value": {
+       "answers": [
+        {},
+        {}
+       ]
+      }
+     },
+     "entity": {
+      "id": "p",
+      "guest": "self",
+      "rows": [],
+      "owners": [],
+      "table": [],
+      "last": "session:a",
+      "many": true,
+      "plan": {
+       "cmds": [],
+       "ids": [
+        "session:a",
+        "session:a",
+        "Line#r1"
+       ],
+       "made": [
+        "session:a"
+       ],
+       "posted": [
+        "session:a",
+        "Line#r1"
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "exactEmits": [
        {
-        "type": "set"
-       },
-       {
-        "type": "proc/submit"
+        "event": "PROCESS_POSTED_MANY",
+        "payload": {
+         "ids": [
+          "session:a",
+          "Line#r1"
+         ]
+        }
        }
       ]
      }
@@ -222,52 +726,47 @@
    ]
   },
   {
-   "id": "control-an-existing-row-is-only-posted",
+   "id": "control-single-post-success-answers-posted",
    "steps": [
     {
      "trait": "Process",
      "from": "ready",
-     "event": "PROCESS_CHOOSE",
+     "event": "PROCESS_SUBMITTED",
      "payload": {
-      "id": "Line#r1",
-      "event": "WORK",
-      "payload": {
-       "n": 1
-      },
-      "context": {
-       "session": "s1"
+      "value": {
+       "answers": [
+        {}
+       ]
       }
      },
      "entity": {
       "id": "p",
       "guest": "self",
-      "rows": [
-       "Line"
-      ],
+      "rows": [],
       "owners": [],
-      "table": [
-       {
-        "id": "Line#r1",
-        "kind": "row",
-        "mailbox": 0,
-        "held": false,
-        "asking": false
-       }
-      ],
-      "last": ""
+      "table": [],
+      "last": "program",
+      "many": false,
+      "plan": {
+       "cmds": [],
+       "ids": [
+        "program"
+       ],
+       "made": [],
+       "posted": [
+        "program"
+       ]
+      }
      },
      "expect": {
       "fired": true,
       "state": "ready",
-      "entity": {
-       "last": "Line#r1"
-      },
-      "effects": [
+      "exactEmits": [
        {
-        "type": "set"
-       },
-       {
-        "type": "proc/submit"
+        "event": "PROCESS_POSTED",
+        "payload": {
+         "id": "program"
+        }
        }
       ]
      }
@@ -275,101 +774,59 @@
    ]
   },
   {
-   "id": "two-posts-in-one-turn-reach-the-submit-in-order",
-   "note": "each post is its own submit, in arrival order.",
+   "id": "a-failed-index-refuses-naming-the-command-that-failed",
+   "note": "index 2 of [create a, post a, post b] is the post to b.",
    "steps": [
     {
      "trait": "Process",
      "from": "ready",
-     "event": "PROCESS_CHOOSE",
+     "event": "PROCESS_SUBMITTED",
      "payload": {
-      "id": "Line#r1",
-      "event": "FIRST",
-      "payload": {
-       "n": 1
-      },
-      "context": {
-       "session": "s1"
+      "value": {
+       "answers": [
+        {},
+        {},
+        {
+         "failure": "mailbox-full"
+        }
+       ],
+       "failed": 2
       }
      },
      "entity": {
       "id": "p",
       "guest": "self",
-      "rows": [
-       "Line"
-      ],
+      "rows": [],
       "owners": [],
-      "table": [
-       {
-        "id": "Line#r1",
-        "kind": "row",
-        "mailbox": 0,
-        "held": false,
-        "asking": false
-       }
-      ],
-      "last": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "entity": {
-       "last": "Line#r1"
-      },
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "proc/submit"
-       }
-      ]
-     }
-    },
-    {
-     "trait": "Process",
-     "from": "ready",
-     "event": "PROCESS_CHOOSE",
-     "payload": {
-      "id": "Line#r1",
-      "event": "SECOND",
-      "payload": {
-       "n": 1
-      },
-      "context": {
-       "session": "s1"
+      "table": [],
+      "last": "session:a",
+      "many": true,
+      "plan": {
+       "cmds": [],
+       "ids": [
+        "session:a",
+        "session:a",
+        "program"
+       ],
+       "made": [
+        "session:a"
+       ],
+       "posted": [
+        "session:a",
+        "program"
+       ]
       }
      },
-     "entity": {
-      "id": "p",
-      "guest": "self",
-      "rows": [
-       "Line"
-      ],
-      "owners": [],
-      "table": [
-       {
-        "id": "Line#r1",
-        "kind": "row",
-        "mailbox": 1,
-        "held": false,
-        "asking": false
-       }
-      ],
-      "last": ""
-     },
      "expect": {
       "fired": true,
       "state": "ready",
-      "entity": {
-       "last": "Line#r1"
-      },
-      "effects": [
+      "exactEmits": [
        {
-        "type": "set"
-       },
-       {
-        "type": "proc/submit"
+        "event": "PROCESS_REFUSED",
+        "payload": {
+         "id": "program",
+         "reason": "submit-failed"
+        }
        }
       ]
      }

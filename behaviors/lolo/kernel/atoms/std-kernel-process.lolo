@@ -2,7 +2,7 @@ app std-kernel-process [
   version: "0.1.0",
   kernel: { "guest": [step] },
   proc: { "introspect": [read], "lifecycle": [create], "mailbox": [post, monitor] },
-  description: "std-kernel-process — process creation and mail on the real kernel floor (P-092 Phase 6), driven only through the proc/ operators. PROCESS_OPEN { guest } reads the opened guest's declarations (kernel/index owners) and keeps the traits declared keyed per row: those are the row processes, and a row is created only on its first post, never up front, so open creates nothing and answers PROCESS_OPENED { created: [], rows } with the declared row traits (the program process always exists). PROCESS_POST { id, event, payload, context } reads proc/table for that id's mailbox: a mailbox holding mailboxBound messages is refused as PROCESS_REFUSED { id, reason: mailbox-full } and nothing is posted (EXEC-CONC-11); a <trait>#<row> id of a declared row trait that the table does not hold is created and posted in one proc/submit list, any other id is posted. The message payload carries the context beside the payload (EXEC-CONC-15). Posts reach one proc/submit each, in the order they arrive, so mail from one sender to one process stays FIFO (EXEC-QUEUE-9). PROCESS_WATCH { id } registers the atom's process as monitor of id, and a $PROC_DOWN the kernel delivers is answered PROCESS_DOWN { id, reason }.",
+  description: "std-kernel-process — process creation and mail on the real kernel floor (P-092 Phase 6), driven only through the proc/ operators. PROCESS_OPEN { guest } reads the opened guest's declarations (kernel/index owners) and keeps the traits declared keyed per row: those are the row processes, and a row is created only on its first post, never up front, so open creates nothing and answers PROCESS_OPENED { created: [], rows } with the declared row traits (the program process always exists). PROCESS_POST { id, event, payload, context } reads proc/table for that id's mailbox: a mailbox holding mailboxBound messages is refused as PROCESS_REFUSED { id, reason: mailbox-full } and nothing is posted (EXEC-CONC-11); an id the table does not hold is created (session:<id> as kind session, <trait>#<row> as row, store-call:<key> as store-call; program never) and posted in one proc/submit list [create?, post], the trait given riding on the post command; the answer is PROCESS_POSTED { id }. PROCESS_POST_MANY { posts } is one proc/submit holding, per post in order, its create (only when neither the table nor an earlier post of the list holds the id) then the post; it answers PROCESS_POSTED_MANY { ids }. A failed index of the submit is PROCESS_REFUSED naming the id of the command that failed. kernel/index reports no sessions, so open creates none. The message payload carries the context beside the payload (EXEC-CONC-15). Posts reach one proc/submit each, in the order they arrive, so mail from one sender to one process stays FIFO (EXEC-QUEUE-9). PROCESS_WATCH { id } registers the atom's process as monitor of id, and a $PROC_DOWN the kernel delivers is answered PROCESS_DOWN { id, reason }.",
 ]
 ;; @capabilities "process creation, process mail, mailbox bound, process monitor, row process first post"
 
@@ -10,7 +10,13 @@ type POwner = { trait : string!, keyed : boolean! }
 type PIndex = { owners : [POwner]! }
 type PTableRow = { id : string!, kind : string!, mailbox : number!, held : boolean!, asking : boolean! }
 type PMail = { payload : SExpr, context : SExpr }
-type PCommand = { create : { kind : "row", key : string! }?, post : { id : string!, message : { event : string!, payload : PMail! }! }?, monitor : { id : string! }? }
+type PPostCommand = { id : string!, trait : string!, message : { event : string!, payload : PMail! }!, guest : string! }
+type PCommand = { create : { kind : "session" | "row" | "store-call", key : string!, guest : string! }?, post : PPostCommand?, monitor : { id : string! }? }
+type PPost = { id : string!, trait : string!, event : string!, message : PMail! }
+type PPosts = [PPost]
+type KProcPost = { id : string!, trait : string!, event : string!, payload : SExpr }
+type KProcPosts = [KProcPost]
+type PPlan = { cmds : [PCommand]!, ids : [string]!, made : [string]!, posted : [string]! }
 type PSubmitted = { answers : [SExpr]!, failed : number? }
 type PDown = { id : string!, reason : "ended" | "crashed", error : string? }
 
@@ -22,6 +28,8 @@ orbital ProcessOrbital {
     owners : [POwner]! = []
     table : [PTableRow]! = []
     last : string! = ""
+    many : boolean! = false
+    plan : PPlan! = { cmds: [], ids: [], made: [], posted: [] }
   }
 
   trait Process -> ProcessData [server] {
@@ -51,17 +59,31 @@ orbital ProcessOrbital {
         (emit PROCESS_OPENED { created: [], rows: @entity.rows })
       PROCESS_POST -> ready
         (set @entity.table (proc/table { guest: @entity.guest }))
-        (emit PROCESS_CHOOSE { id: ?id, event: ?event, payload: ?payload, context: ?context })
+        (emit PROCESS_CHOOSE { id: ?id, trait: (default ?trait ""), event: ?event, payload: ?payload, context: ?context })
       PROCESS_CHOOSE -> ready when (>= (array/sum (array/map (array/filter @entity.table (fn p (= @p.id ?id))) (fn p @p.mailbox))) @config.mailboxBound)
         (emit PROCESS_REFUSED { id: ?id, reason: "mailbox-full" })
-      PROCESS_CHOOSE -> ready when (and (str/includes ?id "#") (array/includes @entity.rows (default (array/first (str/split ?id "#")) "")) (= (array/len (array/filter @entity.table (fn p (= @p.id ?id)))) 0))
-        (set @entity.last ?id)
-        (proc/submit [{ create: { kind: "row", key: ?id, guest: @entity.guest } }, { post: { id: ?id, message: { event: ?event, payload: { payload: ?payload, context: ?context } }, guest: @entity.guest } }] { emit: { success: PROCESS_SUBMITTED, failure: PROCESS_SUBMIT_FAILED } })
       PROCESS_CHOOSE -> ready
-        (set @entity.last ?id)
-        (proc/submit [{ post: { id: ?id, message: { event: ?event, payload: { payload: ?payload, context: ?context } }, guest: @entity.guest } }] { emit: { success: PROCESS_SUBMITTED, failure: PROCESS_SUBMIT_FAILED } })
+        (emit PROCESS_PLAN { many: false, posts: [{ id: ?id, trait: ?trait, event: ?event, message: { payload: ?payload, context: ?context } }] })
+      PROCESS_POST_MANY -> ready
+        (set @entity.table (proc/table { guest: @entity.guest }))
+        (emit PROCESS_PLAN { many: true, posts: (array/map (as ?posts KProcPosts) (fn p { id: @p.id, trait: @p.trait, event: @p.event, message: { payload: @p.payload } })) })
+      ;; one list: each post is preceded by its create only when neither the table nor an earlier post of the list has the id
+      PROCESS_PLAN -> ready
+        (let ((built : PPlan (array/reduce (as ?posts PPosts) { cmds: [], ids: [], made: [], posted: [] } (fn (acc p)
+          (let ((need : boolean (and (!= @p.id "program") (= (array/len (array/filter @entity.table (fn t (= @t.id @p.id)))) 0) (not (array/includes @acc.made @p.id)))))
+            { cmds: (array/concat @acc.cmds (if @need [{ create: { kind: (if (str/startsWith @p.id "session:") "session" (if (str/startsWith @p.id "store-call:") "store-call" "row")), key: (if (str/startsWith @p.id "session:") (str/slice @p.id 8) (if (str/startsWith @p.id "store-call:") (str/slice @p.id 11) @p.id)), guest: @entity.guest } }] []) [{ post: { id: @p.id, trait: (if (str/includes @p.id "#") (default (array/first (str/split @p.id "#")) "") @p.trait), message: { event: @p.event, payload: @p.message }, guest: @entity.guest } }]),
+              ids: (array/concat @acc.ids (if @need [@p.id] []) [@p.id]),
+              made: (if @need (array/append @acc.made @p.id) @acc.made),
+              posted: (array/append @acc.posted @p.id) })))))
+          (do
+            (set @entity.plan @built)
+            (set @entity.many ?many)
+            (set @entity.last (default (array/first @built.posted) ""))
+            (proc/submit @built.cmds { emit: { success: PROCESS_SUBMITTED, failure: PROCESS_SUBMIT_FAILED } })))
       PROCESS_SUBMITTED -> ready when (!= ?value.failed null)
-        (emit PROCESS_REFUSED { id: @entity.last, reason: "submit-failed" })
+        (emit PROCESS_REFUSED { id: (default (array/nth @entity.plan.ids ?value.failed) @entity.last), reason: "submit-failed" })
+      PROCESS_SUBMITTED -> ready when @entity.many
+        (emit PROCESS_POSTED_MANY { ids: @entity.plan.posted })
       PROCESS_SUBMITTED -> ready
         (emit PROCESS_POSTED { id: @entity.last })
       PROCESS_SUBMIT_FAILED -> ready
@@ -76,8 +98,12 @@ orbital ProcessOrbital {
     emits {
       PROCESS_KEEP -> internal { }
         @description "Keep the traits declared keyed per row, from the owners just read."
-      PROCESS_CHOOSE -> internal { id : string!, event : string!, payload : SExpr, context : SExpr }
-        @description "Choose refuse, create-and-post or post, from the table just read."
+      PROCESS_CHOOSE -> internal { id : string!, trait : string!, event : string!, payload : SExpr, context : SExpr }
+        @description "Choose refuse or plan, from the table just read."
+      PROCESS_PLAN -> internal { many : boolean!, posts : [PPost]! }
+        @description "Submit the posts in order as one list, each preceded by the create of its missing process."
+      PROCESS_POSTED_MANY -> external { ids : [string]! }
+        @description "Every message of a PROCESS_POST_MANY is last in its process's mailbox, in the order given."
       PROCESS_OPENED -> external { created : [string]!, rows : [string]! }
         @description "The guest's declarations were read; created lists the processes made now (none: rows are made on first post)."
       PROCESS_POSTED -> external { id : string! }
@@ -91,12 +117,15 @@ orbital ProcessOrbital {
     listens {
       PROCESS_OPEN -> input { guest : string }
         @description "Read the guest's declared row traits."
-      PROCESS_POST -> input { id : string!, event : string!, payload : SExpr, context : SExpr }
-        @description "Post one message to a process, making a declared row process on its first post."
+      PROCESS_POST -> input { id : string!, trait : string, event : string!, payload : SExpr, context : SExpr }
+        @description "Post one message to a process, making a missing session, row or store-call process first; trait is required for program and session ids."
+      PROCESS_POST_MANY -> input { posts : [KProcPost]! }
+        @description "Post messages in order as one submit, making each missing process first (never program)."
       PROCESS_WATCH -> input { id : string! }
         @description "Be told when the process ends or crashes."
       PROCESS_KEEP { }
-      PROCESS_CHOOSE { id : string!, event : string!, payload : SExpr, context : SExpr }
+      PROCESS_CHOOSE { id : string!, trait : string!, event : string!, payload : SExpr, context : SExpr }
+      PROCESS_PLAN { many : boolean!, posts : [PPost]! }
       PROCESS_SUBMITTED { value : PSubmitted! }
       PROCESS_WATCHING { value : PSubmitted! }
       PROCESS_SUBMIT_FAILED {
