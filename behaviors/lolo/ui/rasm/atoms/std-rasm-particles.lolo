@@ -50,7 +50,7 @@ orbital RasmParticlesOrbital {
       PARTICLES_PAINT -> ready
         (let ((r @entity.rect) (look (default (object/get @entity.looks (str/concat "particles/" @config.intent "/idle") null) {})))
           (when (and (!= @r null) (> (array/len @entity.starts) 0))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [], nodes: (array/map (array/filter (array/range (array/len @entity.starts)) (fn i (> (array/nth @entity.starts @i) 0))) (fn i (let ((nid (if (= @i 0) @config.id (str/concat @config.id "#" @i)))) (object/merge { type: draw-emitter, id: @nid, position: { x: (+ @r.x (* @r.w @config.originX)), y: (+ @r.y (* @r.h @config.originY)), z: @config.z }, template: (if (> (array/len @config.template) 0) @config.template [{ type: draw-shape, id: (str/concat @nid ":dot"), shape: rect, anchor: "top-left", position: { x: (/ @config.size -2), y: (/ @config.size -2), z: @config.z }, width: @config.size, height: @config.size, fill: (default @look.fill @config.fill), corners: { radius: [(/ @config.size 2), (/ @config.size 2), (/ @config.size 2), (/ @config.size 2)], kind: "round" } }]), rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: (array/nth @entity.starts @i), over: (object/merge { opacity: @config.fade, scale: @config.shrink } (if (> (array/len @config.spin) 0) { rotate: @config.spin } {}) (if (> (array/len @config.overColor) 0) { color: @config.overColor } {}) (if (!= @config.overEase null) { ease: @config.overEase } {})) } (if (!= @config.blend "") { blend: @config.blend } {}) (if (!= @config.area null) { area: @config.area } {}) (if (!= @config.ease "linear") { ease: @config.ease } {}) (if (> (array/len @config.sizeJitter) 0) { sizeJitter: @config.sizeJitter } {}))))) })))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [], nodes: (array/map (array/filter (array/range (array/len @entity.starts)) (fn i (> (array/nth @entity.starts @i) 0))) (fn i (let ((nid (if (= @i 0) @config.id (str/concat @config.id "#" @i)))) (object/merge { type: draw-emitter, id: @nid, position: { x: (+ @r.x (* @r.w @config.originX)), y: (+ @r.y (* @r.h @config.originY)), z: @config.z }, template: (if (> (array/len @config.template) 0) @config.template [{ type: draw-shape, id: (str/concat @nid ":dot"), shape: rect, anchor: "top-left", position: { x: (/ @config.size -2), y: (/ @config.size -2), z: @config.z }, width: @config.size, height: @config.size, fill: (default @look.fill @config.fill), corners: { radius: [(/ @config.size 2), (/ @config.size 2), (/ @config.size 2), (/ @config.size 2)], kind: "round" } }]), rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: (array/nth @entity.starts @i), over: (object/merge { opacity: @config.fade, scale: @config.shrink } (if (> (array/len @config.spin) 0) { rotate: @config.spin } {}) (if (> (array/len @config.overColor) 0) { color: @config.overColor } {}) (if (!= @config.overEase null) { ease: @config.overEase } {})) } (if (!= @config.blend "") { blend: @config.blend } {}) (if (!= @config.area null) { area: @config.area } {}) (if (!= @config.ease "linear") { ease: @config.ease } {}) (if (> (array/len @config.sizeJitter) 0) { sizeJitter: @config.sizeJitter } {}) (if @config.align { align: true } {}) (if (> @config.stretch 0) { stretch: @config.stretch } {}))))) })))
     }
 
     emits {
@@ -163,6 +163,14 @@ orbital RasmParticlesOrbital {
       sizeJitter : [number] = []
         @label "Size jitter"
         @description "[min, max] per-particle multiplier on the template size, seeded; empty keeps every particle the same size."
+        @tier "presentation"
+      align : boolean = false
+        @label "Align"
+        @description "Turn each particle to its current travel direction, gravity included; a template then points along +x."
+        @tier "presentation"
+      stretch : number = 0
+        @label "Stretch"
+        @description "Lengthen the template along its x by 1 + stretch * speed (px per second), capped at 8x; 0 leaves it."
         @tier "presentation"
       overEase : RasmOverEase? = null
         @label "Over ease"

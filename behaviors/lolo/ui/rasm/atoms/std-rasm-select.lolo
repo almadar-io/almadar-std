@@ -26,7 +26,9 @@ orbital RasmSelectOrbital {
       RASM_SELECT_SET -> closed when (= ?id @config.id)
         (set @entity.value ?value)
         (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?value))) { value: "", label: "" }))) @cur.label) })
-      RASM_SELECT_SET -> closed when (!= ?id @config.id)
+      RASM_SELECT_SET -> closed
+      RASM_SELECT_ROW_PICKED -> closed
+      RASM_OVERLAY_DISMISSED -> closed
     }
 
     state open {
@@ -39,11 +41,12 @@ orbital RasmSelectOrbital {
         (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?id))) { value: "", label: "" }))) @cur.label) })
         (emit RASM_SELECTED { id: @config.id, value: ?id })
       RASM_OVERLAY_DISMISSED -> closed
+      RASM_SELECT_OPEN_PRESSED -> open
       RASM_SELECT_SET -> open when (= ?id @config.id)
         (set @entity.value ?value)
         (emit RASM_PRESS_SET { id: @config.triggerId, label: (let ((cur (default (array/find @config.options (fn opt (= @opt.value ?value))) { value: "", label: "" }))) @cur.label) })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @config.options (fn opt { id: @opt.value, title: @opt.label, selected: (= @opt.value ?value) })) })
-      RASM_SELECT_SET -> open when (!= ?id @config.id)
+      RASM_SELECT_SET -> open
     }
 
     emits {

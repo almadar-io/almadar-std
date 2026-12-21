@@ -1,0 +1,43 @@
+{
+  "atom": "../ui/game/rules/atoms/std-fog.lolo",
+  "trait": "Fog",
+  "orbital": "FogOrbital",
+  "cases": [
+    { "id": "init-stays-active", "steps": [ { "from": "active", "event": "INIT", "expect": { "fired": true, "state": "active" } } ] },
+    {
+      "id": "grid-sets-size",
+      "entity": { "id": "f", "width": 0, "height": 0, "exploredByPlayer": {} },
+      "steps": [ { "from": "active", "event": "FOG_GRID", "payload": { "width": 3, "height": 3 }, "expect": { "fired": true, "entity": { "width": 3, "height": 3 } } } ]
+    },
+    {
+      "id": "sight-radius-one-sees-plus-shape-and-explores-it",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": {} },
+      "steps": [ { "from": "active", "event": "FOG_SIGHT", "payload": { "player": "p1", "sources": [ { "x": 0, "y": 0, "radius": 1 } ] }, "expect": { "fired": true, "entity": { "exploredByPlayer": { "p1": [0, 1, 3] } }, "emits": [ { "event": "FOG_CHANGED", "payload": { "player": "p1", "visible": [0, 1, 3], "explored": [0, 1, 3] } } ] } } ]
+    },
+    {
+      "id": "sight-accumulates-explored-and-recomputes-visible",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": { "p1": [0, 1, 3] } },
+      "steps": [ { "from": "active", "event": "FOG_SIGHT", "payload": { "player": "p1", "sources": [ { "x": 2, "y": 2, "radius": 1 } ] }, "expect": { "fired": true, "emits": [ { "event": "FOG_CHANGED", "payload": { "player": "p1", "visible": [5, 7, 8], "explored": [0, 1, 3, 5, 7, 8] } } ] } } ]
+    },
+    {
+      "id": "control-other-player-explored-untouched",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": { "p2": [4] } },
+      "steps": [ { "from": "active", "event": "FOG_SIGHT", "payload": { "player": "p1", "sources": [ { "x": 0, "y": 0, "radius": 0 } ] }, "expect": { "fired": true, "entity": { "exploredByPlayer": { "p1": [0], "p2": [4] } }, "emits": [ { "event": "FOG_CHANGED", "payload": { "player": "p1", "visible": [0], "explored": [0] } } ] } } ]
+    },
+    {
+      "id": "control-no-sources-sees-nothing",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": {} },
+      "steps": [ { "from": "active", "event": "FOG_SIGHT", "payload": { "player": "p1", "sources": [] }, "expect": { "fired": true, "emits": [ { "event": "FOG_CHANGED", "payload": { "player": "p1", "visible": [], "explored": [] } } ] } } ]
+    },
+    {
+      "id": "load-restores-explored",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": {} },
+      "steps": [ { "from": "active", "event": "FOG_LOAD", "payload": { "player": "p1", "explored": [4, 5] }, "expect": { "fired": true, "entity": { "exploredByPlayer": { "p1": [4, 5] } } } } ]
+    },
+    {
+      "id": "reset-clears-all",
+      "entity": { "id": "f", "width": 3, "height": 3, "exploredByPlayer": { "p1": [1], "p2": [2] } },
+      "steps": [ { "from": "active", "event": "FOG_RESET", "expect": { "fired": true, "entity": { "exploredByPlayer": {} } } } ]
+    }
+  ]
+}

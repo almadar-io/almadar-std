@@ -144,6 +144,327 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-close-while-closed-is-consumed",
+   "config": {
+    "mode": "create"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT while closed plans the relation fetches and asks for the first",
+   "config": {
+    "relationFields": [
+     {
+      "field": "owner",
+      "entity": "ModalRecord",
+      "labelField": "name"
+     }
+    ]
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ModalAskNext",
+        "payload": {
+         "remaining": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ModalAskNext with a queued relation fetches it and asks for the next",
+   "config": {},
+   "entity": {
+    "id": "",
+    "askQueue": [
+     {
+      "field": "owner",
+      "entity": "ModalRecord",
+      "labelField": "name"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "ModalAskNext",
+     "payload": {
+      "remaining": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "ModalAskNext",
+        "payload": {
+         "remaining": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: ModalAskNext with an empty queue fetches nothing",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "ModalAskNext",
+     "payload": {
+      "remaining": 0
+     },
+     "expect": {
+      "state": "closed",
+      "neverEmits": [
+       "ModalAskNext",
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed record load while closed is taken and the modal stays closed",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "ModalRecordLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed record load while open is taken and the modal stays open",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ModalRecordLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "SEED while closed stashes the row and stays closed",
+   "config": {
+    "mode": "edit"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "SEED",
+     "payload": {
+      "row": {
+       "id": "r1"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "SEED while open refreshes the stash and stays open",
+   "config": {
+    "mode": "edit"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SEED",
+     "payload": {
+      "row": {
+       "id": "r1"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: OPEN in edit mode with no row and no seed is rejected",
+   "config": {
+    "mode": "edit"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "OPEN",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed option load while open is taken and the modal stays open",
+   "config": {},
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ModalOptionsFailed",
+     "payload": {
+      "error": "boom",
+      "key": "owner"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "MODAL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT while open closes the modal and announces it",
+   "config": {
+    "mode": "create"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "MODAL_SCENE",
+        "payload": {
+         "open": false,
+         "error": "",
+         "mode": "create"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CLOSE while open closes the modal and announces it",
+   "config": {
+    "mode": "create"
+   },
+   "entity": {
+    "id": ""
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "MODAL_SCENE",
+        "payload": {
+         "open": false,
+         "error": "",
+         "mode": "create"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

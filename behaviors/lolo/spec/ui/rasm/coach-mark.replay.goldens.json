@@ -1,0 +1,2473 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-coach-mark.lolo",
+ "trait": "CoachStore",
+ "spec": "coach-mark.lolo",
+ "note": "just-in-time coach marks: the store decides once per member, the painter shows the open mark on a node or board cell.",
+ "cases": [
+  {
+   "id": "store-mount-reads-the-members-row",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "loading",
+     "event": "INIT",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-read-takes-the-seen-ids-and-the-switch",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "loading",
+     "event": "RECORD_READ",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "data": [
+       {
+        "id": "u1",
+        "ownerId": "u1",
+        "seen": [
+         "m1"
+        ],
+        "enabled": false
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [
+        "m1"
+       ],
+       "enabled": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-unread-starts-empty-and-on",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "loading",
+     "event": "RECORD_UNREAD",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [
+       "x"
+      ],
+      "enabled": false,
+      "current": ""
+     },
+     "payload": {
+      "error": "e"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [],
+       "enabled": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-ready-mount-is-quiet",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "INIT",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "neverEmits": [
+       "COACH_OPEN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-coach-opens-an-unseen-node-mark",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "current": "m1"
+      },
+      "emits": [
+       {
+        "event": "COACH_OPEN",
+        "payload": {
+         "id": "m1",
+         "target": "btn",
+         "board": "",
+         "cx": -1,
+         "cy": -1,
+         "text": "c.m1"
+        }
+       },
+       {
+        "event": "COACH_OPENED",
+        "payload": {
+         "id": "m1",
+         "waitFor": "CLICKED"
+        }
+       }
+      ],
+      "neverEmits": [
+       "COACH_SKIPPED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-coach-opens-a-board-cell-mark",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "id": "m2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COACH_OPEN",
+        "payload": {
+         "id": "m2",
+         "target": "",
+         "board": "b",
+         "cx": 2,
+         "cy": 3,
+         "text": "c.m2"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-store-coach-skips-a-seen-mark",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [
+       "m1"
+      ],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COACH_SKIPPED",
+        "payload": {
+         "id": "m1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "COACH_OPEN",
+       "COACH_OPENED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-store-coach-skips-when-coaching-is-off",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": false,
+      "current": ""
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COACH_SKIPPED"
+       }
+      ],
+      "neverEmits": [
+       "COACH_OPEN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-store-coach-skips-an-unknown-id",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "id": "zz"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COACH_SKIPPED"
+       }
+      ],
+      "neverEmits": [
+       "COACH_OPEN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-done-remembers-the-open-mark",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_DONE",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": "m1"
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [
+        "m1"
+       ],
+       "current": ""
+      },
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-store-done-for-another-id-changes-nothing",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_DONE",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": "m1"
+     },
+     "payload": {
+      "id": "m2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [],
+       "current": "m1"
+      },
+      "neverEmits": [
+       "COACH_CLOSE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-skip-remembers-the-open-mark",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_SKIP",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": "m1"
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [
+        "m1"
+       ],
+       "current": ""
+      },
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-store-skip-for-another-id-changes-nothing",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_SKIP",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": "m1"
+     },
+     "payload": {
+      "id": "m2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [],
+       "current": "m1"
+      },
+      "neverEmits": [
+       "COACH_CLOSE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-reset-forgets-every-seen-id",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_RESET",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [
+       "m1",
+       "m2"
+      ],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": []
+      },
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-enabled-off-closes-and-keeps-the-switch",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_ENABLED",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": "m1"
+     },
+     "payload": {
+      "on": false
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "enabled": false,
+       "current": ""
+      },
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-save-failure-is-spoken",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_SAVE_FAILED",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "error": "disk",
+      "code": "x"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "COACH_FAILED",
+        "payload": {
+         "error": "disk"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-idle-mount-is-quiet",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "idle",
+     "event": "INIT",
+     "entity": {
+      "id": "p",
+      "looks": {},
+      "placed": [],
+      "current": "",
+      "target": "",
+      "onCell": false,
+      "cellRect": null,
+      "text": null,
+      "paints": 0
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-idle-takes-the-looks",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "idle",
+     "event": "RASM_THEME",
+     "entity": {
+      "id": "p",
+      "looks": {},
+      "placed": [],
+      "current": "",
+      "target": "",
+      "onCell": false,
+      "cellRect": null,
+      "text": null,
+      "paints": 0
+     },
+     "payload": {
+      "name": "t",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-idle-takes-the-placed-rects",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "idle",
+     "event": "RASM_PLACE",
+     "entity": {
+      "id": "p",
+      "looks": {},
+      "placed": [],
+      "current": "",
+      "target": "",
+      "onCell": false,
+      "cellRect": null,
+      "text": null,
+      "paints": 0
+     },
+     "payload": {
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "placed": [
+        {
+         "id": "btn",
+         "rect": {
+          "x": 100,
+          "y": 100,
+          "w": 40,
+          "h": 20
+         },
+         "rotate": 0
+        }
+       ]
+      },
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-open-on-a-node-shows-it",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "idle",
+     "event": "COACH_OPEN",
+     "entity": {
+      "id": "p",
+      "looks": {},
+      "placed": [],
+      "current": "",
+      "target": "",
+      "onCell": false,
+      "cellRect": null,
+      "text": null,
+      "paints": 0
+     },
+     "payload": {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "cx": -1,
+      "cy": -1,
+      "text": "c.m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "entity": {
+       "current": "m1",
+       "target": "btn",
+       "onCell": false
+      },
+      "emits": [
+       {
+        "event": "COACH_PAINT"
+       }
+      ],
+      "neverEmits": [
+       "RASM_BOARD_CELL_POINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-open-on-a-cell-asks-the-board",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "idle",
+     "event": "COACH_OPEN",
+     "entity": {
+      "id": "p",
+      "looks": {},
+      "placed": [],
+      "current": "",
+      "target": "",
+      "onCell": false,
+      "cellRect": null,
+      "text": null,
+      "paints": 0
+     },
+     "payload": {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "entity": {
+       "onCell": true
+      },
+      "emits": [
+       {
+        "event": "RASM_BOARD_CELL_POINT",
+        "payload": {
+         "id": "b",
+         "tag": "m2",
+         "cx": 2,
+         "cy": 3
+        }
+       },
+       {
+        "event": "COACH_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-mount-is-quiet",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "INIT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-theme-repaints",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_THEME",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "name": "t",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "COACH_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-place-repaints",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_PLACE",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "COACH_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-cell-answer-sets-the-ring",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_BOARD_CELL_POINTED",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m2",
+      "target": "btn",
+      "onCell": true,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "b",
+      "tag": "m2",
+      "x": 10,
+      "y": -4
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "entity": {
+       "cellRect": {
+        "x": 9.5,
+        "y": -4.5,
+        "w": 1,
+        "h": 1
+       }
+      },
+      "emits": [
+       {
+        "event": "COACH_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mark-showing-cell-answer-for-another-tag-is-ignored",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_BOARD_CELL_POINTED",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m2",
+      "target": "btn",
+      "onCell": true,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "b",
+      "tag": "zz",
+      "x": 10,
+      "y": -4
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "neverEmits": [
+       "COACH_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-another-open-replaces-the-mark",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_OPEN",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "entity": {
+       "current": "m2",
+       "onCell": true
+      },
+      "emits": [
+       {
+        "event": "RASM_BOARD_CELL_POINT"
+       },
+       {
+        "event": "COACH_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-showing-another-open-on-a-node-does-not-ask-the-board",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_OPEN",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "cx": -1,
+      "cy": -1,
+      "text": "c.m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "neverEmits": [
+       "RASM_BOARD_CELL_POINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-close-clears-the-paint",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_CLOSE",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "current": "",
+       "text": null
+      },
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "coach",
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-close-with-an-empty-id-clears-whatever-is-open",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_CLOSE",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mark-close-of-another-id-keeps-the-mark",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_CLOSE",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "id": "m9"
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "entity": {
+       "current": "m1"
+      },
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-pressing-the-bubble-skips",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_POINTER",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "kind": "up",
+      "id": "coach:bubble",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "COACH_SKIP",
+        "payload": {
+         "id": "m1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mark-pressing-elsewhere-does-nothing",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_POINTER",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "kind": "up",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "neverEmits": [
+       "COACH_SKIP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mark-pressing-down-on-the-bubble-does-nothing",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "RASM_POINTER",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "kind": "down",
+      "id": "coach:bubble",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "neverEmits": [
+       "COACH_SKIP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-paint-a-node-target-paints-dim-ring-bubble-and-text",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_PAINT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "coach",
+         "z": 50
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-paint-flips-above-when-the-bubble-would-leave-the-surface",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_PAINT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 560,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-paint-a-cell-target-paints-no-dim",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_PAINT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m2",
+      "target": "btn",
+      "onCell": true,
+      "cellRect": {
+       "x": 9,
+       "y": -4,
+       "w": 1,
+       "h": 1
+      },
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mark-paint-without-dim-knob-paints-no-dim",
+   "config": {
+    "dim": ""
+   },
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_PAINT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [
+       {
+        "id": "btn",
+        "rect": {
+         "x": 100,
+         "y": 100,
+         "w": 40,
+         "h": 20
+        },
+        "rotate": 0
+       }
+      ],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mark-paint-before-the-target-is-placed-paints-nothing",
+   "config": {},
+   "steps": [
+    {
+     "trait": "CoachMark",
+     "from": "showing",
+     "event": "COACH_PAINT",
+     "entity": {
+      "id": "p",
+      "looks": {
+       "coach/default/body": {
+        "fill": "#fff",
+        "stroke": "#000",
+        "strokeWidth": 1,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        },
+        "textColor": "#111",
+        "font": "body"
+       },
+       "coach/default/ring": {
+        "stroke": "#f00",
+        "strokeWidth": 2,
+        "corners": {
+         "radius": [
+          4
+         ],
+         "kind": "round"
+        }
+       }
+      },
+      "placed": [],
+      "current": "m1",
+      "target": "btn",
+      "onCell": false,
+      "cellRect": null,
+      "text": "c.m1",
+      "paints": 0
+     },
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "showing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

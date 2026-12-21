@@ -1,11 +1,12 @@
 app std-gold [
-  version: "1.0.0",
-  description: "Headless gold-economy mechanic: the SOLE writer of gold. Listens a mine-hit signal and adds a fixed yield; emits GOLD_CHANGED. Renders nothing."
+  version: "2.0.0",
+  description: "Headless multi-resource wallet: the SOLE writer of balances. Resources and start amounts are config; income, gain, atomic spend (all-or-nothing), affordability query. The `gold` resource keeps the one-resource mine-hit surface (MINE_HIT, RESTART, GOLD_CHANGED). Renders nothing."
 ]
 orbital GoldOrbital {
   entity GoldData [runtime, shared] {
     id : string!
     gold : number = 0
+    balances : Map string number = {}
   }
 
   trait GoldMine -> @rebindable GoldData [client] {
@@ -13,14 +14,41 @@ orbital GoldOrbital {
 
     state active {
       INIT -> active
+        (set @entity.balances (object/set @config.resources "gold" @config.startGold))
         (set @entity.gold @config.startGold)
 
       MINE_HIT -> active when @config.running
-        (set @entity.gold (+ @entity.gold @config.yieldAmount))
+        (set @entity.balances (object/set @entity.balances "gold" (+ (default (object/get @entity.balances "gold") 0) @config.yieldAmount)))
+        (set @entity.gold (default (object/get @entity.balances "gold") 0))
         (emit GOLD_CHANGED { gold: @entity.gold })
+        (emit WALLET_CHANGED { balances: @entity.balances })
 
       RESTART -> active
+        (set @entity.balances (object/set @config.resources "gold" @config.startGold))
         (set @entity.gold @config.startGold)
+        (emit WALLET_CHANGED { balances: @entity.balances })
+
+      WALLET_INCOME -> active when @config.running
+        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e [(array/nth @e 0) (+ (default (object/get @entity.balances (array/nth @e 0)) 0) (array/nth @e 1))])))))
+        (set @entity.gold (default (object/get @entity.balances "gold") 0))
+        (emit WALLET_CHANGED { balances: @entity.balances })
+
+      GAIN -> active
+        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e [(array/nth @e 0) (+ (default (object/get @entity.balances (array/nth @e 0)) 0) (array/nth @e 1))])))))
+        (set @entity.gold (default (object/get @entity.balances "gold") 0))
+        (emit WALLET_CHANGED { balances: @entity.balances })
+
+      SPEND -> active when (== (array/len (object/keys (object/filter (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (array/nth @e 1) (default (object/get @entity.balances (array/nth @e 0)) 0))]))) (fn k v (> @v 0))))) 0)
+        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (default (object/get @entity.balances (array/nth @e 0)) 0) (array/nth @e 1))])))))
+        (set @entity.gold (default (object/get @entity.balances "gold") 0))
+        (emit WALLET_SPENT { tag: @payload.tag, balances: @entity.balances })
+        (emit WALLET_CHANGED { balances: @entity.balances })
+
+      SPEND -> active
+        (emit WALLET_REFUSED { tag: @payload.tag, short: (object/filter (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (array/nth @e 1) (default (object/get @entity.balances (array/nth @e 0)) 0))]))) (fn k v (> @v 0))) })
+
+      CAN_AFFORD -> active
+        (emit WALLET_AFFORDS { tag: @payload.tag, ok: (== (array/len (object/keys (object/filter (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (array/nth @e 1) (default (object/get @entity.balances (array/nth @e 0)) 0))]))) (fn k v (> @v 0))))) 0) })
     }
 
     emits {
@@ -29,17 +57,44 @@ orbital GoldOrbital {
       }
         @description "Current gold total after a mine-hit; a HUD stat listens to display it"
         @tier "domain"
+      WALLET_CHANGED -> external {
+        balances : Map string number!
+      }
+        @description "Every balance after any change to the wallet"
+        @tier "domain"
+      WALLET_SPENT -> external {
+        tag : string!
+        balances : Map string number!
+      }
+        @description "A spend was applied in full; carries the caller's tag and the new balances"
+        @tier "domain"
+      WALLET_REFUSED -> external {
+        tag : string!
+        short : Map string number!
+      }
+        @description "A spend was refused with nothing deducted; short maps each lacking resource to the missing amount"
+        @tier "domain"
+      WALLET_AFFORDS -> external {
+        tag : string!
+        ok : boolean!
+      }
+        @description "Answer to a CAN_AFFORD query: whether every resource in the cost is covered"
+        @tier "domain"
     }
 
     listens {
       MINE_HIT { id : string }
       RESTART { id : string }
+      WALLET_INCOME { amounts : Map string number! }
+      GAIN { amounts : Map string number! }
+      SPEND { cost : Map string number!, tag : string! }
+      CAN_AFFORD { cost : Map string number!, tag : string! }
     }
 
     config {
       running : boolean = true
         @label "Running"
-        @description "When true, mine-hit signals add gold; toggle to freeze"
+        @description "When true, mine-hit and income signals add resources; toggle to freeze"
         @tier "domain"
       startGold : number = 0
         @label "Start Gold"
@@ -48,6 +103,10 @@ orbital GoldOrbital {
       yieldAmount : number = 25
         @label "Yield Amount"
         @description "Gold added per mine-hit signal"
+        @tier "domain"
+      resources : Map string number = {}
+        @label "Resources"
+        @description "Resource names and their start amounts on INIT/RESTART; gold is set from startGold"
         @tier "domain"
     }
   }

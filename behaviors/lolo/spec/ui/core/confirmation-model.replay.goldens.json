@@ -4,18 +4,40 @@
  "cases": [
   {
    "id": "a request opens the scene with the row's name and the pending id",
-   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
-   "entity": { "id": "c" },
+   "config": {
+    "title": "Delete?",
+    "alertMessage": "This cannot be undone."
+   },
+   "entity": {
+    "id": "c"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "REQUEST",
-     "payload": { "id": "c-1", "row": { "id": "c-1", "name": "Zeleni Vrt" } },
+     "payload": {
+      "id": "c-1",
+      "row": {
+       "id": "c-1",
+       "name": "Zeleni Vrt"
+      }
+     },
      "expect": {
       "fired": true,
       "state": "confirming",
       "emits": [
-       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "Zeleni Vrt", "pendingId": "c-1" } } }
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "title": "Delete?",
+          "message": "This cannot be undone.",
+          "name": "Zeleni Vrt",
+          "pendingId": "c-1"
+         }
+        }
+       }
       ]
      }
     }
@@ -23,66 +45,182 @@
   },
   {
    "id": "a request with only an id opens the scene with no name yet",
-   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
-   "entity": { "id": "c" },
+   "config": {
+    "title": "Delete?",
+    "alertMessage": "This cannot be undone."
+   },
+   "entity": {
+    "id": "c"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "REQUEST",
-     "payload": { "id": "c-1" },
+     "payload": {
+      "id": "c-1"
+     },
      "expect": {
       "fired": true,
       "state": "confirming",
-      "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "", "pendingId": "c-1" } } }]
+      "emits": [
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "title": "Delete?",
+          "message": "This cannot be undone.",
+          "name": "",
+          "pendingId": "c-1"
+         }
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "an id-only request takes the name of the read row with that id and repaints",
-   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
-   "entity": { "id": "c", "pendingId": "c-1", "name": "" },
+   "config": {
+    "title": "Delete?",
+    "alertMessage": "This cannot be undone."
+   },
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": ""
+   },
    "steps": [
     {
      "from": "confirming",
      "event": "ConfirmActionLoaded",
-     "payload": { "data": [{ "id": "c-0", "name": "Other" }, { "id": "c-1", "name": "Zeleni Vrt" }] },
+     "payload": {
+      "data": [
+       {
+        "id": "c-0",
+        "name": "Other"
+       },
+       {
+        "id": "c-1",
+        "name": "Zeleni Vrt"
+       }
+      ]
+     },
      "expect": {
       "fired": true,
       "state": "confirming",
-      "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "Zeleni Vrt", "pendingId": "c-1" } } }]
+      "emits": [
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "title": "Delete?",
+          "message": "This cannot be undone.",
+          "name": "Zeleni Vrt",
+          "pendingId": "c-1"
+         }
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "control: a read with no row of the pending id leaves the scene as it is",
-   "entity": { "id": "c", "pendingId": "c-1", "name": "" },
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": ""
+   },
    "steps": [
-    { "from": "confirming", "event": "ConfirmActionLoaded", "payload": { "data": [{ "id": "c-0", "name": "Other" }] }, "expect": { "state": "confirming", "neverEmits": ["CONFIRM_SCENE"] } }
+    {
+     "from": "confirming",
+     "event": "ConfirmActionLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "c-0",
+        "name": "Other"
+       }
+      ]
+     },
+     "expect": {
+      "state": "confirming",
+      "neverEmits": [
+       "CONFIRM_SCENE"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a request that carried its row keeps that name when the read arrives",
-   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt" },
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "Zeleni Vrt"
+   },
    "steps": [
-    { "from": "confirming", "event": "ConfirmActionLoaded", "payload": { "data": [{ "id": "c-1", "name": "Renamed" }] }, "expect": { "state": "confirming", "neverEmits": ["CONFIRM_SCENE"] } }
+    {
+     "from": "confirming",
+     "event": "ConfirmActionLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "c-1",
+        "name": "Renamed"
+       }
+      ]
+     },
+     "expect": {
+      "state": "confirming",
+      "neverEmits": [
+       "CONFIRM_SCENE"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "confirm closes the scene",
-   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt", "open": true },
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "Zeleni Vrt",
+    "open": true
+   },
    "steps": [
     {
      "from": "confirming",
      "event": "CONFIRM",
-     "payload": { "id": "c-1" },
+     "payload": {
+      "id": "c-1"
+     },
      "expect": {
       "fired": true,
       "state": "idle",
       "emits": [
-       { "event": "CONFIRM", "payload": { "id": "c-1" } },
-       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }
+       {
+        "event": "CONFIRM",
+        "payload": {
+         "id": "c-1"
+        }
+       },
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "title": "",
+          "message": "",
+          "name": "",
+          "pendingId": ""
+         }
+        }
+       }
       ]
      }
     }
@@ -90,7 +228,12 @@
   },
   {
    "id": "control: cancel closes the scene and is not a confirm",
-   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt", "open": true },
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "Zeleni Vrt",
+    "open": true
+   },
    "steps": [
     {
      "from": "confirming",
@@ -99,9 +242,22 @@
      "expect": {
       "fired": true,
       "state": "idle",
-      "neverEmits": ["CONFIRM"],
+      "neverEmits": [
+       "CONFIRM"
+      ],
       "emits": [
-       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "title": "",
+          "message": "",
+          "name": "",
+          "pendingId": ""
+         }
+        }
+       }
       ]
      }
     }
@@ -109,13 +265,192 @@
   },
   {
    "id": "control: confirm while idle does nothing",
-   "entity": { "id": "c" },
+   "entity": {
+    "id": "c"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "CONFIRM",
-     "payload": { "id": "c-1" },
-     "expect": { "state": "idle", "neverEmits": ["CONFIRM_SCENE"] }
+     "payload": {
+      "id": "c-1"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-close-while-idle-is-consumed",
+   "config": {
+    "title": "Delete?",
+    "alertMessage": "x"
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_SCENE",
+       "CONFIRM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-cancel-while-idle-is-consumed",
+   "config": {
+    "title": "Delete?",
+    "alertMessage": "x"
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CANCEL",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_SCENE",
+       "CONFIRM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-load-failure-while-idle-is-consumed-with-a-notice",
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ConfirmActionLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_SCENE",
+       "CONFIRM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-load-failure-while-confirming-keeps-the-confirmation-open",
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "N"
+   },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "ConfirmActionLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "confirming",
+      "neverEmits": [
+       "CONFIRM_SCENE",
+       "CONFIRM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-while-confirming-closes-the-scene",
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "N"
+   },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "title": "",
+          "message": "",
+          "name": "",
+          "pendingId": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "CONFIRM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "close-while-confirming-closes-the-scene-without-a-confirm",
+   "entity": {
+    "id": "c",
+    "pendingId": "c-1",
+    "name": "N"
+   },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CONFIRM_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "title": "",
+          "message": "",
+          "name": "",
+          "pendingId": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "CONFIRM"
+      ]
+     }
     }
    ]
   }

@@ -26,10 +26,12 @@ type ContraptionLiquid = { id : string!, role : string!, x : number, y : number,
 type ContraptionStream = { id : string!, role : string!, x : number!, y : number, from : number!, to : number!, r : number!, channel : string! }
 type ContraptionLabel = { id : string!, x : number!, y : number, z : number!, text : string, slot : string, look : string!, align : "left" | "center" | "right", edge : "left" | "right", group : string }
 type ContraptionBoard = { trait : string!, name : MessageKey!, x : number!, z : number! }
-type ContraptionMove = { channel : string!, to : number!, ms : number! }
+type ContraptionMove = { channel : string!, to : number!, ms : number!, ease : string?, curve : [number]? }
 type ContraptionWord = { slot : string!, text : string! }
 type ContraptionNote = { trait : string!, state : string!, text : MessageKey! }
-type ContraptionChannel = { from : number!, to : number!, at : number!, ms : number! }
+type ContraptionChannel = { from : number!, to : number!, at : number!, ms : number!, ease : string?, curve : [number]? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number] }
 
 orbital RasmContraptionOrbital {
   entity RasmContraptionRun [runtime] {
@@ -37,6 +39,7 @@ orbital RasmContraptionOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave the scene, null until placed." = null
     looks : Map string RasmLook @description "The announced look table." = {}
     reduced : boolean = false
+    trendCurves : Map string [number] @description "The named curves the announced style gave; a name found here wins over the knob." = {}
     traits : [MountedTrait] @description "The mounted traits the boards name." = []
     states : Map string string @description "The current state of each reported trait." = {}
     channels : Map string ContraptionChannel @description "Each channel's last move." = {}
@@ -71,6 +74,8 @@ orbital RasmContraptionOrbital {
         (set @entity.looks ?looks)
       RASM_MOTION -> reading
         (set @entity.reduced ?reduced)
+      RASM_TREND -> reading
+        (set @entity.trendCurves (default ?motion.curves {}))
       RASM_PLACE -> reading when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
     }
@@ -82,6 +87,8 @@ orbital RasmContraptionOrbital {
         (emit CONTRAPTION_BUILD { })
       RASM_MOTION -> showing
         (set @entity.reduced ?reduced)
+      RASM_TREND -> showing
+        (set @entity.trendCurves (default ?motion.curves {}))
       RASM_PLACE -> showing when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
@@ -93,7 +100,8 @@ orbital RasmContraptionOrbital {
             (set @entity.channels (array/reduce ?moves @entity.channels (fn (acc m)
               (let ((was (default (object/get @acc @m.channel null) { from: 0, to: 0, at: 0, ms: 1 })))
                 (let ((k (math/min 1 (math/max 0 (default (/ (- @at @was.at) (math/max 1 @was.ms)) 1)))))
-                  (object/set @acc @m.channel { from: (if (<= @m.ms 0) @m.to (+ @was.from (* (- @was.to @was.from) @k))), to: @m.to, at: @at, ms: (if @entity.reduced 1 (math/max 1 @m.ms)) }))))))
+                  (let ((wk (if (= @was.curve null) @k (let ((cv @was.curve)) (let ((x1 (default (array/nth @cv 0) 0)) (y1 (default (array/nth @cv 1) 0)) (x2 (default (array/nth @cv 2) 1)) (y2 (default (array/nth @cv 3) 1))) (let ((s (array/reduce (array/range 0 6) @k (fn (t i) (let ((u (- 1 @t))) (let ((bx (+ (* 3 @u @u @t @x1) (* 3 @u @t @t @x2) (* @t @t @t))) (dx (+ (* 3 @u @u @x1) (* 6 @u @t (- @x2 @x1)) (* 3 @t @t (- 1 @x2))))) (math/min 1 (math/max 0 (- @t (default (/ (- @bx @k) @dx) 0))))))))))) (let ((w (- 1 @s))) (+ (* 3 @w @w @s @y1) (* 3 @w @s @s @y2) (* @s @s @s)))))))) (cv (if (!= @m.curve null) @m.curve (if (or (= @m.ease null) (= @m.ease "linear")) null (default (object/get @entity.trendCurves @m.ease null) (object/get @config.curves @m.ease null))))))
+                    (object/set @acc @m.channel { from: (if (<= @m.ms 0) @m.to (+ @was.from (* (- @was.to @was.from) @wk))), to: @m.to, at: @at, ms: (if @entity.reduced 1 (math/max 1 @m.ms)), ease: @m.ease, curve: @cv }))))))))
             (set @entity.words (array/reduce ?words @entity.words (fn (acc w) (object/set @acc @w.slot @w.text))))
             (set @entity.moving (or @entity.moving (> (array/len ?moves) 0)))))
         (set @entity.paints (+ @entity.paints 1))
@@ -135,7 +143,7 @@ orbital RasmContraptionOrbital {
                   (array/reduce @g.drives { id: @g.id, x: (default @g.x 0), y: (default @g.y 0), z: (default @g.z 0), rx: 0, ry: 0, rz: 0 } (fn (acc d)
                     (let ((c (default (object/get @entity.channels @d.channel null) @rest)))
                       (let ((k (math/min 1 (math/max 0 (default (/ (- @at @c.at) (math/max 1 @c.ms)) 1)))))
-                        (let ((v (+ @c.from (* (- @c.to @c.from) (* @k @k (- 3 (* 2 @k)))))))
+                        (let ((v (+ @c.from (* (- @c.to @c.from) (if (!= @c.curve null) (let ((cv @c.curve)) (let ((x1 (default (array/nth @cv 0) 0)) (y1 (default (array/nth @cv 1) 0)) (x2 (default (array/nth @cv 2) 1)) (y2 (default (array/nth @cv 3) 1))) (let ((s (array/reduce (array/range 0 6) @k (fn (t i) (let ((u (- 1 @t))) (let ((bx (+ (* 3 @u @u @t @x1) (* 3 @u @t @t @x2) (* @t @t @t))) (dx (+ (* 3 @u @u @x1) (* 6 @u @t (- @x2 @x1)) (* 3 @t @t (- 1 @x2))))) (math/min 1 (math/max 0 (- @t (default (/ (- @bx @k) @dx) 0))))))))))) (let ((w (- 1 @s))) (+ (* 3 @w @w @s @y1) (* 3 @w @s @s @y2) (* @s @s @s)))))) (if (= @c.ease "linear") @k (* @k @k (- 3 (* 2 @k)))))))))
                           { id: @acc.id, x: (+ @acc.x (* @v (default @d.x 0))), y: (+ @acc.y (* @v (default @d.y 0))), z: (+ @acc.z (* @v (default @d.z 0))), rx: (+ @acc.rx (* @v (default @d.rx 0))), ry: (+ @acc.ry (* @v (default @d.ry 0))), rz: (+ @acc.rz (* @v (default @d.rz 0))) })))))))))
             (let ((dist (default (/ (/ @need 2) @half) 10)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))
                   (titleL (default (object/get @entity.looks "contraption/title/idle" null) @none)) (hintL (default (object/get @entity.looks "contraption/hint/idle" null) @none)) (nameL (default (object/get @entity.looks "contraption/name/idle" null) @none)) (stIdle (default (object/get @entity.looks "contraption/state/idle" null) @none)) (stAct (default (object/get @entity.looks "contraption/state/active" null) @none))
@@ -210,6 +218,8 @@ orbital RasmContraptionOrbital {
         @description "The surface mounted: read the page."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
+      RASM_TREND { name : string!  motion : RasmMotion! }
+        @description "The announced style: its named curves replace the knob's for the names it gives."
       RASM_MOTION { reduced : boolean! }
         @description "Reduced motion: every move lands at once."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -272,6 +282,10 @@ orbital RasmContraptionOrbital {
       roles : Map string ContraptionRole = {}
         @label "Roles"
         @description "The colour and matter of each role a part names."
+        @tier "presentation"
+      curves : Map string [number] = { standard: [0.2, 0, 0, 1], decelerate: [0, 0, 0, 1], accelerate: [0.3, 0, 1, 1], emphasized: [0.05, 0.7, 0.1, 1] }
+        @label "Curves"
+        @description "Named cubic-bezier curves [x1, y1, x2, y2] a move can name with `ease`; a move with `curve` carries its own and one with no ease keeps the smooth default."
         @tier "presentation"
       z : number = 2
         @label "Z"

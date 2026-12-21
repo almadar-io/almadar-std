@@ -1,0 +1,169 @@
+app std-rasm-chapter-progress [
+  version: "0.1.0",
+  description: "std-rasm-chapter-progress — a thin bar at the top of a video frame: a track, a fill of ms / totalMs, one tick at each chapter start and the current chapter's name under it. PROGRESS_CHAPTERS hands it the titles, their start times and the total length; PROGRESS_AT { ms } moves the fill and, when ms crosses into another chapter (the last start at or before ms), cross-fades the name; PROGRESS_SHOW and PROGRESS_HIDE bring the bar in and out. Looks chapterprogress/track/idle, chapterprogress/fill/idle, chapterprogress/tick/idle and chapterprogress/name/idle."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+
+orbital RasmChapterProgressOrbital {
+  entity RasmChapterProgressRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this bar, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    titles : [string] @description "The chapter names, in order." = []
+    startsMs : [number] @description "Where each chapter starts, in ms of the film." = []
+    totalMs : number @description "The film's length in ms." = 0
+    ms : number @description "The film time of the last PROGRESS_AT." = 0
+    index : number @description "The current chapter, the last whose start is at or before ms." = 0
+    prevIndex : number @description "The chapter before the last change, -1 before any change." = -1
+    changeMs : number @description "When the chapter last changed, on the canvas epoch clock." = 0
+    shown : boolean @description "True while the bar is on screen." = true
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmChapterProgress -> RasmChapterProgressRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.shown @config.open)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_CHAPTERS -> ready
+        (set @entity.titles ?titles)
+        (set @entity.startsMs ?startsMs)
+        (set @entity.totalMs ?totalMs)
+        (set @entity.ms 0)
+        (set @entity.index 0)
+        (set @entity.prevIndex (- 0 1))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_AT -> ready when (!= (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?ms)))) 1)) @entity.index)
+        (set @entity.prevIndex @entity.index)
+        (set @entity.index (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?ms)))) 1)))
+        (set @entity.ms ?ms)
+        (set @entity.changeMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_AT -> ready when (= (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?ms)))) 1)) @entity.index)
+        (set @entity.ms ?ms)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_SHOW -> ready when (not @entity.shown)
+        (set @entity.shown true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_SHOW -> ready when @entity.shown
+      PROGRESS_HIDE -> ready when @entity.shown
+        (set @entity.shown false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_PAINT { n: @entity.paints })
+      PROGRESS_HIDE -> ready when (not @entity.shown)
+      PROGRESS_PAINT -> ready when (or (not @entity.shown) (= @entity.rect null))
+        (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [], texts: [] })
+      PROGRESS_PAINT -> ready when (and @entity.shown (!= @entity.rect null))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (tk (default (object/get @entity.looks "chapterprogress/track/idle" null) {})) (fl (default (object/get @entity.looks "chapterprogress/fill/idle" null) {})) (tc (default (object/get @entity.looks "chapterprogress/tick/idle" null) {})) (nm (default (object/get @entity.looks "chapterprogress/name/idle" null) {})))
+          (let ((frac (if (> @entity.totalMs 0) (math/clamp (/ @entity.ms @entity.totalMs) 0 1) 0)) (nameY (+ (+ @r.y @config.trackH) @config.nameGap)) (nameX (if @rtl (+ @r.x @r.w) @r.x)) (nameAlign (if @rtl "right" "left")) (changed (>= @entity.prevIndex 0)))
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: [],
+              nodes: (array/concat
+                [{ type: draw-shape, id: (str/concat @config.id ":track"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @config.trackH, fill: @tk.fill, corners: @tk.corners, hit: false }]
+                (if (> @frac 0) [{ type: draw-shape, id: (str/concat @config.id ":fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* @r.w @frac)) @r.x), y: @r.y, z: (+ @config.z 1) }, width: (* @r.w @frac), height: @config.trackH, fill: @fl.fill, corners: @fl.corners, spring: @fl.spring, hit: false }] [])
+                (array/map (array/range 0 (array/len @entity.startsMs)) (fn i (let ((f (if (> @entity.totalMs 0) (math/clamp (/ (default (array/nth @entity.startsMs @i) 0) @entity.totalMs) 0 1) 0))) { type: draw-shape, id: (str/concat @config.id ":tick:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* @r.w @f)) (+ @r.x (* @r.w @f))), y: @r.y, z: (+ @config.z 2) }, width: @config.tickW, height: @config.trackH, fill: @tc.fill, hit: false })))
+                (if (and @changed (!= @entity.prevIndex @entity.index)) [{ type: draw-text, id: (str/concat @config.id ":name-out"), text: (default (array/nth @entity.titles @entity.prevIndex) ""), position: { x: @nameX, y: @nameY, z: (+ @config.z 2) }, anchor: "top-left", align: @nameAlign, baseline: "top", color: @nm.textColor, font: @nm.font, hit: false, animation: { durationMs: @config.fadeMs, loop: false, startMs: @entity.changeMs, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } }] [])
+                [{ type: draw-text, id: (str/concat @config.id ":name"), text: (default (array/nth @entity.titles @entity.index) ""), position: { x: @nameX, y: @nameY, z: (+ @config.z 2) }, anchor: "top-left", align: @nameAlign, baseline: "top", color: @nm.textColor, font: @nm.font, hit: false, animation: (if @changed { durationMs: @config.fadeMs, loop: false, startMs: @entity.changeMs, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } { durationMs: 1, loop: false, startMs: 0, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 1 }] }) }])
+            })))
+    }
+
+    emits {
+      PROGRESS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and chapter."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The bar's track, fill, ticks and chapter name; nothing while hidden or unplaced."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the bar fills from the reading start."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the bar's rect when it is placed."
+      PROGRESS_CHAPTERS { titles : [string]!  startsMs : [number]!  totalMs : number! }
+        @description "Set the chapters: their names, start times in ms and the film's total length; the bar returns to the first chapter."
+        @synonyms "set chapters"
+      PROGRESS_AT { ms : number! }
+        @description "The film's time: the fill is ms / totalMs and the current chapter is the last whose start is at or before ms; the name cross-fades when it changes."
+        @synonyms "playhead, seek"
+      PROGRESS_SHOW { }
+        @description "Bring the bar on screen."
+      PROGRESS_HIDE { }
+        @description "Take the bar off screen."
+    }
+
+    config {
+      id : string = "chapter-progress"
+        @label "Id"
+        @description "The bar's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 20
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      open : boolean = true
+        @label "Open from the start"
+        @description "On, the bar is on screen before any PROGRESS_SHOW."
+        @tier "presentation"
+      trackH : number = 6
+        @label "Track height"
+        @description "The height of the track, fill and ticks in px."
+        @tier "presentation"
+      tickW : number = 3
+        @label "Tick width"
+        @description "The width of a chapter tick in px."
+        @tier "presentation"
+      nameGap : number = 8
+        @label "Name gap"
+        @description "The room in px between the track and the chapter name."
+        @tier "presentation"
+      fadeMs : number = 400
+        @label "Name cross-fade"
+        @description "How long the chapter name takes to fade out and the next to fade in, in ms."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmChapterProgressStart -> RasmChapterProgress
+}

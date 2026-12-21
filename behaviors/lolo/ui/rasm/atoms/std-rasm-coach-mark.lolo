@@ -1,0 +1,299 @@
+app std-rasm-coach-mark [
+  version: "0.1.0",
+  description: "std-rasm-coach-mark — just-in-time tutorials: one short highlighted line the first time a member meets something. CoachStore keeps, per signed-in member, the ids of the marks already seen (the std-onboarding record pattern: one persistent row keyed by @user.id) and decides: COACH { id } opens the mark of that id from the `marks` knob unless it was seen, coaching is off, or no mark has that id (then COACH_SKIPPED { id }). CoachMark paints the open mark on the Rasm canvas: a dim cutout around the target (four rects, off when `dim` is empty), a ring on the target and a bubble with the mark's text. The target is a placed node id (RASM_PLACE) or, with cx and cy and the board's id, a board cell the board publishes (RASM_BOARD_CELL_POINT answered by RASM_BOARD_CELL_POINTED). The mark closes and is remembered when COACH_DONE { id } arrives (the composer rebinds the mark's `waitFor` event to it, and COACH_OPENED carries `waitFor` to wire) or when the member presses the bubble (COACH_SKIP). COACH_RESET forgets every seen id so the marks replay, for example from settings; COACH_ENABLED { on } turns coaching on or off and a closed state is kept per member.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "coach marks, just-in-time tutorial, first-use hint, highlight a control, show a hint once per member, replay tutorials from settings"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type CoachMarkSpec = { id : string!, target : string, board : string, cx : number?, cy : number?, text : MessageKey!, waitFor : string }
+
+orbital RasmCoachMarkOrbital {
+  expects entity Member [identity]
+
+  entity CoachRecord [persistent: coachRecords] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete none "A member's coach row is never removed; COACH_RESET empties it."
+    id : string! @description "The member's @user.id: one row per member."
+    ownerId : Member! @description "Whose record this row is."
+    seen : [string] @description "The ids of the marks the member already saw." = []
+    enabled : boolean @description "Whether coaching is on for the member." = true
+    current : string @intrinsic = ""
+  }
+
+  entity CoachPaintRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    placed : [RasmPlaced] @description "The rects the last RASM_PLACE gave." = []
+    current : string @description "The id of the open mark, empty when none." = ""
+    target : string @description "The node id the open mark highlights." = ""
+    onCell : boolean @description "Whether the open mark highlights a board cell." = false
+    cellRect : RasmRect? @description "The cell's rect from RASM_BOARD_CELL_POINTED, null until answered." = null
+    text : MessageKey? @description "The open mark's text key." = null
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait CoachStore -> CoachRecord {
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (fetch CoachRecord { filter: { id: @user.id }, limit: 1, emit: { success: RECORD_READ, failure: RECORD_UNREAD } })
+      RECORD_READ -> ready
+        (set @entity.seen (default (object/get (default (array/first ?data) { id: "", seen: [] }) seen) []))
+        (set @entity.enabled (object/get (default (array/first ?data) { id: "", enabled: true }) enabled true))
+      RECORD_UNREAD -> ready
+        (set @entity.seen [])
+        (set @entity.enabled true)
+    }
+
+    state ready {
+      INIT -> ready
+      COACH -> ready when (and @entity.enabled (not (array/includes @entity.seen ?id)) (array/some @config.marks (fn m (= @m.id ?id))))
+        (set @entity.current ?id)
+        (emit COACH_OPEN { id: ?id, target: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) (default @m.target "")), board: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) (default @m.board "")), cx: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) (default @m.cx -1)), cy: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) (default @m.cy -1)), text: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) @m.text) })
+        (emit COACH_OPENED { id: ?id, waitFor: (let ((m (array/find @config.marks (fn m (= @m.id ?id))))) (default @m.waitFor "")) })
+      COACH -> ready
+        (emit COACH_SKIPPED { id: ?id })
+      COACH_DONE -> ready when (= @entity.current ?id)
+        (set @entity.seen (array/concat @entity.seen [?id]))
+        (set @entity.current "")
+        (persist upsert CoachRecord { id: @user.id, ownerId: @user.id, seen: @entity.seen, enabled: @entity.enabled } { emit: { failure: COACH_SAVE_FAILED } })
+        (emit COACH_CLOSE { id: ?id })
+      COACH_DONE -> ready
+      COACH_SKIP -> ready when (= @entity.current ?id)
+        (set @entity.seen (array/concat @entity.seen [?id]))
+        (set @entity.current "")
+        (persist upsert CoachRecord { id: @user.id, ownerId: @user.id, seen: @entity.seen, enabled: @entity.enabled } { emit: { failure: COACH_SAVE_FAILED } })
+        (emit COACH_CLOSE { id: ?id })
+      COACH_SKIP -> ready
+      COACH_RESET -> ready
+        (set @entity.seen [])
+        (set @entity.current "")
+        (persist upsert CoachRecord { id: @user.id, ownerId: @user.id, seen: @entity.seen, enabled: @entity.enabled } { emit: { failure: COACH_SAVE_FAILED } })
+        (emit COACH_CLOSE { id: "" })
+      COACH_ENABLED -> ready
+        (set @entity.enabled ?on)
+        (set @entity.current "")
+        (persist upsert CoachRecord { id: @user.id, ownerId: @user.id, seen: @entity.seen, enabled: @entity.enabled } { emit: { failure: COACH_SAVE_FAILED } })
+        (emit COACH_CLOSE { id: "" })
+      COACH_SAVE_FAILED -> ready
+        (emit COACH_FAILED { error: (default ?error @config.saveFailedText) })
+    }
+
+    emits {
+      COACH_OPEN -> internal { id : string!, target : string!, board : string!, cx : number!, cy : number!, text : MessageKey! }
+        @description "Tell the painter which mark to show and what it points at."
+        @tier "internal"
+      COACH_CLOSE -> internal { id : string! }
+        @description "Tell the painter to clear the mark of this id, or whatever is open when the id is empty."
+        @tier "internal"
+      COACH_OPENED -> external { id : string!, waitFor : string! }
+        @description "A mark opened; the composer rebinds the event named by waitFor to COACH_DONE."
+        @tier "domain"
+      COACH_SKIPPED -> external { id : string! }
+        @description "COACH asked for a mark that was seen, is unknown, or coaching is off."
+        @tier "domain"
+      COACH_FAILED -> external { error : string! }
+        @description "Saving the seen ids failed."
+        @tier "domain"
+    }
+
+    listens {
+      COACH { id : string! }
+        @description "Show the mark of this id once, unless the member saw it."
+      COACH_DONE { id : string! }
+        @description "The step the open mark waited for happened: close it and remember it."
+      COACH_SKIP { id : string! }
+        @description "The member dismissed the open mark: close it and remember it."
+      RECORD_READ { data : [CoachRecord]!, totalCount : number }
+        @description "The member's row was read."
+      RECORD_UNREAD { error : string, code : string }
+        @description "The member's row could not be read."
+      COACH_SAVE_FAILED { error : string, code : string }
+        @description "Saving the member's row failed."
+      CoachMark.COACH_SKIP -> COACH_SKIP
+      COACH_RESET
+        @description "Forget every seen mark so they replay."
+      COACH_ENABLED { on : boolean! }
+        @description "Turn coaching on or off for the member."
+    }
+
+    config {
+      marks : [CoachMarkSpec] = []
+        @label "Marks"
+        @description "The marks by id: target is a placed node id; with cx and cy and board (the std-rasm-board id) the target is that board cell; text is the catalog key of the line; waitFor names the event that finishes the mark."
+        @tier "domain"
+      saveFailedText : string = "Your progress could not be saved."
+        @label "Save failed text"
+        @description "The error COACH_FAILED carries when the store gave none."
+        @tier "presentation"
+    }
+  }
+
+  trait CoachMark -> CoachPaintRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RASM_THEME -> idle
+        (set @entity.looks ?looks)
+      RASM_PLACE -> idle
+        (set @entity.placed ?placed)
+      COACH_OPEN -> showing
+        (set @entity.current ?id)
+        (set @entity.target ?target)
+        (set @entity.onCell (>= ?cx 0))
+        (set @entity.cellRect null)
+        (set @entity.text ?text)
+        (when (>= ?cx 0) (emit RASM_BOARD_CELL_POINT { id: ?board, tag: ?id, cx: ?cx, cy: ?cy }))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COACH_PAINT { n: @entity.paints })
+    }
+
+    state showing {
+      INIT -> showing
+      RASM_THEME -> showing
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COACH_PAINT { n: @entity.paints })
+      RASM_PLACE -> showing
+        (set @entity.placed ?placed)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COACH_PAINT { n: @entity.paints })
+      RASM_BOARD_CELL_POINTED -> showing when (= ?tag @entity.current)
+        (set @entity.cellRect { x: (- ?x (/ @config.cellSize 2)), y: (- ?y (/ @config.cellSize 2)), w: @config.cellSize, h: @config.cellSize })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COACH_PAINT { n: @entity.paints })
+      RASM_BOARD_CELL_POINTED -> showing
+      COACH_OPEN -> showing
+        (set @entity.current ?id)
+        (set @entity.target ?target)
+        (set @entity.onCell (>= ?cx 0))
+        (set @entity.cellRect null)
+        (set @entity.text ?text)
+        (when (>= ?cx 0) (emit RASM_BOARD_CELL_POINT { id: ?board, tag: ?id, cx: ?cx, cy: ?cy }))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COACH_PAINT { n: @entity.paints })
+      COACH_CLOSE -> idle when (or (= ?id "") (= ?id @entity.current))
+        (set @entity.current "")
+        (set @entity.text null)
+        (set @entity.cellRect null)
+        (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [], texts: [] })
+      COACH_CLOSE -> showing
+      RASM_POINTER -> showing when (and (= ?kind "up") (= ?id (str/concat @config.id ":bubble")))
+        (emit COACH_SKIP { id: @entity.current })
+      RASM_POINTER -> showing
+      COACH_PAINT -> showing
+        (let ((tr : RasmRect? (if @entity.onCell @entity.cellRect (let ((p (array/find @entity.placed (fn p (= @p.id @entity.target))))) (if (= @p null) null @p.rect)))) (lk (default (object/get @entity.looks @config.look null) {})) (rk (default (object/get @entity.looks @config.ringLook null) {})))
+          (let ((r (default @tr { x: 0, y: 0, w: 0, h: 0 })) (ok (!= @tr null)))
+            (let ((below (<= (+ (+ @r.y @r.h) (+ 8 @config.bubbleH)) @config.height)) (bx (math/max 0 (math/min (- @config.width @config.bubbleW) (- (+ @r.x (/ @r.w 2)) (/ @config.bubbleW 2))))))
+              (let ((by (if @below (+ (+ @r.y @r.h) 8) (- @r.y (+ 8 @config.bubbleH)))))
+                (emit RASM_PAINT {
+                  id: @config.id,
+                  z: @config.z,
+                  texts: (if @ok [{ id: (str/concat @config.id ":text"), key: (default @entity.text @config.empty), x: (+ @bx (/ @config.bubbleW 2)), y: (+ @by (/ @config.bubbleH 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font }] []),
+                  nodes: (let ((none : [node] []) (dimmed (and @ok (!= @config.dim "") (not @entity.onCell))))
+                    (array/concat
+                      (if @dimmed [{ type: draw-shape, id: (str/concat @config.id ":dim:top"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @config.width, height: @r.y, fill: @config.dim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":dim:bottom"), shape: rect, anchor: "top-left", position: { x: 0, y: (+ @r.y @r.h), z: @config.z }, width: @config.width, height: (- @config.height (+ @r.y @r.h)), fill: @config.dim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":dim:left"), shape: rect, anchor: "top-left", position: { x: 0, y: @r.y, z: @config.z }, width: @r.x, height: @r.h, fill: @config.dim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":dim:right"), shape: rect, anchor: "top-left", position: { x: (+ @r.x @r.w), y: @r.y, z: @config.z }, width: (- @config.width (+ @r.x @r.w)), height: @r.h, fill: @config.dim, hit: false }] @none)
+                      (if @ok [{ type: draw-shape, id: (str/concat @config.id ":ring"), shape: rect, anchor: "top-left", position: { x: (- @r.x @config.ringGap), y: (- @r.y @config.ringGap), z: (+ @config.z 1) }, width: (+ @r.w (* 2 @config.ringGap)), height: (+ @r.h (* 2 @config.ringGap)), fill: "transparent", corners: @rk.corners, stroke: @rk.stroke, strokeWidth: @rk.strokeWidth, hit: false }, { type: draw-shape, id: (str/concat @config.id ":bubble"), shape: rect, anchor: "top-left", position: { x: @bx, y: @by, z: (+ @config.z 2) }, width: @config.bubbleW, height: @config.bubbleH, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: true }] @none)))
+                })))))
+    }
+
+    emits {
+      COACH_PAINT -> internal { n : number! }
+        @description "Repaint from the open mark, the placed rects and the looks."
+        @tier "internal"
+      RASM_PAINT -> external { id : string!, z : number!, nodes : [node]!, texts : [RasmText]! }
+        @description "The mark as drawables for the surface to collect; empty when no mark is open."
+        @tier "primary"
+      RASM_BOARD_CELL_POINT -> external { id : string!, tag : string!, cx : number!, cy : number! }
+        @description "Ask the board for the point of the cell a mark highlights."
+        @tier "domain"
+      COACH_SKIP -> external { id : string! }
+        @description "The member pressed the bubble: dismiss the open mark."
+        @tier "domain"
+    }
+
+    listens {
+      CoachStore.COACH_OPEN -> COACH_OPEN
+      CoachStore.COACH_CLOSE -> COACH_CLOSE
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Store the placed rects; the target's rect is read from them."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press released on the bubble dismisses the mark."
+      RASM_BOARD_CELL_POINTED { id : string!  tag : string!  x : number!  y : number! }
+        @description "The board's answer: the point of the highlighted cell."
+      COACH_OPEN { id : string!, target : string!, board : string!, cx : number!, cy : number!, text : MessageKey! }
+        @description "CoachStore opened a mark: show it."
+      COACH_CLOSE { id : string! }
+        @description "CoachStore closed a mark, or all of them when the id is empty."
+    }
+
+    config {
+      id : string = "coach"
+        @label "Id"
+        @description "The paint id; the bubble is `<id>:bubble`."
+        @tier "domain"
+      z : number = 50
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "coach/default/body"
+        @label "Look"
+        @description "The theme look key of the bubble."
+        @tier "presentation"
+      ringLook : string = "coach/default/ring"
+        @label "Ring look"
+        @description "The theme look key whose stroke and corners paint the ring."
+        @tier "presentation"
+      dim : string = "rgba(0,0,0,0.55)"
+        @label "Dim"
+        @description "The fill around the target of a node mark; empty paints no dim."
+        @tier "presentation"
+      width : number = 800
+        @label "Width"
+        @description "The surface width the dim and the bubble fit in."
+        @tier "presentation"
+      height : number = 600
+        @label "Height"
+        @description "The surface height the dim and the bubble fit in."
+        @tier "presentation"
+      bubbleW : number = 240
+        @label "Bubble width"
+        @description "The bubble width."
+        @tier "presentation"
+      bubbleH : number = 64
+        @label "Bubble height"
+        @description "The bubble height."
+        @tier "presentation"
+      ringGap : number = 4
+        @label "Ring gap"
+        @description "How far the ring sits outside the target."
+        @tier "presentation"
+      cellSize : number = 1
+        @label "Cell size"
+        @description "The side of the ring around a board cell, in the board's units."
+        @tier "presentation"
+      empty : MessageKey = "coach.empty"
+        @label "Empty line"
+        @description "The catalog key painted when a mark has no text."
+        @tier "presentation"
+    }
+  }
+
+  page boot as CoachStart -> CoachStore, CoachMark
+}

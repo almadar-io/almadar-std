@@ -1,0 +1,113 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageFeedRasm",
+  "note": "arm coverage: INIT, failure and retry guards",
+  "cases": [
+    {
+      "id": "init-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET",
+              "RASM_CHAT_LOADING"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-failure-of-another-conversation-is-ignored",
+      "entity": {
+        "id": "x",
+        "rasmFeedChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FEED_FAILED",
+          "payload": {
+            "channel": "c2",
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-retry-with-no-conversation-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmFeedChannel": ""
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FEED_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "REFRESH",
+              "RASM_CHAT_LOADING"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

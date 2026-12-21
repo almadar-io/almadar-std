@@ -1,0 +1,438 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MembersPanelRasm",
+  "note": "arm coverage: INIT, hide, and every open-gated guard passes and fails",
+  "cases": [
+    {
+      "id": "init-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_VISIBLE",
+              "MEMBERS_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "hide-closes-the-open-panel",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rasmMembersOpen": false
+            },
+            "emits": [
+              {
+                "event": "RASM_VISIBLE",
+                "payload": {
+                  "owner": "membersPanel",
+                  "shown": [],
+                  "hidden": [
+                    "membersPanel"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "an-open-panel-shows-a-failed-read-with-retry",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MEMBERS_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_STATE_SET",
+                "payload": {
+                  "id": "membersState",
+                  "kind": "error",
+                  "title": "",
+                  "body": "offline",
+                  "actionLabelKey": "std-chat-workspace:tryAgain"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-closed-panel-ignores-a-failed-read",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MEMBERS_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "retry-on-an-open-panel-reads-the-members-again",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": true,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MEMBERS_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "MEMBERS_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-retry-on-a-closed-panel-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": false,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MEMBERS_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "MEMBERS_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "refresh-of-the-open-conversation-reads-the-members-again",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": true,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "MEMBERS_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-refresh-of-another-conversation-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": true,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "MEMBERS_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-refresh-of-a-closed-panel-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": false,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "MEMBERS_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-an-unrelated-row-action-removes-no-one",
+      "entity": {
+        "id": "x",
+        "rasmMembersChannel": "c1",
+        "rasmMemberRows": [
+          {
+            "id": "c1:u1",
+            "member": "u1"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MEMBER_ROW_ACTION",
+          "payload": {
+            "index": 0,
+            "id": "c1:u1",
+            "action": "mute"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "MEMBER_REMOVE_PRESSED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-add-people-with-the-panel-closed-opens-no-picker",
+      "entity": {
+        "id": "x",
+        "rasmMembersOpen": false,
+        "rasmMembersChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ADD_PEOPLE_TAPPED",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "ADD_PEOPLE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

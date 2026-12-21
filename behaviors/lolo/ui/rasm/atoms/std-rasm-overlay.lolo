@@ -44,7 +44,7 @@ orbital RasmOverlayOrbital {
         (emit OVERLAY_LAYOUT { n: @entity.layouts })
         (emit RASM_VISIBLE { owner: @config.id, shown: @config.contents, hidden: [] })
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_TRAP { owner: @config.id, order: @config.trap }))
-      INIT -> closed when (not @config.open)
+      INIT -> closed
         (set @entity.viewW (if @entity.sized @entity.viewW @config.surfaceWidth))
         (set @entity.viewH (if @entity.sized @entity.viewH @config.surfaceHeight))
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: @config.contents })
@@ -59,6 +59,11 @@ orbital RasmOverlayOrbital {
         (set @entity.sized true)
         (set @entity.viewW ?width)
         (set @entity.viewH ?height)
+      RASM_OVERLAY_CLOSE -> closed
+      RASM_POINTER -> closed
+      RASM_KEYPRESS -> closed
+      RASM_EXTENT -> closed
+      RASM_PLACE -> closed
       RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
         (set @entity.measuredH 0)
         (set @entity.fresh true)
@@ -86,7 +91,7 @@ orbital RasmOverlayOrbital {
         (emit OVERLAY_LAYOUT { n: @entity.layouts })
         (emit RASM_VISIBLE { owner: @config.id, shown: @config.contents, hidden: [] })
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_TRAP { owner: @config.id, order: @config.trap }))
-      INIT -> closed when (not @config.open)
+      INIT -> closed
         (set @entity.viewW (if @entity.sized @entity.viewW @config.surfaceWidth))
         (set @entity.viewH (if @entity.sized @entity.viewH @config.surfaceHeight))
         (set @entity.paints (+ @entity.paints 1))
@@ -108,7 +113,7 @@ orbital RasmOverlayOrbital {
         (set @entity.measuredH ?h)
         (set @entity.layouts (+ @entity.layouts 1))
         (emit OVERLAY_LAYOUT { n: @entity.layouts })
-      RASM_EXTENT -> open when (not (and (!= @config.measureId "") (= ?id @config.measureId) (!= ?h @entity.measuredH)))
+      RASM_EXTENT -> open
       RASM_RESIZE -> open
         (set @entity.sized true)
         (set @entity.viewW ?width)
@@ -121,7 +126,7 @@ orbital RasmOverlayOrbital {
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: @config.contents })
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
         (set @entity.hasPanel false)
-      RASM_OVERLAY_CLOSE -> open when (!= ?id @config.id)
+      RASM_OVERLAY_CLOSE -> open
       RASM_POINTER -> closed when (and (and (= ?id (str/concat @config.id ":scrim")) (= ?kind "up")) @config.dismissOnScrim)
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_PAINT { origin: "", n: @entity.paints, id: @config.id, z: @config.z, nodes: [] })
@@ -146,7 +151,7 @@ orbital RasmOverlayOrbital {
         (set @entity.hasPanel true)
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PLACED { n: @entity.paints })
-      OVERLAY_LAYOUT -> open when (= @config.placement "anchor")
+      OVERLAY_LAYOUT -> open
         (emit RASM_ANCHOR { id: (str/concat @config.id ":panel"), anchor: @config.anchor, side: (if (= (if @entity.announced @entity.dir @config.direction) "rtl") (if (= @config.side "start") "end" (if (= @config.side "end") "start" @config.side)) @config.side), width: (math/min @config.width @entity.viewW), height: (math/min @config.height @entity.viewH) })
       OVERLAY_PLACED -> open when @entity.hasPanel
         (emit RASM_PLACE { n: ?n, placed: [{ id: @config.content, origin: "", rect: (let ((r @entity.panel) (pad @config.padding)) { x: (+ @r.x @pad), y: (+ @r.y @pad), w: (math/max 0 (- @r.w (* 2 @pad))), h: (math/max 0 (- @r.h (* 2 @pad))) }) }] })

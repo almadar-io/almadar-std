@@ -1,6 +1,6 @@
 app std-rasm-draw-emitter [
   version: "0.1.0",
-  description: "std-rasm-draw-emitter — a particle emitter painted at its placed rect on the orbital canvas: it emits the `template` drawables at `rate` per second and `burst` at once, each living `lifetime` ms, with `speed`, `spread` and `gravity`. Covers the draw-emitter pattern (template, rate, burst, lifetime, spread, speed, gravity, seed, startMs); `over` (opacity, scale, rotate, colour), blend and spawn area pass through when set; a pool of emitters lets overlapping RASM_PARTICLES_BURST runs coexist; the interaction fields are not realised."
+  description: "std-rasm-draw-emitter — a particle emitter painted at its placed rect on the orbital canvas: it emits the `template` drawables at `rate` per second and `burst` at once, each living `lifetime` seconds, with `speed`, `spread` and `gravity`. Covers the draw-emitter pattern (template, rate, burst, lifetime, spread, speed, gravity, seed, startMs); `over` (opacity, scale, rotate, colour), blend and spawn area pass through when set; a pool of emitters lets overlapping RASM_PARTICLES_BURST runs coexist; the interaction fields are not realised."
 ]
 
 type RasmAreaDisc = { radius : number! }
@@ -60,7 +60,7 @@ orbital RasmDrawEmitterOrbital {
             id: @config.id,
             z: @config.z,
             texts: (let ((out : [RasmText] [])) @out),
-            nodes: (array/map (if (> (array/len @entity.starts) 0) (array/filter (array/range (array/len @entity.starts)) (fn i (> (array/nth @entity.starts @i) 0))) [0]) (fn i (object/merge { type: draw-emitter, id: (if (= @i 0) @config.id (str/concat @config.id "#" @i)), position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, template: @config.template, rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: (if (> (array/len @entity.starts) 0) (array/nth @entity.starts @i) @config.startMs) } (let ((over (object/merge (if (> (array/len @config.fade) 0) { opacity: @config.fade } {}) (if (> (array/len @config.shrink) 0) { scale: @config.shrink } {}) (if (> (array/len @config.spin) 0) { rotate: @config.spin } {}) (if (> (array/len @config.overColor) 0) { color: @config.overColor } {}) (if (!= @config.overEase null) { ease: @config.overEase } {})))) (if (> (array/len (object/keys @over)) 0) { over: @over } {})) (if (!= @config.blend "") { blend: @config.blend } {}) (if (!= @config.area null) { area: @config.area } {}) (if (!= @config.ease "linear") { ease: @config.ease } {}) (if (> (array/len @config.sizeJitter) 0) { sizeJitter: @config.sizeJitter } {}))))
+            nodes: (array/map (if (> (array/len @entity.starts) 0) (array/filter (array/range (array/len @entity.starts)) (fn i (> (array/nth @entity.starts @i) 0))) [0]) (fn i (object/merge { type: draw-emitter, id: (if (= @i 0) @config.id (str/concat @config.id "#" @i)), position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, template: @config.template, rate: @config.rate, burst: @config.burst, lifetime: @config.lifetime, spread: @config.spread, speed: @config.speed, gravity: @config.gravity, seed: @config.seed, startMs: (if (> (array/len @entity.starts) 0) (array/nth @entity.starts @i) @config.startMs) } { over: (object/merge (if (> (array/len @config.fade) 0) { opacity: @config.fade } {}) (if (> (array/len @config.shrink) 0) { scale: @config.shrink } {}) (if (> (array/len @config.spin) 0) { rotate: @config.spin } {}) (if (> (array/len @config.overColor) 0) { color: @config.overColor } {}) (if (!= @config.overEase null) { ease: @config.overEase } {})) } (if (!= @config.blend "") { blend: @config.blend } {}) (if (!= @config.area null) { area: @config.area } {}) (if (!= @config.ease "linear") { ease: @config.ease } {}) (if (> (array/len @config.sizeJitter) 0) { sizeJitter: @config.sizeJitter } {}) (if @config.align { align: true } {}) (if (> @config.stretch 0) { stretch: @config.stretch } {}))))
           }))
     }
 
@@ -112,9 +112,9 @@ orbital RasmDrawEmitterOrbital {
         @label "Burst"
         @description "Particles emitted at once at startMs."
         @tier "presentation"
-      lifetime : number = 1000
+      lifetime : number = 1
         @label "Lifetime"
-        @description "How long a particle lives in ms."
+        @description "Seconds a particle lives."
         @tier "presentation"
       spread : [number] = [0, 6.283185307179586]
         @label "Spread"
@@ -163,6 +163,14 @@ orbital RasmDrawEmitterOrbital {
       sizeJitter : [number] = []
         @label "Size jitter"
         @description "[min, max] per-particle multiplier on the template size, seeded; empty keeps every particle the same size."
+        @tier "presentation"
+      align : boolean = false
+        @label "Align"
+        @description "Turn each particle to its current travel direction, gravity included; a template then points along +x."
+        @tier "presentation"
+      stretch : number = 0
+        @label "Stretch"
+        @description "Lengthen the template along its x by 1 + stretch * speed (px per second), capped at 8x; 0 leaves it."
         @tier "presentation"
       overEase : RasmOverEase? = null
         @label "Over ease"

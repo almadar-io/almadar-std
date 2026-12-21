@@ -1,0 +1,335 @@
+{
+ "atom": "codec/atoms/std-caption-track.lolo",
+ "trait": "CaptionTrack",
+ "cases": [
+  {
+   "id": "srt parse: two cues, multi-line text joined with a space",
+   "steps": [
+    {
+     "event": "CAPTIONS_PARSE",
+     "payload": {
+      "format": "srt",
+      "text": "1\n00:00:01,000 --> 00:00:03,500\nHello there\nsecond line\n\n2\n00:00:04,000 --> 00:00:05,000\nBye\n"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_CUES",
+        "payload": {
+         "cues": [
+          {
+           "id": "1",
+           "start": 1000,
+           "end": 3500,
+           "text": "Hello there second line"
+          },
+          {
+           "id": "2",
+           "start": 4000,
+           "end": 5000,
+           "text": "Bye"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "vtt parse: header, cue id, settings, hours, unnumbered cue",
+   "steps": [
+    {
+     "event": "CAPTIONS_PARSE",
+     "payload": {
+      "format": "vtt",
+      "text": "WEBVTT\n\nintro\n00:00:00.500 --> 00:00:02.000 align:start\nWelcome\n\n00:01:02.250 --> 01:00:00.000\nLater on\n"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_CUES",
+        "payload": {
+         "cues": [
+          {
+           "id": "intro",
+           "start": 500,
+           "end": 2000,
+           "text": "Welcome"
+          },
+          {
+           "id": "2",
+           "start": 62250,
+           "end": 3600000,
+           "text": "Later on"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "malformed time line fails with its line",
+   "steps": [
+    {
+     "event": "CAPTIONS_PARSE",
+     "payload": {
+      "format": "srt",
+      "text": "1\n00:00:01,000 --> 00:00:0x,000\nHello\n"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_FAILED",
+        "payload": {
+         "line": 2,
+         "message": "captions: bad time line"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the same text with the time line fixed parses",
+   "steps": [
+    {
+     "event": "CAPTIONS_PARSE",
+     "payload": {
+      "format": "srt",
+      "text": "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_CUES",
+        "payload": {
+         "cues": [
+          {
+           "id": "1",
+           "start": 1000,
+           "end": 2000,
+           "text": "Hello"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "end before start fails with its line",
+   "steps": [
+    {
+     "event": "CAPTIONS_PARSE",
+     "payload": {
+      "format": "srt",
+      "text": "1\n00:00:05,000 --> 00:00:02,000\nHi\n"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_FAILED",
+        "payload": {
+         "line": 2,
+         "message": "captions: end before start"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "build wraps a long cue into two lines",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 0,
+        "end": 4000,
+        "text": "The quick brown fox jumps over the lazy dog today"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:00,000 --> 00:00:04,000\nThe quick brown fox jumps over the lazy\ndog today\n",
+         "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nThe quick brown fox jumps over the lazy\ndog today\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "build splits an over-long cue into two sharing its time by characters",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 0,
+        "end": 6000,
+        "text": "alpha beta gamma"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:00,000 --> 00:00:04,000\nalpha beta\n\n2\n00:00:04,000 --> 00:00:06,000\ngamma\n",
+         "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nalpha beta\n\n00:00:04.000 --> 00:00:06.000\ngamma\n"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "maxChars": 10,
+    "maxLines": 1
+   }
+  },
+  {
+   "id": "build clamps a short cue to minMs",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 0,
+        "end": 500,
+        "text": "Hi"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:00,000 --> 00:00:01,000\nHi\n",
+         "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHi\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "build holds a short cue only up to the next cue",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 0,
+        "end": 200,
+        "text": "One"
+       },
+       {
+        "id": "2",
+        "start": 500,
+        "end": 3000,
+        "text": "Two"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:00,000 --> 00:00:00,500\nOne\n\n2\n00:00:00,500 --> 00:00:03,000\nTwo\n",
+         "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nOne\n\n00:00:00.500 --> 00:00:03.000\nTwo\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "build cuts a long cue to maxMs",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 0,
+        "end": 10000,
+        "text": "Long"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:00,000 --> 00:00:07,000\nLong\n",
+         "vtt": "WEBVTT\n\n00:00:00.000 --> 00:00:07.000\nLong\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a cue within limits is unchanged",
+   "steps": [
+    {
+     "event": "CAPTIONS_BUILD",
+     "payload": {
+      "cues": [
+       {
+        "id": "1",
+        "start": 1000,
+        "end": 3000,
+        "text": "Fine as is"
+       }
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CAPTIONS_BUILT",
+        "payload": {
+         "srt": "1\n00:00:01,000 --> 00:00:03,000\nFine as is\n",
+         "vtt": "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFine as is\n"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

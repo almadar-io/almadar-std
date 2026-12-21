@@ -1,0 +1,1198 @@
+{
+  "atom": "../ui/game/rules/atoms/std-pathfind.lolo",
+  "trait": "Pathfind",
+  "orbital": "PathfindOrbital",
+  "cases": [
+    {
+      "id": "find-takes-the-cheapest-path-and-reports-the-prefix-within-budget",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 2
+            },
+            "tag": "t1",
+            "budget": 3
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "t1",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "cost": 5,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    }
+                  ],
+                  "stepCosts": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-find-without-a-budget-reports-the-whole-path-as-reachable",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 2
+            },
+            "tag": "t2"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "t2",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "cost": 5,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "stepCosts": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-costly-kind-makes-the-search-detour",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 9
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 2
+            },
+            "to": {
+              "x": 3,
+              "y": 2
+            },
+            "tag": "t3"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "t3",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 2
+                    },
+                    {
+                      "x": 0,
+                      "y": 1
+                    },
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "cost": 7,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 2
+                    },
+                    {
+                      "x": 0,
+                      "y": 1
+                    },
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "stepCosts": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-kind-without-a-cost-is-impassable",
+      "config": {
+        "costs": {
+          "g": 1
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 2
+            },
+            "to": {
+              "x": 3,
+              "y": 2
+            },
+            "tag": "t4"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "t4",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 2
+                    },
+                    {
+                      "x": 0,
+                      "y": 1
+                    },
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "cost": 7,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 2
+                    },
+                    {
+                      "x": 0,
+                      "y": 1
+                    },
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 0
+                    },
+                    {
+                      "x": 3,
+                      "y": 1
+                    },
+                    {
+                      "x": 3,
+                      "y": 2
+                    }
+                  ],
+                  "stepCosts": [
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-goal-on-an-impassable-cell-has-no-path",
+      "config": {
+        "costs": {
+          "g": 1
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 2,
+              "y": 2
+            },
+            "tag": "t5"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_NONE",
+                "payload": {
+                  "tag": "t5"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-start-off-the-grid-has-no-path",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 9,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 2
+            },
+            "tag": "t6"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_NONE",
+                "payload": {
+                  "tag": "t6"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-goal-off-the-grid-has-no-path",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 3,
+              "y": 7
+            },
+            "tag": "t7"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_NONE",
+                "payload": {
+                  "tag": "t7"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reach-lists-the-cells-within-the-budget-with-their-cost",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_REACH",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "budget": 2,
+            "tag": "r1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_REACHABLE",
+                "payload": {
+                  "tag": "r1",
+                  "cells": [
+                    {
+                      "x": 0,
+                      "y": 0,
+                      "cost": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0,
+                      "cost": 1
+                    },
+                    {
+                      "x": 2,
+                      "y": 0,
+                      "cost": 2
+                    },
+                    {
+                      "x": 0,
+                      "y": 1,
+                      "cost": 1
+                    },
+                    {
+                      "x": 0,
+                      "y": 2,
+                      "cost": 2
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-reach-with-a-zero-budget-lists-only-the-start",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_REACH",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "budget": 0,
+            "tag": "r2"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_REACHABLE",
+                "payload": {
+                  "tag": "r2",
+                  "cells": [
+                    {
+                      "x": 0,
+                      "y": 0,
+                      "cost": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reach-from-off-the-grid-lists-nothing",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 4,
+            "height": 3,
+            "cells": [
+              "g",
+              "g",
+              "g",
+              "g",
+              "g",
+              "w",
+              "g",
+              "g",
+              "g",
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 4,
+              "height": 3
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_REACH",
+          "payload": {
+            "from": {
+              "x": 9,
+              "y": 9
+            },
+            "budget": 2,
+            "tag": "r3"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_REACHABLE",
+                "payload": {
+                  "tag": "r3",
+                  "cells": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-keeps-the-empty-grid",
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "state": "active"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stored-query-on-a-loaded-grid-solves-directly",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "entity": {
+        "id": "p",
+        "width": 2,
+        "height": 1,
+        "cells": [
+          "g",
+          "g"
+        ],
+        "mode": "find",
+        "fromX": 0,
+        "fromY": 0,
+        "toX": 1,
+        "toY": 0,
+        "budget": 1000000000,
+        "tag": "d1"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_RUN",
+          "payload": {
+            "go": true
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "d1",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    }
+                  ],
+                  "cost": 1,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    }
+                  ],
+                  "stepCosts": [
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "step-costs-list-each-entry-cost-along-the-path",
+      "config": {
+        "costs": {
+          "g": 1,
+          "m": 3
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PATH_GRID",
+          "payload": {
+            "width": 3,
+            "height": 1,
+            "cells": [
+              "g",
+              "m",
+              "g"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "width": 3,
+              "height": 1
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "PATH_FIND",
+          "payload": {
+            "from": {
+              "x": 0,
+              "y": 0
+            },
+            "to": {
+              "x": 2,
+              "y": 0
+            },
+            "tag": "t9"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PATH_RUN",
+                "payload": {
+                  "go": true
+                }
+              },
+              {
+                "event": "PATH_FOUND",
+                "payload": {
+                  "tag": "t9",
+                  "path": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    }
+                  ],
+                  "cost": 4,
+                  "reachable": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 0
+                    },
+                    {
+                      "x": 2,
+                      "y": 0
+                    }
+                  ],
+                  "stepCosts": [
+                    3,
+                    1
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

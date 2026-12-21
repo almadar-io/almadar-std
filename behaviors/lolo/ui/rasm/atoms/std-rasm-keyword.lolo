@@ -1,0 +1,159 @@
+app std-rasm-keyword [
+  version: "0.1.0",
+  description: "std-rasm-keyword — kinetic typography for one key term. KEYWORD_SHOW { text, sub, place } (place center, top or lower, default center) reveals the text word by word with a rise (the canvas reveal counts glyphs, so the per-glyph time is the stagger divided by the average word length), then draws an underline left to right after the last word lands; `sub` is a smaller line that fades in with the underline. A new KEYWORD_SHOW while one is shown replaces it. KEYWORD_HIDE fades it out. Timing: RASM_TREND motion durations `enter` (underline and sub), `stagger` (between words) and `exit`, falling back to the knobs inMs, staggerMs and outMs. Looks: `keyword/text/idle` (font, textColor), `keyword/sub/idle`, `keyword/underline/idle` (fill, strokeWidth is its thickness). A look the theme does not announce paints nothing for that part. Nothing paints before the surface size (RASM_RESIZE) is known."
+]
+
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, textColor : string, font : string }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], durations : Map string number }
+type RasmKeywordShown = { text : string!, sub : string!, place : string!, startMs : number!, hiddenMs : number!, hidden : boolean! }
+
+orbital RasmKeywordOrbital {
+  entity RasmKeywordRun [runtime] {
+    id : string!
+    shown : RasmKeywordShown? @description "The keyword on screen (or fading out), null before the first show." = null
+    looks : Map string RasmLook @description "The announced look table." = {}
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    width : number @description "The stage width from RASM_RESIZE, 0 before it." = 0
+    height : number @description "The stage height from RASM_RESIZE, 0 before it." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmKeyword -> RasmKeywordRun [client] {
+    initial: hidden
+
+    state hidden {
+      INIT -> hidden
+      RASM_THEME -> hidden
+        (set @entity.looks ?looks)
+      RASM_RESIZE -> hidden
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+      RASM_TREND -> hidden
+        (set @entity.motion ?motion)
+      KEYWORD_SHOW -> shown
+        (set @entity.shown { text: ?text, sub: (default ?sub ""), place: (default ?place "center"), startMs: (time/epoch-ms @now), hiddenMs: 0, hidden: false })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit KEYWORD_PAINT { n: @entity.paints })
+      KEYWORD_HIDE -> hidden
+      KEYWORD_PAINT -> hidden when (and (> @entity.width 0) (> @entity.height 0))
+        (emit KEYWORD_DRAW { n: ?n })
+      KEYWORD_PAINT -> hidden
+      KEYWORD_DRAW -> hidden when (!= @entity.shown null)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, origin: "", nodes: (let ((d (if (= @entity.motion null) {} (default @entity.motion.durations {}))) (s @entity.shown) (tx (object/get @entity.looks "keyword/text/idle" null)) (sb (object/get @entity.looks "keyword/sub/idle" null)) (ul (object/get @entity.looks "keyword/underline/idle" null)))
+          (let ((stag (object/get @d "stagger" @config.staggerMs)) (inMs (object/get @d "enter" @config.inMs)) (outMs (object/get @d "exit" @config.outMs)) (words (str/split @s.text " ")) (cx (/ @entity.width 2)) (cy (* @entity.height (if (= @s.place "top") 0.2 (if (= @s.place "lower") 0.78 0.5)))))
+            (let ((n (math/max 1 (array/len @words))) (fade (if @s.hidden { durationMs: @outMs, startMs: @s.hiddenMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null)))
+              (let ((landMs (* @n @stag)) (glyphs (math/max 1 (str/len @s.text))))
+                (let ((late (if @s.hidden @fade { durationMs: @inMs, startMs: (+ @s.startMs @landMs), loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] })) (sweep (if @s.hidden @fade { durationMs: @inMs, startMs: (+ @s.startMs @landMs), loop: false, keyframes: [{ at: 0, opacity: 1, scale: 0 }, { at: 1, opacity: 1, scale: 1 }] })))
+                  (array/concat
+                    (if (= @tx null) [] [{ type: draw-text, id: (str/concat @config.id ":text"), text: @s.text, x: @cx, y: @cy, z: @config.z, align: "center", baseline: "middle", color: @tx.textColor, font: @tx.font, reveal: { startMs: @s.startMs, perGlyphMs: (/ (* @n @stag) @glyphs), durationMs: (* @n @stag), offsetY: 16 }, animation: @fade }])
+                    (if (= @ul null) [] [{ type: draw-group, id: (str/concat @config.id ":underline"), position: { x: (- @cx (/ (* @entity.width @config.underlineWidth) 2)), y: (+ @cy @config.underlineGap) }, animation: @sweep, items: [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":underline-bar"), position: { x: 0, y: 0 }, anchor: "top-left", width: (* @entity.width @config.underlineWidth), height: @ul.strokeWidth, fill: @ul.fill, hit: false }] }])
+                    (if (or (= @sb null) (= @s.sub "")) [] [{ type: draw-text, id: (str/concat @config.id ":sub"), text: @s.sub, x: @cx, y: (+ @cy (* 2 @config.underlineGap)), z: @config.z, align: "center", baseline: "top", color: @sb.textColor, font: @sb.font, animation: @late }]))))))) })
+      KEYWORD_DRAW -> hidden
+    }
+
+    state shown {
+      INIT -> shown
+      RASM_THEME -> shown
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit KEYWORD_PAINT { n: @entity.paints })
+      RASM_RESIZE -> shown
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit KEYWORD_PAINT { n: @entity.paints })
+      RASM_TREND -> shown
+        (set @entity.motion ?motion)
+      KEYWORD_SHOW -> shown
+        (set @entity.shown { text: ?text, sub: (default ?sub ""), place: (default ?place "center"), startMs: (time/epoch-ms @now), hiddenMs: 0, hidden: false })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit KEYWORD_PAINT { n: @entity.paints })
+      KEYWORD_HIDE -> hidden
+        (set @entity.shown (let ((s @entity.shown)) { text: @s.text, sub: @s.sub, place: @s.place, startMs: @s.startMs, hiddenMs: (time/epoch-ms @now), hidden: true }))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit KEYWORD_PAINT { n: @entity.paints })
+      KEYWORD_PAINT -> shown when (and (> @entity.width 0) (> @entity.height 0))
+        (emit KEYWORD_DRAW { n: ?n })
+      KEYWORD_PAINT -> shown
+      KEYWORD_DRAW -> shown
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, origin: "", nodes: (let ((d (if (= @entity.motion null) {} (default @entity.motion.durations {}))) (s @entity.shown) (tx (object/get @entity.looks "keyword/text/idle" null)) (sb (object/get @entity.looks "keyword/sub/idle" null)) (ul (object/get @entity.looks "keyword/underline/idle" null)))
+          (let ((stag (object/get @d "stagger" @config.staggerMs)) (inMs (object/get @d "enter" @config.inMs)) (outMs (object/get @d "exit" @config.outMs)) (words (str/split @s.text " ")) (cx (/ @entity.width 2)) (cy (* @entity.height (if (= @s.place "top") 0.2 (if (= @s.place "lower") 0.78 0.5)))))
+            (let ((n (math/max 1 (array/len @words))) (fade (if @s.hidden { durationMs: @outMs, startMs: @s.hiddenMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null)))
+              (let ((landMs (* @n @stag)) (glyphs (math/max 1 (str/len @s.text))))
+                (let ((late (if @s.hidden @fade { durationMs: @inMs, startMs: (+ @s.startMs @landMs), loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] })) (sweep (if @s.hidden @fade { durationMs: @inMs, startMs: (+ @s.startMs @landMs), loop: false, keyframes: [{ at: 0, opacity: 1, scale: 0 }, { at: 1, opacity: 1, scale: 1 }] })))
+                  (array/concat
+                    (if (= @tx null) [] [{ type: draw-text, id: (str/concat @config.id ":text"), text: @s.text, x: @cx, y: @cy, z: @config.z, align: "center", baseline: "middle", color: @tx.textColor, font: @tx.font, reveal: { startMs: @s.startMs, perGlyphMs: (/ (* @n @stag) @glyphs), durationMs: (* @n @stag), offsetY: 16 }, animation: @fade }])
+                    (if (= @ul null) [] [{ type: draw-group, id: (str/concat @config.id ":underline"), position: { x: (- @cx (/ (* @entity.width @config.underlineWidth) 2)), y: (+ @cy @config.underlineGap) }, animation: @sweep, items: [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":underline-bar"), position: { x: 0, y: 0 }, anchor: "top-left", width: (* @entity.width @config.underlineWidth), height: @ul.strokeWidth, fill: @ul.fill, hit: false }] }])
+                    (if (or (= @sb null) (= @s.sub "")) [] [{ type: draw-text, id: (str/concat @config.id ":sub"), text: @s.sub, x: @cx, y: (+ @cy (* 2 @config.underlineGap)), z: @config.z, align: "center", baseline: "top", color: @sb.textColor, font: @sb.font, animation: @late }]))))))) })
+    }
+
+    emits {
+      KEYWORD_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the keyword from the stored text, looks and stage size."
+        @tier "internal"
+      KEYWORD_DRAW -> internal {
+        n : number!
+      }
+        @description "Build and emit the keyword's nodes once the stage size is known."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        origin : string
+      }
+        @description "The keyword's text, underline and sub line at this atom's z; a hidden keyword carries its fade-out animation."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "Take the stage size and repaint."
+      RASM_TREND { name : string!  motion : RasmMotion! }
+        @description "Take the style's motion: its durations time the words, the underline and the exit."
+      KEYWORD_SHOW { text : string!  sub : string  place : "center" | "top" | "lower" }
+        @description "Reveal this term word by word; while one is shown it is replaced."
+      KEYWORD_HIDE { }
+        @description "Fade the keyword out."
+    }
+
+    config {
+      id : string = "keyword"
+        @label "Id"
+        @description "The paint id prefix of this layer."
+        @tier "domain"
+      z : number = 50
+        @label "Layer"
+        @description "The paint z."
+        @tier "presentation"
+      inMs : number = 300
+        @label "Underline time"
+        @description "Milliseconds the underline and the sub line take when the motion announces no `enter` duration."
+        @tier "presentation"
+      outMs : number = 250
+        @label "Exit time"
+        @description "Milliseconds of the fade-out when the motion announces no `exit` duration."
+        @tier "presentation"
+      staggerMs : number = 80
+        @label "Stagger"
+        @description "Milliseconds between one word and the next when the motion announces no `stagger` duration."
+        @tier "presentation"
+      underlineGap : number = 56
+        @label "Underline gap"
+        @description "Distance in px from the text's centre line to the underline; the sub line sits twice as far."
+        @tier "presentation"
+      underlineWidth : number = 0.4
+        @label "Underline width"
+        @description "The underline's length as a fraction of the stage width."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmKeywordStart -> RasmKeyword
+}

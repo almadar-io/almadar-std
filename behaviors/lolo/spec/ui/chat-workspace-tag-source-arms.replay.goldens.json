@@ -1,0 +1,185 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "TagSource",
+  "note": "arm coverage: enabled and disabled INIT, loaded rows, failed read",
+  "cases": [
+    {
+      "id": "init-reads-the-tag-rows-when-enabled",
+      "config": {
+        "enabled": true
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceTag"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-init-reads-nothing-when-disabled",
+      "config": {
+        "enabled": false
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "fetch"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "loaded-rows-become-mention-options",
+      "config": {
+        "kind": "person",
+        "badge": "Person",
+        "hrefPrefix": "/people/"
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TagRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "a",
+                "name": "Ann"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "TAGS_LOADED",
+                "payload": {
+                  "kind": "person",
+                  "rows": [
+                    {
+                      "value": "person:a",
+                      "label": "Ann",
+                      "kind": "person",
+                      "id": "a",
+                      "badge": "Person",
+                      "description": "",
+                      "href": "/people/a",
+                      "phone": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-tag-read-notifies",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TagLoadFailed",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ],
+            "neverEmits": [
+              "TAGS_LOADED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

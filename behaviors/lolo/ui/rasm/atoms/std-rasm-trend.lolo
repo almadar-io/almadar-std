@@ -3,9 +3,12 @@ app std-rasm-trend [
   description: "std-rasm-trend — the layout and motion half of a Rasm page, separate from its theme (std-rasm-theme is surface only: colours, borders, shadows, corners, type, materials). A trend is a named layout grammar (hero arrangement, columns, asymmetry, ornament, alignment, image treatment, section gap, gutter) and motion signature (entry keyframes, spring, stagger). On RASM_BOOT it announces the configured trend as RASM_TREND { name, layout, motion }, with the motion's entry keyframes and duration taken from its signature; the stack, text, image and presence atoms arrange and move by it, and the theme takes its gutter and section gap for the spacing scale. Any trend can wear any theme. The trend's own mechanisms (a horizontal strip, a marquee, a deck, …) are separate atoms the landing composes."
 ]
 
-type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number! }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
-type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey] }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmEntry = { enterMs : number!, keyframes : [RasmEntryKey]! }
 type RasmTrend = { layout : RasmLayout!, motion : RasmMotion! }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
@@ -44,7 +47,7 @@ orbital RasmTrendOrbital {
           (when (!= @tr null)
             (do
               (set @entity.active (if (= (object/get @config.trends @config.trend null) null) "default" @config.trend))
-              (emit RASM_TREND { name: @entity.active, layout: @tr.layout, motion: (let ((m : RasmMotion @tr.motion)) (let ((s (object/get @config.signatures @m.signature null))) (if (= @s null) @m { signature: @m.signature, stiffness: @m.stiffness, damping: @m.damping, stagger: @m.stagger, enterMs: @s.enterMs, keyframes: @s.keyframes }))) })))))
+              (emit RASM_TREND { name: @entity.active, layout: @tr.layout, motion: (let ((m : RasmMotion @tr.motion)) (let ((s (object/get @config.signatures @m.signature null))) (if (= @s null) @m { signature: @m.signature, stiffness: @m.stiffness, damping: @m.damping, stagger: @m.stagger, enterMs: @s.enterMs, keyframes: @s.keyframes, curves: @m.curves, durations: @m.durations, transitions: @m.transitions }))) })))))
       RASM_SYSTEM_SET -> ready when (and (!= ?layout null) (!= ?motion null))
         (let ((ol : RasmLayout ?layout)
               (om : RasmMotion ?motion))

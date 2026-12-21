@@ -1,0 +1,493 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "SearchPanel",
+  "note": "arm coverage: every state's show, query, run, result, switch, close and failure arms",
+  "cases": [
+    {
+      "id": "closed-init-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-showing-the-search-opens-an-empty-query",
+      "entity": {
+        "id": "x",
+        "searchQuery": "old"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "SEARCH_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "open",
+            "entity": {
+              "searchQuery": ""
+            },
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-search-close-stays-closed",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "SEARCH_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-hide-stays-closed",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-init-changes-nothing",
+      "entity": {
+        "id": "x",
+        "searchQuery": "q"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "open",
+            "entity": {
+              "searchQuery": "q"
+            },
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-typing-keeps-the-query",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "QUERY_CHANGED",
+          "payload": {
+            "value": "hel"
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "searchQuery": "hel"
+            },
+            "neverEmits": [
+              "SEARCH_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-control-a-blank-search-asks-for-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_RUN",
+          "payload": {
+            "value": "   "
+          },
+          "expect": {
+            "state": "open",
+            "neverEmits": [
+              "SEARCH_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-picking-a-result-hands-it-to-the-consumer",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RESULT_OPEN",
+          "payload": {
+            "id": "m1",
+            "row": {
+              "id": "m1",
+              "content": "hello",
+              "sender": "u1",
+              "channel": "c1",
+              "timestamp": "2026-01-01T00:00:00Z"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SEARCH_RESULT_PICKED",
+                "payload": {
+                  "id": "m1",
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-showing-again-changes-nothing",
+      "entity": {
+        "id": "x",
+        "searchQuery": "q"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "open",
+            "entity": {
+              "searchQuery": "q"
+            },
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-search-close-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-switching-conversation-keeps-the-search-open",
+      "entity": {
+        "id": "x",
+        "searchQuery": "q"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SWITCHED",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "searchQuery": "q"
+            },
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-hide-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-a-failed-search-notifies-and-stays-open",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "open",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

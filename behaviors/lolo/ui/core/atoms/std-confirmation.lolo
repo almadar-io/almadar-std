@@ -74,6 +74,8 @@ orbital ConfirmActionOrbital {
       ConfirmActionLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       CONFIRM -> idle
+      CANCEL -> idle
+      CLOSE -> idle
       REQUEST -> confirming
         (fetch ConfirmAction {
           limit: @config.maxRows
@@ -88,7 +90,7 @@ orbital ConfirmActionOrbital {
       ConfirmActionLoaded -> confirming when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
         (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
         (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: @entity.pendingId } })
-      ConfirmActionLoaded -> confirming when (not (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId)))))
+      ConfirmActionLoaded -> confirming
       ConfirmActionLoadFailed -> confirming
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       INIT -> idle
@@ -225,7 +227,7 @@ orbital ConfirmActionOrbital {
           gap: md
           type: stack
         })
-      CONFIRM_SCENE -> idle when (not ?scene.open)
+      CONFIRM_SCENE -> idle
         (set @entity.scene ?scene)
         (render-ui modal null)
       CONFIRM_CLICK -> idle
@@ -306,7 +308,7 @@ orbital ConfirmActionOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_FOCUS_TRAP { owner: @config.id, order: [(str/concat @config.id ":cancel"), (str/concat @config.id ":confirm")] })
         (emit CONFIRM_RASM_PAINT { n: @entity.paints })
-      CONFIRM_SCENE -> ready when (not ?scene.open)
+      CONFIRM_SCENE -> ready
         (set @entity.scene ?scene)
         (set @entity.pressed "")
         (set @entity.hover "")
@@ -368,7 +370,7 @@ orbital ConfirmActionOrbital {
         (emit CANCEL_PRESSED {})
       CONFIRM_RASM_PAINT -> ready when (not @entity.scene.open)
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
-      CONFIRM_RASM_PAINT -> ready when @entity.scene.open
+      CONFIRM_RASM_PAINT -> ready
         (let (
             (pid @config.id)
             (rtl (= @entity.dir "rtl"))

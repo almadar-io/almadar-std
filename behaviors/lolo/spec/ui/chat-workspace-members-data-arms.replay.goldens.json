@@ -1,0 +1,83 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MembersPanelData",
+  "note": "arm coverage: INIT, failed read",
+  "cases": [
+    {
+      "id": "init-reads-nothing-until-members-are-requested",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "fetch"
+            ],
+            "neverEmits": [
+              "MEMBERS_FED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-read-announces-the-failure",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MembersLoadFailed",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MEMBERS_FAILED",
+                "payload": {
+                  "error": "offline"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

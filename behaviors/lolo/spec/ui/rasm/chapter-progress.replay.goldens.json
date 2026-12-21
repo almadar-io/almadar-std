@@ -1,0 +1,788 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-chapter-progress.lolo",
+  "trait": "RasmChapterProgress",
+  "cases": [
+    {
+      "id": "chapters-set-stores-the-chapters-and-returns-to-the-first",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "index": 2,
+            "prevIndex": 1
+          },
+          "event": "PROGRESS_CHAPTERS",
+          "payload": {
+            "titles": [
+              "A",
+              "B"
+            ],
+            "startsMs": [
+              0,
+              500
+            ],
+            "totalMs": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "titles": [
+                "A",
+                "B"
+              ],
+              "startsMs": [
+                0,
+                500
+              ],
+              "totalMs": 900,
+              "index": 0,
+              "prevIndex": -1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "at-inside-a-chapter-moves-the-fill-and-keeps-the-name",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_AT",
+          "payload": {
+            "ms": 1500
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "ms": 1500,
+              "index": 1,
+              "prevIndex": 0
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "at-a-chapter-boundary-changes-the-chapter-and-starts-the-cross-fade",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_AT",
+          "payload": {
+            "ms": 2000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "ms": 2000,
+              "index": 2,
+              "prevIndex": 1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-one-ms-before-the-boundary-stays-in-the-chapter",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_AT",
+          "payload": {
+            "ms": 1999
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "index": 1,
+              "prevIndex": 0
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "at-before-every-start-rests-on-the-first-chapter",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "index": 0,
+            "prevIndex": -1
+          },
+          "event": "PROGRESS_AT",
+          "payload": {
+            "ms": 0
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "index": 0,
+              "prevIndex": -1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-brings-a-hidden-bar-back-and-repaints",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": false
+          },
+          "event": "PROGRESS_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "shown": true
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-show-on-a-shown-bar-does-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": true
+          },
+          "event": "PROGRESS_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hide-takes-a-shown-bar-away-and-repaints",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": true
+          },
+          "event": "PROGRESS_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "shown": false
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-hide-on-a-hidden-bar-does-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": false
+          },
+          "event": "PROGRESS_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-with-open-off-starts-hidden",
+      "config": {
+        "open": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": true
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "shown": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-init-with-open-on-starts-shown",
+      "config": {
+        "open": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": false
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "shown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "place-takes-the-rect-of-its-own-id",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000
+          },
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "chapter-progress",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 1920,
+                  "h": 6
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 1920,
+                "h": 6
+              }
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-place-of-another-id-is-ignored",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000
+          },
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "other",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 1920,
+                  "h": 6
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "theme-stores-the-looks-and-repaints",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000
+          },
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "t",
+            "looks": {
+              "chapterprogress/track/idle": {
+                "fill": "#222222"
+              },
+              "chapterprogress/fill/idle": {
+                "fill": "#d4a017"
+              },
+              "chapterprogress/tick/idle": {
+                "fill": "#ffffff"
+              },
+              "chapterprogress/name/idle": {
+                "textColor": "#ffffff",
+                "font": "600 28px sans-serif"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "direction-repaints",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000
+          },
+          "event": "RASM_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "dir": "rtl"
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "paint-while-hidden-paints-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": false,
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1920,
+              "h": 6
+            }
+          },
+          "event": "PROGRESS_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "chapter-progress",
+                  "z": 20,
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-paint-before-placement-paints-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": true
+          },
+          "event": "PROGRESS_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "chapter-progress",
+                  "z": 20,
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "paint-when-shown-and-placed-paints-the-bar",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "totalMs": 3000,
+            "shown": true,
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1920,
+              "h": 6
+            },
+            "looks": {
+              "chapterprogress/track/idle": {
+                "fill": "#222222"
+              },
+              "chapterprogress/fill/idle": {
+                "fill": "#d4a017"
+              },
+              "chapterprogress/tick/idle": {
+                "fill": "#ffffff"
+              },
+              "chapterprogress/name/idle": {
+                "textColor": "#ffffff",
+                "font": "600 28px sans-serif"
+              }
+            },
+            "ms": 1500,
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "chapter-progress",
+                  "z": 20
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

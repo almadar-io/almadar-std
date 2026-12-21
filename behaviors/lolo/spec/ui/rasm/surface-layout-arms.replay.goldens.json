@@ -1,0 +1,833 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-surface.lolo",
+  "trait": "RasmSurface",
+  "cases": [
+    {
+      "id": "in the ready state a resize re-places the root and a fill surface keeps the container height",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_RESIZE",
+          "payload": {
+            "width": 900,
+            "height": 300
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "viewW": 900
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control in the ready state a fill surface takes the container height as its own",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "fill": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_RESIZE",
+          "payload": {
+            "width": 900,
+            "height": 700
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "viewW": 900,
+              "viewH": 700,
+              "containerH": 700
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the ready state a root extent that differs grows a plain surface and an equal one only marks it laid out",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "contentH": 900,
+              "viewH": 900,
+              "laidOut": false
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "laidOut": true
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the ready state a fill surface follows a root extent more than a pixel away and ignores one within a pixel",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "fill": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "fillMin": 0,
+        "containerH": 520
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 800
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fillMin": 800,
+              "viewH": 800
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 800.5
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fillMin": 800,
+              "laidOut": true
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "other",
+            "w": 720,
+            "h": 2000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fillMin": 800
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control in the ready state a plain surface ignores an extent of another stack",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "inner",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "contentH": 520,
+              "laidOut": false
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state a resize re-places the root and a fill surface keeps the container height",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_RESIZE",
+          "payload": {
+            "width": 900,
+            "height": 300
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "viewW": 900
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control in the dirty state a fill surface takes the container height as its own",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "fill": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_RESIZE",
+          "payload": {
+            "width": 900,
+            "height": 700
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "viewW": 900,
+              "viewH": 700,
+              "containerH": 700
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state a root extent that differs grows a plain surface and an equal one only marks it laid out",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "contentH": 900,
+              "viewH": 900,
+              "laidOut": false
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "laidOut": true
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state a fill surface follows a root extent more than a pixel away and ignores one within a pixel",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "fill": true
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false,
+        "fillMin": 0,
+        "containerH": 520
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 800
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "fillMin": 800,
+              "viewH": 800
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "root",
+            "w": 720,
+            "h": 800.5
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "fillMin": 800,
+              "laidOut": true
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "other",
+            "w": 720,
+            "h": 2000
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "fillMin": 800
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control in the dirty state a plain surface ignores an extent of another stack",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr",
+        "laidOut": false
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_EXTENT",
+          "payload": {
+            "id": "inner",
+            "w": 720,
+            "h": 900
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "contentH": 520,
+              "laidOut": false
+            },
+            "neverEmits": [
+              "RASM_PLACE",
+              "SURFACE_REPAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state init boots the surface and places the root",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "viewW": 720,
+              "viewH": 520,
+              "contentH": 520,
+              "repaints": 1
+            },
+            "emits": [
+              {
+                "event": "RASM_BOOT"
+              },
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state a theme stores the looks and places the root again",
+      "config": {
+        "width": 720,
+        "height": 520,
+        "rootChild": "root",
+        "rootRect": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        }
+      },
+      "entity": {
+        "id": "rasm",
+        "viewW": 720,
+        "viewH": 520,
+        "contentH": 520,
+        "root": {
+          "x": 0,
+          "y": 0,
+          "w": 720,
+          "h": 520
+        },
+        "paints": {},
+        "looks": {},
+        "hidden": [],
+        "repaints": 0,
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "t",
+            "looks": {}
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "repaints": 1
+            },
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              },
+              {
+                "event": "SURFACE_REPAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_BREAKPOINT"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

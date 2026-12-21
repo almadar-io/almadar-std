@@ -78,6 +78,8 @@ orbital UndoToastOrbital {
         (emit UNDO_TOAST_SCENE { scene: { open: true, message: ?message } })
         (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
       UNDO_TIMER_ELAPSED -> closed
+      UNDO_PRESSED -> closed
+      UNDO_DISMISSED -> closed
     }
 
     state offered {
@@ -104,7 +106,7 @@ orbital UndoToastOrbital {
         (emit UNDO_EXPIRED { token: @entity.token })
         (set @entity.open false)
         (emit UNDO_TOAST_SCENE { scene: { open: false, message: "" } })
-      UNDO_TIMER_ELAPSED -> offered when (!= ?key @entity.token)
+      UNDO_TIMER_ELAPSED -> offered
     }
 
     emits {
@@ -170,7 +172,7 @@ orbital UndoToastOrbital {
       UNDO_TOAST_SCENE -> ready when ?scene.open
         (set @entity.scene ?scene)
         (render-ui @config.slot { type: stack, direction: horizontal, justify: center, className: "fixed bottom-6 inset-x-0 z-50 px-4 pointer-events-none", children: [{ type: notification, variant: info, message: @entity.scene.message, actionLabel: @config.undoLabel, actionEvent: UNDO_TOAST_UNDO, dismissEvent: UNDO_TOAST_DISMISS, dismissible: true, duration: 0, className: "pointer-events-auto" }] })
-      UNDO_TOAST_SCENE -> ready when (not ?scene.open)
+      UNDO_TOAST_SCENE -> ready
         (set @entity.scene ?scene)
         (render-ui @config.slot null)
       UNDO_TOAST_UNDO -> ready
@@ -261,7 +263,7 @@ orbital UndoToastOrbital {
         (emit DISMISS_CLICKED {})
       UNDO_RASM_PAINT -> ready when (not @entity.scene.open)
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
-      UNDO_RASM_PAINT -> ready when @entity.scene.open
+      UNDO_RASM_PAINT -> ready
         (let (
             (pid @config.id)
             (rtl (= @entity.dir "rtl"))

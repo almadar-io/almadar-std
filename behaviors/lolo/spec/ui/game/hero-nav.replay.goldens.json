@@ -1,0 +1,987 @@
+{
+  "atom": "../ui/game/rules/atoms/std-hero-nav.lolo",
+  "trait": "HeroNav",
+  "orbital": "HeroNavOrbital",
+  "cases": [
+    {
+      "id": "init-seeds-the-roster-and-the-budget",
+      "config": {
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "moveBudget": 7,
+        "gridWidth": 2,
+        "gridHeight": 1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "movesLeft": 7
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-keeps-explicit-tiles",
+      "config": {
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "moveBudget": 7,
+        "tiles": [
+          {
+            "id": "t",
+            "x": 0,
+            "y": 0,
+            "passable": true
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 7
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "level-load-replaces-the-board",
+      "config": {},
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "LEVEL_LOAD",
+          "payload": {
+            "units": [],
+            "blocks": [],
+            "width": 4,
+            "height": 4,
+            "moves": 9
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "navW": 4,
+              "navH": 4,
+              "movesLeft": 9,
+              "navLoaded": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-spends-one-move-by-default",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "HERO_STEPPED",
+                "payload": {
+                  "unitId": "h",
+                  "x": 2,
+                  "z": 1,
+                  "movesLeft": 4
+                }
+              }
+            ],
+            "entity": {
+              "movesLeft": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-off-the-board-is-refused",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 5,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-with-no-hero-does-nothing",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-is-ignored-when-not-running",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3,
+        "running": false
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-is-ignored-when-the-budget-is-spent",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 0,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "movesLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-onto-a-wall-is-refused",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [
+          {
+            "x": 2,
+            "y": 1,
+            "w": 1,
+            "h": 1
+          }
+        ],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-onto-an-impassable-tile-is-refused",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [
+          {
+            "id": "t",
+            "x": 2,
+            "y": 1,
+            "passable": false
+          }
+        ],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-onto-another-unit-is-refused",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          },
+          {
+            "id": "o",
+            "position": {
+              "x": 2,
+              "y": 1
+            },
+            "x": 2,
+            "y": 1,
+            "z": 0,
+            "team": "neutral",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "move-places-the-unit-and-spends-a-move",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MOVE",
+          "payload": {
+            "unitId": "h",
+            "x": 0,
+            "y": 2
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "HERO_STEPPED",
+                "payload": {
+                  "unitId": "h",
+                  "x": 0,
+                  "z": 2,
+                  "movesLeft": 4
+                }
+              }
+            ],
+            "entity": {
+              "movesLeft": 4
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "move-is-ignored-without-moves",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 0,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MOVE",
+          "payload": {
+            "unitId": "h",
+            "x": 0,
+            "y": 2
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "movesLeft": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wander-keeps-a-neutral-unit-on-the-board",
+      "config": {
+        "gridWidth": 1,
+        "gridHeight": 1
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "n",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "team": "neutral",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [
+          {
+            "id": "t",
+            "x": 0,
+            "y": 0,
+            "passable": true
+          }
+        ],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "WANDER",
+          "payload": {
+            "tick": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wander-is-ignored-when-not-running",
+      "config": {
+        "running": false
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "WANDER",
+          "payload": {
+            "tick": 1
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "movesLeft": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-restores-the-roster-and-the-budget",
+      "config": {
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "moveBudget": 6
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 1,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "RESTART",
+          "payload": {
+            "id": "e"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-with-a-cost-spends-that-cost",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 5,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0,
+            "cost": 3
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "HERO_STEPPED",
+                "payload": {
+                  "unitId": "h",
+                  "x": 2,
+                  "z": 1,
+                  "movesLeft": 2
+                }
+              }
+            ],
+            "entity": {
+              "movesLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-step-costing-more-than-the-moves-left-is-refused",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 2,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0,
+            "cost": 3
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "movesLeft": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unbudgeted-step-with-a-cost-walks-without-spending",
+      "config": {
+        "gridWidth": 3,
+        "gridHeight": 3,
+        "budgeted": false
+      },
+      "entity": {
+        "id": "e",
+        "units": [
+          {
+            "id": "h",
+            "position": {
+              "x": 1,
+              "y": 1
+            },
+            "x": 1,
+            "y": 1,
+            "z": 0,
+            "team": "player",
+            "health": 1,
+            "maxHealth": 1,
+            "unitType": ""
+          }
+        ],
+        "tiles": [],
+        "movesLeft": 1,
+        "navBlocks": [],
+        "navW": 0,
+        "navH": 0,
+        "navLoaded": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HERO_STEP",
+          "payload": {
+            "dx": 1,
+            "dy": 0,
+            "cost": 3
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "HERO_STEPPED",
+                "payload": {
+                  "unitId": "h",
+                  "x": 2,
+                  "z": 1,
+                  "movesLeft": 1
+                }
+              }
+            ],
+            "entity": {
+              "movesLeft": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

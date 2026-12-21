@@ -1,0 +1,120 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeopleRail",
+  "note": "arm coverage: INIT, opened conversation clears or keeps the open person",
+  "cases": [
+    {
+      "id": "init-paints-the-title-only",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "neverEmits": [
+              "PERSON_PICKED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "opening-a-channel-clears-the-open-person",
+      "entity": {
+        "id": "x",
+        "openPerson": "p1"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "OPENED",
+          "payload": {
+            "channel": "design",
+            "isDirect": false
+          },
+          "expect": {
+            "state": "listing",
+            "entity": {
+              "openPerson": ""
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-opening-a-direct-conversation-keeps-the-open-person",
+      "entity": {
+        "id": "x",
+        "openPerson": "p1"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "OPENED",
+          "payload": {
+            "channel": "dm",
+            "isDirect": true
+          },
+          "expect": {
+            "state": "listing",
+            "entity": {
+              "openPerson": "p1"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

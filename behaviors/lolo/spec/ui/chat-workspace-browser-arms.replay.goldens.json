@@ -1,0 +1,178 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelBrowser",
+  "note": "arm coverage: closing a closed list, INIT while listing, joined channels leave the list, failed read",
+  "cases": [
+    {
+      "id": "closing-an-already-closed-list-repaints-the-collapsed-button",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "BROWSE_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "neverEmits": [
+              "BROWSE_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "init-while-listing-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "listing",
+            "neverEffects": [
+              "render-ui"
+            ],
+            "neverEmits": [
+              "BROWSE_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-joined-channel-leaves-the-open-list",
+      "entity": {
+        "id": "x",
+        "joinedIds": [],
+        "publicRows": [
+          {
+            "id": "c1",
+            "name": "alpha",
+            "description": "a"
+          },
+          {
+            "id": "c2",
+            "name": "beta",
+            "description": "b"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "JOINED",
+          "payload": {
+            "channels": [
+              "c1"
+            ]
+          },
+          "expect": {
+            "state": "listing",
+            "entity": {
+              "joinedIds": [
+                "c1"
+              ]
+            },
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-read-notifies-and-keeps-the-list-open",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "BROWSE_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

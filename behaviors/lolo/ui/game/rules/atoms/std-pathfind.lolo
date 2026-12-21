@@ -1,0 +1,139 @@
+app std-pathfind [
+  version: "1.0.0",
+  description: "Grid path search with per-cell terrain cost: Dijkstra over a loaded grid of cell kinds, a kind with no cost entry is impassable. Answers a path query with the cheapest path, its cost and the prefix within a budget, and a reach query with every cell inside a movement budget. Ties break on the lowest cell index, so answers are deterministic."
+]
+type PathPoint = { x : number!, y : number! }
+type PathReach = { x : number!, y : number!, cost : number! }
+type PathStep = { x : number!, y : number!, d : number! }
+type PathNode = { i : number!, d : number!, p : number!, s : boolean! }
+type PathNodes = [PathNode]
+type PathWalk = { cur : number!, path : [PathStep]! }
+
+orbital PathfindOrbital {
+  entity PathGrid [runtime, shared] {
+    id : string!
+    width : number = 0
+    height : number = 0
+    cells : [string] = []
+    mode : string = ""
+    fromX : number = 0
+    fromY : number = 0
+    toX : number = 0
+    toY : number = 0
+    budget : number = 1000000000
+    tag : string = ""
+  }
+
+  trait Pathfind -> @rebindable PathGrid [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+
+      PATH_GRID -> active
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.cells ?cells)
+
+      PATH_FIND -> active
+        (set @entity.mode "find")
+        (set @entity.fromX @payload.from.x)
+        (set @entity.fromY @payload.from.y)
+        (set @entity.toX @payload.to.x)
+        (set @entity.toY @payload.to.y)
+        (set @entity.budget (default @payload.budget 1000000000))
+        (set @entity.tag @payload.tag)
+        (emit PATH_RUN { go: true })
+
+      PATH_REACH -> active
+        (set @entity.mode "reach")
+        (set @entity.fromX @payload.from.x)
+        (set @entity.fromY @payload.from.y)
+        (set @entity.budget @payload.budget)
+        (set @entity.tag @payload.tag)
+        (emit PATH_RUN { go: true })
+
+      PATH_RUN -> active when (not (and (grid/in-bounds { x: @entity.fromX, y: @entity.fromY } @entity.width @entity.height) (or (= @entity.mode "reach") (grid/in-bounds { x: @entity.toX, y: @entity.toY } @entity.width @entity.height))))
+        (if (= @entity.mode "reach") (emit PATH_REACHABLE { tag: @entity.tag, cells: [] }) (emit PATH_NONE { tag: @entity.tag }))
+
+      PATH_RUN -> active
+        (let ((none : [PathNode] [])
+              (n (* @entity.width @entity.height))
+              (w @entity.width)
+              (goal (+ (* @entity.toY @entity.width) @entity.toX))
+              (init : [PathNode] (array/map (array/range 0 (* @entity.width @entity.height)) (fn i { i: @i, d: (if (= @i (+ (* @entity.fromY @entity.width) @entity.fromX)) 0 1000000000), p: -1, s: false })))
+              (nodes : [PathNode]
+                (array/reduce (array/range 0 (* @entity.width @entity.height)) @init
+                  (fn acc k
+                    (let ((cur : [PathNode] (default (as @acc "PathNodes") @none))
+                          (u : PathNode (array/reduce (default (as @acc "PathNodes") @none) { i: -1, d: 1000000000, p: -1, s: true } (fn best c (if (and (not @c.s) (< @c.d @best.d)) @c @best)))))
+                      (if (= @u.i -1) @cur
+                        (array/map @cur (fn c
+                          (if (= @c.i @u.i)
+                            (object/merge @c { s: true })
+                            (let ((cost (object/get @config.costs (default (array/nth @entity.cells @c.i) "")))
+                                  (dx (- (default (math/mod @c.i @w) 0) (default (math/mod @u.i @w) 0)))
+                                  (dy (- (math/floor (default (/ @c.i @w) 0)) (math/floor (default (/ @u.i @w) 0)))))
+                              (if (and (not @c.s) (!= @cost null) (= (+ (math/abs @dx) (math/abs @dy)) 1) (< (+ @u.d @cost) @c.d))
+                                (let ((nn : PathNode { i: @c.i, d: (+ @u.d @cost), p: @u.i, s: false })) @nn)
+                                @c)))))))))))
+          (if (= @entity.mode "reach")
+            (emit PATH_REACHABLE {
+              tag: @entity.tag,
+              cells: (array/map (array/filter @nodes (fn c (<= @c.d @entity.budget)))
+                (fn c { x: (default (math/mod @c.i @w) 0), y: (math/floor (default (/ @c.i @w) 0)), cost: @c.d })) })
+            (let ((goalNode : PathNode (default (array/nth @nodes @goal) { i: -1, d: 1000000000, p: -1, s: true })))
+              (if (>= @goalNode.d 1000000000)
+                (emit PATH_NONE { tag: @entity.tag })
+                (let ((walk : PathWalk
+                        (array/reduce (array/range 0 @n) { cur: @goal, path: [] }
+                          (fn a k
+                            (let ((wk : PathWalk (default (as @a "PathWalk") { cur: -1, path: [] })))
+                              (if (< @wk.cur 0) @wk
+                                (let ((nd : PathNode (default (array/nth @nodes @wk.cur) { i: -1, d: 1000000000, p: -1, s: true })))
+                                  { cur: @nd.p, path: (array/prepend @wk.path { x: (default (math/mod @wk.cur @w) 0), y: (math/floor (default (/ @wk.cur @w) 0)), d: @nd.d }) })))))))
+                  (emit PATH_FOUND {
+                    tag: @entity.tag,
+                    path: (array/map @walk.path (fn s { x: @s.x, y: @s.y })),
+                    cost: @goalNode.d,
+                    reachable: (array/map (array/filter @walk.path (fn s (<= @s.d @entity.budget))) (fn s { x: @s.x, y: @s.y })),
+                    stepCosts: (array/map (array/range 1 (array/len @walk.path)) (fn i (- (object/get (default (array/nth @walk.path @i) { x: 0, y: 0, d: 0 }) d) (object/get (default (array/nth @walk.path (- @i 1)) { x: 0, y: 0, d: 0 }) d)))) }))))))
+
+    }
+
+    emits {
+      PATH_FOUND -> external { tag : string!  path : [PathPoint]!  cost : number!  reachable : [PathPoint]!  stepCosts : [number]! }
+        @description "The cheapest path from the start cell to the goal cell, its total cost, the prefix of the path that fits the query budget, and the cost to enter each cell after the start."
+        @tier "primary"
+      PATH_NONE -> external { tag : string! }
+        @description "No path: a cell is off the grid or terrain walls the goal off."
+        @tier "primary"
+      PATH_REACHABLE -> external { tag : string!  cells : [PathReach]! }
+        @description "Every cell reachable within the budget, with the cost to reach it, the start cell at cost 0."
+        @tier "primary"
+      PATH_RUN -> internal { go : boolean! }
+        @description "Solve the stored query once for both query kinds."
+        @tier "internal"
+    }
+
+    listens {
+      PATH_GRID { width : number!  height : number!  cells : [string]! }
+        @description "Load the grid: its size and one cell kind per cell, row-major."
+      PATH_FIND { from : PathPoint!  to : PathPoint!  budget : number?  tag : string! }
+        @description "Find the cheapest path between two cells; an optional budget bounds the reachable prefix."
+      PATH_REACH { from : PathPoint!  budget : number!  tag : string! }
+        @description "List the cells reachable from a cell within a movement budget."
+      PATH_RUN { go : boolean! }
+        @description "Solve the stored query."
+    }
+
+    config {
+      costs : Map string number = {}
+        @label "Terrain Costs"
+        @description "Cost to enter a cell, by cell kind. A kind with no entry is impassable."
+        @tier "domain"
+    }
+  }
+
+  page boot as PathfindOrbitalStart -> Pathfind
+}

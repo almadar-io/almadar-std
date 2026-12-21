@@ -1,0 +1,136 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "WorkspaceShell",
+  "note": "arm coverage: INIT in both states, switching conversations while one is open",
+  "cases": [
+    {
+      "id": "init-in-the-list-repaints-the-empty-detail",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ],
+            "neverEmits": [
+              "CONVERSATION_OPENED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "init-while-open-changes-nothing",
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "open",
+            "neverEffects": [
+              "render-ui"
+            ],
+            "neverEmits": [
+              "CONVERSATION_OPENED",
+              "CONVERSATION_CLOSED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "opening-another-conversation-while-open-switches-without-repainting",
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "CONVERSATION_OPEN",
+          "payload": {
+            "channel": "ops",
+            "name": "ops",
+            "isDirect": false
+          },
+          "expect": {
+            "state": "open",
+            "entity": {
+              "activeChannel": "ops",
+              "activeName": "ops"
+            },
+            "emits": [
+              {
+                "event": "CONVERSATION_OPENED",
+                "payload": {
+                  "channel": "ops",
+                  "name": "ops",
+                  "isDirect": false
+                }
+              }
+            ],
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

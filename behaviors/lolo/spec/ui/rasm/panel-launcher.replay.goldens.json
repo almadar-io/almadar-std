@@ -591,6 +591,416 @@
      }
     }
    ]
+  },
+  {
+   "id": "INIT is taken and paints nothing",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT",
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_THEME stores the looks and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_THEME",
+     "payload": {
+      "name": "t",
+      "looks": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_DIRECTION stores the direction and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_DIRECTION",
+     "payload": {
+      "direction": "rtl"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_RESIZE stores the surface size and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_RESIZE",
+     "payload": {
+      "width": 400,
+      "height": 300
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: LAUNCHER_RASM_PLACED before the sheet has a rect places nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "hasBody": false
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PLACED",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "neverEmits": [
+       "RASM_PLACE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus on a launcher control is stored and repainted",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "focus": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "launcher:open"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus leaving the launcher clears the stored focus",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "focus": "launcher:open"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other:x"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: focus elsewhere with none stored changes nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "focus": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other:x"
+     },
+     "expect": {
+      "neverEmits": [
+       "LAUNCHER_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the pointer entering a launcher control sets the hover and repaints",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "enter",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the pointer leaving the hovered control clears the hover and repaints",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "hover": "launcher:open"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "LAUNCHER_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on the hint hands HINT_HUSHED_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "Ask me",
+     "heading": ""
+    },
+    "pressed": "launcher:hint"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "launcher:hint",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "HINT_HUSHED_PRESSED",
+        "payload": {
+         "hint": "Ask me"
+        }
+       }
+      ],
+      "neverEmits": [
+       "OPEN_PRESSED",
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "closed with no button paints an empty frame",
+   "config": {
+    "button": false
+   },
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "launcher",
+         "z": 101,
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "open with the sheet rect paints the heading and the close button",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "hasBody": true,
+    "body": {
+     "x": 0,
+     "y": 0,
+     "w": 300,
+     "h": 400
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ],
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

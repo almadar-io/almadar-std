@@ -4,16 +4,133 @@
  "cases": [
   {
    "id": "an undo press is handed to the model as UNDO_CLICKED",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
-    { "from": "ready", "event": "UNDO_TOAST_UNDO", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "UNDO_CLICKED", "payload": {} }] } }
+    {
+     "from": "ready",
+     "event": "UNDO_TOAST_UNDO",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "UNDO_CLICKED",
+        "payload": {}
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a dismiss is handed over as DISMISS_CLICKED, not UNDO_CLICKED",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
-    { "from": "ready", "event": "UNDO_TOAST_DISMISS", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "DISMISS_CLICKED", "payload": {} }] } }
+    {
+     "from": "ready",
+     "event": "UNDO_TOAST_DISMISS",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "DISMISS_CLICKED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-clears-the-slot",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready"
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-open-scene-draws-the-toast-with-its-message",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "UNDO_TOAST_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "message": "Archived"
+      }
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "rendered": [
+       {
+        "slot": "floating",
+        "props": {
+         "children.0.message": "Archived"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene draws nothing",
+   "entity": {
+    "id": "v",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "UNDO_TOAST_SCENE",
+     "payload": {
+      "scene": {
+       "open": false,
+       "message": ""
+      }
+     },
+     "options": {
+      "render": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_CLICKED",
+       "DISMISS_CLICKED"
+      ]
+     }
+    }
    ]
   }
  ]

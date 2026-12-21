@@ -8,7 +8,8 @@ type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmPoint = { x : number!, y : number! }
 type RasmFrame = { url : string!, ms : number }
-type RasmFrameKey = { at : number!, opacity : number, offsetX : number, rotate : number, scale : number }
+type RasmFrameKey = { at : number!, opacity : number, offsetX : number, offsetY : number, rotate : number, scale : number }
+type RasmCamera = { zoom : number!, panX : number!, panY : number!, fromZoom : number!, fromPanX : number!, fromPanY : number!, ms : number!, sinceMs : number! }
 type RasmFrameClock = { clock : string, from : number, to : number, durationMs : number, loop : boolean, startMs : number, keyframes : [RasmFrameKey]! }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
 
@@ -25,6 +26,7 @@ orbital RasmFramesOrbital {
     paused : boolean @description "True while the visitor's pause control is checked." = false
     list : [RasmFrame] @description "The frames playing: the frames knob until RASM_FRAMES_PLAY replaces them." = []
     done : boolean @description "True once a once sequence has reached its last frame and said so." = false
+    cam : RasmCamera? @description "The camera RASM_FRAMES_CAMERA set: the zoom and pan it moves to over its ms from the one before, null until one is set and again after RASM_FRAMES_PLAY." = null
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -36,16 +38,30 @@ orbital RasmFramesOrbital {
         (set @entity.list @config.frames)
       RASM_FRAMES_PLAY -> ready when (and (= ?id @config.id) (= (array/len ?frames) 0))
         (set @entity.list [])
+        (set @entity.cam null)
         (set @entity.done true)
         (set @entity.paints (+ @entity.paints 1))
         (emit FRAMES_PAINT { n: @entity.paints })
         (emit RASM_FRAMES_DONE { id: @config.id })
       RASM_FRAMES_PLAY -> ready when (= ?id @config.id)
         (set @entity.list ?frames)
+        (set @entity.cam null)
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.done false)
         (set @entity.paints (+ @entity.paints 1))
         (emit FRAMES_PAINT { n: @entity.paints })
+      RASM_FRAMES_GOTO -> ready when (and (= ?id @config.id) (>= ?index 0) (< ?index (array/len @entity.list)))
+        (set @entity.startMs (- (time/epoch-ms @now) (math/max 0 (- (array/reduce (array/take (array/map @entity.list (fn f (default @f.ms @config.frameMs))) ?index) 0 (fn a d (+ @a @d))) @config.fadeMs))))
+        (set @entity.done false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FRAMES_PAINT { n: @entity.paints })
+      RASM_FRAMES_GOTO -> ready
+      RASM_FRAMES_CAMERA -> ready when (= ?id @config.id)
+        (let ((was : RasmCamera (default @entity.cam { zoom: 1, panX: 0, panY: 0, fromZoom: 1, fromPanX: 0, fromPanY: 0, ms: 0, sinceMs: 0 })))
+          (set @entity.cam { zoom: ?zoom, panX: ?panX, panY: ?panY, fromZoom: @was.zoom, fromPanX: @was.panX, fromPanY: @was.panY, ms: ?ms, sinceMs: (time/epoch-ms @now) }))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FRAMES_PAINT { n: @entity.paints })
+      RASM_FRAMES_CAMERA -> ready
       RASM_FRAMES_PLAY -> ready
       FRAMES_TICK -> ready when (and (!= @entity.rect null) (not @entity.done) (>= (- (time/epoch-ms @now) @entity.startMs) (array/reduce @entity.list 0 (fn a f (+ @a (default @f.ms @config.frameMs))))))
         (set @entity.done true)
@@ -95,7 +111,7 @@ orbital RasmFramesOrbital {
       FRAMES_PAINT -> ready
         (let ((r @entity.rect) (n (array/len @entity.list)) (durs (array/map @entity.list (fn f (default @f.ms @config.frameMs)))) (total (math/max 1 (array/reduce @durs 0 (fn a d (+ @a @d))))))
           (when (and (!= @r null) (> @r.w 0) (> @r.h 0) (or (!= @config.drive "scroll") (and (> @entity.viewH 0) (or (= @config.rangeAnchor "") (!= @entity.span null)))))
-            (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, texts: (let ((none : [RasmText] []) (given : MessageKey? @config.alt)) (if (and (!= @given null) (> @n 0)) [{ id: (str/concat @config.id ":alt"), key: @given, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "transparent", font: "400 1px body" }] @none)), nodes: (let ((scrolled (= @config.drive "scroll")) (rests (and (= @config.drive "clock") (or @entity.still @entity.paused))) (cr @config.corner) (bleed (if (= @config.drive "clock") @config.drift 0)) (fade (if (= @config.drive "clock") (/ @config.fadeMs @total) 0))) (let ((sp (default @entity.span @r)) (iw (* @r.w (+ 1 @bleed))) (ih (* @r.h (+ 1 @bleed))) (ix (- @r.x (/ (* @r.w @bleed) 2))) (iy (- @r.y (/ (* @r.h @bleed) 2))) (pan (/ (* @r.w @bleed) 2)) (step (default (if (> @n 1) (/ 1 (- @n 1)) 1) 1))) [{ type: draw-group, id: (str/concat @config.id ":stage"), position: { x: 0, y: 0 }, clip: { x: @r.x, y: @r.y, width: @r.w, height: @r.h }, items: (array/map (if @rests [0] (array/range 0 @n)) (fn i (let ((target (str/concat @config.id ":target:" @i)) (frame (array/nth @entity.list @i)) (ch (/ (array/reduce (array/take @durs @i) 0 (fn a d (+ @a @d))) @total)) (nx (+ @ch (/ (default (array/nth @durs @i) 0) @total))) (mid (* @i @step))) (let ((keys : [RasmFrameKey] (if @scrolled (array/filter [{ at: (- @mid @step), opacity: 0, rotate: (- 0 @config.swing) }, { at: @mid, opacity: 1, rotate: 0 }, { at: (+ @mid @step), opacity: 0, rotate: @config.swing }] (fn k (and (>= @k.at 0) (<= @k.at 1)))) (array/map (array/concat (if (> @i 0) [{ at: (- @ch @fade), opacity: 0, offsetX: @pan }] []) (if (and @config.once (= @i (- @n 1))) [{ at: @ch, opacity: 1, offsetX: @pan }, { at: 1, opacity: 1, offsetX: (- 0 @pan) }] [{ at: @ch, opacity: 1, offsetX: @pan }, { at: (- @nx @fade), opacity: 1, offsetX: (- 0 @pan) }, { at: @nx, opacity: 0, offsetX: (- 0 @pan) }]) (if (and (= @i 0) (not @config.once)) [{ at: (- 1 @fade), opacity: 0, offsetX: (- 0 @pan) }, { at: 1, opacity: 1, offsetX: @pan }] [])) (fn k (if (> @config.pushIn 0) { at: @k.at, opacity: @k.opacity, offsetX: @k.offsetX, scale: (+ 1 (* @config.pushIn (math/clamp (default (/ (- @k.at @ch) (- @nx @ch)) 0) 0 1))) } @k)))))) { type: draw-group, id: (str/concat @config.id ":frame:" @i), position: { x: 0, y: 0 }, animation: (let ((play : RasmFrameClock (if @scrolled { clock: "scroll", from: (- @sp.y (* @entity.viewH @config.enter)), to: (- (+ @sp.y @sp.h) (* @entity.viewH @config.exit)), keyframes: @keys } { durationMs: @total, loop: (not @config.once), startMs: @entity.startMs, keyframes: @keys }))) (if @rests null @play)), items: [{ type: draw-group, id: (str/concat @config.id ":source:" @i), position: { x: @ix, y: @iy, z: @config.z }, target: { id: @target, width: (math/round @iw), height: (math/round @ih) }, items: [{ type: draw-sprite, id: (str/concat @config.id ":photo:" @i), asset: { url: @frame.url }, fit: "cover", anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (math/round @iw), height: (math/round @ih) }] }, { type: draw-shape, id: (str/concat @config.id ":shot:" @i), shape: rect, anchor: "top-left", position: { x: @ix, y: @iy, z: @config.z }, width: @iw, height: @ih, fill: "primary", corners: { radius: [@cr, @cr, @cr, @cr], kind: "round" }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> { return textureSampleLevel(target_a, target_sampler, px.uv, 0.0); }\n", params: [0, 0, 0, 0], live: false, targets: [@target] }, semantic: (let ((given : MessageKey? @config.alt)) (if (and (= @i 0) (!= @given null)) { role: "img", labelledBy: (str/concat @config.id ":alt") } null)), hit: false }] })))) }])) })))
+            (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, texts: (let ((none : [RasmText] []) (given : MessageKey? @config.alt)) (if (and (!= @given null) (> @n 0)) [{ id: (str/concat @config.id ":alt"), key: @given, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "transparent", font: "400 1px body" }] @none)), nodes: (let ((scrolled (= @config.drive "scroll")) (rests (and (= @config.drive "clock") (or @entity.still @entity.paused))) (cr @config.corner) (bleed (if (= @config.drive "clock") @config.drift 0)) (fade (if (= @config.drive "clock") (/ @config.fadeMs @total) 0))) (let ((sp (default @entity.span @r)) (iw (* @r.w (+ 1 @bleed))) (ih (* @r.h (+ 1 @bleed))) (ix (- @r.x (/ (* @r.w @bleed) 2))) (iy (- @r.y (/ (* @r.h @bleed) 2))) (pan (/ (* @r.w @bleed) 2)) (step (default (if (> @n 1) (/ 1 (- @n 1)) 1) 1))) [{ type: draw-group, id: (str/concat @config.id ":stage"), position: { x: 0, y: 0 }, clip: { x: @r.x, y: @r.y, width: @r.w, height: @r.h }, items: (let ((shots (array/map (if @rests [0] (array/range 0 @n)) (fn i (let ((target (str/concat @config.id ":target:" @i)) (frame (array/nth @entity.list @i)) (ch (/ (array/reduce (array/take @durs @i) 0 (fn a d (+ @a @d))) @total)) (nx (+ @ch (/ (default (array/nth @durs @i) 0) @total))) (mid (* @i @step))) (let ((keys : [RasmFrameKey] (if @scrolled (array/filter [{ at: (- @mid @step), opacity: 0, rotate: (- 0 @config.swing) }, { at: @mid, opacity: 1, rotate: 0 }, { at: (+ @mid @step), opacity: 0, rotate: @config.swing }] (fn k (and (>= @k.at 0) (<= @k.at 1)))) (array/map (array/concat (if (> @i 0) [{ at: (- @ch @fade), opacity: 0, offsetX: @pan }] []) (if (and @config.once (= @i (- @n 1))) [{ at: @ch, opacity: 1, offsetX: @pan }, { at: 1, opacity: 1, offsetX: (- 0 @pan) }] [{ at: @ch, opacity: 1, offsetX: @pan }, { at: (- @nx @fade), opacity: 1, offsetX: (- 0 @pan) }, { at: @nx, opacity: 0, offsetX: (- 0 @pan) }]) (if (and (= @i 0) (not @config.once)) [{ at: (- 1 @fade), opacity: 0, offsetX: (- 0 @pan) }, { at: 1, opacity: 1, offsetX: @pan }] [])) (fn k (if (> @config.pushIn 0) { at: @k.at, opacity: @k.opacity, offsetX: @k.offsetX, scale: (+ 1 (* @config.pushIn (math/clamp (default (/ (- @k.at @ch) (- @nx @ch)) 0) 0 1))) } @k)))))) { type: draw-group, id: (str/concat @config.id ":frame:" @i), position: { x: 0, y: 0 }, animation: (let ((play : RasmFrameClock (if @scrolled { clock: "scroll", from: (- @sp.y (* @entity.viewH @config.enter)), to: (- (+ @sp.y @sp.h) (* @entity.viewH @config.exit)), keyframes: @keys } { durationMs: @total, loop: (not @config.once), startMs: @entity.startMs, keyframes: @keys }))) (if @rests null @play)), items: [{ type: draw-group, id: (str/concat @config.id ":source:" @i), position: { x: @ix, y: @iy, z: @config.z }, target: { id: @target, width: (math/round @iw), height: (math/round @ih) }, items: [{ type: draw-sprite, id: (str/concat @config.id ":photo:" @i), asset: { url: @frame.url }, fit: "cover", anchor: "top-left", position: { x: 0, y: 0, z: 0 }, width: (math/round @iw), height: (math/round @ih) }] }, { type: draw-shape, id: (str/concat @config.id ":shot:" @i), shape: rect, anchor: "top-left", position: { x: @ix, y: @iy, z: @config.z }, width: @iw, height: @ih, fill: "primary", corners: { radius: [@cr, @cr, @cr, @cr], kind: "round" }, material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> { return textureSampleLevel(target_a, target_sampler, px.uv, 0.0); }\n", params: [0, 0, 0, 0], live: false, targets: [@target] }, semantic: (let ((given : MessageKey? @config.alt)) (if (and (= @i 0) (!= @given null)) { role: "img", labelledBy: (str/concat @config.id ":alt") } null)), hit: false }] })))))) (let ((cam : RasmCamera (default @entity.cam { zoom: 1, panX: 0, panY: 0, fromZoom: 1, fromPanX: 0, fromPanY: 0, ms: 0, sinceMs: 0 })) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))) (let ((out : [node] (if (= @entity.cam null) @shots [{ type: draw-group, id: (str/concat @config.id ":camera"), position: { x: @cx, y: @cy }, animation: { durationMs: @cam.ms, loop: false, startMs: @cam.sinceMs, keyframes: [{ at: 0, scale: @cam.fromZoom, offsetX: (* @cam.fromPanX @r.w), offsetY: (* @cam.fromPanY @r.h) }, { at: 1, scale: @cam.zoom, offsetX: (* @cam.panX @r.w), offsetY: (* @cam.panY @r.h) }] }, items: [{ type: draw-group, id: (str/concat @config.id ":camera:inner"), position: { x: (- 0 @cx), y: (- 0 @cy) }, items: @shots }] }]))) @out))) }])) })))
     }
 
     ticks {
@@ -143,6 +159,12 @@ orbital RasmFramesOrbital {
         @description "Take the canvas height, the view the scroll range is measured in."
       RASM_MOTION { reduced : boolean! }
         @description "Take the reduced-motion preference: a clock sequence rests on its first frame while it is on."
+      RASM_FRAMES_GOTO { id : string!  index : number! }
+        @description "Jump the playing sequence to the frame at index: it cross-fades in from the frame before it over fadeMs. An index outside the list changes nothing."
+        @synonyms "cut to frame, show frame"
+      RASM_FRAMES_CAMERA { id : string!  zoom : number!  panX : number!  panY : number!  ms : number! }
+        @description "Move the camera over the whole sequence to zoom (1 is none) and a pan of panX and panY (fractions of the rect width and height) over ms, from where the camera was; RASM_FRAMES_PLAY resets it."
+        @synonyms "push in, pan, zoom camera"
       RASM_FRAMES_PAUSED { checked : boolean! }
         @description "The pause control changed: a checked control rests a clock sequence on its first frame."
     }

@@ -1,0 +1,187 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MemberCounter",
+  "note": "arm coverage: INIT, recount with and without an open channel, failed count",
+  "cases": [
+    {
+      "id": "init-stays-idle",
+      "entity": {
+        "id": "x",
+        "countChannel": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "MEMBERS_COUNTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "recount-refetches-the-open-channel",
+      "entity": {
+        "id": "x",
+        "countChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RECOUNT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMembership"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-recount-without-a-channel-fetches-nothing",
+      "entity": {
+        "id": "x",
+        "countChannel": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RECOUNT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "fetch"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-recount-of-another-channel-fetches-nothing",
+      "entity": {
+        "id": "x",
+        "countChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RECOUNT",
+          "payload": {
+            "channel": "ops"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "fetch"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-count-notifies",
+      "entity": {
+        "id": "x",
+        "countChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CountLoadFailed",
+          "payload": {
+            "error": "down"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

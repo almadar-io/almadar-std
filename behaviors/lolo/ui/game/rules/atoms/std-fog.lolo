@@ -1,0 +1,61 @@
+app std-fog [
+  version: "1.0.0",
+  description: "Per-player visibility on a grid: from the grid size and each player's sight sources (cell, radius) it recomputes the visible cells and accumulates the explored cells. Deterministic; cells are row-major indices."
+]
+type FogSource = { x : number!, y : number!, radius : number! }
+
+orbital FogOrbital {
+  entity FogData [runtime, shared] {
+    id : string!
+    width : number = 0
+    height : number = 0
+    exploredByPlayer : Map string [number] = {}
+  }
+
+  trait Fog -> @rebindable FogData [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+
+      FOG_GRID -> active
+        (set @entity.width @payload.width)
+        (set @entity.height @payload.height)
+
+      FOG_SIGHT -> active
+        (let ((vis : [number]
+                (array/filter (array/range 0 (* @entity.width @entity.height)) (fn idx
+                  (let ((cy (math/floor (default (/ @idx @entity.width) 0))) (cx (- @idx (* @cy @entity.width))))
+                    (array/some @payload.sources (fn s (<= (+ (* (- @cx @s.x) (- @cx @s.x)) (* (- @cy @s.y) (- @cy @s.y))) (* @s.radius @s.radius))))))))
+              (prev : [number] (default (object/get @entity.exploredByPlayer @payload.player) []))
+              (exp : [number] (array/filter (array/range 0 (* @entity.width @entity.height)) (fn idx (or (array/some @vis (fn v (= @v @idx))) (array/some @prev (fn p (= @p @idx))))))))
+          (do (set @entity.exploredByPlayer (object/set @entity.exploredByPlayer @payload.player @exp))
+            (emit FOG_CHANGED { player: @payload.player, visible: @vis, explored: @exp })))
+
+      FOG_LOAD -> active
+        (set @entity.exploredByPlayer (object/set @entity.exploredByPlayer @payload.player @payload.explored))
+
+      FOG_RESET -> active
+        (set @entity.exploredByPlayer {})
+    }
+
+    emits {
+      FOG_CHANGED -> external { player : string!  visible : [number]!  explored : [number]! }
+        @description "The player's currently visible cells and every cell explored so far, as row-major indices."
+        @tier "primary"
+    }
+
+    listens {
+      FOG_GRID { width : number!  height : number! }
+        @description "The grid size in cells."
+      FOG_SIGHT { player : string!  sources : [FogSource]! }
+        @description "The player's sight sources this turn: cell and radius in cells."
+      FOG_LOAD { player : string!  explored : [number]! }
+        @description "Restore a player's explored cells from a save."
+      FOG_RESET { id : string }
+        @description "Forget every player's explored cells."
+    }
+  }
+
+  page boot as FogOrbitalStart -> Fog
+}

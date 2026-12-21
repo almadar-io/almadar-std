@@ -27,6 +27,9 @@ type RasmBoardPart = { s : boolean!, n : [node]!, k : string! }
 type RasmBoardActorPaint = { id : string!, z : number!, nodes : [node]!, origin : string }
 type RasmBoardChunk = { x : number!, y : number!, d : number! }
 type RasmBoardBox = { position : RasmPoint!, width : number!, height : number! }
+type RasmBounds = { minX : number!, maxX : number!, minY : number!, maxY : number! }
+type RasmCellRect = { minCx : number!, maxCx : number!, minCy : number!, maxCy : number! }
+type RasmBoardCell = { l : number!, cx : number!, cy : number! }
 type RasmClip = { x : number!, y : number!, width : number!, height : number! }
 
 orbital RasmBoardOrbital {
@@ -51,6 +54,8 @@ orbital RasmBoardOrbital {
     ground : RasmMaterial? @description "The shader the ground is painted with, from RASM_BOARD_ART; null paints the board/ground look's fill." = null
     lens : RasmMaterial? @description "The shader painted over the whole board, above every actor, from RASM_BOARD_ART: light, weather and grading. It reads the painted scene as `px.behind` (softened by the `lensBlur` knob) and the hero's place as `px.a.xy` (0..1 of the board's rect, y down; `px.a.z` is 1 when a hero is on the board)." = null
 
+    bounds : RasmBounds? @description "The content region RASM_BOARD_BOUNDS set at run time; null falls back to the `viewBounds` knob." = null
+    window : RasmPoint @description "The board units the placed rect shows across and up at zoom 1, set when the board is placed or its fit changes; the view bounds use it." = { x: 0, y: 0 }
     heights : Map string number @description "With `liftPerLevel` above 0 on an iso board, each cell `<cx>:<cy>`s height level 0 to 3, from RASM_BOARD_HEIGHTS: an actor or scenery piece without its own `level` is lifted by its cell's level." = {}
     groundAt : number @description "The instant the ground shader arrived: its anchor." = 0
     scenery : [RasmBoardActor] @description "The actors under the live ones (tiles, scenery), from RASM_BOARD_GROUND." = []
@@ -68,6 +73,10 @@ orbital RasmBoardOrbital {
     nextFidget : number @description "With idleVariants on, the instant the earliest actor next starts or ends a fidget: a settle tick before it repaints nothing. 0 forces the next tick to repaint and plan." = 0
     settling : boolean @description "With moveState on, whether an actor is still inside its settle time, so the settle tick runs." = false
     viewZoom : number @description "How large the view draws the actors and scenery: one board unit of theirs spans viewZoom board units. Set by RASM_BOARD_VIEW's `zoom`; read only when the `camera` knob is on." = 1
+    pinching : boolean @description "Whether a pinch is in progress: the single-pointer drag-pan is suspended until it ends." = false
+    pinchAt : RasmPoint @description "Where the pinch's midpoint was when it started, in the pointer's px." = { x: 0, y: 0 }
+    pinchView : RasmPoint @description "The view when the pinch started." = { x: 0, y: 0 }
+    pinchZoom : number @description "The view zoom when the pinch started: the pinch's scale multiplies it." = 1
   }
 
   trait RasmBoard -> RasmBoardRun [client] {
@@ -128,6 +137,10 @@ orbital RasmBoardOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD_PAINT { n: @entity.paints, part: "all" })
       RASM_BOARD_HEIGHTS -> ready
+      RASM_BOARD_CELL_POINT -> ready when (= ?id @config.id)
+        (let ((lv : number (if (= @config.projection "iso") (default ?level (object/get @entity.heights (str/concat ?cx ":" ?cy) 0)) 0)))
+          (emit RASM_BOARD_CELL_POINTED { id: ?id, tag: ?tag, x: (if (= @config.projection "iso") (+ @config.originX (* (- ?cx ?cy) (/ @config.tileW 2))) (+ ?cx 0.5)), y: (- 0 (if (= @config.projection "iso") (+ (- @config.originY (* (+ ?cx ?cy) (/ @config.tileH 2))) (* @config.liftPerLevel @lv)) (+ ?cy 0.5))) }))
+      RASM_BOARD_CELL_POINT -> ready
       RASM_BOARD_ART -> ready when (= ?id @config.id)
         (set @entity.art ?art)
         (set @entity.ground ?ground)
@@ -140,10 +153,23 @@ orbital RasmBoardOrbital {
         (set @entity.followHold false)
         (emit BOARD_VIEW_MOVE { x: ?x, y: ?y, zoom: (default ?zoom 1) })
       RASM_BOARD_VIEW -> ready
+      RASM_BOARD_BOUNDS -> ready when (and (= ?id @config.id) (!= ?cells null))
+        (let ((iso : boolean (= @config.projection "iso")) (hw : number (if (= @config.projection "iso") (/ @config.tileW 2) 0.5)) (hh : number (if (= @config.projection "iso") (/ @config.tileH 2) 0.5)) (up : number (if (= @config.projection "iso") (* 3 @config.liftPerLevel) 0)) (pd : number (default ?pad 0)) (r : RasmCellRect (default ?cells { minCx: 0, maxCx: 0, minCy: 0, maxCy: 0 })))
+          (let ((corners : [RasmPoint] [{ x: @r.minCx, y: @r.minCy }, { x: @r.maxCx, y: @r.minCy }, { x: @r.minCx, y: @r.maxCy }, { x: @r.maxCx, y: @r.maxCy }]))
+            (let ((xs : [number] (array/map @corners (fn c (if @iso (+ @config.originX (* (- @c.x @c.y) @hw)) (+ @c.x 0.5))))) (ys : [number] (array/map @corners (fn c (if @iso (- @config.originY (* (+ @c.x @c.y) @hh)) (- 0 (+ @c.y 0.5)))))))
+              (set @entity.bounds { minX: (- (default (array/reduce @xs (default (array/nth @xs 0) 0) (fn a v (math/min (default @a 0) (default @v 0)))) 0) (+ @hw @pd)), maxX: (+ (default (array/reduce @xs (default (array/nth @xs 0) 0) (fn a v (math/max (default @a 0) (default @v 0)))) 0) (+ @hw @pd)), minY: (- (default (array/reduce @ys (default (array/nth @ys 0) 0) (fn a v (math/min (default @a 0) (default @v 0)))) 0) (+ @hh @pd)), maxY: (+ (default (array/reduce @ys (default (array/nth @ys 0) 0) (fn a v (math/max (default @a 0) (default @v 0)))) 0) (+ @hh @up @pd)) }))))
+        (emit BOARD_VIEW_MOVE { x: @entity.view.x, y: @entity.view.y, zoom: @entity.viewZoom })
+      RASM_BOARD_BOUNDS -> ready when (= ?id @config.id)
+        (set @entity.bounds (default ?bounds null))
+        (emit BOARD_VIEW_MOVE { x: @entity.view.x, y: @entity.view.y, zoom: @entity.viewZoom })
+      RASM_BOARD_BOUNDS -> ready
       BOARD_VIEW_MOVE -> ready
-        (set @entity.view { x: ?x, y: ?y })
+        (let ((free : boolean (= (default @entity.bounds @config.viewBounds) null)) (b : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: 0, maxX: 0, minY: 0, maxY: 0 })) (zz : number (math/max 0.0001 (default ?zoom 1))))
+          (let ((vx (if @free ?x (- (/ @config.width 2) (* @zz (let ((lo : number (+ @b.minX (/ @entity.window.x (* 2 @zz)))) (hi : number (- @b.maxX (/ @entity.window.x (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minX @b.maxX) 2) (math/clamp (/ (- (/ @config.width 2) ?x) @zz) @lo @hi))))))) (vy (if @free ?y (- (/ @config.height 2) (* @zz (let ((lo : number (+ @b.minY (/ @entity.window.y (* 2 @zz)))) (hi : number (- @b.maxY (/ @entity.window.y (* 2 @zz))))) (if (> @lo @hi) (/ (+ @b.minY @b.maxY) 2) (math/clamp (/ (- (/ @config.height 2) ?y) @zz) @lo @hi))))))))
+            (do
+              (set @entity.view { x: @vx, y: @vy })
+              (emit RASM_BOARD_VIEWED { id: @config.id, x: @vx, y: @vy, zoom: (default ?zoom 1) }))))
         (set @entity.viewZoom (default ?zoom 1))
-        (emit RASM_BOARD_VIEWED { id: @config.id, x: ?x, y: ?y, zoom: (default ?zoom 1) })
         (when (and @config.groundCache (!= @entity.groundRes (math/max 1 (/ (math/ceil (* (default ?zoom 1) 2)) 2))))
           (do
             (set @entity.groundRes (math/max 1 (/ (math/ceil (* (default ?zoom 1) 2)) 2)))
@@ -170,7 +196,9 @@ orbital RasmBoardOrbital {
       RASM_BOARD_FIT -> ready
       BOARD_FRAME -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))))
-          (emit @config.framed { id: @config.id, unit: @ux, w: (/ @r.w (math/max 0.0001 @ux)), h: (/ @r.h (math/max 0.0001 @uy)) }))
+          (do
+            (set @entity.window { x: (/ @r.w (math/max 0.0001 @ux)), y: (/ @r.h (math/max 0.0001 @uy)) })
+            (emit @config.framed { id: @config.id, unit: @ux, w: (/ @r.w (math/max 0.0001 @ux)), h: (/ @r.h (math/max 0.0001 @uy)) })))
       BOARD_FRAME -> ready
       BOARD_VIEW_PLACE -> ready when (and (or @config.camera @config.spaceOrigin) (!= @entity.rect null))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))))
@@ -203,13 +231,15 @@ orbital RasmBoardOrbital {
         (set @entity.pressing false)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
           (let ((px : number (if @config.camera (/ (- (/ (- ?x @bx) (math/max 0.0001 @ux)) @entity.view.x) (math/max 0.0001 @entity.viewZoom)) (/ (- ?x @bx) (math/max 0.0001 @ux)))) (py : number (if @config.camera (/ (- (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)) @entity.view.y) (math/max 0.0001 @entity.viewZoom)) (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy)))))
-            (emit @config.pressed (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: (math/round (+ (/ (- @px @config.originX) @config.tileW) (/ (- @config.originY @py) @config.tileH))), cy: (math/round (- (/ (- @config.originY @py) @config.tileH) (/ (- @px @config.originX) @config.tileW))) } {})))))
+            (let ((cells : [RasmBoardCell] (array/map [3, 2, 1, 0] (fn l (let ((dy : number (+ (- @config.originY @py) (* @l @config.liftPerLevel)))) { l: @l, cx: (math/round (+ (/ (- @px @config.originX) @config.tileW) (/ @dy @config.tileH))), cy: (math/round (- (/ @dy @config.tileH) (/ (- @px @config.originX) @config.tileW))) })))) (top (if (and (> @config.liftPerLevel 0) (> (array/len (object/keys @entity.heights)) 0)) (array/find @cells (fn c (= (object/get @entity.heights (str/concat @c.cx ":" @c.cy) 0) @c.l))) null)) (cell (default @top (array/nth @cells 3))))
+              (let ((hits : [RasmBoardActor] (array/filter @entity.actors (fn a (and (or (= (array/len @config.hitKinds) 0) (array/some @config.hitKinds (fn k (= @k (default @a.art ""))))) (let ((f : number (if (!= (object/get @entity.art (default @a.art "") null) null) (* @config.artBleed @config.artScale) 1))) (and (<= (math/abs (- @px @a.x)) (/ (* @a.w @f) 2)) (<= (math/abs (- @py @a.y)) (/ (* @a.h @f) 2)))))))) (top (array/nth @hits (math/max 0 (- (array/len @hits) 1)))) (tiles : [RasmBoardActor] (array/filter @entity.actors (fn a (and (!= @a.cx null) (!= @a.cy null) (array/some @config.tileHitKinds (fn k (= @k (default @a.art ""))))  (if (= @config.projection "iso") (<= (+ (* (math/abs (- @px @a.x)) @config.tileH) (* (math/abs (- @py @a.y)) @config.tileW)) (* 0.5 @config.tileW @config.tileH)) (and (<= (math/abs (- @px @a.x)) 0.5) (<= (math/abs (- @py @a.y)) 0.5))))))) (tile : RasmBoardActor? (array/nth @tiles (math/max 0 (- (array/len @tiles) 1)))))
+                (if (!= @tile null) (emit @config.pressed { id: @config.id, x: @px, y: @py, cx: (default @tile.cx 0), cy: (default @tile.cy 0), actor: @tile.id }) (emit @config.pressed (object/merge { id: @config.id, x: @px, y: @py } (if (= @config.projection "iso") { cx: @cell.cx, cy: @cell.cy } {}) (if (= @top null) {} { actor: @top.id }))))))))
       RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "down") (= ?id (str/concat @config.id ":hit")))
         (set @entity.press { x: ?x, y: ?y })
         (set @entity.pressing true)
         (set @entity.panFrom @entity.view)
         (set @entity.dragged false)
-      RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "move") (= ?id (str/concat @config.id ":hit")) @entity.pressing (or @entity.dragged (>= (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop)))
+      RASM_POINTER -> ready when (and @config.dragPan @config.camera (= ?kind "move") (= ?id (str/concat @config.id ":hit")) @entity.pressing (not @entity.pinching) (or @entity.dragged (>= (math/max (math/abs (- ?x @entity.press.x)) (math/abs (- ?y @entity.press.y))) @config.dragSlop)))
         (set @entity.dragged true)
         (set @entity.followHold true)
         (set @entity.viewVel { x: 0, y: 0 })
@@ -219,6 +249,22 @@ orbital RasmBoardOrbital {
         (set @entity.pressing false)
         (set @entity.dragged false)
       RASM_POINTER -> ready
+      RASM_BOARD_PINCH -> ready when (and @config.pinchZoom @config.camera (= ?id (str/concat @config.id ":hit")) (= ?phase "start"))
+        (set @entity.pinching true)
+        (set @entity.pressing false)
+        (set @entity.dragged true)
+        (set @entity.followHold true)
+        (set @entity.viewVel { x: 0, y: 0 })
+        (set @entity.pinchAt { x: ?centerX, y: ?centerY })
+        (set @entity.pinchView @entity.view)
+        (set @entity.pinchZoom @entity.viewZoom)
+      RASM_BOARD_PINCH -> ready when (and @config.pinchZoom @config.camera (= ?id (str/concat @config.id ":hit")) (= ?phase "move") @entity.pinching)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
+          (let ((z0 : number (math/max 0.0001 @entity.pinchZoom)) (z1 : number (math/clamp (* (math/max 0.0001 @entity.pinchZoom) ?scale) @config.zoomMin @config.zoomMax)) (u0 : number (/ (- @entity.pinchAt.x @bx) (math/max 0.0001 @ux))) (v0 : number (/ (- @bh (- @entity.pinchAt.y @by)) (math/max 0.0001 @uy))) (u : number (/ (- ?centerX @bx) (math/max 0.0001 @ux))) (v : number (/ (- @bh (- ?centerY @by)) (math/max 0.0001 @uy))))
+            (emit BOARD_VIEW_MOVE { x: (- @u (* (/ @z1 @z0) (- @u0 @entity.pinchView.x))), y: (- @v (* (/ @z1 @z0) (- @v0 @entity.pinchView.y))), zoom: @z1 })))
+      RASM_BOARD_PINCH -> ready when (and @config.pinchZoom @config.camera (= ?id (str/concat @config.id ":hit")) (= ?phase "end"))
+        (set @entity.pinching false)
+      RASM_BOARD_PINCH -> ready
       RASM_WHEEL -> ready when (and (!= @config.wheelZoom "off") @config.camera (= ?target (str/concat @config.id ":hit")) (or (= @config.wheelZoom "always") (default ?zoom false)))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (sx (/ @r.w (math/max 1 @config.width))) (sy (/ @r.h (math/max 1 @config.height))) (fit (if (= @entity.fitBy "config") @config.fit @entity.fitBy)) (ux (if (= @fit "stretch") @sx (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (uy (if (= @fit "stretch") @sy (if (= @fit "turn") (if (> @r.h @r.w) (math/min (/ @r.w (math/max 1 @config.height)) (/ @r.h (math/max 1 @config.width))) (math/min @sx @sy)) (math/min @sx @sy)))) (bh (* @uy (math/max 1 @config.height))) (bx (+ @r.x (/ (- @r.w (* @ux (math/max 1 @config.width))) 2))) (by (+ @r.y (/ (- @r.h @bh) 2))))
           (let ((z0 : number (math/max 0.0001 @entity.viewZoom)) (z1 : number (math/clamp (* (math/max 0.0001 @entity.viewZoom) (- 1 (* ?dy @config.wheelSpeed))) @config.zoomMin @config.zoomMax)) (u : number (/ (- ?x @bx) (math/max 0.0001 @ux))) (v : number (/ (- @bh (- ?y @by)) (math/max 0.0001 @uy))))
@@ -234,7 +280,7 @@ orbital RasmBoardOrbital {
         (emit BOARD_PAINT { n: @entity.paints, part: "actors" })
       BOARD_FOLLOW_STEP -> ready when (and (not @entity.followHold) (!= @config.follow "") (array/some @entity.actors (fn a (= @a.id @config.follow))))
         (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))) (z : number @entity.viewZoom) (dt : number 0.016))
-          (let ((tx : number (- (/ @config.width 2) (* @z @hero.x))) (ty : number (- (/ @config.height 2) (* @z @hero.y))))
+          (let ((tx : number (- (/ @config.width 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minX (/ @entity.window.x (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxX (/ @entity.window.x (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minX @bb.maxX) 2) (math/clamp @hero.x @lo @hi))))))) (ty : number (- (/ @config.height 2) (* @z (let ((bb : RasmBounds (default (default @entity.bounds @config.viewBounds) { minX: -1000000000, maxX: 1000000000, minY: -1000000000, maxY: 1000000000 }))) (let ((lo : number (+ @bb.minY (/ @entity.window.y (* 2 (math/max 0.0001 @z))))) (hi : number (- @bb.maxY (/ @entity.window.y (* 2 (math/max 0.0001 @z)))))) (if (> @lo @hi) (/ (+ @bb.minY @bb.maxY) 2) (math/clamp @hero.y @lo @hi))))))))
             (let ((vx : number (+ @entity.viewVel.x (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.x @tx)) (* @config.spring.damping @entity.viewVel.x)) @dt))) (vy : number (+ @entity.viewVel.y (* (- (* (- 0 @config.spring.stiffness) (- @entity.view.y @ty)) (* @config.spring.damping @entity.viewVel.y)) @dt))))
               (when (or (> (math/abs (- @entity.view.x @tx)) 0.001) (> (math/abs (- @entity.view.y @ty)) 0.001) (> (math/abs @entity.viewVel.x) 0.001) (> (math/abs @entity.viewVel.y) 0.001))
                 (do
@@ -309,6 +355,9 @@ orbital RasmBoardOrbital {
       RASM_BOARD_VIEWED -> external { id : string!  x : number!  y : number!  zoom : number! }
         @description "The view moved to (x, y) at zoom, whether RASM_BOARD_VIEW, a wheel, a drag or the follow spring moved it: a composer listens to cull what it sends to the visible window."
         @tier "domain"
+      RASM_BOARD_CELL_POINTED -> external { id : string!  tag : string!  x : number!  y : number! }
+        @description "The answer to RASM_BOARD_CELL_POINT: the point (x, y) for a drawable in the origin `<id>:space` (spaceOrigin on), board units, x right and y DOWN, so a drawable at that point lands on the cell exactly where an actor placed on it is drawn. y is the negated y-up board y of the placed actor, level lift included; a flat board answers the cell centre (cx + 0.5, -(cy + 0.5)). tag is echoed."
+        @tier "primary"
       RASM_ORIGIN -> external {
         id : string!
         x : number!
@@ -338,8 +387,8 @@ orbital RasmBoardOrbital {
       }
         @description "The carried child's rect in view coordinates, or its home rect when released, shaped as RASM_PLACE: route it to the child's and the surface's RASM_PLACE."
         @tier "primary"
-      @config.pressed -> external { id : string!  x : number!  y : number!  cx : number  cy : number }
-        @description "A press was released on the board, at (x, y) in board units, y up from the floor (floor both for the cell), already read through the view's zoom and pan. With projection iso, (cx, cy) is the cell pressed."
+      @config.pressed -> external { id : string!  x : number!  y : number!  cx : number  cy : number  actor : string }
+        @description "A press was released on the board, at (x, y) in board units, y up from the floor (floor both for the cell), already read through the view's zoom and pan. With projection iso, (cx, cy) is the cell pressed. `actor` is the id of the topmost actor (last in the sent list, as painted) whose drawn rect holds the press, among the kinds in `hitKinds`; absent when none."
         @tier "domain"
       @config.framed -> external { id : string!  unit : number!  w : number!  h : number! }
         @description "The board was placed or its fit changed: `unit` is px per board unit and (w, h) how many board units the placed rect shows across and up, centred on the board's centre."
@@ -357,6 +406,8 @@ orbital RasmBoardOrbital {
         @description "The page scroll, so the carried child stays over its spot."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press released on the board emits `pressed`; with dragPan on, a press that travels past dragSlop pans the view and emits no press."
+      RASM_BOARD_PINCH { id : string!  phase : "start" | "move" | "end"!  scale : number!  centerX : number!  centerY : number! }
+        @description "A pinch from std-rasm-gesture over the board's hit region (id `<id>:hit`): with pinchZoom and the camera on, the zoom is the zoom at the pinch's start times scale, about the midpoint, within zoomMin and zoomMax, and drag-pan rests until the pinch ends."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean }
         @description "The wheel over the board's hit region: with wheelZoom always, or modifier and `zoom` (a pinch, Ctrl or Command held), it zooms the view about the pointer, within zoomMin and zoomMax; otherwise with wheelPan it pans the view."
       RASM_BOARD { id : string!  actors : [RasmBoardActor]! }
@@ -368,12 +419,17 @@ orbital RasmBoardOrbital {
       RASM_BOARD_HEIGHTS { id : string!  heights : Map string number! }
         @description "The height level 0 to 3 of each iso cell, keyed `<cx>:<cy>`, kept until replaced: with `liftPerLevel` above 0 the actors and scenery on those cells are lifted and the board repaints."
         @synonyms "cell heights, elevation, terrain height"
+      RASM_BOARD_CELL_POINT { id : string!  tag : string!  cx : number!  cy : number!  level : number }
+        @description "Ask for the point of cell (cx, cy) in the origin `<id>:space`; level (0 to 3, default the cell height from RASM_BOARD_HEIGHTS) lifts it by level * liftPerLevel on an iso board, as an actor on that cell. A board whose id differs does not answer."
       RASM_BOARD_ART { id : string!  terrain : string!  art : Map string RasmMaterial!  ground : RasmMaterial?  lens : RasmMaterial? }
         @description "The shader art for the board `id` names (from a std-rasm-board-art kit): an actor whose `art` names a kind is painted as its rect filled by that kind's shader instead of its look rect. The shader reads a.x as the index of the actor's `state` in the `states` knob, a.y as its `face` (1 or -1) and `since` as the seconds since the actor entered the state. `ground` is the shader the ground is painted with."
         @synonyms "skin, terrain art, sprites, theme the board"
       RASM_BOARD_VIEW { id : string!  x : number!  y : number!  zoom : number }
         @description "Move the view over the actors to (x, y) board units and draw them at `zoom` (1 when absent), without repainting them: only the view origin moves and scales. Needs the `camera` knob."
         @synonyms "camera, pan, scroll the board, view offset"
+      RASM_BOARD_BOUNDS { id : string!  bounds : RasmBounds?  cells : RasmCellRect?  pad : number }
+        @description "Set the board's content region in board units (the visible window is kept inside it), or give the cell rect `cells` (minCx..maxCy) and the board derives the region from its own projection: the four corner cells' points plus half a tile and the lift of the top level, plus `pad` on every side, or clear them (no `bounds`, no `cells`) to fall back to the `viewBounds` knob; the current view is clamped at once."
+        @synonyms "pan limits, camera bounds, clamp the view"
       RASM_BOARD_FIT { id : string!  fit : "stretch" | "contain" | "turn"! }
         @description "Change the board's fit from now on (a scene that needs its whole world in view, another that fills the screen); the knob's fit until then."
         @synonyms "fit, orientation, portrait, fill the screen"
@@ -435,6 +491,10 @@ orbital RasmBoardOrbital {
         @label "Lift per level"
         @description "With projection iso, board units an actor or scenery piece rises per height level: its own `level` (0 to 3) or its cell's level from RASM_BOARD_HEIGHTS. 0 leaves everything at the floor. Paint order is unchanged, so depth order holds."
         @tier "presentation"
+      tileHitKinds : [string] = []
+        @label "Tile-hit kinds"
+        @description "Actor kinds (the art name) hit by their tile: a press inside the cell diamond of such an actor at its drawn level, or its cell square on a flat board, emits that actor's cx, cy and id before any floor lookup, so a visible ground marker always resolves to its own cell. Empty keeps the sprite-rect and floor lookup only."
+        @tier "presentation"
       groundCache : boolean = false
         @label "Cache ground chunks"
         @description "With the camera on and groundChunk above 0, each ground chunk is drawn once into a render target and a sprite places it, so a pan or a repaint for another reason composites the chunk instead of shading every tile again. A zoom past the next half step draws the chunks again at the new resolution. Pays only when the scenery art is still (sceneryStill): live art redraws its target every frame."
@@ -491,9 +551,13 @@ orbital RasmBoardOrbital {
         @label "Idle variants"
         @description "By art actor kind: while an actor of that kind rests in idle (not moving, declared state idle), it plays one of `states` for `holdMs` once in every cycle, starting `everyMs` min..max after the cycle begins; the offset comes from a hash of its id and the cycle, so no two actors fidget in step. Each such actor also starts its idle loop at an offset taken from its id. A non-idle declared state and the moving state are never overridden. Empty changes nothing."
         @tier "presentation"
+      hitKinds : [string] = []
+        @label "Hit kinds"
+        @description "The actor kinds (`art`) a press can report as `actor`; empty lets every live actor count. Scenery from RASM_BOARD_GROUND never counts."
+        @tier "domain"
       projection : "flat" | "iso" = "flat"
         @label "Projection"
-        @description "flat draws an actor at its (x, y). iso places an actor that sends cx and cy at x = originX + (cx - cy) * tileW / 2 and y = originY - (cx + cy) * tileH / 2 (y up), and a press also reports the cell (cx, cy) it landed on. tileW 1.1, tileH 0.55 and the origin (10.85, 4.5) is Trait Wars' layout."
+        @description "flat draws an actor at its (x, y). iso places an actor that sends cx and cy at x = originX + (cx - cy) * tileW / 2 and y = originY - (cx + cy) * tileH / 2 (y up), and a press also reports the cell (cx, cy) it landed on."
         @tier "presentation"
       tileW : number = 2
         @label "Tile width"
@@ -515,6 +579,10 @@ orbital RasmBoardOrbital {
         @label "Wheel zoom"
         @description "With the camera on: always, every wheel turn over the board zooms the view about the pointer, clamped to zoomMin and zoomMax; modifier, only a turn with Ctrl or Command held (or a pinch) zooms. The board's hit region asks the canvas for the wheel."
         @tier "presentation"
+      viewBounds : RasmBounds? = null
+        @label "View bounds"
+        @description "With the camera on, the content region in board units the visible window stays inside: the view centre is clamped to the region shrunk by half the window (rect size over fit unit, over zoom) on each side, and an axis whose window is larger than the region centres on the region. Drag, wheel, the follow spring and RASM_BOARD_VIEW all clamp to it, at any zoom. RASM_BOARD_BOUNDS overrides it at run time. Absent leaves the view free."
+        @tier "presentation"
       wheelPan : boolean = false
         @label "Wheel pan"
         @description "With the camera on, a wheel turn that does not zoom pans the view (a plain wheel under wheelZoom modifier)."
@@ -532,6 +600,10 @@ orbital RasmBoardOrbital {
       dragPan : boolean = false
         @label "Drag pan"
         @description "With the camera on, dragging the board pans the view. A press that stays inside dragSlop is still a press."
+        @tier "presentation"
+      pinchZoom : boolean = false
+        @label "Pinch zoom"
+        @description "With the camera on, a pinch zooms the view about its midpoint, within zoomMin and zoomMax. The pinch is std-rasm-gesture's: the composer places a gesture trait with id `<board id>:hit` and routes `listens { Gesture.RASM_PINCH -> RASM_BOARD_PINCH }` on the board."
         @tier "presentation"
       dragSlop : number = 6
         @label "Drag slop"

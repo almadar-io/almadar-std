@@ -1,0 +1,40 @@
+{
+  "atom": "store/atoms/std-save-slots.lolo",
+  "trait": "SaveSlots",
+  "cases": [
+    {"id": "init-ready", "config": {}, "steps": [{"from": "ready", "event": "INIT", "payload": {}, "expect": {"state": "ready"}}]},
+    {"id": "init-busy", "config": {}, "steps": [{"from": "busy", "event": "INIT", "payload": {}, "expect": {"state": "ready"}}]},
+
+    {"id": "save-empty-slot-refused", "config": {}, "steps": [{"from": "ready", "event": "SAVE_SLOT", "identity": {"id": "u1"}, "payload": {"slot": "", "label": "L", "data": {"version": 1}}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": ""}}], "neverEmits": ["SAVE_STORED"]}}]},
+    {"id": "save-anonymous-refused", "config": {}, "steps": [{"from": "ready", "event": "SAVE_SLOT", "payload": {"slot": "s1", "label": "L", "data": {"version": 1}}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "s1"}}]}}]},
+    {"id": "control-save-writes-the-members-row", "config": {"gameKey": "g"}, "steps": [{"from": "ready", "event": "SAVE_SLOT", "identity": {"id": "u1"}, "payload": {"slot": "s1", "label": "L", "data": {"version": 1}}, "expect": {"state": "busy", "neverEmits": ["SAVE_FAILED"], "entity": {"op": "save", "slot": "s1"}, "effects": [{"type": "persist", "arg0": "upsert"}]}}]},
+
+    {"id": "autosave-anonymous-refused", "config": {}, "steps": [{"from": "ready", "event": "AUTOSAVE_SLOT", "payload": {"data": {"version": 1}}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "autosave"}}]}}]},
+    {"id": "control-autosave-writes-the-configured-slot", "config": {"autosaveSlot": "auto"}, "steps": [{"from": "ready", "event": "AUTOSAVE_SLOT", "identity": {"id": "u1"}, "payload": {"data": {"version": 1}}, "expect": {"state": "busy", "neverEmits": ["SAVE_FAILED"], "entity": {"op": "save", "slot": "auto"}, "effects": [{"type": "persist", "arg0": "upsert"}]}}]},
+
+    {"id": "load-empty-slot-refused", "config": {}, "steps": [{"from": "ready", "event": "LOAD_SLOT", "identity": {"id": "u1"}, "payload": {"slot": ""}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": ""}}]}}]},
+    {"id": "control-load-reads-the-members-row", "config": {"gameKey": "g"}, "steps": [{"from": "ready", "event": "LOAD_SLOT", "identity": {"id": "u1"}, "payload": {"slot": "s1"}, "expect": {"state": "busy", "neverEmits": ["SAVE_FAILED"], "entity": {"op": "load", "slot": "s1"}, "effects": [{"type": "fetch"}]}}]},
+    {"id": "load-autosave-anonymous-refused", "config": {}, "steps": [{"from": "ready", "event": "LOAD_AUTOSAVE", "payload": {}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "autosave"}}]}}]},
+    {"id": "control-load-autosave-reads-the-configured-slot", "config": {"autosaveSlot": "auto"}, "steps": [{"from": "ready", "event": "LOAD_AUTOSAVE", "identity": {"id": "u1"}, "payload": {}, "expect": {"state": "busy", "neverEmits": ["SAVE_FAILED"], "entity": {"op": "load", "slot": "auto"}, "effects": [{"type": "fetch"}]}}]},
+
+    {"id": "list-anonymous-refused", "config": {}, "steps": [{"from": "ready", "event": "LIST_SLOTS", "payload": {}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"error": "a signed-in member is needed"}}]}}]},
+    {"id": "control-list-reads-the-members-rows-of-the-game", "config": {"gameKey": "g"}, "steps": [{"from": "ready", "event": "LIST_SLOTS", "identity": {"id": "u1"}, "payload": {}, "expect": {"state": "busy", "neverEmits": ["SAVE_FAILED"], "entity": {"op": "list"}, "effects": [{"type": "fetch"}]}}]},
+
+    {"id": "delete-empty-slot-refused", "config": {}, "steps": [{"from": "ready", "event": "DELETE_SLOT", "identity": {"id": "u1"}, "payload": {"slot": ""}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": ""}}]}}]},
+    {"id": "delete-names-the-members-row", "config": {"gameKey": "g"}, "steps": [{"from": "ready", "event": "DELETE_SLOT", "identity": {"id": "u1"}, "payload": {"slot": "s1"}, "expect": {"state": "busy", "effects": [{"type": "persist", "arg0": "delete"}], "entity": {"op": "delete", "slot": "s1", "rowId": "u1|g|s1"}}}]},
+
+    {"id": "busy-save", "config": {}, "steps": [{"from": "busy", "event": "SAVE_SLOT", "payload": {"slot": "s2", "label": "L", "data": {"version": 1}}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "s2", "error": "busy"}}]}}]},
+    {"id": "busy-autosave", "config": {}, "steps": [{"from": "busy", "event": "AUTOSAVE_SLOT", "payload": {"data": {"version": 1}}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "autosave", "error": "busy"}}]}}]},
+    {"id": "busy-load", "config": {}, "steps": [{"from": "busy", "event": "LOAD_SLOT", "payload": {"slot": "s2"}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "s2", "error": "busy"}}]}}]},
+    {"id": "busy-load-autosave", "config": {}, "steps": [{"from": "busy", "event": "LOAD_AUTOSAVE", "payload": {}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "autosave", "error": "busy"}}]}}]},
+    {"id": "busy-list", "config": {}, "steps": [{"from": "busy", "event": "LIST_SLOTS", "payload": {}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"error": "busy"}}]}}]},
+    {"id": "busy-delete", "config": {}, "steps": [{"from": "busy", "event": "DELETE_SLOT", "payload": {"slot": "s2"}, "expect": {"state": "busy", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "s2", "error": "busy"}}]}}]},
+
+    {"id": "written-after-save-answers-stored", "config": {}, "steps": [{"from": "busy", "event": "SlotWritten", "payload": {}, "entity": {"id": "c", "op": "save", "slot": "s1"}, "expect": {"state": "ready", "emits": [{"event": "SAVE_STORED", "payload": {"slot": "s1"}}], "neverEmits": ["SAVE_DELETED"]}}]},
+    {"id": "written-after-delete-answers-deleted", "config": {}, "steps": [{"from": "busy", "event": "SlotWritten", "payload": {}, "entity": {"id": "c", "op": "delete", "slot": "s1"}, "expect": {"state": "ready", "emits": [{"event": "SAVE_DELETED", "payload": {"slot": "s1"}}], "neverEmits": ["SAVE_STORED"]}}]},
+    {"id": "read-of-no-row-answers-missing", "config": {}, "steps": [{"from": "busy", "event": "SlotsRead", "payload": {"data": []}, "entity": {"id": "c", "op": "load", "slot": "s1"}, "expect": {"state": "ready", "emits": [{"event": "SAVE_MISSING", "payload": {"slot": "s1"}}], "neverEmits": ["SAVE_LOADED"]}}]},
+    {"id": "control-read-of-a-row-answers-its-snapshot", "config": {}, "steps": [{"from": "busy", "event": "SlotsRead", "payload": {"data": [{"slot": "s1", "label": "L", "savedAt": "2026-12-21T10:00:00Z", "snapshot": {"version": 3}}]}, "entity": {"id": "c", "op": "load", "slot": "s1"}, "expect": {"state": "ready", "emits": [{"event": "SAVE_LOADED", "payload": {"slot": "s1", "data": {"version": 3}}}], "neverEmits": ["SAVE_MISSING"]}}]},
+    {"id": "read-for-a-list-answers-the-summaries", "config": {}, "steps": [{"from": "busy", "event": "SlotsRead", "payload": {"data": [{"slot": "s1", "label": "L", "savedAt": "2026-12-21T10:00:00Z", "snapshot": {"version": 3}}]}, "entity": {"id": "c", "op": "list"}, "expect": {"state": "ready", "emits": [{"event": "SAVES_LISTED", "payload": {"slots": [{"slot": "s1", "label": "L", "savedAt": "2026-12-21T10:00:00.000Z"}]}}], "neverEmits": ["SAVE_LOADED"]}}]},
+    {"id": "store-failure-answers-failed", "config": {}, "steps": [{"from": "busy", "event": "SlotFailed", "payload": {"error": "down"}, "entity": {"id": "c", "op": "save", "slot": "s1"}, "expect": {"state": "ready", "emits": [{"event": "SAVE_FAILED", "payload": {"slot": "s1", "error": "down"}}]}}]}
+  ]
+}

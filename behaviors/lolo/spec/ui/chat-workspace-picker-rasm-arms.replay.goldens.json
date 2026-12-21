@@ -1,0 +1,359 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeoplePickerRasm",
+  "note": "arm coverage: INIT and every open-gated guard passes and fails",
+  "cases": [
+    {
+      "id": "init-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PICK_REQUESTED",
+              "RASM_STATE_SET"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "an-open-picker-paints-its-rows",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": true,
+        "rasmPickRows": [
+          {
+            "id": "p1",
+            "name": "Ann"
+          }
+        ],
+        "rasmPickMemberIds": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PICK_PAINT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_STATE_SET",
+                "payload": {
+                  "id": "pickState",
+                  "kind": "hidden",
+                  "title": "",
+                  "body": "",
+                  "action": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-closed-picker-paints-nothing",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": false,
+        "rasmPickRows": [
+          {
+            "id": "p1",
+            "name": "Ann"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PICK_PAINT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET",
+              "RASM_LIST_ROWS"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-closed-picker-ignores-a-failed-read",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PICK_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "retry-on-an-open-picker-reads-again",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": true,
+        "rasmPickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PICK_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PICK_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-retry-on-a-closed-picker-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": false,
+        "rasmPickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PICK_RETRY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "refresh-of-the-picked-conversation-reads-again",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": true,
+        "rasmPickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PICK_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-refresh-of-another-conversation-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": true,
+        "rasmPickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-refresh-of-a-closed-picker-reads-nothing",
+      "entity": {
+        "id": "x",
+        "rasmPickOpen": false,
+        "rasmPickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

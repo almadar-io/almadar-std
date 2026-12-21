@@ -4,24 +4,740 @@
  "cases": [
   {
    "id": "a press and release on undo hands UNDO_CLICKED",
-   "entity": { "id": "r", "scene": { "open": true, "message": "Archived" } },
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "undo:undo", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["UNDO_CLICKED"] } },
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "undo:undo", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "UNDO_CLICKED", "payload": {} }], "neverEmits": ["DISMISS_CLICKED"] } }
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "undo:undo",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "UNDO_CLICKED"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "undo:undo",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "UNDO_CLICKED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "DISMISS_CLICKED"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: escape dismisses and does not undo",
-   "entity": { "id": "r", "scene": { "open": true, "message": "Archived" } },
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "x", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "fired": true, "emits": [{ "event": "DISMISS_CLICKED", "payload": {} }], "neverEmits": ["UNDO_CLICKED"] } }
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "x",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "DISMISS_CLICKED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "UNDO_CLICKED"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a closed scene paints nothing",
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
-    { "from": "ready", "event": "UNDO_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "undo", "z": 90, "nodes": [], "texts": [] } }] } }
+    {
+     "from": "ready",
+     "event": "UNDO_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "undo",
+         "z": 90,
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-is-consumed",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT",
+       "UNDO_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-theme-stores-the-looks-and-repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_THEME",
+     "payload": {
+      "name": "t",
+      "looks": {
+       "text/body/idle": {
+        "textColor": "#111"
+       }
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-direction-repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_DIRECTION",
+     "payload": {
+      "direction": "rtl"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-resize-repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_RESIZE",
+     "payload": {
+      "width": 400,
+      "height": 300
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus-on-undo-repaints-with-the-button-focused",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "undo:undo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus-leaving-undo-clears-the-focus-and-repaints",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    },
+    "focus": "undo:undo"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: focus on another control with no focus held is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "entering-undo-sets-hover-and-repaints",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "enter",
+      "id": "undo:undo",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: entering another control is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "enter",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "leaving-the-hovered-control-clears-hover-and-repaints",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    },
+    "hover": "undo:undo"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "undo:undo",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: leaving a control that is not hovered is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    },
+    "hover": "undo:undo"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a down on another control arms nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_RASM_PAINT",
+       "UNDO_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-release-away-from-the-armed-control-disarms-without-pressing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    },
+    "pressed": "undo:undo"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a release with nothing armed is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "other",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_RASM_PAINT",
+       "UNDO_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-release-on-undo-while-closed-disarms-without-pressing",
+   "entity": {
+    "id": "r",
+    "pressed": "undo:undo"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "undo:undo",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "activating-undo-while-open-hands-UNDO_CLICKED-back",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "undo:undo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "UNDO_CLICKED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: activating another control is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: activating undo while closed is consumed",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "undo:undo"
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "UNDO_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a key other than escape is consumed",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "t",
+      "key": "a",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "DISMISS_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: escape while closed is consumed",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "t",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "DISMISS_CLICKED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-open-scene-paints-the-card-and-the-undo-button",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "message": "Archived"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "UNDO_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "undo",
+         "z": 90
+        }
+       }
+      ],
+      "neverEmits": [
+       "UNDO_CLICKED"
+      ]
+     }
+    }
    ]
   }
  ]

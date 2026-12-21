@@ -1,0 +1,610 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-surface.lolo",
+  "trait": "RasmSurface",
+  "cases": [
+    {
+      "id": "in the ready state text, access, wheel, scroll, assets and page origins are relayed",
+      "config": {},
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_TEXT",
+          "payload": {
+            "target": "f",
+            "text": "hi",
+            "composing": true
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT",
+                "payload": {
+                  "target": "f",
+                  "text": "hi",
+                  "composing": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_ACCESS",
+          "payload": {
+            "target": "f",
+            "action": "activate"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_ACCESS",
+                "payload": {
+                  "target": "f",
+                  "action": "activate"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_WHEEL",
+          "payload": {
+            "target": "f",
+            "x": 1,
+            "y": 2,
+            "dx": 3,
+            "dy": 4
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_WHEEL",
+                "payload": {
+                  "target": "f",
+                  "x": 1,
+                  "y": 2,
+                  "dx": 3,
+                  "dy": 4,
+                  "zoom": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_WHEEL",
+          "payload": {
+            "target": "f",
+            "x": 1,
+            "y": 2,
+            "dx": 3,
+            "dy": 4,
+            "zoom": true
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_WHEEL",
+                "payload": {
+                  "target": "f",
+                  "x": 1,
+                  "y": 2,
+                  "dx": 3,
+                  "dy": 4,
+                  "zoom": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_SCROLLED",
+          "payload": {
+            "offset": 120,
+            "max": 900
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "scrollY": 120
+            },
+            "emits": [
+              {
+                "event": "RASM_PAGE_SCROLLED",
+                "payload": {
+                  "offset": 120,
+                  "max": 900
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the ready state a direction the surface already has is not announced and a new one is",
+      "config": {},
+      "entity": {
+        "id": "s",
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "dir": "ltr"
+            },
+            "neverEmits": [
+              "RASM_DIRECTION",
+              "SURFACE_REPAINT"
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "dir": "rtl"
+            },
+            "emits": [
+              {
+                "event": "RASM_DIRECTION",
+                "payload": {
+                  "direction": "rtl"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "dir": "rtl"
+            },
+            "neverEmits": [
+              "RASM_DIRECTION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the ready state an origin under a parent not yet heard waits and one under the page is kept",
+      "config": {},
+      "entity": {
+        "id": "s",
+        "origins": {},
+        "pendingOrigins": {}
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_ORIGIN",
+          "payload": {
+            "id": "late",
+            "x": 1,
+            "y": 2,
+            "origin": "parent"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "pendingOrigins": {
+                "late": {
+                  "x": 1,
+                  "y": 2,
+                  "scale": 1,
+                  "origin": "parent",
+                  "clip": null
+                }
+              },
+              "origins": {}
+            }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_ORIGIN",
+          "payload": {
+            "id": "top",
+            "x": 5,
+            "y": 6
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "origins": {
+                "top": {
+                  "x": 5,
+                  "y": 6,
+                  "scale": 1,
+                  "origin": "",
+                  "clip": null
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state text, access, wheel, scroll, assets and page origins are relayed",
+      "config": {},
+      "entity": {
+        "id": "s"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "SURFACE_TEXT",
+          "payload": {
+            "target": "f",
+            "text": "hi",
+            "composing": true
+          },
+          "expect": {
+            "state": "dirty",
+            "emits": [
+              {
+                "event": "RASM_TEXT",
+                "payload": {
+                  "target": "f",
+                  "text": "hi",
+                  "composing": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_ACCESS",
+          "payload": {
+            "target": "f",
+            "action": "activate"
+          },
+          "expect": {
+            "state": "dirty",
+            "emits": [
+              {
+                "event": "RASM_ACCESS",
+                "payload": {
+                  "target": "f",
+                  "action": "activate"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_WHEEL",
+          "payload": {
+            "target": "f",
+            "x": 1,
+            "y": 2,
+            "dx": 3,
+            "dy": 4
+          },
+          "expect": {
+            "state": "dirty",
+            "emits": [
+              {
+                "event": "RASM_WHEEL",
+                "payload": {
+                  "target": "f",
+                  "x": 1,
+                  "y": 2,
+                  "dx": 3,
+                  "dy": 4,
+                  "zoom": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_WHEEL",
+          "payload": {
+            "target": "f",
+            "x": 1,
+            "y": 2,
+            "dx": 3,
+            "dy": 4,
+            "zoom": true
+          },
+          "expect": {
+            "state": "dirty",
+            "emits": [
+              {
+                "event": "RASM_WHEEL",
+                "payload": {
+                  "target": "f",
+                  "x": 1,
+                  "y": 2,
+                  "dx": 3,
+                  "dy": 4,
+                  "zoom": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_SCROLLED",
+          "payload": {
+            "offset": 120,
+            "max": 900
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "scrollY": 120
+            },
+            "emits": [
+              {
+                "event": "RASM_PAGE_SCROLLED",
+                "payload": {
+                  "offset": 120,
+                  "max": 900
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state a direction the surface already has is not announced and a new one is",
+      "config": {},
+      "entity": {
+        "id": "s",
+        "dir": "ltr"
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "ltr"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "dir": "ltr"
+            },
+            "neverEmits": [
+              "RASM_DIRECTION",
+              "SURFACE_REPAINT"
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "dir": "rtl"
+            },
+            "emits": [
+              {
+                "event": "RASM_DIRECTION",
+                "payload": {
+                  "direction": "rtl"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "SURFACE_DIRECTION",
+          "payload": {
+            "direction": "rtl"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "dir": "rtl"
+            },
+            "neverEmits": [
+              "RASM_DIRECTION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state an origin under a parent not yet heard waits and one under the page is kept",
+      "config": {},
+      "entity": {
+        "id": "s",
+        "origins": {},
+        "pendingOrigins": {}
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_ORIGIN",
+          "payload": {
+            "id": "late",
+            "x": 1,
+            "y": 2,
+            "origin": "parent"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "pendingOrigins": {
+                "late": {
+                  "x": 1,
+                  "y": 2,
+                  "scale": 1,
+                  "origin": "parent",
+                  "clip": null
+                }
+              },
+              "origins": {}
+            }
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_ORIGIN",
+          "payload": {
+            "id": "top",
+            "x": 5,
+            "y": 6
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "origins": {
+                "top": {
+                  "x": 5,
+                  "y": 6,
+                  "scale": 1,
+                  "origin": "",
+                  "clip": null
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "in the dirty state the focus, a scrub and a scroll request are taken",
+      "config": {},
+      "entity": {
+        "id": "s",
+        "scrubs": {},
+        "scrollTo": 0,
+        "scrollToN": 0
+      },
+      "steps": [
+        {
+          "from": "dirty",
+          "event": "RASM_FOCUS",
+          "payload": {
+            "id": "b"
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "focused": "b"
+            }
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_SCRUB",
+          "payload": {
+            "id": "sc",
+            "paints": [
+              "p"
+            ],
+            "from": 0,
+            "to": 100,
+            "keyframes": [
+              {
+                "at": 0,
+                "opacity": 0
+              },
+              {
+                "at": 1,
+                "opacity": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "scrubs": {
+                "sc": {
+                  "id": "sc",
+                  "paints": [
+                    "p"
+                  ],
+                  "from": 0,
+                  "to": 100,
+                  "keyframes": [
+                    {
+                      "at": 0,
+                      "opacity": 0
+                    },
+                    {
+                      "at": 1,
+                      "opacity": 1
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_SCROLL_TO",
+          "payload": {
+            "y": 240
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "scrollTo": 240,
+              "scrollToN": 1
+            }
+          }
+        },
+        {
+          "from": "dirty",
+          "event": "RASM_SCROLL_TO",
+          "payload": {
+            "y": -30
+          },
+          "expect": {
+            "state": "dirty",
+            "entity": {
+              "scrollTo": 0,
+              "scrollToN": 2
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

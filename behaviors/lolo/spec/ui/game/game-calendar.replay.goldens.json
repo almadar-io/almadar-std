@@ -1,0 +1,75 @@
+{
+  "atom": "../ui/game/rules/atoms/std-game-calendar.lolo",
+  "trait": "GameCalendar",
+  "orbital": "CalendarOrbital",
+  "cases": [
+    {
+      "id": "init-sets-the-start-day-and-derives-week-and-day-of-week",
+      "config": { "startDay": 9 },
+      "steps": [
+        { "from": "active", "event": "INIT", "expect": { "fired": true, "entity": { "day": 9, "week": 2, "dayOfWeek": 2 } } }
+      ]
+    },
+    {
+      "id": "a-day-end-advances-the-day-inside-a-week",
+      "entity": { "id": "c", "day": 2, "week": 1, "dayOfWeek": 2 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "fired": true, "entity": { "day": 3, "week": 1, "dayOfWeek": 3 }, "emits": [{ "event": "CALENDAR_DAY", "payload": { "day": 3, "week": 1, "dayOfWeek": 3 } }] } }
+      ]
+    },
+    {
+      "id": "the-first-day-of-a-week-also-emits-the-week",
+      "entity": { "id": "c", "day": 7, "week": 1, "dayOfWeek": 7 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "entity": { "day": 8, "week": 2, "dayOfWeek": 1 }, "emits": [{ "event": "CALENDAR_DAY", "payload": { "day": 8, "week": 2, "dayOfWeek": 1 } }, { "event": "CALENDAR_WEEK", "payload": { "week": 2 } }] } }
+      ]
+    },
+    {
+      "id": "days-per-week-comes-from-config",
+      "config": { "daysPerWeek": 3 },
+      "entity": { "id": "c", "day": 3, "week": 1, "dayOfWeek": 3 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "entity": { "day": 4, "week": 2, "dayOfWeek": 1 } } }
+      ]
+    },
+    {
+      "id": "a-days-per-week-below-one-counts-as-one",
+      "config": { "daysPerWeek": 0 },
+      "entity": { "id": "c", "day": 1, "week": 1, "dayOfWeek": 1 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "entity": { "day": 2, "week": 2, "dayOfWeek": 1 } } }
+      ]
+    },
+    {
+      "id": "reaching-the-day-limit-emits-the-limit",
+      "config": { "dayLimit": 4 },
+      "entity": { "id": "c", "day": 3, "week": 1, "dayOfWeek": 3 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "entity": { "day": 4 }, "emits": [{ "event": "CALENDAR_DAY", "payload": { "day": 4, "week": 1, "dayOfWeek": 4 } }, { "event": "CALENDAR_LIMIT_REACHED", "payload": { "day": 4 } }] } }
+      ]
+    },
+    {
+      "id": "control-below-the-day-limit-emits-no-limit",
+      "config": { "dayLimit": 10 },
+      "entity": { "id": "c", "day": 3, "week": 1, "dayOfWeek": 3 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "entity": { "day": 4 }, "emits": [{ "event": "CALENDAR_DAY", "payload": { "day": 4, "week": 1, "dayOfWeek": 4 } }] } }
+      ]
+    },
+    {
+      "id": "after-the-limit-the-count-stops",
+      "config": { "dayLimit": 4 },
+      "entity": { "id": "c", "day": 4, "week": 1, "dayOfWeek": 4 },
+      "steps": [
+        { "from": "active", "event": "DAY_END", "expect": { "fired": false, "entity": { "day": 4 }, "emits": [] } }
+      ]
+    },
+    {
+      "id": "calendar-load-restores-a-day-and-derives-the-rest",
+      "entity": { "id": "c", "day": 1, "week": 1, "dayOfWeek": 1 },
+      "steps": [
+        { "from": "active", "event": "CALENDAR_LOAD", "payload": { "day": 15 }, "expect": { "fired": true, "entity": { "day": 15, "week": 3, "dayOfWeek": 1 }, "emits": [{ "event": "CALENDAR_DAY", "payload": { "day": 15, "week": 3, "dayOfWeek": 1 } }] } }
+      ]
+    }
+  ]
+}

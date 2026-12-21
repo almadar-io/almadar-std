@@ -1,0 +1,197 @@
+app std-save-slots [
+  version: "1.0.0",
+  description: "std-save-slots — named save slots for a member and a game. Each slot is one row of the member's own, keyed `<member>|<game>|<slot>`, holding a label, the time it was saved and the game's own snapshot, whose type the composer binds (`:: data <Snapshot>`). SAVE_SLOT { slot, label, data } stores it and answers SAVE_STORED { slot }; LOAD_SLOT { slot } answers SAVE_LOADED { slot, data } or SAVE_MISSING { slot }; LIST_SLOTS answers SAVES_LISTED { slots: [{ slot, label, savedAt }] } for the member's slots of this game; DELETE_SLOT { slot } answers SAVE_DELETED { slot }; AUTOSAVE_SLOT { data } saves and LOAD_AUTOSAVE loads the slot named by config.autosaveSlot. A call asked while another runs answers SAVE_FAILED { slot, error: \"busy\" }; a slot that is empty, an anonymous viewer, or a store that cannot read or write answers SAVE_FAILED. A member reads, writes and deletes only their own rows. Headless."
+]
+;; @capabilities "named save slots, save game, load game, list saves, delete save, autosave, per-member save"
+
+type SlotSnapshot = { version : number! }
+type SaveSlotSummary = { slot : string!, label : string!, savedAt : instant? }
+
+orbital SaveSlotsOrbital {
+  expects entity Member [identity]
+
+  entity SaveSlotCall [runtime] {
+    id : string!
+    op : "none" | "save" | "load" | "list" | "delete"! @description "The call in flight." = "none"
+    slot : string @description "The slot of the call in flight; its answer carries it." = ""
+    rowId : string @description "The row a delete names." = ""
+  }
+
+  entity SaveSlotRow [persistent: saveSlots] {
+    @read (= (object/get @entity ownerId) @user.id)
+    @create (= (object/get @entity ownerId) @user.id)
+    @update (= (object/get @entity ownerId) @user.id)
+    @delete (= (object/get @entity ownerId) @user.id)
+    id : string! @description "`<member>|<game>|<slot>`."
+    ownerId : Member! @description "The member the slot belongs to."
+    gameKey : string! @description "The game the slot belongs to."
+    slot : string! @description "The slot name."
+    label : string @description "The label shown in a list of saves." = ""
+    savedAt : instant? @description "When the slot was last saved." = null
+    snapshot : SlotSnapshot @description "The game snapshot; a composer binds its own row entity with its snapshot field typed as its own type, restating these policies." = { version: 0 }
+  }
+
+  trait SaveSlots (data : Type = SlotSnapshot) -> @rebindable SaveSlotCall [server] {
+    config {
+      slotEntity : entity = SaveSlotRow
+        @label "Slot entity"
+        @description "The entity whose rows are the slots; a composer binds its own with the snapshot field typed as its own snapshot, restating the access policies."
+        @tier "domain"
+      gameKey : string = "default"
+        @label "Game key"
+        @description "Names the game: slots of two games never meet. A composer sets its own."
+        @tier "domain"
+      maxSlots : number = 50
+        @label "Most slots listed"
+        @description "How many slots LIST_SLOTS answers, newest first."
+        @tier "policy"
+      autosaveSlot : string = "autosave"
+        @label "Autosave slot"
+        @description "The slot AUTOSAVE_SLOT writes and LOAD_AUTOSAVE reads."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SAVE_SLOT -> ready when (or (= ?slot "") (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: ?slot, error: "a slot name and a signed-in member are needed" })
+      SAVE_SLOT -> busy
+        (set @entity.op "save")
+        (set @entity.slot ?slot)
+        (persist upsert @config.slotEntity { id: (str/concat @user.id "|" @config.gameKey "|" ?slot), ownerId: @user.id, gameKey: @config.gameKey, slot: ?slot, label: ?label, savedAt: (time/now), snapshot: ?data } { emit: { success: SlotWritten, failure: SlotFailed } })
+      AUTOSAVE_SLOT -> ready when (or (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "a signed-in member is needed" })
+      AUTOSAVE_SLOT -> busy
+        (set @entity.op "save")
+        (set @entity.slot @config.autosaveSlot)
+        (persist upsert @config.slotEntity { id: (str/concat @user.id "|" @config.gameKey "|" @config.autosaveSlot), ownerId: @user.id, gameKey: @config.gameKey, slot: @config.autosaveSlot, label: @config.autosaveSlot, savedAt: (time/now), snapshot: ?data } { emit: { success: SlotWritten, failure: SlotFailed } })
+      LOAD_SLOT -> ready when (or (= ?slot "") (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: ?slot, error: "a slot name and a signed-in member are needed" })
+      LOAD_SLOT -> busy
+        (set @entity.op "load")
+        (set @entity.slot ?slot)
+        (fetch @config.slotEntity { filter: { id: (str/concat @user.id "|" @config.gameKey "|" ?slot) }, limit: 1, emit: { success: SlotsRead, failure: SlotFailed } })
+      LOAD_AUTOSAVE -> ready when (or (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "a signed-in member is needed" })
+      LOAD_AUTOSAVE -> busy
+        (set @entity.op "load")
+        (set @entity.slot @config.autosaveSlot)
+        (fetch @config.slotEntity { filter: { id: (str/concat @user.id "|" @config.gameKey "|" @config.autosaveSlot) }, limit: 1, emit: { success: SlotsRead, failure: SlotFailed } })
+      LIST_SLOTS -> ready when (or (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: "", error: "a signed-in member is needed" })
+      LIST_SLOTS -> busy
+        (set @entity.op "list")
+        (set @entity.slot "")
+        (fetch @config.slotEntity { filter: { ownerId: @user.id, gameKey: @config.gameKey }, orderBy: "savedAt:desc", limit: @config.maxSlots, emit: { success: SlotsRead, failure: SlotFailed } })
+      DELETE_SLOT -> ready when (or (= ?slot "") (= (default @user.id "") "") (= (default @user.id "") "anonymous"))
+        (emit SAVE_FAILED { slot: ?slot, error: "a slot name and a signed-in member are needed" })
+      DELETE_SLOT -> busy
+        (set @entity.op "delete")
+        (set @entity.slot ?slot)
+        (set @entity.rowId (str/concat @user.id "|" @config.gameKey "|" ?slot))
+        (persist delete @config.slotEntity @entity.rowId { emit: { success: SlotWritten, failure: SlotFailed } })
+    }
+
+    state busy {
+      INIT -> ready
+      SAVE_SLOT -> busy
+        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
+      AUTOSAVE_SLOT -> busy
+        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "busy" })
+      LOAD_SLOT -> busy
+        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
+      LOAD_AUTOSAVE -> busy
+        (emit SAVE_FAILED { slot: @config.autosaveSlot, error: "busy" })
+      LIST_SLOTS -> busy
+        (emit SAVE_FAILED { slot: "", error: "busy" })
+      DELETE_SLOT -> busy
+        (emit SAVE_FAILED { slot: ?slot, error: "busy" })
+      SlotWritten -> ready when (= @entity.op "save")
+        (emit SAVE_STORED { slot: @entity.slot })
+      SlotWritten -> ready
+        (emit SAVE_DELETED { slot: @entity.slot })
+      SlotsRead -> ready when (and (= @entity.op "load") (validate/required (array/first ?data)))
+        (emit SAVE_LOADED { slot: @entity.slot, data: (object/get (array/first ?data) snapshot) })
+      SlotsRead -> ready when (= @entity.op "load")
+        (emit SAVE_MISSING { slot: @entity.slot })
+      SlotsRead -> ready
+        (emit SAVES_LISTED { slots: (array/map ?data (fn r { slot: @r.slot, label: @r.label, savedAt: @r.savedAt })) })
+      SlotFailed -> ready
+        (emit SAVE_FAILED { slot: @entity.slot, error: (default ?error "the store failed") })
+    }
+
+    emits {
+      SAVE_STORED -> external {
+        slot : string!
+      }
+        @description "The slot is saved."
+        @tier "domain"
+      SAVE_LOADED -> external {
+        slot : string!
+        data : data!
+      }
+        @description "The slot's snapshot."
+        @tier "domain"
+      SAVE_MISSING -> external {
+        slot : string!
+      }
+        @description "The member has no such slot for this game."
+        @tier "domain"
+      SAVES_LISTED -> external {
+        slots : [SaveSlotSummary]!
+      }
+        @description "The member's slots of this game, newest first."
+        @tier "domain"
+      SAVE_DELETED -> external {
+        slot : string!
+      }
+        @description "The slot is deleted."
+        @tier "domain"
+      SAVE_FAILED -> external {
+        slot : string!
+        error : string!
+      }
+        @description "The call was refused or the store failed."
+        @tier "domain"
+    }
+
+    listens {
+      SAVE_SLOT -> input {
+        slot : string! @description "The slot to write."
+        label : string! @description "The label shown in a list of saves."
+        data : data! @description "The game's snapshot."
+      }
+        @description "Save the snapshot into the slot, replacing what was there."
+        @synonyms "save game, write save, store progress"
+      AUTOSAVE_SLOT -> input {
+        data : data! @description "The game's snapshot."
+      }
+        @description "Save the snapshot into the autosave slot."
+        @synonyms "autosave"
+      LOAD_SLOT -> input {
+        slot : string! @description "The slot to read."
+      }
+        @description "Read the slot's snapshot."
+        @synonyms "load game, resume save"
+      LOAD_AUTOSAVE { }
+        @description "Read the autosave slot's snapshot."
+      LIST_SLOTS { }
+        @description "List the member's slots of this game."
+        @synonyms "list saves, save slots"
+      DELETE_SLOT -> input {
+        slot : string! @description "The slot to delete."
+      }
+        @description "Delete the slot."
+        @synonyms "delete save"
+      SlotWritten { }
+        @tier "internal"
+      SlotsRead { data : [{ slot : string!, label : string!, savedAt : instant, snapshot : data! }]! }
+        @tier "internal"
+      SlotFailed { error : string }
+        @tier "internal"
+    }
+  }
+
+  page boot as SaveSlotsPage -> SaveSlots
+}

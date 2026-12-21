@@ -1,0 +1,89 @@
+{
+  "atom": "../ui/game/rules/atoms/std-dice.lolo",
+  "trait": "Dice",
+  "orbital": "DiceOrbital",
+  "cases": [
+    {
+      "id": "normal-sum-with-bonus",
+      "config": { "rollQueue": [3,4] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":6,"count":2,"bonus":2,"mode":"normal","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [3,4], "kept": [3,4], "total": 9, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "advantage-keeps-higher",
+      "config": { "rollQueue": [5,17] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":1,"mode":"advantage","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [5,17], "kept": [17], "total": 18, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "disadvantage-keeps-lower",
+      "config": { "rollQueue": [5,17] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":0,"mode":"disadvantage","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [5,17], "kept": [5], "total": 5, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "dc-success-when-total-reaches-dc",
+      "config": { "rollQueue": [10] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":5,"mode":"normal","purpose":"t","dc":15},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [10], "kept": [10], "total": 15, "natMin": false, "natMax": false, "success": true } } ] } }
+      ]
+    },
+    {
+      "id": "dc-fail-when-total-below-dc",
+      "config": { "rollQueue": [10] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":4,"mode":"normal","purpose":"t","dc":15},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [10], "kept": [10], "total": 14, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "nat-max-flag",
+      "config": { "rollQueue": [20] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":0,"mode":"normal","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [20], "kept": [20], "total": 20, "natMin": false, "natMax": true, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "nat-min-flag",
+      "config": { "rollQueue": [1] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":0,"mode":"normal","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [1], "kept": [1], "total": 1, "natMin": true, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "control-no-dc-never-succeeds",
+      "config": { "rollQueue": [19] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":20,"count":1,"bonus":0,"mode":"normal","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [19], "kept": [19], "total": 19, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "multi-dice-never-nat",
+      "config": { "rollQueue": [1,1] },
+      "steps": [
+        { "from": "active", "event": "ROLL", "payload": {"sides":6,"count":2,"bonus":0,"mode":"normal","purpose":"t"},
+          "expect": { "fired": true, "state": "active", "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [1,1], "kept": [1,1], "total": 2, "natMin": false, "natMax": false, "success": false } } ] } }
+      ]
+    },
+    {
+      "id": "frozen-when-not-running",
+      "config": { "running": false, "rollQueue": [4] },
+      "steps": [ { "from": "active", "event": "ROLL", "payload": {"sides":6,"count":1,"bonus":0,"mode":"normal","purpose":"t"}, "expect": { "fired": false } } ]
+    },
+    {
+      "id": "queue-then-random-fallback-is-in-range",
+      "config": { "rollQueue": [] },
+      "steps": [ { "from": "active", "event": "ROLL", "payload": {"sides":1,"count":1,"bonus":0,"mode":"normal","purpose":"t"}, "expect": { "fired": true, "emits": [ { "event": "DICE_ROLLED", "payload": { "purpose": "t", "rolls": [1], "kept": [1], "total": 1, "natMin": true, "natMax": true, "success": false } } ] } } ]
+    }
+  ]
+}

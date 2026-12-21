@@ -1,0 +1,118 @@
+app std-timeline [
+  version: "1.0.0",
+  description: "std-timeline — the source of truth of a video edit, as data. Times are integer ms on the source recording unless named cut. TIMELINE_LOAD stores anchors (phrases such as caption cues), cues (each at one anchor start or at an absolute atMs, plus offsetMs, addressed Orbital.Trait.EVENT) and the duration; the keep list starts as the whole recording. A cue naming both or neither of anchor and atMs, or an unknown anchor, answers TIMELINE_FAILED and stores nothing. TIMELINE_APPLY_CUTS replaces the keep spans (sorted, non-overlapping, inside the duration, else TIMELINE_FAILED) and answers TIMELINE_CUT with the cut length and the cues whose time fell in a removed region. TIMELINE_MAP maps source times to cut times (a removed time maps to the start of the next kept span). TIMELINE_JOURNAL answers the film journal a renderer replays: every kept cue resolved and mapped to cut time, ordered by time then cue order. TIMELINE_ANCHORS_CUT answers the anchors in cut time, clipped to the kept parts, wholly removed ones dropped. Pure data, no I/O."
+]
+;; @capabilities "video edit timeline, cut list, source to cut time mapping, cue journal, caption retiming"
+
+type TimelineSpan = { in : number!, out : number! }
+type TimelineAnchor = { id : string!, start : number!, end : number! }
+type TimelineValue = string | number | boolean | [string] | [number]
+type TimelineCue = { id : string!, anchor : string?, atMs : number?, offsetMs : number!, address : string!, payload : Map string TimelineValue? }
+type TimelineEntry = { atMs : number!, address : string!, payload : Map string TimelineValue? }
+
+orbital TimelineOrbital {
+  entity TimelineRun [runtime] {
+    id : string!
+    anchors : [TimelineAnchor] @description "Phrases of the source recording." = []
+    cues : [TimelineCue] @description "Cues in author order." = []
+    keep : [TimelineSpan] @description "Kept source spans in order." = []
+    durationMs : number @description "Source length in ms." = 0
+  }
+
+  trait Timeline -> TimelineRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TIMELINE_LOAD -> ready when (== 0 (array/len (array/filter ?cues (fn c (let ((hasA (!= (object/get @c "anchor" null) null)) (hasT (!= (object/get @c "atMs" null) null))) (or (== @hasA @hasT) (and @hasA (== 0 (array/len (array/filter ?anchors (fn a (== (object/get @a "id") (object/get @c "anchor" "")))))))))))))
+        (set @entity.anchors ?anchors)
+        (set @entity.cues ?cues)
+        (set @entity.durationMs ?durationMs)
+        (set @entity.keep [{ in: 0, out: ?durationMs }])
+        (emit TIMELINE_LOADED { anchors: (array/len ?anchors), cues: (array/len ?cues) })
+      TIMELINE_LOAD -> ready when (> (array/len (array/filter ?cues (fn c (let ((hasA (!= (object/get @c "anchor" null) null)) (hasT (!= (object/get @c "atMs" null) null))) (or (== @hasA @hasT) (and @hasA (== 0 (array/len (array/filter ?anchors (fn a (== (object/get @a "id") (object/get @c "anchor" "")))))))))))) 0)
+        (emit TIMELINE_FAILED { cue: (default (object/get (array/first (array/filter ?cues (fn c (let ((hasA (!= (object/get @c "anchor" null) null)) (hasT (!= (object/get @c "atMs" null) null))) (or (== @hasA @hasT) (and @hasA (== 0 (array/len (array/filter ?anchors (fn a (== (object/get @a "id") (object/get @c "anchor" "")))))))))))) "id" "") ""), message: "A cue names exactly one of anchor and atMs, and an anchor that exists." })
+      TIMELINE_APPLY_CUTS -> ready when (== 0 (array/len (array/filter (array/range 0 (array/len ?keep)) (fn i (let ((s (array/nth ?keep @i)) (p (array/nth ?keep (math/max 0 (- @i 1))))) (or (or (< (object/get @s "in") 0) (> (object/get @s "out") ?durationMs)) (or (>= (object/get @s "in") (object/get @s "out")) (and (> @i 0) (< (object/get @s "in") (object/get @p "out"))))))))))
+        (set @entity.keep ?keep)
+        (emit TIMELINE_CUT { cutMs: (array/reduce ?keep 0 (fn (m s) (+ @m (- (object/get @s "out") (object/get @s "in"))))), dropped: (array/map (array/filter @entity.cues (fn c (let ((t (+ (+ (object/get (array/first (array/filter @entity.anchors (fn a (== (object/get @a "id") (object/get @c "anchor" ""))))) "start" 0) (default (object/get @c "atMs" 0) 0)) (default (object/get @c "offsetMs" 0) 0)))) (not (> (array/len (array/filter ?keep (fn s (and (<= (object/get @s "in") @t) (<= @t (object/get @s "out")))))) 0))))) (fn c (object/get @c "id"))) })
+      TIMELINE_APPLY_CUTS -> ready when (> (array/len (array/filter (array/range 0 (array/len ?keep)) (fn i (let ((s (array/nth ?keep @i)) (p (array/nth ?keep (math/max 0 (- @i 1))))) (or (or (< (object/get @s "in") 0) (> (object/get @s "out") ?durationMs)) (or (>= (object/get @s "in") (object/get @s "out")) (and (> @i 0) (< (object/get @s "in") (object/get @p "out"))))))))) 0)
+        (emit TIMELINE_FAILED { cue: "", message: "Keep spans must be sorted, non-overlapping and inside the duration." })
+      TIMELINE_MAP -> ready
+        (emit TIMELINE_MAPPED { times: (array/map ?times (fn t (array/reduce @entity.keep 0 (fn (m s) (+ @m (math/max 0 (- (math/min (object/get @s "out") @t) (object/get @s "in")))))))) })
+      TIMELINE_JOURNAL -> ready
+        (emit TIMELINE_JOURNAL_READY { entries: (array/map (array/sort (array/map (array/filter (array/range 0 (array/len @entity.cues)) (fn i (let ((c (array/nth @entity.cues @i))) (let ((t (+ (+ (object/get (array/first (array/filter @entity.anchors (fn a (== (object/get @a "id") (object/get @c "anchor" ""))))) "start" 0) (default (object/get @c "atMs" 0) 0)) (default (object/get @c "offsetMs" 0) 0)))) (> (array/len (array/filter @entity.keep (fn s (and (<= (object/get @s "in") @t) (<= @t (object/get @s "out")))))) 0))))) (fn i (let ((c (array/nth @entity.cues @i))) (let ((t (+ (+ (object/get (array/first (array/filter @entity.anchors (fn a (== (object/get @a "id") (object/get @c "anchor" ""))))) "start" 0) (default (object/get @c "atMs" 0) 0)) (default (object/get @c "offsetMs" 0) 0)))) (let ((m (array/reduce @entity.keep 0 (fn (m s) (+ @m (math/max 0 (- (math/min (object/get @s "out") @t) (object/get @s "in")))))))) { k: (str/concat (str/slice (str/concat "000000000000" @m) (- (str/len (str/concat "000000000000" @m)) 12) (str/len (str/concat "000000000000" @m))) "|" (str/slice (str/concat "000000000000" @i) (- (str/len (str/concat "000000000000" @i)) 12) (str/len (str/concat "000000000000" @i)))), e: { atMs: @m, address: (object/get @c "address"), payload: (object/get @c "payload" {}) } }))))) "k" "asc") (fn r (object/get @r "e"))) })
+      TIMELINE_ANCHORS_CUT -> ready
+        (emit TIMELINE_ANCHORS { anchors: (array/filter (array/map @entity.anchors (fn a { id: (object/get @a "id"), start: (let ((t (object/get @a "start"))) (array/reduce @entity.keep 0 (fn (m s) (+ @m (math/max 0 (- (math/min (object/get @s "out") @t) (object/get @s "in"))))))), end: (let ((t (object/get @a "end"))) (array/reduce @entity.keep 0 (fn (m s) (+ @m (math/max 0 (- (math/min (object/get @s "out") @t) (object/get @s "in"))))))) })) (fn a (> (object/get @a "end") (object/get @a "start")))) })
+    }
+
+    emits {
+      TIMELINE_LOADED -> external {
+        anchors : number!
+        cues : number!
+      }
+        @description "The edit was stored; counts of anchors and cues."
+        @synonyms "loaded, ready"
+        @tier "domain"
+      TIMELINE_FAILED -> external {
+        cue : string!
+        message : string!
+      }
+        @description "The load or the cuts were refused and nothing was stored; cue names the first bad cue, empty for a bad cut list."
+        @synonyms "refused, invalid"
+        @tier "domain"
+      TIMELINE_CUT -> external {
+        cutMs : number!
+        dropped : [string]!
+      }
+        @description "The keep spans were stored; cutMs is the kept total and dropped lists cue ids whose time fell in a removed region."
+        @synonyms "cut applied, trimmed"
+        @tier "domain"
+      TIMELINE_MAPPED -> external {
+        times : [number]!
+      }
+        @description "Source times mapped to cut times, in the order asked."
+        @synonyms "retimed, mapped"
+        @tier "domain"
+      TIMELINE_JOURNAL_READY -> external {
+        entries : [TimelineEntry]!
+      }
+        @description "The film journal: kept cues in cut time, ordered by time then cue order."
+        @synonyms "journal, replay lines"
+        @tier "domain"
+      TIMELINE_ANCHORS -> external {
+        anchors : [TimelineAnchor]!
+      }
+        @description "The anchors in cut time, clipped to the kept parts; wholly removed anchors are absent."
+        @synonyms "captions retimed, cut anchors"
+        @tier "domain"
+    }
+
+    listens {
+      TIMELINE_LOAD {
+        anchors : [TimelineAnchor]!
+        cues : [TimelineCue]!
+        durationMs : number!
+      }
+        @description "Store the anchors, cues and duration; the keep list becomes the whole recording."
+        @synonyms "load edit, start timeline"
+      TIMELINE_APPLY_CUTS {
+        keep : [TimelineSpan]!
+      }
+        @description "Replace the kept spans."
+        @synonyms "cut, trim"
+      TIMELINE_MAP {
+        times : [number]!
+      }
+        @description "Map source times to cut times."
+        @synonyms "retime, convert times"
+      TIMELINE_JOURNAL { }
+        @description "Answer the cue journal in cut time."
+        @synonyms "journal, replay"
+      TIMELINE_ANCHORS_CUT { }
+        @description "Answer the anchors in cut time."
+        @synonyms "retime captions, cut anchors"
+    }
+  }
+
+  page boot as TimelineOrbitalStart -> Timeline
+}

@@ -823,7 +823,7 @@ orbital ChatWorkspaceOrbital {
         (emit PERSON_PICKED { id: ?row.id, name: ?row.name })
       OPENED -> listing when (not (default ?isDirect false))
         (set @entity.openPerson "")
-      OPENED -> listing when (default ?isDirect false)
+      OPENED -> listing
     }
 
     emits {
@@ -971,7 +971,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.shownPrivate (default ?isPrivate false))
         (set @entity.shownArchived (default ?archived false))
         (emit PAINT { })
-      HEADER_SET -> idle when (!= ?channel @entity.shownChannel)
+      HEADER_SET -> idle
       PAINT -> idle
         (render-ui main {
           type: stack
@@ -1011,7 +1011,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
         (set @entity.shownCount ?count)
         (emit PAINT { })
-      MEMBERS_COUNTED -> idle when (!= ?channel @entity.shownChannel)
+      MEMBERS_COUNTED -> idle
         (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
     }
 
@@ -1097,7 +1097,7 @@ orbital ChatWorkspaceOrbital {
       HeaderChannelLoaded -> idle when (> (array/len ?data) 0)
         (let ((row (default (array/first ?data) {})))
           (emit HEADER_FED { channel: (default (object/get @row id) ""), description: (default (object/get @row description) ""), isPrivate: (default (object/get @row isPrivate) false), archived: (default (object/get @row archived) false) }))
-      HeaderChannelLoaded -> idle when (= (array/len ?data) 0)
+      HeaderChannelLoaded -> idle
       HeaderLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadConversation") " — " ?error) (i18n/t "couldntLoadConversation")))
     }
@@ -1173,10 +1173,10 @@ orbital ChatWorkspaceOrbital {
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
         })
-      FEED_SET -> idle when (!= ?channel @entity.activeChannel)
+      FEED_SET -> idle
       FEED_FAILED -> idle when (= ?channel @entity.activeChannel)
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadMessages"), message: ?error })
-      FEED_FAILED -> idle when (!= ?channel @entity.activeChannel)
+      FEED_FAILED -> idle
     }
 
     emits {
@@ -1292,18 +1292,18 @@ orbital ChatWorkspaceOrbital {
           emit: { failure: FeedRepliesLoadFailed, success: FeedRepliesLoaded }
           filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) true))
         })
-      REFRESH -> idle when (not (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel))))
+      REFRESH -> idle
       FeedLoaded -> idle when (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel))
         (set @entity.feedRoots ?data)
         (set @entity.feedRootsKnown true)
         (emit FeedPaint { })
-      FeedLoaded -> idle when (not (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel)))
+      FeedLoaded -> idle
       FeedRepliesLoaded -> idle when (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel))
         (set @entity.feedReplies ?data)
         (set @entity.feedRepliesKnown true)
         (set @entity.feedRepliesSettled true)
         (emit FeedPaint { })
-      FeedRepliesLoaded -> idle when (not (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel)))
+      FeedRepliesLoaded -> idle
       FeedRepliesLoadFailed -> idle
         (set @entity.feedRepliesKnown false)
         (set @entity.feedRepliesSettled true)
@@ -1315,7 +1315,7 @@ orbital ChatWorkspaceOrbital {
         (emit FeedPaint { })
       FeedPaint -> idle when (and @entity.feedRootsKnown @entity.feedRepliesSettled)
         (emit FEED_FED { channel: @entity.activeChannel, moderator: @config.moderator, rows: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) }))) })
-      FeedPaint -> idle when (not (and @entity.feedRootsKnown @entity.feedRepliesSettled))
+      FeedPaint -> idle
       FeedLoadFailed -> idle
         (emit FEED_FAILED { channel: @entity.activeChannel, error: (default ?error "") })
     }
@@ -1414,8 +1414,8 @@ orbital ChatWorkspaceOrbital {
         (emit SUGGEST { })
       TOOL_PRESSED -> ready when (= (default ?tagKind "") "")
         (emit TOOL_USED { tool: ?tool })
-      TOOL_PRESSED -> ready when (!= (default ?tagKind "") "")
-        (set @entity.tagScope ?tagKind)
+      TOOL_PRESSED -> ready
+        (set @entity.tagScope (default ?tagKind ""))
         (set @entity.draft (str/concat (default @entity.draft "") (if (or (= (default @entity.draft "") "") (str/endsWith (default @entity.draft "") " ")) "" " ") (quote "@")))
         (emit SUGGEST { })
       DRAFT_CHANGED -> ready when (!= ?value null)
@@ -1464,7 +1464,7 @@ orbital ChatWorkspaceOrbital {
               (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href ""), phone: (default @opt.phone "") }]))
               (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label, phone: (default @opt.phone "") })
               (emit PAINT { }))))
-      TAG_SUGGESTION_PICKED -> ready when (= (array/find @entity.tagPool (fn t (= @t.value ?value))) null)
+      TAG_SUGGESTION_PICKED -> ready
       EMOJI_PICKED -> ready
         (set @entity.draft (str/concat (default @entity.draft "") ?emoji))
         (emit PAINT { })
@@ -1488,7 +1488,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.suggestions [])
         (set @entity.tagScope "")
         (emit PAINT { })
-      SEND -> ready when (not (and (validate/required @entity.activeChannel) (!= (str/trim (default @entity.draft "")) "")))
+      SEND -> ready
     }
 
     emits {
@@ -1616,7 +1616,7 @@ orbital ChatWorkspaceOrbital {
           limit: @config.maxRows
           emit: { failure: TagLoadFailed, success: TagRowsLoaded }
         })
-      INIT -> idle when (not @config.enabled)
+      INIT -> idle
       TagRowsLoaded -> idle
         (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)), phone: (default (object/get @r "phone" "") "") })) })
       TagLoadFailed -> idle
@@ -1725,10 +1725,10 @@ orbital ChatWorkspaceOrbital {
         (set @entity.threadDraft "")
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (emit THREAD_REQUESTED { id: @entity.threadRoot })
-      REPLY_SEND -> thread when (not (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) "")))
+      REPLY_SEND -> thread
       REFRESH -> thread when (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot))
         (emit THREAD_REQUESTED { id: (as (default ?threadRootId "") string) })
-      REFRESH -> thread when (not (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot)))
+      REFRESH -> thread
       THREAD_SHOW -> thread
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
@@ -2055,7 +2055,7 @@ orbital ChatWorkspaceOrbital {
         (emit MEMBER_REMOVE_PRESSED { id: ?row.id, channel: @entity.panelChannel, member: (default ?row.member "") })
       REFRESH -> open when (or (= (default ?channel "") "") (= (default ?channel "") @entity.panelChannel))
         (emit MEMBERS_REQUESTED { channel: @entity.panelChannel })
-      REFRESH -> open when (and (!= (default ?channel "") "") (!= (default ?channel "") @entity.panelChannel))
+      REFRESH -> open
       MEMBERS_SHOW -> open
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
@@ -2259,7 +2259,7 @@ orbital ChatWorkspaceOrbital {
           emit: { failure: CountLoadFailed, success: CountMembersLoaded }
           filter: (= (object/get @entity channel) @entity.countChannel)
         })
-      RECOUNT -> idle when (not (and (!= @entity.countChannel "") (= (default ?channel @entity.countChannel) @entity.countChannel)))
+      RECOUNT -> idle
       CountMembersLoaded -> idle
         (emit MEMBERS_COUNTED { channel: @entity.countChannel, count: (array/len (array/unique (array/map ?data (fn r @r.member)))) })
       CountLoadFailed -> idle
@@ -2331,6 +2331,8 @@ orbital ChatWorkspaceOrbital {
           }, { type: empty-state, icon: search, title: @config.startTitle, description: @config.startDescription }]
         })
       SWITCHED -> closed
+      SEARCH_CLOSE -> closed
+      HIDE -> closed
     }
 
     state open {
@@ -2340,7 +2342,7 @@ orbital ChatWorkspaceOrbital {
       SEARCH_RUN -> open when (!= (str/trim (default ?value "")) "")
         (set @entity.searchQuery (default ?value ""))
         (emit SEARCH_REQUESTED { value: (default ?value "") })
-      SEARCH_RUN -> open when (= (str/trim (default ?value "")) "")
+      SEARCH_RUN -> open
       SEARCH_FED -> open
         (render-ui main {
           type: stack
@@ -2536,7 +2538,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.pickMemberIds ?ids)
       REFRESH -> open when (= (default ?channel "") @entity.pickChannel)
         (emit PICK_REQUESTED { channel: @entity.pickChannel })
-      REFRESH -> open when (!= (default ?channel "") @entity.pickChannel)
+      REFRESH -> open
       PICK_PEOPLE_FED -> open
         (render-ui main {
           type: stack
@@ -2750,7 +2752,7 @@ orbital ChatWorkspaceOrbital {
         (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.stateId], hidden: [] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
         (emit BROWSE_REQUESTED {})
-      BROWSE_TOGGLED -> ready when @entity.rasmBrowseOpen
+      BROWSE_TOGGLED -> ready
         (set @entity.rasmBrowseOpen false)
         (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.listId, @config.stateId] })
       BROWSE_RETRY -> ready
@@ -4132,7 +4134,7 @@ orbital ChatWorkspaceOrbital {
                 (let ((q (str/lower (str/slice (object/get @hit "text") 1))))
                   (set @entity.rasmSuggestions (array/take (array/filter @entity.rasmTagPool (fn t (str/includes (str/lower @t.label) @q))) @config.maxSuggestions)))))))
         (emit SUGGESTIONS_PAINT { })
-      DRAFT_TYPED -> ready when (!= ?id @config.messageControlId)
+      DRAFT_TYPED -> ready
       TAGS_LOADED -> ready
         (set @entity.rasmTagPool (array/concat (array/filter @entity.rasmTagPool (fn t (!= @t.kind ?kind))) ?rows))
       SUGGESTION_PICKED -> ready when (!= (array/find @entity.rasmSuggestions (fn t (= @t.value ?id))) null)
@@ -4146,11 +4148,11 @@ orbital ChatWorkspaceOrbital {
                 (emit RASM_FORM_SET { id: @config.formId, texts: { content: @next } })
                 (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label })
                 (emit SUGGESTIONS_PAINT { })))))
-      SUGGESTION_PICKED -> ready when (= (array/find @entity.rasmSuggestions (fn t (= @t.value ?id))) null)
+      SUGGESTION_PICKED -> ready
       EMOJI_PICKED -> ready when (and (= ?id @config.emojiPickerId) (= ?target ""))
         (set @entity.rasmDraft (str/concat (default @entity.rasmDraft "") ?emoji))
         (emit RASM_FORM_SET { id: @config.formId, texts: { content: @entity.rasmDraft } })
-      EMOJI_PICKED -> ready when (not (and (= ?id @config.emojiPickerId) (= ?target "")))
+      EMOJI_PICKED -> ready
       SUGGESTIONS_PAINT -> ready
         (emit RASM_LIST_ROWS { id: @config.suggestionsId, rows: (array/map @entity.rasmSuggestions (fn t { id: @t.value, title: @t.label, subtitle: (default @t.badge ""), mark: "", trailing: "", selected: false })) })
         (emit RASM_VISIBLE { owner: @config.owner, shown: (if (= (array/len @entity.rasmSuggestions) 0) [] [@config.suggestionsId]), hidden: (if (= (array/len @entity.rasmSuggestions) 0) [@config.suggestionsId] []) })

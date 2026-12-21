@@ -1,7 +1,9 @@
 app std-xp [
-  version: "1.0.0",
-  description: "Headless XP/progression mechanic: grants xp when the enemy survivor count drops (UNITS_CHANGED), and on reaching xpToNext levels up — raising the threshold and emitting a HEAL reward the grid-tactics authority applies. Owns only xp/xpToNext/level (+ kill baseline); never writes units."
+  version: "1.1.0",
+  description: "Headless XP/progression mechanic: grants xp when the enemy survivor count drops (UNITS_CHANGED) and, when directGrants is on, on XP_GAIN {amount, source}; on reaching xpToNext it levels up (threshold from levelTable, else raised by xpToNextIncrement), emits XP_LEVELED, a HEAL reward the grid-tactics authority applies, and XP_UNLOCKED for the unlock declared at the new level. Owns only xp/xpToNext/level (+ kill baseline); never writes units."
 ]
+type XpUnlock = { level : number!, tag : string! }
+
 orbital XpOrbital {
   entity XpState [runtime, shared] {
     id : string!
@@ -17,20 +19,29 @@ orbital XpOrbital {
     state active {
       INIT -> active
         (set @entity.xp @config.startXp)
-        (set @entity.xpToNext @config.baseXpToNext)
+        (set @entity.xpToNext (default (array/nth @config.levelTable 0) @config.baseXpToNext))
         (set @entity.level 1)
         (set @entity.xpBaseline @config.initialEnemies)
+        (let ((u (array/find @config.unlocks (fn x (== @x.level 1))))) (if (!= @u null) (emit XP_UNLOCKED { level: 1, tag: @u.tag }) null))
       XP_LOAD -> active
         (set @entity.xp @config.startXp)
-        (set @entity.xpToNext @config.baseXpToNext)
+        (set @entity.xpToNext (default (array/nth @config.levelTable 0) @config.baseXpToNext))
         (set @entity.level 1)
         (set @entity.xpBaseline ?enemies)
+        (let ((u (array/find @config.unlocks (fn x (== @x.level 1))))) (if (!= @u null) (emit XP_UNLOCKED { level: 1, tag: @u.tag }) null))
       UNITS_CHANGED -> active when @config.running
-        (set @entity.xp (if (< (default @payload.enemiesAlive @entity.xpBaseline) @entity.xpBaseline) (+ @entity.xp (* (- @entity.xpBaseline (default @payload.enemiesAlive @entity.xpBaseline)) @config.xpPerKill)) @entity.xp))
-        (set @entity.xpBaseline (default @payload.enemiesAlive @entity.xpBaseline))
-        (if (>= @entity.xp @entity.xpToNext) (emit HEAL { team: @config.healTeam, amount: @config.levelUpHeal }) null)
-        (set @entity.level (if (>= @entity.xp @entity.xpToNext) (+ @entity.level 1) @entity.level))
-        (set @entity.xpToNext (if (>= @entity.xp @entity.xpToNext) (+ @entity.xpToNext @config.xpToNextIncrement) @entity.xpToNext))
+        (let ((alive (default @payload.enemiesAlive @entity.xpBaseline))) (let ((xp1 (if (< @alive @entity.xpBaseline) (+ @entity.xp (* (- @entity.xpBaseline @alive) @config.xpPerKill)) @entity.xp))) (let ((up (>= @xp1 @entity.xpToNext)) (lv (+ @entity.level 1))) (do
+          (set @entity.xp @xp1)
+          (set @entity.xpBaseline @alive)
+          (if @up (do (emit HEAL { team: @config.healTeam, amount: @config.levelUpHeal }) (emit XP_LEVELED { level: @lv }) (let ((u (array/find @config.unlocks (fn x (== @x.level @lv))))) (if (!= @u null) (emit XP_UNLOCKED { level: @lv, tag: @u.tag }) null))) null)
+          (set @entity.level (if @up @lv @entity.level))
+          (set @entity.xpToNext (if @up (default (array/nth @config.levelTable (- @lv 1)) (+ @entity.xpToNext @config.xpToNextIncrement)) @entity.xpToNext))))))
+      XP_GAIN -> active when (and @config.running @config.directGrants (> @payload.amount 0))
+        (let ((xp1 (+ @entity.xp @payload.amount))) (let ((up (>= @xp1 @entity.xpToNext)) (lv (+ @entity.level 1))) (do
+          (set @entity.xp @xp1)
+          (if @up (do (emit HEAL { team: @config.healTeam, amount: @config.levelUpHeal }) (emit XP_LEVELED { level: @lv }) (let ((u (array/find @config.unlocks (fn x (== @x.level @lv))))) (if (!= @u null) (emit XP_UNLOCKED { level: @lv, tag: @u.tag }) null))) null)
+          (set @entity.level (if @up @lv @entity.level))
+          (set @entity.xpToNext (if @up (default (array/nth @config.levelTable (- @lv 1)) (+ @entity.xpToNext @config.xpToNextIncrement)) @entity.xpToNext)))))
     }
 
     emits {
@@ -40,18 +51,35 @@ orbital XpOrbital {
       }
         @description "Level-up heal reward applied by the grid-tactics authority (the sole units writer)"
         @tier "domain"
+      XP_LEVELED -> external {
+        level : number!
+      }
+        @description "The level just reached"
+        @tier "domain"
+      XP_UNLOCKED -> external {
+        level : number!
+        tag : string!
+      }
+        @description "An unlock declared in config became available at this level (also emitted for level 1 on INIT/XP_LOAD)"
+        @tier "domain"
     }
 
     listens {
       UNITS_CHANGED { playersAlive : number, enemiesAlive : number }
       XP_LOAD { enemies : number! }
         @description "Start a level over: xp and level reset, with this many enemies as the kill baseline."
+      XP_GAIN { amount : number!, source : string }
+        @description "Direct xp grant of amount, from the named source; applied only when directGrants is on."
     }
 
     config {
       running : boolean = true
         @label "Running"
-        @description "When true, enemy-count drops grant xp and trigger level-ups; toggle to freeze."
+        @description "When true, enemy-count drops and direct grants earn xp and trigger level-ups; toggle to freeze."
+        @tier "domain"
+      directGrants : boolean = false
+        @label "Direct Grants"
+        @description "When true, XP_GAIN grants xp besides kills."
         @tier "domain"
       xpPerKill : number = 25
         @label "XP Per Kill"
@@ -63,11 +91,19 @@ orbital XpOrbital {
         @tier "domain"
       baseXpToNext : number = 100
         @label "Base XP To Next"
-        @description "XP threshold for the first level-up."
+        @description "XP threshold for the first level-up when levelTable is empty."
         @tier "domain"
       xpToNextIncrement : number = 50
         @label "XP To Next Increment"
-        @description "Amount the threshold rises by on each level-up."
+        @description "Amount the threshold rises by on each level-up beyond the end of levelTable."
+        @tier "domain"
+      levelTable : [number] = []
+        @label "Level Table"
+        @description "Absolute xp needed to reach each next level: entry 0 is the xp for level 2, entry 1 for level 3. Past its end, xpToNextIncrement applies."
+        @tier "domain"
+      unlocks : [XpUnlock] = []
+        @label "Unlocks"
+        @description "Tags unlocked on reaching a level; one tag per level (the first listed wins)."
         @tier "domain"
       levelUpHeal : number = 2
         @label "Level-Up Heal"

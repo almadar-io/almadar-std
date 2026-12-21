@@ -114,7 +114,7 @@
      "event": "OPEN",
      "payload": {},
      "expect": {
-      "fired": false,
+      "fired": true,
       "state": "open",
       "neverEmits": [
        "PANEL_SCENE"
@@ -168,7 +168,7 @@
      "event": "CLOSE",
      "payload": {},
      "expect": {
-      "fired": false,
+      "fired": true,
       "state": "closed",
       "neverEmits": [
        "LAUNCHER_CLOSED",
@@ -351,6 +351,114 @@
          }
         }
        }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-close-while-closed-is-consumed-and-the-next-open-stays-open",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "LAUNCHER_CLOSED",
+       "PANEL_SCENE"
+      ]
+     }
+    },
+    {
+     "from": "closed",
+     "event": "OPEN",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open"
+     },
+     "trait": "PanelLauncherModel"
+    }
+   ]
+  },
+  {
+   "id": "a-launcher-close-while-closed-is-consumed",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "LAUNCHER_CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "LAUNCHER_CLOSED",
+       "PANEL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT from closed announces a closed scene",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "LAUNCHER_CLOSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "LAUNCHER_BUSY while open stores the flag and announces nothing",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LAUNCHER_BUSY",
+     "payload": {
+      "busy": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "PANEL_SCENE",
+       "LAUNCHER_CLOSED"
       ]
      }
     }

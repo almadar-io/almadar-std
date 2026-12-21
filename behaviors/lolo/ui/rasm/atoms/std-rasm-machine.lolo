@@ -68,6 +68,8 @@ orbital RasmMachineOrbital {
     moves : number @description "Moves and refused presses since the puzzle started." = 0
     wrong : number @description "Refused presses and moves that went further from the goal." = 0
     solved : boolean @description "The goal state was reached." = false
+    offered : [string] @description "Events drawn as ghost wires: offered to the subject, not yet taken." = []
+    edgeLabels : Map string MessageKey @description "Runtime edge labels by event, over the configured ones." = {}
   }
 
   trait RasmMachine -> RasmMachineRun [client] {
@@ -128,7 +130,7 @@ orbital RasmMachineOrbital {
             nodes: (array/concat
               (array/map @entity.states (fn s { type: draw-text, id: (str/concat @config.id "-m-s-" @s.name), text: @s.name, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @sl.font, measure: true, hit: false }))
               (array/map (array/unique (array/flatten (array/map @entity.groups (fn g (array/map @g.segs (fn sg @sg.event)))))) (fn ev { type: draw-text, id: (str/concat @config.id "-m-e-" @ev), text: @ev, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @el.font, measure: true, hit: false }))) }))
-      MACHINE_PAINT -> measuring when (not (and (!= @entity.rect null) (!= (object/get @entity.looks "machine/state/idle" null) null) (!= (object/get @entity.looks "machine/event/idle" null) null)))
+      MACHINE_PAINT -> measuring
       RASM_MEASURED -> laying when (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
           (and (array/every @entity.states (fn s (object/has @wm (str/concat @config.id "-m-s-" @s.name))))
                (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @wm (str/concat @config.id "-m-e-" @sg.event))))))))
@@ -139,9 +141,7 @@ orbital RasmMachineOrbital {
             labelWidth: (if @config.stackEvents (+ (* 2 @config.pillPad) (array/reduce @g.segs 0 (fn (m sg) (math/max @m (+ (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0) (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))))) (+ (* 2 @config.pillPad) (* (- (array/len @g.segs) 1) @config.segGap)
               (array/reduce @g.segs 0 (fn (sum sg) (+ @sum (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0) (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))))),
             labelHeight: (if @config.stackEvents (* (array/len @g.segs) @config.pillHeight) @config.pillHeight) })) })
-      RASM_MEASURED -> measuring when (not (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
-          (and (array/every @entity.states (fn s (object/has @wm (str/concat @config.id "-m-s-" @s.name))))
-               (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @wm (str/concat @config.id "-m-e-" @sg.event)))))))))
+      RASM_MEASURED -> measuring
         (set @entity.widths (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width))))
       RASM_THEME -> measuring
         (set @entity.looks ?looks)
@@ -172,7 +172,7 @@ orbital RasmMachineOrbital {
         (set @entity.error ?reason)
       RASM_THEME -> laying when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
         (set @entity.looks ?looks)
-      RASM_THEME -> measuring when (not (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font))))
+      RASM_THEME -> measuring
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
@@ -186,6 +186,14 @@ orbital RasmMachineOrbital {
     }
 
     state showing {
+      MACHINE_OFFER -> showing
+        (set @entity.offered ?events)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      MACHINE_EDGE_LABELS -> showing
+        (set @entity.edgeLabels ?labels)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
       INIT -> describing
         (set @entity.widths {})
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
@@ -193,7 +201,7 @@ orbital RasmMachineOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      RASM_THEME -> measuring when (not (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font))))
+      RASM_THEME -> measuring
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
@@ -236,23 +244,23 @@ orbital RasmMachineOrbital {
       MACHINE_AT -> showing when (and (array/some @entity.states (fn s (= @s.name ?state))) (not (array/some @entity.groups (fn g (and (= @g.from @entity.active) (= @g.to ?state) (array/some @g.segs (fn sg (= @sg.event ?event))))))))
         (set @entity.from "")
         (set @entity.active ?state)
-        (set @entity.moves 0)
-        (set @entity.wrong 0)
-        (set @entity.solved false)
+        (set @entity.moves (if (= ?keepCounters true) @entity.moves 0))
+        (set @entity.wrong (if (= ?keepCounters true) @entity.wrong 0))
+        (set @entity.solved (if (= ?keepCounters true) @entity.solved false))
         (set @entity.fired "")
         (set @entity.firedMs 0)
         (set @entity.refusedMs 0)
         (set @entity.visited [?state])
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      MACHINE_AT -> showing when (not (array/some @entity.states (fn s (= @s.name ?state))))
+      MACHINE_AT -> showing
       MACHINE_REFUSED -> showing when (array/some @entity.groups (fn g (and (= @g.from @entity.active) (array/some @g.segs (fn sg (and (= @sg.event ?event) @sg.guarded))))))
         (set @entity.refused ?event)
         (set @entity.refusedMs (time/epoch-ms @now))
         (when (and (let ((gl : MachineGoal? @config.goal)) (!= @gl null)) (not @entity.solved)) (do (set @entity.moves (+ @entity.moves 1)) (set @entity.wrong (+ @entity.wrong 1))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      MACHINE_REFUSED -> showing when (not (array/some @entity.groups (fn g (and (= @g.from @entity.active) (array/some @g.segs (fn sg (and (= @sg.event ?event) @sg.guarded)))))))
+      MACHINE_REFUSED -> showing
       RASM_POINTER -> showing when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-ev-")))
         (let ((hit (array/find (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @entity.active))) (fn g (array/map (array/filter @g.segs (fn sg (and (!= @sg.event "INIT") (not (array/includes @config.passive @sg.event))))) (fn sg { id: (str/concat @config.id "-ev-" @g.id "-" @sg.event), event: @sg.event, from: @g.from, to: @g.to }))))) (fn b (= @b.id ?id)))))
           (if (= @hit null) null (emit MACHINE_PICK { event: @hit.event, from: @hit.from, to: @hit.to })))
@@ -264,13 +272,13 @@ orbital RasmMachineOrbital {
         (set @entity.hovered "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      RASM_POINTER -> showing when (not (or (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-ev-"))) (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id "-ev-"))) (and (= ?kind "leave") (= ?id @entity.hovered))))
+      RASM_POINTER -> showing
       RASM_ACCESS -> showing when (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-ev-")))
         (let ((hit (array/find (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @entity.active))) (fn g (array/map (array/filter @g.segs (fn sg (and (!= @sg.event "INIT") (not (array/includes @config.passive @sg.event))))) (fn sg { id: (str/concat @config.id "-ev-" @g.id "-" @sg.event), event: @sg.event, from: @g.from, to: @g.to }))))) (fn b (= @b.id ?target)))))
           (if (= @hit null) null (emit MACHINE_PICK { event: @hit.event, from: @hit.from, to: @hit.to })))
-      RASM_ACCESS -> showing when (not (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-ev-"))))
+      RASM_ACCESS -> showing
       MACHINE_PAINT -> showing when (= @entity.rect null)
-      MACHINE_PAINT -> showing when (!= @entity.rect null)
+      MACHINE_PAINT -> showing
         (let ((r @entity.rect) (lw (math/max 1 @entity.layoutW)) (lh @entity.layoutH) (legendH (if (= @config.legend null) 0 (if (>= @r.w @config.legendRowWidth) 34 78)))
             (strip0 (if @config.showEffects (+ 30 (* 24 (if @config.showLines @entity.maxLines (array/reduce @entity.groups 0 (fn (m g) (array/reduce @g.segs @m (fn (m2 sg) (math/max @m2 (array/len @sg.notes))))))))) 0)))
           (let ((goalH (let ((gl : MachineGoal? @config.goal)) (if (= @gl null) 0 84))))
@@ -330,7 +338,15 @@ orbital RasmMachineOrbital {
                         { id: (str/concat @config.id "-legend-" @i "-text"), key: (if (= @i 0) @lg.start (if (= @i 1) @lg.guard @lg.effect)), x: (if @rtl (- (+ ?rx ?rw) (- (+ @cx 26) ?rx)) (+ @cx 26)), y: @cy, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @eIdle.textColor, font: @eIdle.font }))))))
                   (if (= @entity.active "") @noTexts (let ((an (array/find @entity.nodes (fn n (= @n.id @entity.active)))))
                   (if (= @an null) @noTexts
-                    (let ((nowT : [RasmText] [{ id: (str/concat @config.id "-now"), key: @config.nowLabel, x: (if @rtl (+ (+ @ox (* @s (if @rtl (- @lw (+ @an.x @an.width)) (+ @an.x @an.width)))) (* 12 @s)) (- (+ @ox (* @s (if @rtl (- @lw (+ @an.x @an.width)) (+ @an.x @an.width)))) (* 12 @s))), y: (- (+ @oy (* @s @an.y)) (* 9 @s)), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @badge.textColor, font: @badge.font, role: "status" }])) @nowT)))))
+                    (let ((nowT : [RasmText] [{ id: (str/concat @config.id "-now"), key: @config.nowLabel, x: (if @rtl (+ (+ @ox (* @s (if @rtl (- @lw (+ @an.x @an.width)) (+ @an.x @an.width)))) (* 12 @s)) (- (+ @ox (* @s (if @rtl (- @lw (+ @an.x @an.width)) (+ @an.x @an.width)))) (* 12 @s))), y: (- (+ @oy (* @s @an.y)) (* 9 @s)), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @badge.textColor, font: @badge.font, role: "status" }])) @nowT))))
+                  (let ((labels (object/merge @config.edgeLabels @entity.edgeLabels)))
+                    (array/flatten (array/map @entity.edges (fn e
+                      (let ((g (array/find @entity.groups (fn g (= @g.id @e.id)))))
+                        (let ((sg (if (= @g null) null (array/find @g.segs (fn sg (object/has @labels @sg.event))))))
+                          (if (= @sg null) @noTexts
+                            (let ((pa (default (array/nth @e.points (math/floor (/ (- (array/len @e.points) 1) 2))) { x: 0, y: 0 })) (pb (default (array/nth @e.points (math/floor (/ (array/len @e.points) 2))) { x: 0, y: 0 })))
+                            (let ((mp { x: (/ (+ @pa.x @pb.x) 2), y: (/ (+ @pa.y @pb.y) 2) }))
+                              [{ id: (str/concat @config.id "-edge-label-" @e.id), key: (default (object/get @labels @sg.event) ""), x: (+ @ox (* @s (if @rtl (- @lw @mp.x) @mp.x)) (* (if @rtl -10 10) @s)), y: (- (+ @oy (* @s @mp.y)) (* 8 @s)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "middle", color: @eIdle.textColor, font: @eIdle.font }]))))))))))
                 nodes: (array/concat (if (let ((gl : MachineGoal? @config.goal)) (= @gl null)) @nothing
                     (let ((cnt : [node] [{ type: draw-text, id: (str/concat @config.id "-goal-count"), text: (str/concat "" @entity.moves), anchor: "top-left", position: { x: (if @rtl (+ ?rx 16) (- (+ ?rx ?rw) 16)), y: (- ?oy 70), z: (+ @config.z 2) }, align: (if @rtl "left" "right"), baseline: "middle", color: (if @entity.solved @wLit.stroke @sIdle.textColor), font: @sIdle.font, hit: false }])) @cnt))
                   (let ((lg : MachineLegend? @config.legend)) (if (= @lg null) @nothing
@@ -368,7 +384,7 @@ orbital RasmMachineOrbital {
                                    animation: (if @entity.reduced null { durationMs: @d, startMs: @fm, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: @a0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }) }])))))))))) [{ type: draw-group, id: (str/concat @config.id "-g"), position: { x: @ox, y: @oy, z: @config.z }, scale: @s, items: (array/concat
                   (array/flatten (array/map @entity.edges (fn e
                     (let ((g (array/find @entity.groups (fn g (= @g.id @e.id)))))
-                      (let ((isLit (= @e.id @firedId)) (isNext (and (!= @g null) (= @g.from @entity.active) (array/some @g.segs (fn sg (not (array/includes @config.passive @sg.event)))))))
+                      (let ((isLit (= @e.id @firedId)) (isNext (and (!= @g null) (= @g.from @entity.active) (array/some @g.segs (fn sg (not (array/includes @config.passive @sg.event)))))) (isOff (and (!= @g null) (array/some @g.segs (fn sg (array/includes @entity.offered @sg.event))))))
                         (let ((wl (if @isLit @wLit (if @isNext @wNext @wIdle)))
                               (pts (array/map @e.points (fn p { x: (if @rtl (- @lw @p.x) @p.x), y: @p.y }))))
                           (let ((d (str/concat "M" (str/join (array/map @pts (fn q (str/concat @q.x " " @q.y))) " L")))
@@ -377,8 +393,8 @@ orbital RasmMachineOrbital {
                                 (prev (default (array/nth @pts (- (array/len @pts) 2)) (array/last @pts)))
                                 (hh @config.headSize))
                             (array/concat
-                              [{ type: draw-shape, id: (str/concat @config.id "-wire-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: @d, fill: "", stroke: (if @isLit @wIdle.stroke @wl.stroke), strokeWidth: @wl.strokeWidth, strokeDash: (if (and @isNext (not @isLit)) [5, 4] null), opacity: 1, hit: false },
-                               { type: draw-shape, id: (str/concat @config.id "-head-" @e.id), shape: "path", anchor: "top-left", position: { x: @last.x, y: @last.y, z: @config.z }, d: (if (= @prev.x @last.x) (let ((dy (if (< @prev.y @last.y) 1 -1))) (str/concat "M0 0 L" (/ (* -4 @hh) 7) " " (* -1 @dy @hh) " L" (/ (* 4 @hh) 7) " " (* -1 @dy @hh) " Z")) (let ((dx (if (< @prev.x @last.x) 1 -1))) (str/concat "M0 0 L" (* -1 @dx @hh) " " (/ (* -4 @hh) 7) " L" (* -1 @dx @hh) " " (/ (* 4 @hh) 7) " Z"))), fill: @wl.stroke, opacity: 1, hit: false }]
+                              [{ type: draw-shape, id: (str/concat @config.id "-wire-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: @d, fill: "", stroke: (if @isLit @wIdle.stroke @wl.stroke), strokeWidth: @wl.strokeWidth, strokeDash: (if @isOff [2, 4] (if (and @isNext (not @isLit)) [5, 4] null)), opacity: (if @isOff 0.45 1), hit: false },
+                               { type: draw-shape, id: (str/concat @config.id "-head-" @e.id), shape: "path", anchor: "top-left", position: { x: @last.x, y: @last.y, z: @config.z }, d: (if (= @prev.x @last.x) (let ((dy (if (< @prev.y @last.y) 1 -1))) (str/concat "M0 0 L" (/ (* -4 @hh) 7) " " (* -1 @dy @hh) " L" (/ (* 4 @hh) 7) " " (* -1 @dy @hh) " Z")) (let ((dx (if (< @prev.x @last.x) 1 -1))) (str/concat "M0 0 L" (* -1 @dx @hh) " " (/ (* -4 @hh) 7) " L" (* -1 @dx @hh) " " (/ (* 4 @hh) 7) " Z"))), fill: @wl.stroke, opacity: (if @isOff 0.45 1), hit: false }]
                               (if (not @isLit) @nothing
                                 [{ type: draw-shape, id: (str/concat @config.id "-lit-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: @d, fill: "", stroke: @wLit.stroke, strokeWidth: @wLit.strokeWidth, opacity: 1, hit: false }])))))))))
                   (let ((ini (array/find @entity.states (fn st (= @st.isInitial true)))))
@@ -567,8 +583,12 @@ orbital RasmMachineOrbital {
         @description "The layout answered: keep it and paint."
       LAYOUT_REJECTED { reason : string!  ids : [string]! }
         @description "The layout refused the graph: keep the reason."
-      MACHINE_AT { state : string!  event : string! }
-        @description "The subject moved to a described state by an event. Along a described wire from the current state the move plays its beats; otherwise the machine sits at the state without beats; an undescribed state changes nothing."
+      MACHINE_AT { state : string!  event : string!  keepCounters : boolean }
+        @description "The subject moved to a described state by an event. Along a described wire from the current state the move plays its beats; otherwise the machine sits at the state without beats; an undescribed state changes nothing. A jump (no wire) resets the puzzle counters unless keepCounters is true."
+      MACHINE_OFFER { events : [string]! }
+        @description "Draw the wires of these events as ghosts (dashed, faint): offered to the subject, not yet taken; an empty list clears them."
+      MACHINE_EDGE_LABELS { labels : Map string MessageKey! }
+        @description "Replace the runtime edge labels: event to the catalog key drawn beside its wire, over the configured edgeLabels."
       MACHINE_REFUSED { event : string! }
         @description "A guarded event of the current state was refused: the token stops at its guard; an event with no guarded arm here changes nothing."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number!  index : number }
@@ -605,6 +625,10 @@ orbital RasmMachineOrbital {
       nowLabel : MessageKey!
         @label "Now label"
         @description "The catalog key of the badge on the current state."
+        @tier "presentation"
+      edgeLabels : Map string MessageKey = {}
+        @label "Edge labels"
+        @description "Catalog key by event name, drawn beside the first wire that carries that event (an oath on a move, say); MACHINE_EDGE_LABELS sets more at runtime and wins."
         @tier "presentation"
       maxScale : number = 1.25
         @label "Largest scale"

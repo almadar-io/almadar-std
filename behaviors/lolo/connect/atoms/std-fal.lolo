@@ -11,10 +11,13 @@ type HttpHeader = { name : string!, value : string! }
 type FalImageSizeName = "square_hd" | "square" | "portrait_4_3" | "portrait_16_9" | "landscape_4_3" | "landscape_16_9"
 type FalImageDims = { width : number!, height : number! }
 type FalImageSize = FalImageSizeName | FalImageDims
-type FalInput = { image_url : string?, image_urls : [string]?, input_image_url : string?, back_image_url : string?, left_image_url : string?, right_image_url : string?, textured_mesh : boolean?, texture_size : number?, mesh_simplify : number?, enable_pbr : boolean?, face_count : number?, generate_type : string?, seed : number?, prompt : string?, mask_url : string?, image_size : FalImageSize?, strength : number?, num_images : number?, upscale_factor : number?, creativity : number?, resemblance : number?, guidance_scale : number?, num_inference_steps : number?, output_format : "jpeg" | "png"? }
+type FalAudioSetting = { sample_rate : number?, bitrate : number?, format : "mp3" | "pcm" | "flac"? }
+type FalMusicSection = { section_name : string!, positive_local_styles : [string]!, negative_local_styles : [string]!, duration_ms : number!, lines : [string]! }
+type FalCompositionPlan = { positive_global_styles : [string]!, negative_global_styles : [string]!, sections : [FalMusicSection]! }
+type FalInput = { image_url : string?, image_urls : [string]?, input_image_url : string?, back_image_url : string?, left_image_url : string?, right_image_url : string?, textured_mesh : boolean?, texture_size : number?, mesh_simplify : number?, enable_pbr : boolean?, face_count : number?, generate_type : string?, seed : number?, prompt : string?, mask_url : string?, image_size : FalImageSize?, strength : number?, num_images : number?, upscale_factor : number?, creativity : number?, resemblance : number?, guidance_scale : number?, num_inference_steps : number?, output_format : "jpeg" | "png"?, lyrics_prompt : string?, music_length_ms : number?, force_instrumental : boolean?, audio_setting : FalAudioSetting?, composition_plan : FalCompositionPlan?, respect_sections_durations : boolean? }
 type FalFile = { key : string!, url : string!, contentType : string, fileName : string, size : number }
 type FalRawFile = { url : string!, content_type : string?, file_name : string?, file_size : number? }
-type FalReply = { model_mesh : FalRawFile?, model_glb : FalRawFile?, texture : FalRawFile?, thumbnail : FalRawFile?, material_mtl : FalRawFile? }
+type FalReply = { model_mesh : FalRawFile?, model_glb : FalRawFile?, texture : FalRawFile?, thumbnail : FalRawFile?, material_mtl : FalRawFile?, audio : FalRawFile? }
 type FalJob = { tag : string!, model : string!, body : string!, attempt : number! }
 orbital FalOrbital {
 
@@ -125,7 +128,7 @@ orbital FalOrbital {
             tag: @j.tag,
             model: @j.model,
             files: (array/map
-              (array/filter [{ key: "model_mesh", f: (object/get @r model_mesh null) }, { key: "model_glb", f: (object/get @r model_glb null) }, { key: "texture", f: (object/get @r texture null) }, { key: "thumbnail", f: (object/get @r thumbnail null) }, { key: "material_mtl", f: (object/get @r material_mtl null) }] (fn (e) (!= @e.f null)))
+              (array/filter [{ key: "model_mesh", f: (object/get @r model_mesh null) }, { key: "model_glb", f: (object/get @r model_glb null) }, { key: "texture", f: (object/get @r texture null) }, { key: "thumbnail", f: (object/get @r thumbnail null) }, { key: "material_mtl", f: (object/get @r material_mtl null) }, { key: "audio", f: (object/get @r audio null) }] (fn (e) (!= @e.f null)))
               (fn (e) (let ((g (default @e.f { url: "" }))) { key: @e.key, url: @g.url, contentType: (default @g.content_type ""), fileName: (default @g.file_name ""), size: (default @g.file_size 0) }))),
             raw: @payload.body
           }))

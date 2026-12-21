@@ -4,22 +4,41 @@
  "cases": [
   {
    "id": "the form submit is handed to the model as SAVE_PRESSED with the data",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
     {
      "from": "idle",
      "event": "FORM_SUBMIT",
-     "payload": { "data": { "id": "r1", "name": "Draft" } },
+     "payload": {
+      "data": {
+       "id": "r1",
+       "name": "Draft"
+      }
+     },
      "expect": {
       "fired": true,
-      "exactEmits": [{ "event": "SAVE_PRESSED", "payload": { "data": { "id": "r1", "name": "Draft" } } }]
+      "exactEmits": [
+       {
+        "event": "SAVE_PRESSED",
+        "payload": {
+         "data": {
+          "id": "r1",
+          "name": "Draft"
+         }
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "control: a dismissal is handed over as CLOSE_PRESSED only",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
     {
      "from": "idle",
@@ -27,7 +46,85 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }]
+      "exactEmits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT is taken and hands nothing back",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "SAVE_PRESSED",
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a scene carrying an error paints the form",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": true,
+      "row": {},
+      "error": "nope",
+      "code": "invalid",
+      "mode": "create"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "SAVE_PRESSED",
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene clears the slot and paints no form",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "create"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "SAVE_PRESSED",
+       "CLOSE_PRESSED"
+      ]
      }
     }
    ]

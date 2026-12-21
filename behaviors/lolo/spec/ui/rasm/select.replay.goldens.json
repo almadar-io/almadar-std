@@ -1,0 +1,564 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-select.lolo",
+ "trait": "RasmSelect",
+ "cases": [
+  {
+   "id": "a-row-picked-while-closed-is-consumed",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_SELECT_ROW_PICKED",
+     "payload": {
+      "index": 1,
+      "id": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "RASM_SELECTED",
+       "RASM_OVERLAY_CLOSE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-dismissal-while-closed-is-consumed",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": {
+      "id": "sel-o",
+      "reason": "escape"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "RASM_SELECTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-open-press-while-open-is-consumed-and-does-not-reopen-after-the-pick",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_SELECT_OPEN_PRESSED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "RASM_OVERLAY_OPEN",
+       "RASM_LIST_ROWS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-open-press-while-closed-opens-the-list",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_SELECT_OPEN_PRESSED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "RASM_OVERLAY_OPEN",
+        "payload": {
+         "id": "sel-o"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-row-picked-while-open-closes-the-overlay-and-selects",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_SELECT_ROW_PICKED",
+     "payload": {
+      "index": 1,
+      "id": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "RASM_OVERLAY_CLOSE",
+        "payload": {
+         "id": "sel-o"
+        }
+       },
+       {
+        "event": "RASM_SELECTED",
+        "payload": {
+         "id": "sel",
+         "value": "b"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-dismissal-while-open-closes-it",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": {
+      "id": "sel-o",
+      "reason": "scrim"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed"
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-keeps-the-configured-value-while-closed",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed"
+     }
+    }
+   ]
+  },
+  {
+   "id": "boot-while-closed-keeps-the-state",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_BOOT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-set-for-its-id-while-closed-takes-the-value",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_SELECT_SET",
+     "payload": {
+      "id": "sel",
+      "value": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "RASM_PRESS_SET",
+        "payload": {
+         "id": "sel-t",
+         "label": "B"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-set-for-another-id-while-closed-is-consumed",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "RASM_SELECT_SET",
+     "payload": {
+      "id": "zzz",
+      "value": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "neverEmits": [
+       "RASM_PRESS_SET"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-keeps-the-configured-value-while-open",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open"
+     }
+    }
+   ]
+  },
+  {
+   "id": "boot-while-open-keeps-the-state",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_BOOT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-set-for-its-id-while-open-takes-the-value",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_SELECT_SET",
+     "payload": {
+      "id": "sel",
+      "value": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "RASM_PRESS_SET",
+        "payload": {
+         "id": "sel-t",
+         "label": "B"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-set-for-another-id-while-open-is-consumed",
+   "config": {
+    "id": "sel",
+    "options": [
+     {
+      "value": "a",
+      "label": "A"
+     },
+     {
+      "value": "b",
+      "label": "B"
+     }
+    ],
+    "value": "a",
+    "triggerId": "sel-t",
+    "overlayId": "sel-o",
+    "listId": "sel-l"
+   },
+   "entity": {
+    "id": "s"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_SELECT_SET",
+     "payload": {
+      "id": "zzz",
+      "value": "b"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "RASM_PRESS_SET"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

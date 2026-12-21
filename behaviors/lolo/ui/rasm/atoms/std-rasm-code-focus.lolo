@@ -1,0 +1,210 @@
+app std-rasm-code-focus [
+  version: "0.1.0",
+  description: "std-rasm-code-focus — code on screen for teaching, set large for a video frame. CODE_FOCUS_SET shows the lines; CODE_FOCUS_LINES { from, to } highlights a line range (counted from 1, clamped to the code) and dims the rest, the highlight band easing from the old range to the new; CODE_FOCUS_MORPH shows new code by cross-fading line by line: a line whose exact text is in both codes (matched top to bottom) stays and slides to its new row, the others fade out or in; CODE_FOCUS_CLEAR takes the code away. The look keys are std-rasm-source's text/code/idle and text/code/active plus codefocus/panel/idle for the panel."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
+
+orbital RasmCodeFocusOrbital {
+  entity RasmCodeFocusRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this panel, null until placed." = null
+    lines : [string] @description "The code on screen, one entry per line." = []
+    lang : string @description "The language CODE_FOCUS_SET named, empty when none." = ""
+    hiFrom : number @description "The first highlighted line, counted from 1, 0 when no line is highlighted." = 0
+    hiTo : number @description "The last highlighted line." = 0
+    prevFrom : number @description "The first highlighted line before the last change, the start of the band's ease." = 0
+    prevTo : number @description "The last highlighted line before the last change." = 0
+    fromRows : [number] @description "For each line, the row it held before the last change, -1 for a line that is new." = []
+    outgoing : [string] @description "Lines of the old code that fade out after a morph." = []
+    outRows : [number] @description "The old rows of the outgoing lines." = []
+    animMs : number @description "When the code last changed, on the canvas epoch clock." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmCodeFocus -> RasmCodeFocusRun [client] {
+    initial: ready
+
+    state ready {
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_FOCUS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_FOCUS_PAINT { n: @entity.paints })
+      CODE_FOCUS_SET -> ready
+        (set @entity.lines ?lines)
+        (set @entity.lang (default ?lang ""))
+        (set @entity.prevFrom 0)
+        (set @entity.prevTo 0)
+        (set @entity.hiFrom 0)
+        (set @entity.hiTo 0)
+        (set @entity.fromRows (array/map ?lines (fn l (- 0 1))))
+        (set @entity.outgoing [])
+        (set @entity.outRows [])
+        (set @entity.animMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_FOCUS_PAINT { n: @entity.paints })
+      CODE_FOCUS_LINES -> ready when (> (array/len @entity.lines) 0)
+        (let ((n (array/len @entity.lines)))
+          (let ((f (math/clamp ?from 1 @n)))
+            (do
+              (set @entity.prevFrom @entity.hiFrom)
+              (set @entity.prevTo @entity.hiTo)
+              (set @entity.hiFrom @f)
+              (set @entity.hiTo (math/clamp ?to @f @n))
+              (set @entity.fromRows (array/range 0 @n))
+              (set @entity.outgoing [])
+              (set @entity.outRows [])
+              (set @entity.animMs (time/epoch-ms @now))
+              (set @entity.paints (+ @entity.paints 1))
+              (emit CODE_FOCUS_PAINT { n: @entity.paints }))))
+      CODE_FOCUS_LINES -> ready when (= (array/len @entity.lines) 0)
+      CODE_FOCUS_MORPH -> ready when (> (array/len @entity.lines) 0)
+        (let ((fr (array/map (array/range 0 (array/len ?lines)) (fn j (let ((k (array/len (array/filter (array/range 0 @j) (fn q (= (array/nth ?lines @q) (array/nth ?lines @j))))))) (let ((m (array/nth (array/filter (array/range 0 (array/len @entity.lines)) (fn i (= (array/nth @entity.lines @i) (array/nth ?lines @j)))) @k))) (if (= @m null) (- 0 1) @m)))))))
+          (let ((gone (array/filter (array/range 0 (array/len @entity.lines)) (fn i (not (array/includes @fr @i))))))
+            (do
+              (set @entity.outgoing (array/map @gone (fn i (array/nth @entity.lines @i))))
+              (set @entity.outRows @gone)
+              (set @entity.fromRows @fr)
+              (set @entity.prevFrom @entity.hiFrom)
+              (set @entity.prevTo @entity.hiTo)
+              (set @entity.hiFrom 0)
+              (set @entity.hiTo 0)
+              (set @entity.lines ?lines)
+              (set @entity.animMs (time/epoch-ms @now))
+              (set @entity.paints (+ @entity.paints 1))
+              (emit CODE_FOCUS_PAINT { n: @entity.paints }))))
+      CODE_FOCUS_MORPH -> ready when (= (array/len @entity.lines) 0)
+        (set @entity.lines ?lines)
+        (set @entity.prevFrom 0)
+        (set @entity.prevTo 0)
+        (set @entity.hiFrom 0)
+        (set @entity.hiTo 0)
+        (set @entity.fromRows (array/map ?lines (fn l (- 0 1))))
+        (set @entity.outgoing [])
+        (set @entity.outRows [])
+        (set @entity.animMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_FOCUS_PAINT { n: @entity.paints })
+      CODE_FOCUS_CLEAR -> ready
+        (set @entity.lines [])
+        (set @entity.hiFrom 0)
+        (set @entity.hiTo 0)
+        (set @entity.prevFrom 0)
+        (set @entity.prevTo 0)
+        (set @entity.fromRows [])
+        (set @entity.outgoing [])
+        (set @entity.outRows [])
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CODE_FOCUS_PAINT { n: @entity.paints })
+      CODE_FOCUS_PAINT -> ready when (or (= @entity.rect null) (and (= (array/len @entity.lines) 0) (= (array/len @entity.outgoing) 0)))
+        (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [], texts: [] })
+      CODE_FOCUS_PAINT -> ready when (and (!= @entity.rect null) (or (> (array/len @entity.lines) 0) (> (array/len @entity.outgoing) 0)))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (panel (object/get @entity.looks @config.look null)) (code (default (object/get @entity.looks "text/code/idle" null) {})) (hot (default (object/get @entity.looks "text/code/active" null) {})))
+          (let ((lh (* @config.codePx @config.lineHeight)) (font (str/concat "400 " @config.codePx "px " @config.fontFamily)))
+            (let ((top (+ @r.y @config.padding)) (lit (> @entity.hiFrom 0)) (wasLit (> @entity.prevFrom 0)))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: [],
+                nodes: (array/concat
+                  (if (= @config.look "") [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-panel"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (if (= @panel null) "rgba(0,0,0,0)" @panel.fill), stroke: (if (= @panel null) "rgba(0,0,0,0)" @panel.stroke), strokeWidth: (if (= @panel null) 0 @panel.strokeWidth), corners: (if (= @panel null) null @panel.corners), shadow: (if (= @panel null) null @panel.shadow), backdrop: (if (= @panel null) null @panel.backdrop), material: (if (= @panel null) null @panel.material), hit: false }])
+                  (if @lit [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-band"), anchor: "top-left", position: { x: (+ @r.x (* @config.padding 0.5)), y: (- (+ @top (* (- @entity.hiFrom 1) @lh)) (* @lh 0.1)), z: (+ @config.z 1) }, width: (- @r.w @config.padding), height: (* (+ (- @entity.hiTo @entity.hiFrom) 1) @lh), fill: (default @hot.fill "rgba(0,0,0,0)"), material: @hot.material, hit: false,
+                    animation: { durationMs: @config.easeMs, loop: false, startMs: @entity.animMs, keyframes: [{ at: 0, height: (if @wasLit (* (+ (- @entity.prevTo @entity.prevFrom) 1) @lh) 0), position: { y: (- (+ @top (* (- (if @wasLit @entity.prevFrom @entity.hiFrom) 1) @lh)) (* @lh 0.1)) } }, { at: 1, height: (* (+ (- @entity.hiTo @entity.hiFrom) 1) @lh), position: { y: (- (+ @top (* (- @entity.hiFrom 1) @lh)) (* @lh 0.1)) } }] } }] [])
+                  (array/map (array/range 0 (array/len @entity.lines)) (fn j (let ((from (default (array/nth @entity.fromRows @j) (- 0 1))) (here (+ @j 1))) (let ((on (or (not @lit) (and (>= @here @entity.hiFrom) (<= @here @entity.hiTo)))) (wasOn (or (not @wasLit) (and (>= (+ @from 1) @entity.prevFrom) (<= (+ @from 1) @entity.prevTo))))) { type: draw-text, id: (str/concat @config.id "-line-" @j), text: (array/nth @entity.lines @j), position: { x: (+ @r.x @config.padding), y: (+ @top (* @j @lh)), z: (+ @config.z 2) }, anchor: "top-left", align: "left", baseline: "top", color: (if (and @lit @on) (default @hot.textColor "#000000") (default @code.textColor "#000000")), font: @font, hit: false,
+                    animation: { durationMs: @config.easeMs, loop: false, startMs: @entity.animMs, keyframes: [{ at: 0, opacity: (if (< @from 0) 0 (if @wasOn 1 @config.dim)), position: { y: (+ @top (* (if (< @from 0) @j @from) @lh)) } }, { at: 1, opacity: (if @on 1 @config.dim), position: { y: (+ @top (* @j @lh)) } }] } }))))
+                  (array/map (array/range 0 (array/len @entity.outgoing)) (fn k (let ((row (default (array/nth @entity.outRows @k) 0))) { type: draw-text, id: (str/concat @config.id "-out-" @k), text: (array/nth @entity.outgoing @k), position: { x: (+ @r.x @config.padding), y: (+ @top (* @row @lh)), z: (+ @config.z 2) }, anchor: "top-left", align: "left", baseline: "top", color: (default @code.textColor "#000000"), font: @font, hit: false,
+                    animation: { durationMs: @config.easeMs, loop: false, startMs: @entity.animMs, keyframes: [{ at: 0, opacity: (if (or (not @wasLit) (and (>= (+ @row 1) @entity.prevFrom) (<= (+ @row 1) @entity.prevTo))) 1 @config.dim) }, { at: 1, opacity: 0 }] } }))))
+              }))))
+    }
+
+    emits {
+      CODE_FOCUS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks, lines and highlight."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The panel, the highlight band and the lines; nothing while unplaced or empty."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the panel's rect when it is placed."
+      CODE_FOCUS_SET { lines : [string]!  lang : string }
+        @description "Show this code, one entry per line, fading in; any highlight is cleared. lang is kept for the page's tokenizer and paints nothing."
+        @synonyms "show code"
+      CODE_FOCUS_LINES { from : number!  to : number! }
+        @description "Highlight lines from to to (counted from 1, clamped to the code) and dim the rest; the band eases from the old range."
+        @synonyms "highlight lines, focus lines"
+      CODE_FOCUS_MORPH { lines : [string]! }
+        @description "Show new code by cross-fade: a line whose exact text is in both codes (matched top to bottom) stays and moves to its new row, the rest fade out or in; the highlight is cleared. On an empty panel it acts as CODE_FOCUS_SET."
+        @synonyms "change code, edit code"
+      CODE_FOCUS_CLEAR { }
+        @description "Take the code away."
+    }
+
+    config {
+      id : string = "code-focus"
+        @label "Id"
+        @description "The panel's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 8
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      look : string = "codefocus/panel/idle"
+        @label "Look"
+        @description "The theme look key the panel paints with; an empty key paints no panel."
+        @tier "presentation"
+      codePx : number = 34
+        @label "Code size"
+        @description "The code size in px, large enough to read in a video frame."
+        @tier "presentation"
+      dim : number = 0.35
+        @label "Dim"
+        @description "The opacity of the lines outside the highlighted range."
+        @tier "presentation"
+      padding : number = 40
+        @label "Padding"
+        @description "Space between the panel's edge and its lines."
+        @tier "presentation"
+      lineHeight : number = 1.5
+        @label "Line height"
+        @description "Line height as a multiple of the code size."
+        @tier "presentation"
+      fontFamily : string = "monospace"
+        @label "Code family"
+        @description "The font family of the code."
+        @tier "presentation"
+      easeMs : number = 450
+        @label "Ease time"
+        @description "How long a highlight, a line's slide and a fade take, in ms."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmCodeFocusStart -> RasmCodeFocus
+}

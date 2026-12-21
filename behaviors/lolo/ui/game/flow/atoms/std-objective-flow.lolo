@@ -1,11 +1,15 @@
 app std-objective-flow [
   version: "1.0.0",
-  description: "Headless win/lose authority for objective boards: owns only result. Listens PROGRESS (objectivesLeft + movesLeft) and sets result to won when every objective is reached, lost when the move budget runs out first, else none. Renders nothing. Corresponds to the design-sheet field(s): goals, feedback."
+  description: "Headless win/lose authority: owns only result. Listens PROGRESS (objectivesLeft + movesLeft) and sets result to won when every objective is reached, lost when the move budget runs out first, else none. Opt-in per-map conditions (conquest, boss, survive, dayLimit, castleless, heroFalls) resolve from HOLDS_CHANGED, UNIT_DOWN and CALENDAR_DAY and end the game with a reason. Renders nothing. Corresponds to the design-sheet field(s): goals, feedback."
 ]
+type EndCondition = { kind : string!, unit : string, days : number }
+
 orbital ObjectiveFlowOrbital {
   entity FlowState [runtime, shared] {
     id : string!
     result : string = "none"
+    day : number = 0
+    holdlessSince : number = -1
   }
 
   trait ObjectiveFlow -> @rebindable FlowState [client] {
@@ -19,27 +23,76 @@ orbital ObjectiveFlowOrbital {
         (set @entity.result (if (<= @payload.objectivesLeft 0) "won" (if (<= @payload.movesLeft 0) "lost" "none")))
         (if (!= @entity.result "none") (emit GAME_END { result: @entity.result }) null)
 
+      HOLDS_CHANGED -> active when (and @config.running (== @entity.result "none") (== @payload.enemy 0) (array/some @config.conditions (fn c (= @c.kind "conquest"))))
+        (set @entity.result "won")
+        (emit GAME_END { result: "won", reason: "conquest" })
+
+      HOLDS_CHANGED -> active when (and @config.running (== @entity.result "none") (== @payload.mine 0))
+        (if (< @entity.holdlessSince 0) (set @entity.holdlessSince @entity.day) null)
+
+      HOLDS_CHANGED -> active when (> @payload.mine 0)
+        (set @entity.holdlessSince -1)
+
+      UNIT_DOWN -> active when (and @config.running (== @entity.result "none") (array/some @config.conditions (fn c (and (= @c.kind "boss") (= @c.unit @payload.unitId)))))
+        (set @entity.result "won")
+        (emit GAME_END { result: "won", reason: "boss" })
+
+      UNIT_DOWN -> active when (and @config.running (== @entity.result "none") (array/some @config.conditions (fn c (and (= @c.kind "heroFalls") (= @c.unit @payload.unitId)))))
+        (set @entity.result "lost")
+        (emit GAME_END { result: "lost", reason: "heroFalls" })
+
+      CALENDAR_DAY -> active when (and @config.running (== @entity.result "none") (array/some @config.conditions (fn c (and (= @c.kind "dayLimit") (>= @payload.day (default @c.days 0))))))
+        (set @entity.day @payload.day)
+        (set @entity.result "lost")
+        (emit GAME_END { result: "lost", reason: "dayLimit" })
+
+      CALENDAR_DAY -> active when (and @config.running (== @entity.result "none") (>= @entity.holdlessSince 0) (array/some @config.conditions (fn c (and (= @c.kind "castleless") (>= (- @payload.day @entity.holdlessSince) (default @c.days 0))))))
+        (set @entity.day @payload.day)
+        (set @entity.result "lost")
+        (emit GAME_END { result: "lost", reason: "castleless" })
+
+      CALENDAR_DAY -> active when (and @config.running (== @entity.result "none") (array/some @config.conditions (fn c (and (= @c.kind "survive") (>= @payload.day (default @c.days 0))))))
+        (set @entity.day @payload.day)
+        (set @entity.result "won")
+        (emit GAME_END { result: "won", reason: "survive" })
+
+      CALENDAR_DAY -> active
+        (set @entity.day @payload.day)
+
       RESTART -> active
         (set @entity.result "none")
+        (set @entity.day 0)
+        (set @entity.holdlessSince -1)
     }
 
     emits {
       GAME_END -> external {
         result : string!
+        reason : string
       }
-        @description "Emitted for parity with round-flow when the round resolves; listeners may react to end-of-round"
+        @description "Emitted when the round resolves; reason names the opt-in condition that ended it and is absent for PROGRESS resolution"
         @tier "domain"
     }
 
     listens {
       PROGRESS { objectivesLeft : number, movesLeft : number }
+      HOLDS_CHANGED { mine : number!, enemy : number! }
+        @description "Hold counts for each side; drives conquest and castleless"
+      UNIT_DOWN { unitId : string! }
+        @description "A unit fell; drives boss and heroFalls"
+      CALENDAR_DAY { day : number! }
+        @description "The calendar reached a day; drives survive, dayLimit and castleless"
       RESTART { id : string }
     }
 
     config {
       running : boolean = true
         @label "Running"
-        @description "When true, PROGRESS signals resolve win/lose; toggle to freeze"
+        @description "When true, incoming signals resolve win/lose; toggle to freeze"
+        @tier "domain"
+      conditions : [EndCondition] = []
+        @label "Conditions"
+        @description "Opt-in end conditions: kind conquest, boss (unit), survive (days), dayLimit (days), castleless (days without a hold), heroFalls (unit)"
         @tier "domain"
     }
   }

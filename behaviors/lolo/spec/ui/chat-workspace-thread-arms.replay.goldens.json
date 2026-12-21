@@ -1,0 +1,956 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ThreadPanel",
+  "note": "arm coverage: every state's open, switch, close, draft, quote, send, refresh and failure arms",
+  "cases": [
+    {
+      "id": "closed-init-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-opening-a-thread-asks-for-it",
+      "entity": {
+        "id": "x",
+        "threadDraft": "old"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "THREAD_SHOW",
+          "payload": {
+            "id": "m1"
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadRoot": "m1",
+              "threadDraft": ""
+            },
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-opening-the-pins-asks-for-them",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "PINNED_SHOW",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "pinned",
+            "emits": [
+              {
+                "event": "PINNED_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "closed-close-stays-closed",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "PANEL_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "THREAD_REQUESTED",
+              "PINNED_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-init-changes-nothing",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadRoot": "m1"
+            },
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-a-typed-reply-is-kept",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "threadDraft": ""
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_DRAFT",
+          "payload": {
+            "value": "hi"
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": "hi"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-control-a-null-reply-value-keeps-the-draft",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "threadDraft": "keep"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_DRAFT",
+          "payload": {
+            "value": null
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": "keep"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-quoting-a-message-fills-the-draft-and-reloads",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_QUOTE",
+          "payload": {
+            "id": "m1",
+            "row": {
+              "id": "m1",
+              "content": "hello",
+              "sender": "u1",
+              "channel": "c1",
+              "timestamp": "2026-01-01T00:00:00Z"
+            }
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": "> hello "
+            },
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-sending-a-reply-emits-it-and-clears-the-draft",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "threadDraft": "hi",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_SEND",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": ""
+            },
+            "emits": [
+              {
+                "event": "REPLY_PRESSED",
+                "payload": {
+                  "content": "hi",
+                  "channel": "c1",
+                  "threadRootId": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-control-a-blank-reply-is-not-sent",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "threadDraft": "  ",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_SEND",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadDraft": "  "
+            },
+            "neverEmits": [
+              "REPLY_PRESSED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-refresh-of-the-open-thread-reloads-it",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REFRESH",
+          "payload": {
+            "threadRootId": "m1"
+          },
+          "expect": {
+            "state": "thread",
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-control-refresh-of-another-thread-reloads-nothing",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REFRESH",
+          "payload": {
+            "threadRootId": "m2"
+          },
+          "expect": {
+            "state": "thread",
+            "neverEmits": [
+              "THREAD_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-opening-another-thread-switches-to-it",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "threadDraft": "old"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "THREAD_SHOW",
+          "payload": {
+            "id": "m2"
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadRoot": "m2",
+              "threadDraft": ""
+            },
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m2"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-opening-the-pins-leaves-the-thread",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "PINNED_SHOW",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "pinned",
+            "emits": [
+              {
+                "event": "PINNED_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-close-forgets-the-thread",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "PANEL_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "entity": {
+              "threadRoot": ""
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-switching-conversation-closes-it",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "SWITCHED",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "closed",
+            "entity": {
+              "threadRoot": "",
+              "activeChannel": "c2"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "thread-a-failed-read-notifies-and-stays",
+      "entity": {
+        "id": "x",
+        "threadRoot": "m1"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "PANEL_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "thread",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-init-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "pinned",
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-the-fed-rows-are-drawn",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "PINNED_FED",
+          "payload": {
+            "rows": [
+              {
+                "id": "m1",
+                "content": "hello",
+                "sender": "u1",
+                "channel": "c1",
+                "timestamp": "2026-01-01T00:00:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "state": "pinned",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-opening-a-thread-asks-for-it",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "THREAD_SHOW",
+          "payload": {
+            "id": "m1"
+          },
+          "expect": {
+            "state": "thread",
+            "entity": {
+              "threadRoot": "m1"
+            },
+            "emits": [
+              {
+                "event": "THREAD_REQUESTED",
+                "payload": {
+                  "id": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-opening-the-pins-again-asks-again",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "PINNED_SHOW",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "pinned",
+            "emits": [
+              {
+                "event": "PINNED_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-switching-conversation-closes-it",
+      "entity": {
+        "id": "x",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "SWITCHED",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "closed",
+            "entity": {
+              "activeChannel": "c2"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-close-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "PANEL_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "pinned-a-failed-read-notifies-and-stays",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "pinned",
+          "event": "PANEL_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "pinned",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "toast"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+app std-rasm-callout [
+  version: "0.1.0",
+  description: "std-rasm-callout — points at a spot in an explainer video. CALLOUT_SHOW { id, label, x, y, side } (x and y are fractions of the stage) draws an arrow that grows from the label to the point, a dot at the point and the label beside the arrow's start; `side` is where the label sits relative to the point (default left). Several callouts live at once, keyed by id; CALLOUT_HIDE { id } fades one out and keeps the rest, CALLOUT_CLEAR fades all. The arrow grows (scale 0 to 1 from the label end) over the entry time. Timing comes from the announced RASM_TREND motion durations (`callout` for the entry, `exit` for the fade) and falls back to the knobs inMs and outMs. Looks: `callout/arrow/idle` (stroke, strokeWidth), `callout/label/idle` (font, textColor), `callout/dot/idle` (fill). A look the theme does not announce paints nothing for that part. Nothing paints before the surface size (RASM_RESIZE) is known."
+]
+
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, textColor : string, font : string }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], durations : Map string number }
+type RasmCalloutItem = { id : string!, label : string!, x : number!, y : number!, side : string!, startMs : number!, hiddenMs : number!, hidden : boolean! }
+
+orbital RasmCalloutOrbital {
+  entity RasmCalloutRun [runtime] {
+    id : string!
+    callouts : Map string RasmCalloutItem @description "The callouts by id, hidden ones kept until replaced so their fade-out is painted." = {}
+    looks : Map string RasmLook @description "The announced look table." = {}
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    width : number @description "The stage width from RASM_RESIZE, 0 before it." = 0
+    height : number @description "The stage height from RASM_RESIZE, 0 before it." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmCallout -> RasmCalloutRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALLOUT_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready
+        (set @entity.width ?width)
+        (set @entity.height ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALLOUT_PAINT { n: @entity.paints })
+      RASM_TREND -> ready
+        (set @entity.motion ?motion)
+      CALLOUT_SHOW -> ready when (and (>= ?x 0) (<= ?x 1) (>= ?y 0) (<= ?y 1))
+        (set @entity.callouts (object/set @entity.callouts ?id { id: ?id, label: ?label, x: ?x, y: ?y, side: (default ?side "left"), startMs: (time/epoch-ms @now), hiddenMs: 0, hidden: false }))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALLOUT_PAINT { n: @entity.paints })
+      CALLOUT_SHOW -> ready when (not (and (>= ?x 0) (<= ?x 1) (>= ?y 0) (<= ?y 1)))
+      CALLOUT_HIDE -> ready when (let ((c (object/get @entity.callouts ?id null))) (and (!= @c null) (not @c.hidden)))
+        (set @entity.callouts (object/set @entity.callouts ?id (let ((c (object/get @entity.callouts ?id { id: "", label: "", x: 0, y: 0, side: "left", startMs: 0, hiddenMs: 0, hidden: true }))) { id: @c.id, label: @c.label, x: @c.x, y: @c.y, side: @c.side, startMs: @c.startMs, hiddenMs: (time/epoch-ms @now), hidden: true })))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALLOUT_PAINT { n: @entity.paints })
+      CALLOUT_HIDE -> ready when (not (let ((c (object/get @entity.callouts ?id null))) (and (!= @c null) (not @c.hidden))))
+      CALLOUT_CLEAR -> ready when (array/some (object/values @entity.callouts) (fn c (not @c.hidden)))
+        (set @entity.callouts (array/reduce (object/values @entity.callouts) {} (fn acc c (object/set @acc @c.id (if @c.hidden @c { id: @c.id, label: @c.label, x: @c.x, y: @c.y, side: @c.side, startMs: @c.startMs, hiddenMs: (time/epoch-ms @now), hidden: true })))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CALLOUT_PAINT { n: @entity.paints })
+      CALLOUT_CLEAR -> ready when (not (array/some (object/values @entity.callouts) (fn c (not @c.hidden))))
+      CALLOUT_PAINT -> ready when (and (> @entity.width 0) (> @entity.height 0))
+        (let ((d (if (= @entity.motion null) {} (default @entity.motion.durations {}))) (ar (object/get @entity.looks "callout/arrow/idle" null)) (lb (object/get @entity.looks "callout/label/idle" null)) (dt (object/get @entity.looks "callout/dot/idle" null)))
+          (let ((inMs (object/get @d "callout" @config.inMs)) (outMs (object/get @d "exit" @config.outMs)))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, origin: "", nodes: (array/flatten (array/map (object/values @entity.callouts) (fn c
+              (let ((px (* @c.x @entity.width)) (py (* @c.y @entity.height)))
+                (let ((lx (+ @px (if (= @c.side "left") (- 0 @config.arm) (if (= @c.side "right") @config.arm 0)))) (ly (+ @py (if (= @c.side "top") (- 0 @config.arm) (if (= @c.side "bottom") @config.arm 0)))) (fade (if @c.hidden { durationMs: @outMs, startMs: @c.hiddenMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null)))
+                  (let ((grow (if @c.hidden @fade { durationMs: @inMs, startMs: @c.startMs, loop: false, keyframes: [{ at: 0, opacity: 1, scale: 0 }, { at: 1, opacity: 1, scale: 1 }] })) (appear (if @c.hidden @fade { durationMs: @inMs, startMs: @c.startMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 0.6, opacity: 0 }, { at: 1, opacity: 1 }] })))
+                    (array/concat
+                      (if (= @ar null) [] [{ type: draw-group, id: (str/concat @config.id ":arrow:" @c.id), position: { x: @lx, y: @ly }, animation: @grow, items: [{ type: draw-shape, shape: "path", id: (str/concat @config.id ":arrow-line:" @c.id), position: { x: 0, y: 0 }, anchor: "top-left", d: (str/concat "M0 0 L" (- @px @lx) " " (- @py @ly)), stroke: @ar.stroke, strokeWidth: @ar.strokeWidth, hit: false }] }])
+                      (if (= @dt null) [] [{ type: draw-shape, shape: "ellipse", id: (str/concat @config.id ":dot:" @c.id), position: { x: @px, y: @py }, anchor: "center", radiusX: @config.dotRadius, radiusY: @config.dotRadius, fill: @dt.fill, animation: @appear, hit: false }])
+                      (if (= @lb null) [] [{ type: draw-text, id: (str/concat @config.id ":label:" @c.id), text: @c.label, x: @lx, y: @ly, z: @config.z, align: (if (= @c.side "left") "end" (if (= @c.side "right") "start" "center")), baseline: (if (= @c.side "top") "bottom" (if (= @c.side "bottom") "top" "middle")), color: @lb.textColor, font: @lb.font, animation: @appear }]))))))))) })))
+      CALLOUT_PAINT -> ready
+    }
+
+    emits {
+      CALLOUT_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint every callout from the stored table, looks and stage size."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        origin : string
+      }
+        @description "The callouts' arrows, dots and labels at this atom's z; a hidden callout carries its fade-out animation."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "Take the stage size the fractions are read against and repaint."
+      RASM_TREND { name : string!  motion : RasmMotion! }
+        @description "Take the style's motion: its durations time the entry and the exit."
+      CALLOUT_SHOW { id : string!  label : string!  x : number!  y : number!  side : "left" | "right" | "top" | "bottom" }
+        @description "Point at (x, y), fractions of the stage, with a label on `side` of the point; a point outside 0 to 1 is ignored; the same id replaces its callout."
+      CALLOUT_HIDE { id : string! }
+        @description "Fade this callout out and keep the others; an unknown or already hidden id is ignored."
+      CALLOUT_CLEAR { }
+        @description "Fade every visible callout out."
+    }
+
+    config {
+      id : string = "callout"
+        @label "Id"
+        @description "The paint id prefix of this layer."
+        @tier "domain"
+      z : number = 40
+        @label "Layer"
+        @description "The paint z: above the content it points at."
+        @tier "presentation"
+      arm : number = 140
+        @label "Arrow length"
+        @description "Distance in px from the point to the label."
+        @tier "presentation"
+      dotRadius : number = 8
+        @label "Dot radius"
+        @description "Radius in px of the dot at the point."
+        @tier "presentation"
+      inMs : number = 300
+        @label "Entry time"
+        @description "Milliseconds the arrow takes to grow when the motion announces no `callout` duration."
+        @tier "presentation"
+      outMs : number = 250
+        @label "Exit time"
+        @description "Milliseconds of the fade-out when the motion announces no `exit` duration."
+        @tier "presentation"
+      staggerMs : number = 80
+        @label "Stagger"
+        @description "Milliseconds between callouts shown together when the motion announces no `stagger` duration (kept for the program that sequences shows)."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmCalloutStart -> RasmCallout
+}

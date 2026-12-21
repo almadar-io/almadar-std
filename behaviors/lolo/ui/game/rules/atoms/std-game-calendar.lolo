@@ -1,0 +1,81 @@
+app std-game-calendar [
+  version: "1.0.0",
+  description: "Headless game calendar: counts game days and weeks. Each DAY_END advances the day and emits CALENDAR_DAY {day, week, dayOfWeek}; the first day of a week also emits CALENDAR_WEEK {week}; reaching the optional dayLimit emits CALENDAR_LIMIT_REACHED {day} and stops the count. CALENDAR_LOAD {day} restores a saved day. The sole writer of the day counter."
+]
+orbital CalendarOrbital {
+  entity CalendarState [runtime, shared] {
+    id : string!
+    day : number = 1
+    week : number = 1
+    dayOfWeek : number = 1
+  }
+
+  trait GameCalendar -> @rebindable CalendarState [client] {
+    initial: active
+
+    state active {
+      INIT -> active
+        (set @entity.day @config.startDay)
+        (set @entity.week (+ (math/floor (/ (- @config.startDay 1) (math/max @config.daysPerWeek 1))) 1))
+        (set @entity.dayOfWeek (+ (math/mod (- @config.startDay 1) (math/max @config.daysPerWeek 1)) 1))
+      CALENDAR_LOAD -> active
+        (let ((w (+ (math/floor (/ (- @payload.day 1) (math/max @config.daysPerWeek 1))) 1)) (dow (+ (math/mod (- @payload.day 1) (math/max @config.daysPerWeek 1)) 1))) (do
+          (set @entity.day @payload.day)
+          (set @entity.week @w)
+          (set @entity.dayOfWeek @dow)
+          (emit CALENDAR_DAY { day: @payload.day, week: @w, dayOfWeek: @dow })))
+      DAY_END -> active when (or (<= @config.dayLimit 0) (< @entity.day @config.dayLimit))
+        (let ((d (+ @entity.day 1))) (let ((w (+ (math/floor (/ (- @d 1) (math/max @config.daysPerWeek 1))) 1)) (dow (+ (math/mod (- @d 1) (math/max @config.daysPerWeek 1)) 1))) (do
+          (set @entity.day @d)
+          (set @entity.week @w)
+          (set @entity.dayOfWeek @dow)
+          (emit CALENDAR_DAY { day: @d, week: @w, dayOfWeek: @dow })
+          (if (== @dow 1) (emit CALENDAR_WEEK { week: @w }) null)
+          (if (and (> @config.dayLimit 0) (>= @d @config.dayLimit)) (emit CALENDAR_LIMIT_REACHED { day: @d }) null))))
+    }
+
+    emits {
+      CALENDAR_DAY -> external {
+        day : number!
+        week : number!
+        dayOfWeek : number!
+      }
+        @description "A new game day began (or a saved day was restored); a HUD or scheduler listens"
+        @tier "domain"
+      CALENDAR_WEEK -> external {
+        week : number!
+      }
+        @description "A new game week began"
+        @tier "domain"
+      CALENDAR_LIMIT_REACHED -> external {
+        day : number!
+      }
+        @description "The day limit was reached; no further days are counted"
+        @tier "domain"
+    }
+
+    listens {
+      DAY_END { id : string }
+        @description "The current game day ended; advance the calendar."
+      CALENDAR_LOAD { day : number! }
+        @description "Restore a saved day (week and day of week are derived)."
+    }
+
+    config {
+      daysPerWeek : number = 7
+        @label "Days Per Week"
+        @description "Game days in one week; a value below 1 counts as 1."
+        @tier "domain"
+      startDay : number = 1
+        @label "Start Day"
+        @description "Day number set on INIT."
+        @tier "domain"
+      dayLimit : number = 0
+        @label "Day Limit"
+        @description "Last day to count; reaching it emits CALENDAR_LIMIT_REACHED and stops the count. 0 means no limit."
+        @tier "domain"
+    }
+  }
+
+  page boot as CalendarOrbitalStart -> GameCalendar
+}

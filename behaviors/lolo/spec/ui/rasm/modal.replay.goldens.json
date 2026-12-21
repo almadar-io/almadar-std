@@ -4,59 +4,202 @@
  "cases": [
   {
    "id": "an open scene traps the focus on cancel",
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": { "id": "r1", "name": "Draft" }, "error": "", "mode": "create" },
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Draft"
+      },
+      "error": "",
+      "mode": "create"
+     },
      "expect": {
       "fired": true,
-      "emits": [{ "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["modal:cancel"] } }]
+      "emits": [
+       {
+        "event": "RASM_FOCUS_TRAP",
+        "payload": {
+         "owner": "modal",
+         "order": [
+          "modal:cancel"
+         ]
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "control: a closed scene releases the trap and traps nothing",
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": false, "error": "", "mode": "create" },
-     "expect": { "fired": true, "neverEmits": ["RASM_FOCUS_TRAP"], "emits": [{ "event": "RASM_FOCUS_RELEASE", "payload": { "owner": "modal" } }] }
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "create"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_FOCUS_TRAP"
+      ],
+      "emits": [
+       {
+        "event": "RASM_FOCUS_RELEASE",
+        "payload": {
+         "owner": "modal"
+        }
+       }
+      ]
+     }
     }
    ]
   },
   {
    "id": "escape while open hands CLOSE_PRESSED",
-   "entity": { "id": "r", "open": true },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "fired": true, "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }] } }
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: escape while closed hands nothing",
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "neverEmits": ["CLOSE_PRESSED"] } }
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "with formFields an open scene opens the form with the row's values and traps the controls, Save and Cancel",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text", "required": true, "errorId": "m-name-error" }, { "name": "description", "control": "m-desc", "kind": "text" }] },
-   "entity": { "id": "r" },
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text",
+      "required": true,
+      "errorId": "m-name-error"
+     },
+     {
+      "name": "description",
+      "control": "m-desc",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": { "id": "r1", "name": "Draft", "description": "Old" }, "error": "", "mode": "edit" },
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Draft",
+       "description": "Old"
+      },
+      "error": "",
+      "mode": "edit"
+     },
      "expect": {
       "fired": true,
       "emits": [
-       { "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["m-name", "m-desc", "modal:save", "modal:cancel"] } },
-       { "event": "RASM_FORM_SET", "payload": { "id": "modal-form", "fields": [{ "name": "name", "control": "m-name", "kind": "text", "required": true, "errorId": "m-name-error" }, { "name": "description", "control": "m-desc", "kind": "text" }], "texts": { "name": "Draft", "description": "Old" }, "numbers": {}, "flags": {}, "errors": {} } }
+       {
+        "event": "RASM_FOCUS_TRAP",
+        "payload": {
+         "owner": "modal",
+         "order": [
+          "m-name",
+          "m-desc",
+          "modal:save",
+          "modal:cancel"
+         ]
+        }
+       },
+       {
+        "event": "RASM_FORM_SET",
+        "payload": {
+         "id": "modal-form",
+         "fields": [
+          {
+           "name": "name",
+           "control": "m-name",
+           "kind": "text",
+           "required": true,
+           "errorId": "m-name-error"
+          },
+          {
+           "name": "description",
+           "control": "m-desc",
+           "kind": "text"
+          }
+         ],
+         "texts": {
+          "name": "Draft",
+          "description": "Old"
+         },
+         "numbers": {},
+         "flags": {},
+         "errors": {}
+        }
+       }
       ]
      }
     }
@@ -64,69 +207,414 @@
   },
   {
    "id": "control: without formFields an open scene opens no form",
-   "entity": { "id": "r" },
-   "steps": [
-    { "from": "ready", "event": "MODAL_SCENE", "payload": { "open": true, "rowText": { "id": "r1", "name": "Draft" }, "error": "", "mode": "edit" }, "expect": { "fired": true, "neverEmits": ["RASM_FORM_SET"] } }
-   ]
-  },
-  {
-   "id": "with formFields a closed scene clears the form",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text" }] },
-   "entity": { "id": "r", "open": true },
-   "steps": [
-    { "from": "ready", "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "modal-form", "fields": [] } }] } }
-   ]
-  },
-  {
-   "id": "with formFields a Save press asks the form to submit",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text" }] },
-   "entity": { "id": "r", "open": true, "pressed": "modal:save" },
-   "steps": [
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "modal:save", "x": 0, "y": 0 }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SUBMIT", "payload": { "id": "modal-form" } }], "neverEmits": ["CLOSE_PRESSED"] } }
-   ]
-  },
-  {
-   "id": "control: without formFields a press on the save id submits nothing",
-   "entity": { "id": "r", "open": true, "pressed": "modal:save" },
-   "steps": [
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "modal:save", "x": 0, "y": 0 }, "expect": { "neverEmits": ["RASM_FORM_SUBMIT"] } }
-   ]
-  },
-  {
-   "id": "a valid form submit hands SAVE_VALUES_PRESSED with the row id and the typed values",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text" }] },
-   "entity": { "id": "r", "open": true, "rowId": "r1", "rowText": { "id": "r1", "name": "Old", "status": "active" } },
-   "steps": [
-    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "modal-form", "texts": { "name": "New" }, "numbers": {}, "flags": {} }, "expect": { "fired": true, "exactEmits": [{ "event": "SAVE_VALUES_PRESSED", "payload": { "rowId": "r1", "texts": { "name": "New" }, "numbers": {}, "flags": {} } }] } }
-   ]
-  },
-  {
-   "id": "control: another form's submit is not taken as the save",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text" }] },
-   "entity": { "id": "r", "open": true, "rowId": "r1", "rowText": { "id": "r1", "name": "Old" } },
-   "steps": [
-    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "other-form", "texts": { "name": "New" }, "numbers": {}, "flags": {} }, "expect": { "neverEmits": ["SAVE_VALUES_PRESSED"] } }
-   ]
-  },
-  {
-   "id": "with formFields an open scene places each control in a full-width row below the title, a field's errorId text in a line under its control (the next row moves down), and paints Save beside Cancel",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text", "required": true, "errorId": "m-name-error" }, { "name": "description", "control": "m-desc", "kind": "text" }] },
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": { "id": "r1", "name": "Draft", "description": "Old" }, "error": "", "mode": "edit" },
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Draft"
+      },
+      "error": "",
+      "mode": "edit"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_FORM_SET"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with formFields a closed scene clears the form",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "edit"
+     },
      "expect": {
       "fired": true,
       "emits": [
-       { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "m-name", "rect": { "x": 140, "y": 136, "w": 440, "h": 44 } }, { "id": "m-name-error", "rect": { "x": 140, "y": 180, "w": 440, "h": 20 } }, { "id": "m-desc", "rect": { "x": 140, "y": 212, "w": 440, "h": 44 } }] } },
-       { "event": "RASM_PAINT", "payload": { "id": "modal", "nodes": [
-        { "type": "draw-shape", "id": "modal:scrim", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 100 }, "width": 720, "height": 520, "fill": null, "backdrop": null, "material": null, "spring": null, "hit": true },
-        { "type": "draw-shape", "id": "modal:card", "shape": "rect", "anchor": "top-left", "position": { "x": 120, "y": 80, "z": 100 }, "width": 480, "height": 360, "fill": null, "backdrop": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "dialog", "labelledBy": "modal:title", "order": 0, "focused": false } },
-        { "type": "draw-shape", "id": "modal:cancel", "shape": "rect", "anchor": "top-left", "position": { "x": 140, "y": 376, "z": 100 }, "width": 214, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:cancel:label", "disabled": false, "order": 2, "focused": false } },
-        { "type": "draw-shape", "id": "modal:save", "shape": "rect", "anchor": "top-left", "position": { "x": 366, "y": 376, "z": 100 }, "width": 214, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:save:label", "disabled": false, "order": 1, "focused": false } }
-       ] } }
+       {
+        "event": "RASM_FORM_SET",
+        "payload": {
+         "id": "modal-form",
+         "fields": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with formFields a Save press asks the form to submit",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "pressed": "modal:save"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "modal:save",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_FORM_SUBMIT",
+        "payload": {
+         "id": "modal-form"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: without formFields a press on the save id submits nothing",
+   "entity": {
+    "id": "r",
+    "open": true,
+    "pressed": "modal:save"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "modal:save",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "neverEmits": [
+       "RASM_FORM_SUBMIT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a valid form submit hands SAVE_VALUES_PRESSED with the row id and the typed values",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "rowId": "r1",
+    "rowText": {
+     "id": "r1",
+     "name": "Old",
+     "status": "active"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FORM_SUBMITTED",
+     "payload": {
+      "id": "modal-form",
+      "texts": {
+       "name": "New"
+      },
+      "numbers": {},
+      "flags": {}
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "SAVE_VALUES_PRESSED",
+        "payload": {
+         "rowId": "r1",
+         "texts": {
+          "name": "New"
+         },
+         "numbers": {},
+         "flags": {}
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another form's submit is not taken as the save",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "rowId": "r1",
+    "rowText": {
+     "id": "r1",
+     "name": "Old"
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FORM_SUBMITTED",
+     "payload": {
+      "id": "other-form",
+      "texts": {
+       "name": "New"
+      },
+      "numbers": {},
+      "flags": {}
+     },
+     "expect": {
+      "neverEmits": [
+       "SAVE_VALUES_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with formFields an open scene places each control in a full-width row below the title, a field's errorId text in a line under its control (the next row moves down), and paints Save beside Cancel",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text",
+      "required": true,
+      "errorId": "m-name-error"
+     },
+     {
+      "name": "description",
+      "control": "m-desc",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Draft",
+       "description": "Old"
+      },
+      "error": "",
+      "mode": "edit"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "placed": [
+          {
+           "id": "m-name",
+           "rect": {
+            "x": 140,
+            "y": 136,
+            "w": 440,
+            "h": 44
+           }
+          },
+          {
+           "id": "m-name-error",
+           "rect": {
+            "x": 140,
+            "y": 180,
+            "w": 440,
+            "h": 20
+           }
+          },
+          {
+           "id": "m-desc",
+           "rect": {
+            "x": 140,
+            "y": 212,
+            "w": 440,
+            "h": 44
+           }
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "modal",
+         "nodes": [
+          {
+           "type": "draw-shape",
+           "id": "modal:scrim",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 100
+           },
+           "width": 720,
+           "height": 520,
+           "fill": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:card",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 120,
+            "y": 80,
+            "z": 100
+           },
+           "width": 480,
+           "height": 360,
+           "fill": null,
+           "backdrop": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "dialog",
+            "labelledBy": "modal:title",
+            "order": 0,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:cancel",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 140,
+            "y": 376,
+            "z": 100
+           },
+           "width": 214,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:cancel:label",
+            "disabled": false,
+            "order": 2,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:save",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 366,
+            "y": 376,
+            "z": 100
+           },
+           "width": 214,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:save:label",
+            "disabled": false,
+            "order": 1,
+            "focused": false
+           }
+          }
+         ]
+        }
+       }
       ]
      }
     }
@@ -134,92 +622,525 @@
   },
   {
    "id": "control: without formFields an open scene places no control and paints Cancel alone at full width",
-   "entity": { "id": "r" },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": { "id": "r1", "name": "Draft" }, "error": "", "mode": "edit" },
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Draft"
+      },
+      "error": "",
+      "mode": "edit"
+     },
      "expect": {
       "fired": true,
-      "neverEmits": ["RASM_PLACE"],
-      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "nodes": [
-        { "type": "draw-shape", "id": "modal:scrim", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 100 }, "width": 720, "height": 520, "fill": null, "backdrop": null, "material": null, "spring": null, "hit": true },
-        { "type": "draw-shape", "id": "modal:card", "shape": "rect", "anchor": "top-left", "position": { "x": 120, "y": 80, "z": 100 }, "width": 480, "height": 360, "fill": null, "backdrop": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "dialog", "labelledBy": "modal:title", "order": 0, "focused": false } },
-        { "type": "draw-shape", "id": "modal:cancel", "shape": "rect", "anchor": "top-left", "position": { "x": 140, "y": 376, "z": 100 }, "width": 440, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:cancel:label", "disabled": false, "order": 1, "focused": false } }
-       ] } }]
+      "neverEmits": [
+       "RASM_PLACE"
+      ],
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "modal",
+         "nodes": [
+          {
+           "type": "draw-shape",
+           "id": "modal:scrim",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 100
+           },
+           "width": 720,
+           "height": 520,
+           "fill": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:card",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 120,
+            "y": 80,
+            "z": 100
+           },
+           "width": 480,
+           "height": 360,
+           "fill": null,
+           "backdrop": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "dialog",
+            "labelledBy": "modal:title",
+            "order": 0,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:cancel",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 140,
+            "y": 376,
+            "z": 100
+           },
+           "width": 440,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:cancel:label",
+            "disabled": false,
+            "order": 1,
+            "focused": false
+           }
+          }
+         ]
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "a titleKey paints the heading from the catalog with its params, not the literal title",
-   "config": { "title": "New ticket", "titleKey": "newRecord", "titleParams": { "kind": "ticket" } },
-   "entity": { "id": "r" },
+   "config": {
+    "title": "New ticket",
+    "titleKey": "newRecord",
+    "titleParams": {
+     "kind": "ticket"
+    }
+   },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": {}, "error": "", "mode": "create" },
+     "payload": {
+      "open": true,
+      "rowText": {},
+      "error": "",
+      "mode": "create"
+     },
      "expect": {
       "fired": true,
-      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "texts": [
-       { "id": "modal:title", "key": "newRecord", "text": null, "params": { "kind": "ticket" }, "x": 140, "y": 100, "z": 101, "align": "left", "baseline": "top", "width": 440, "wrap": true, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 3 },
-       { "id": "modal:cancel:label", "key": "std-modal:cancel", "text": null, "x": 360, "y": 398, "z": 101, "align": "center", "baseline": "middle", "width": 424, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" }
-      ] } }]
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "modal",
+         "texts": [
+          {
+           "id": "modal:title",
+           "key": "newRecord",
+           "text": null,
+           "params": {
+            "kind": "ticket"
+           },
+           "x": 140,
+           "y": 100,
+           "z": 101,
+           "align": "left",
+           "baseline": "top",
+           "width": 440,
+           "wrap": true,
+           "measure": false,
+           "color": null,
+           "font": null,
+           "spring": null,
+           "role": "heading",
+           "level": 3
+          },
+          {
+           "id": "modal:cancel:label",
+           "key": "std-modal:cancel",
+           "text": null,
+           "x": 360,
+           "y": 398,
+           "z": 101,
+           "align": "center",
+           "baseline": "middle",
+           "width": 424,
+           "wrap": false,
+           "measure": false,
+           "color": null,
+           "font": null,
+           "spring": null,
+           "role": "text"
+          }
+         ]
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "control: without titleKey the literal title is painted as written",
-   "config": { "title": "New ticket" },
-   "entity": { "id": "r" },
+   "config": {
+    "title": "New ticket"
+   },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": {}, "error": "", "mode": "create" },
+     "payload": {
+      "open": true,
+      "rowText": {},
+      "error": "",
+      "mode": "create"
+     },
      "expect": {
       "fired": true,
-      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "texts": [
-       { "id": "modal:title", "key": null, "text": "New ticket", "params": {}, "x": 140, "y": 100, "z": 101, "align": "left", "baseline": "top", "width": 440, "wrap": true, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 3 },
-       { "id": "modal:cancel:label", "key": "std-modal:cancel", "text": null, "x": 360, "y": 398, "z": 101, "align": "center", "baseline": "middle", "width": 424, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" }
-      ] } }]
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "modal",
+         "texts": [
+          {
+           "id": "modal:title",
+           "key": null,
+           "text": "New ticket",
+           "params": {},
+           "x": 140,
+           "y": 100,
+           "z": 101,
+           "align": "left",
+           "baseline": "top",
+           "width": 440,
+           "wrap": true,
+           "measure": false,
+           "color": null,
+           "font": null,
+           "spring": null,
+           "role": "heading",
+           "level": 3
+          },
+          {
+           "id": "modal:cancel:label",
+           "key": "std-modal:cancel",
+           "text": null,
+           "x": 360,
+           "y": 398,
+           "z": 101,
+           "align": "center",
+           "baseline": "middle",
+           "width": 424,
+           "wrap": false,
+           "measure": false,
+           "color": null,
+           "font": null,
+           "spring": null,
+           "role": "text"
+          }
+         ]
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "with formFields a closed scene gives every control an empty rect",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text" }] },
-   "entity": { "id": "r", "open": true },
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
    "steps": [
-    { "from": "ready", "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" }, "expect": { "fired": true, "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "m-name", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }] } }] } }
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "edit"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "placed": [
+          {
+           "id": "m-name",
+           "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a read-only card with actions and a picker traps them, places the picker below the lines and paints the actions in a row above Cancel",
-   "config": { "fields": ["name"], "actions": [{ "action": "delete", "label": "delete" }, { "action": "archive", "label": "archive" }], "pickerControl": "m-stage" },
-   "entity": { "id": "r" },
+   "config": {
+    "fields": [
+     "name"
+    ],
+    "actions": [
+     {
+      "action": "delete",
+      "label": "delete"
+     },
+     {
+      "action": "archive",
+      "label": "archive"
+     }
+    ],
+    "pickerControl": "m-stage"
+   },
+   "entity": {
+    "id": "r"
+   },
    "steps": [
-    { "from": "ready", "event": "INIT", "payload": {}, "expect": { "fired": true } },
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
     {
      "from": "ready",
      "event": "MODAL_SCENE",
-     "payload": { "open": true, "rowText": { "id": "r1", "name": "Card", "status": "todo" }, "error": "", "mode": "edit" },
+     "payload": {
+      "open": true,
+      "rowText": {
+       "id": "r1",
+       "name": "Card",
+       "status": "todo"
+      },
+      "error": "",
+      "mode": "edit"
+     },
      "expect": {
       "fired": true,
       "emits": [
-       { "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["m-stage", "modal:action:delete", "modal:action:archive", "modal:cancel"] } },
-       { "event": "RASM_PLACE", "payload": { "placed": [{ "id": "m-stage", "rect": { "x": 140, "y": 172, "w": 440, "h": 44 } }] } },
-       { "event": "RASM_PAINT", "payload": { "id": "modal", "nodes": [
-        { "type": "draw-shape", "id": "modal:scrim", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 100 }, "width": 720, "height": 520, "fill": null, "backdrop": null, "material": null, "spring": null, "hit": true },
-        { "type": "draw-shape", "id": "modal:card", "shape": "rect", "anchor": "top-left", "position": { "x": 120, "y": 80, "z": 100 }, "width": 480, "height": 360, "fill": null, "backdrop": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "dialog", "labelledBy": "modal:title", "order": 0, "focused": false } },
-        { "type": "draw-shape", "id": "modal:cancel", "shape": "rect", "anchor": "top-left", "position": { "x": 140, "y": 376, "z": 100 }, "width": 440, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:cancel:label", "disabled": false, "order": 1, "focused": false } },
-        { "type": "draw-shape", "id": "modal:action:delete", "shape": "rect", "anchor": "top-left", "position": { "x": 140, "y": 320, "z": 100 }, "width": 214, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:action:delete:label", "disabled": false, "order": 2, "focused": false } },
-        { "type": "draw-shape", "id": "modal:action:archive", "shape": "rect", "anchor": "top-left", "position": { "x": 366, "y": 320, "z": 100 }, "width": 214, "height": 44, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "backdrop": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "modal:action:archive:label", "disabled": false, "order": 3, "focused": false } }
-       ] } }
+       {
+        "event": "RASM_FOCUS_TRAP",
+        "payload": {
+         "owner": "modal",
+         "order": [
+          "m-stage",
+          "modal:action:delete",
+          "modal:action:archive",
+          "modal:cancel"
+         ]
+        }
+       },
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "placed": [
+          {
+           "id": "m-stage",
+           "rect": {
+            "x": 140,
+            "y": 172,
+            "w": 440,
+            "h": 44
+           }
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "modal",
+         "nodes": [
+          {
+           "type": "draw-shape",
+           "id": "modal:scrim",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 100
+           },
+           "width": 720,
+           "height": 520,
+           "fill": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:card",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 120,
+            "y": 80,
+            "z": 100
+           },
+           "width": 480,
+           "height": 360,
+           "fill": null,
+           "backdrop": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "dialog",
+            "labelledBy": "modal:title",
+            "order": 0,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:cancel",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 140,
+            "y": 376,
+            "z": 100
+           },
+           "width": 440,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:cancel:label",
+            "disabled": false,
+            "order": 1,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:action:delete",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 140,
+            "y": 320,
+            "z": 100
+           },
+           "width": 214,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:action:delete:label",
+            "disabled": false,
+            "order": 2,
+            "focused": false
+           }
+          },
+          {
+           "type": "draw-shape",
+           "id": "modal:action:archive",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 366,
+            "y": 320,
+            "z": 100
+           },
+           "width": 214,
+           "height": 44,
+           "fill": null,
+           "stroke": null,
+           "strokeWidth": null,
+           "corners": null,
+           "shadow": null,
+           "backdrop": null,
+           "material": null,
+           "spring": null,
+           "hit": true,
+           "semantic": {
+            "role": "button",
+            "labelledBy": "modal:action:archive:label",
+            "disabled": false,
+            "order": 3,
+            "focused": false
+           }
+          }
+         ]
+        }
+       }
       ]
      }
     }
@@ -227,43 +1148,609 @@
   },
   {
    "id": "pressing a declared action is ACTION_PRESSED with the open row's id and the action",
-   "config": { "fields": ["name"], "actions": [{ "action": "delete", "label": "delete" }] },
-   "entity": { "id": "r", "open": true, "rowId": "r1", "rowText": { "id": "r1", "name": "Card" } },
+   "config": {
+    "fields": [
+     "name"
+    ],
+    "actions": [
+     {
+      "action": "delete",
+      "label": "delete"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "rowId": "r1",
+    "rowText": {
+     "id": "r1",
+     "name": "Card"
+    }
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "modal:action:delete", "x": 150, "y": 330 }, "expect": { "fired": true } },
-    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "modal:action:delete", "x": 150, "y": 330 }, "expect": { "fired": true, "emits": [{ "event": "ACTION_PRESSED", "payload": { "id": "r1", "action": "delete" } }] } }
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "modal:action:delete",
+      "x": 150,
+      "y": 330
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "modal:action:delete",
+      "x": 150,
+      "y": 330
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ACTION_PRESSED",
+        "payload": {
+         "id": "r1",
+         "action": "delete"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "activating a declared action from the keyboard is ACTION_PRESSED",
-   "config": { "actions": [{ "action": "delete", "label": "delete" }, { "action": "archive", "label": "archive" }] },
-   "entity": { "id": "r", "open": true, "rowId": "r1" },
+   "config": {
+    "actions": [
+     {
+      "action": "delete",
+      "label": "delete"
+     },
+     {
+      "action": "archive",
+      "label": "archive"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "rowId": "r1"
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "modal:action:archive" }, "expect": { "fired": true, "emits": [{ "event": "ACTION_PRESSED", "payload": { "id": "r1", "action": "archive" } }] } }
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "modal:action:archive"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ACTION_PRESSED",
+        "payload": {
+         "id": "r1",
+         "action": "archive"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: activating an undeclared action id presses nothing",
-   "config": { "actions": [{ "action": "delete", "label": "delete" }] },
-   "entity": { "id": "r", "open": true, "rowId": "r1" },
+   "config": {
+    "actions": [
+     {
+      "action": "delete",
+      "label": "delete"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true,
+    "rowId": "r1"
+   },
    "steps": [
-    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "modal:action:archive" }, "expect": { "fired": false } }
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "modal:action:archive"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
    ]
   },
   {
    "id": "with formFields a closed scene gives each errorId text an empty rect beside its control, and a field without one gets none",
-   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text", "required": true, "errorId": "m-name-error" }, { "name": "description", "control": "m-desc", "kind": "text" }] },
-   "entity": { "id": "r", "open": true },
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text",
+      "required": true,
+      "errorId": "m-name-error"
+     },
+     {
+      "name": "description",
+      "control": "m-desc",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
    "steps": [
-    { "from": "ready", "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" }, "expect": { "fired": true, "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "m-name", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }, { "id": "m-name-error", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }, { "id": "m-desc", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }] } }] } }
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "edit"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "placed": [
+          {
+           "id": "m-name",
+           "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+           }
+          },
+          {
+           "id": "m-name-error",
+           "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+           }
+          },
+          {
+           "id": "m-desc",
+           "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control: a closed scene with a picker gives the picker an empty rect",
-   "config": { "pickerControl": "m-stage" },
-   "entity": { "id": "r", "open": true },
+   "config": {
+    "pickerControl": "m-stage"
+   },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
    "steps": [
-    { "from": "ready", "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" }, "expect": { "fired": true, "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [{ "id": "m-stage", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }] } }] } }
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": {
+      "open": false,
+      "error": "",
+      "mode": "edit"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "placed": [
+          {
+           "id": "m-stage",
+           "rect": {
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_THEME stores the looks and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_THEME",
+     "payload": {
+      "name": "t",
+      "looks": {}
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_DIRECTION stores the direction and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_DIRECTION",
+     "payload": {
+      "direction": "rtl"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "RASM_RESIZE stores the surface size and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_RESIZE",
+     "payload": {
+      "width": 640,
+      "height": 480
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus on a modal control is stored and repainted",
+   "entity": {
+    "id": "r",
+    "focus": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "modal:cancel"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "focus leaving the modal clears the stored focus",
+   "entity": {
+    "id": "r",
+    "focus": "modal:cancel"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other:x"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: focus elsewhere with none stored changes nothing",
+   "entity": {
+    "id": "r",
+    "focus": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FOCUS",
+     "payload": {
+      "id": "other:x"
+     },
+     "expect": {
+      "neverEmits": [
+       "MODAL_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the pointer entering a modal control sets the hover and repaints",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "enter",
+      "id": "modal:cancel",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the pointer leaving the hovered control clears the hover and repaints",
+   "entity": {
+    "id": "r",
+    "hover": "modal:cancel"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "modal:cancel",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "MODAL_RASM_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on Cancel hands CLOSE_PRESSED",
+   "entity": {
+    "id": "r",
+    "open": true,
+    "pressed": "modal:cancel"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "modal:cancel",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "RASM_FORM_SUBMIT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a release with nothing pressed changes nothing",
+   "entity": {
+    "id": "r",
+    "open": true,
+    "pressed": ""
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "modal:cancel",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED",
+       "MODAL_RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "activating Cancel by keyboard hands CLOSE_PRESSED",
+   "entity": {
+    "id": "r",
+    "open": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "modal:cancel"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "RASM_FORM_SUBMIT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with formFields activating Save by keyboard asks the form to submit",
+   "config": {
+    "formFields": [
+     {
+      "name": "name",
+      "control": "m-name",
+      "kind": "text"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "open": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "modal:save"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_FORM_SUBMIT",
+        "payload": {
+         "id": "modal-form"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an open repaint paints the card",
+   "entity": {
+    "id": "r",
+    "open": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ]
+     }
+    }
    ]
   }
  ]

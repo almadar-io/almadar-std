@@ -1,0 +1,322 @@
+{
+ "atom": "room/atoms/std-room.lolo",
+ "trait": "RoomClient",
+ "note": "A client lobbies, holds its seat and reads the room again when a peer writes it.",
+ "cases": [
+  {
+   "id": "a host opens a room",
+   "steps": [
+    {
+     "event": "ROOM_HOST",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "out",
+      "emits": [
+       {
+        "event": "ROOM_OPEN",
+        "payload": {
+         "room": "r1",
+         "name": "Ann",
+         "seats": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a visitor opens an invite link",
+   "steps": [
+    {
+     "event": "ROOM_ACCEPT",
+     "payload": {
+      "room": "r1",
+      "invite": "inv",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "out",
+      "emits": [
+       {
+        "event": "ROOM_ENTER",
+        "payload": {
+         "room": "r1",
+         "invite": "inv",
+         "name": "Bo"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a member returns with the token they kept",
+   "steps": [
+    {
+     "event": "ROOM_RETURN",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "out",
+      "emits": [
+       {
+        "event": "ROOM_RESUME",
+        "payload": {
+         "room": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a seat held reads the room and a peer write reads it again",
+   "steps": [
+    {
+     "event": "ROOM_HOST",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "out",
+      "emits": [
+       {
+        "event": "ROOM_OPEN",
+        "payload": {
+         "room": "r1",
+         "name": "Ann",
+         "seats": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_JOINED",
+     "from": "out",
+     "payload": {
+      "room": "r1",
+      "seat": 1,
+      "token": "t1",
+      "invite": "inv"
+     },
+     "expect": {
+      "fired": true,
+      "state": "in",
+      "emits": [
+       {
+        "event": "ROOM_READ",
+        "payload": {
+         "room": "r1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "in",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "in",
+      "emits": [
+       {
+        "event": "ROOM_READ",
+        "payload": {
+         "room": "r1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_STATE",
+     "from": "in",
+     "payload": {
+      "room": "r1",
+      "seats": [
+       {
+        "seat": 1,
+        "name": "Ann",
+        "member": "h1"
+       }
+      ],
+      "turn": 1,
+      "rev": 3,
+      "status": "playing",
+      "seatCount": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "in"
+     }
+    },
+    {
+     "event": "ROOM_STATE",
+     "from": "in",
+     "payload": {
+      "room": "r1",
+      "seats": [],
+      "turn": 1,
+      "rev": 1,
+      "status": "open",
+      "seatCount": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "in"
+     }
+    },
+    {
+     "event": "ROOM_DENIED",
+     "from": "in",
+     "payload": {
+      "room": "r1",
+      "code": "busy",
+      "message": "busy"
+     },
+     "expect": {
+      "fired": true,
+      "state": "in"
+     }
+    },
+    {
+     "event": "INIT",
+     "from": "in",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "out"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-write-of-another-room-is-not-read",
+   "steps": [
+    {
+     "event": "ROOM_HOST",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "out",
+      "emits": [
+       {
+        "event": "ROOM_OPEN",
+        "payload": {
+         "room": "r1",
+         "name": "Ann",
+         "seats": 2
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_JOINED",
+     "from": "out",
+     "payload": {
+      "room": "r1",
+      "seat": 1,
+      "token": "t1",
+      "invite": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "in",
+      "emits": [
+       {
+        "event": "ROOM_READ",
+        "payload": {
+         "room": "r1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "in",
+     "payload": {
+      "id": "other"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a seat of another room is not taken",
+   "steps": [
+    {
+     "event": "ROOM_JOINED",
+     "from": "out",
+     "payload": {
+      "room": "other",
+      "seat": 1,
+      "token": "t",
+      "invite": ""
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a client restarted in the lobby stays in the lobby",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "out",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "out"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a denied step in the lobby is shown",
+   "steps": [
+    {
+     "event": "ROOM_DENIED",
+     "payload": {
+      "room": "r1",
+      "code": "full",
+      "message": "every seat is taken"
+     },
+     "expect": {
+      "fired": true,
+      "state": "out"
+     }
+    }
+   ]
+  }
+ ]
+}

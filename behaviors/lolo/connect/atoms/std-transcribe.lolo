@@ -9,7 +9,11 @@ uses Frame from "std/behaviors/std-http-frame"
 uses Timeout from "std/behaviors/std-timeout"
 type HttpHeader = { name : string!, value : string! }
 type TranscribeField = { name : string!, value : string! }
-type TranscribeReply = { text : string, language : string, duration : number }
+type TranscribeWord = { text : string!, start : number!, end : number! }
+type TranscribeSegment = { id : number!, text : string!, start : number!, end : number! }
+type TranscribeVendorWord = { word : string!, start : number!, end : number! }
+type TranscribeVendorSegment = { id : number!, text : string!, start : number!, end : number! }
+type TranscribeReply = { text : string, language : string, duration : number, words : [TranscribeVendorWord], segments : [TranscribeVendorSegment] }
 type TranscribeApiErrorBody = { message : string, code : string }
 type TranscribeApiError = { error : TranscribeApiErrorBody }
 orbital TranscribeOrbital {
@@ -33,7 +37,9 @@ orbital TranscribeOrbital {
           (let ((fields (array/concat
                   [{ name: "model", value: @model }]
                   (if (!= @lang "") [{ name: "language", value: @lang }] [])
-                  [{ name: "response_format", value: "verbose_json" }])))
+                  [{ name: "response_format", value: "verbose_json" }]
+                  (if (= @config.granularity "none") [] [{ name: "timestamp_granularities[]", value: (if (= @config.granularity "word") "word" "segment") }])
+                  (if (= @config.granularity "word") [{ name: "timestamp_granularities[]", value: "segment" }] []))))
             (emit TRANSCRIBE_HTTP_SEND {
               key: (str/concat (if (= @config.vendor groq) "groq" "openai") (if (validate/required @payload.key) (str/concat ":" @payload.key) "")),
               host: (if (= @config.vendor groq) "api.groq.com" "api.openai.com"),
@@ -51,7 +57,7 @@ orbital TranscribeOrbital {
         (emit TRANSCRIBE_FAILED { key: @payload.key, code: "BAD_REPLY", message: "The transcription answer could not be read" })
       TRANSCRIBE_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body TranscribeReply) null))
         (let ((r (json/parse @payload.body TranscribeReply)))
-          (emit TRANSCRIBED { key: @payload.key, text: (default (object/get @r text "") ""), language: (default (object/get @r language "") ""), durationSeconds: (default (object/get @r duration 0) 0) }))
+          (emit TRANSCRIBED { key: @payload.key, text: (default (object/get @r text "") ""), language: (default (object/get @r language "") ""), durationSeconds: (default (object/get @r duration 0) 0), words: (if (= @config.granularity "none") [] (array/map (default (object/get @r words []) []) (fn w { text: @w.word, start: (math/round (* @w.start 1000)), end: (math/round (* @w.end 1000)) }))), segments: (if (= @config.granularity "none") [] (array/map (default (object/get @r segments []) []) (fn g { id: @g.id, text: @g.text, start: (math/round (* @g.start 1000)), end: (math/round (* @g.end 1000)) }))) }))
       TRANSCRIBE_REPLIED -> idle when (or (< @payload.status 200) (>= @payload.status 300))
         (let ((e (json/parse @payload.body TranscribeApiError)))
           (emit TRANSCRIBE_FAILED { key: @payload.key, code: (str/concat "HTTP_" @payload.status), message: (if (and (!= @e null) (!= (default (object/get @e "error.message" "") "") "")) (object/get @e "error.message" "") (str/concat "The transcription request failed with status " @payload.status)) }))
@@ -68,8 +74,10 @@ orbital TranscribeOrbital {
         text : string!
         language : string!
         durationSeconds : number!
+        words : [TranscribeWord]!
+        segments : [TranscribeSegment]!
       }
-        @description "The audio was transcribed: text exactly as the provider returned it, the language the provider reports (detected or the one asked for) and the audio duration in seconds."
+        @description "The audio was transcribed: text exactly as the provider returned it, the language the provider reports (detected or the one asked for), the audio duration in seconds and, when the granularity knob asks for them, the word and segment timings in integer milliseconds (empty arrays otherwise)."
         @synonyms "transcription, speech to text result, transcript"
         @tier "primary"
       TRANSCRIBE_FAILED -> external {
@@ -138,6 +146,11 @@ orbital TranscribeOrbital {
         @label "Default language"
         @description "ISO-639-1 language sent when a request names none; empty means auto-detect (no language field)."
         @synonyms "spoken language, default language, slovenian sl"
+        @tier "infra"
+      granularity : "none" | "segment" | "word" = "none"
+        @label "Timestamp granularity"
+        @description "none sends no timestamps; segment asks the provider for segment timings; word asks for word and segment timings. TRANSCRIBED carries them as words and segments in integer milliseconds."
+        @synonyms "word timestamps, subtitle timing, timings"
         @tier "infra"
       maxBytes : number = 26214400
         @label "Largest file"

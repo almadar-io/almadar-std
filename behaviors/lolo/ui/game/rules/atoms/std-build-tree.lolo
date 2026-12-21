@@ -1,0 +1,116 @@
+app std-build-tree [
+  version: "1.0.0",
+  description: "Headless build-tree mechanic: buildings declared in config, each with ordered levels carrying a cost, prerequisites and effects. BUILD checks the next level exists, the per-day build limit and that every prerequisite building has reached its level, then asks for payment by emitting BUILD_PAY and waits; BUILD_PAID completes the build and emits BUILT, BUILD_UNPAID cancels it. DAY_END resets the daily count; BUILD_LOAD restores saved levels. Owns no wallet: payment composes by events. Renders nothing."
+]
+orbital BuildTreeOrbital {
+  type BuildRequirement = {
+    id : string!
+    level : number!
+  }
+
+  type BuildLevel = {
+    cost : Map string number!
+    requires : [BuildRequirement]!
+    effects : [string]!
+  }
+
+  type BuildingSpec = {
+    id : string!
+    levels : [BuildLevel]!
+  }
+
+  entity BuildTreeData [runtime, shared] {
+    id : string!
+    levels : Map string number @intrinsic @description "Built level per building id; absent means level 0." = {}
+    builtToday : number = 0
+    payId : string = ""
+    payLevel : number = 0
+  }
+
+  trait BuildTree -> @rebindable BuildTreeData [client] {
+    initial: active
+
+    state active {
+      BUILD -> active when (= @entity.payId "")
+        (let ((spec (array/find @config.buildings (fn b (= @b.id @payload.id))))
+              (lv (default (object/get @entity.levels @payload.id) 0)))
+          (if (or (= @spec null) (>= @lv (array/len (default @spec.levels []))))
+            (emit BUILD_REFUSED { id: @payload.id, reason: "max-level" })
+            (if (>= @entity.builtToday @config.buildsPerDay)
+              (emit BUILD_REFUSED { id: @payload.id, reason: "daily-limit" })
+              (let ((next (array/nth @spec.levels @lv)))
+                (if (array/every @next.requires (fn r (>= (default (object/get @entity.levels @r.id) 0) @r.level)))
+                  (do
+                    (set @entity.payId @payload.id)
+                    (set @entity.payLevel (+ @lv 1))
+                    (emit BUILD_PAY { id: @payload.id, level: (+ @lv 1), cost: @next.cost }))
+                  (emit BUILD_REFUSED { id: @payload.id, reason: "requires" }))))))
+
+      BUILD_PAID -> active when (and (!= @entity.payId "") (= @entity.payId @payload.id))
+        (let ((spec (array/find @config.buildings (fn b (= @b.id @payload.id)))) (lvl (array/nth (default @spec.levels []) (- @entity.payLevel 1))))
+          (do
+          (set @entity.levels (object/set @entity.levels @payload.id @entity.payLevel))
+          (set @entity.builtToday (+ @entity.builtToday 1))
+          (emit BUILT { id: @payload.id, level: @entity.payLevel, effects: (default @lvl.effects []) })
+          (set @entity.payId "")
+          (set @entity.payLevel 0)))
+
+      BUILD_UNPAID -> active when (and (!= @entity.payId "") (= @entity.payId @payload.id))
+        (set @entity.payId "")
+        (set @entity.payLevel 0)
+        (emit BUILD_REFUSED { id: @payload.id, reason: "unpaid" })
+
+      DAY_END -> active
+        (set @entity.builtToday 0)
+
+      BUILD_LOAD -> active
+        (set @entity.levels @payload.levels)
+        (set @entity.payId "")
+        (set @entity.payLevel 0)
+    }
+
+    emits {
+      BUILD_PAY -> external {
+        id : string!
+        level : number!
+        cost : Map string number!
+      }
+        @description "Payment is needed for a build: the building, the level being built and its cost by resource. A wallet answers BUILD_PAID or BUILD_UNPAID."
+        @tier "domain"
+      BUILT -> external {
+        id : string!
+        level : number!
+        effects : [string]!
+      }
+        @description "A building reached a new level; effects are the level's declared effect names."
+        @tier "domain"
+      BUILD_REFUSED -> external {
+        id : string!
+        reason : string!
+      }
+        @description "A build did not happen; reason is requires, max-level, daily-limit or unpaid."
+        @tier "domain"
+    }
+
+    listens {
+      BUILD { id : string! }
+      BUILD_PAID { id : string! }
+      BUILD_UNPAID { id : string! }
+      DAY_END { id : string }
+      BUILD_LOAD { levels : Map string number! }
+    }
+
+    config {
+      buildings : [BuildingSpec] = []
+        @label "Buildings"
+        @description "One row per building: its id and ordered levels, each with a cost by resource, prerequisite buildings at a level, and effect names."
+        @tier "domain"
+      buildsPerDay : number = 1
+        @label "Builds per day"
+        @description "How many builds are allowed between DAY_END signals."
+        @tier "domain"
+    }
+  }
+
+  page boot as BuildTreeOrbitalStart -> BuildTree
+}

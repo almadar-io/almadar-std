@@ -1,0 +1,144 @@
+{
+  "atom": "../ui/game/rules/atoms/std-xp.lolo",
+  "trait": "XpProgression",
+  "orbital": "XpOrbital",
+  "cases": [
+    {
+      "id": "init-sets-the-start-values-and-the-kill-baseline",
+      "config": { "startXp": 5, "baseXpToNext": 80, "initialEnemies": 3 },
+      "steps": [
+        { "from": "active", "event": "INIT", "expect": { "fired": true, "entity": { "xp": 5, "xpToNext": 80, "level": 1, "xpBaseline": 3 } } }
+      ]
+    },
+    {
+      "id": "init-takes-the-first-threshold-from-the-level-table",
+      "config": { "levelTable": [40, 90] },
+      "steps": [
+        { "from": "active", "event": "INIT", "expect": { "entity": { "xpToNext": 40 } } }
+      ]
+    },
+    {
+      "id": "init-emits-the-level-one-unlock",
+      "config": { "unlocks": [{ "level": 1, "tag": "slot-1" }, { "level": 5, "tag": "slot-2" }] },
+      "steps": [
+        { "from": "active", "event": "INIT", "expect": { "emits": [{ "event": "XP_UNLOCKED", "payload": { "level": 1, "tag": "slot-1" } }] } }
+      ]
+    },
+    {
+      "id": "control-init-without-a-level-one-unlock-emits-nothing",
+      "config": { "unlocks": [{ "level": 5, "tag": "slot-2" }] },
+      "steps": [
+        { "from": "active", "event": "INIT", "expect": { "fired": true, "emits": [] } }
+      ]
+    },
+    {
+      "id": "xp-load-resets-and-emits-the-level-one-unlock",
+      "config": { "unlocks": [{ "level": 1, "tag": "slot-1" }], "levelTable": [30] },
+      "entity": { "id": "x", "xp": 90, "xpToNext": 150, "level": 4, "xpBaseline": 0 },
+      "steps": [
+        { "from": "active", "event": "XP_LOAD", "payload": { "enemies": 6 }, "expect": { "entity": { "xp": 0, "xpToNext": 30, "level": 1, "xpBaseline": 6 }, "emits": [{ "event": "XP_UNLOCKED", "payload": { "level": 1, "tag": "slot-1" } }] } }
+      ]
+    },
+    {
+      "id": "control-xp-load-without-a-level-one-unlock-emits-nothing",
+      "entity": { "id": "x", "xp": 90, "xpToNext": 150, "level": 4, "xpBaseline": 0 },
+      "steps": [
+        { "from": "active", "event": "XP_LOAD", "payload": { "enemies": 2 }, "expect": { "entity": { "xp": 0, "xpToNext": 100, "level": 1, "xpBaseline": 2 }, "emits": [] } }
+      ]
+    },
+    {
+      "id": "a-kill-grants-xp-without-a-level-up",
+      "entity": { "id": "x", "xp": 0, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 2 }, "expect": { "entity": { "xp": 25, "xpToNext": 100, "level": 1, "xpBaseline": 2 }, "emits": [] } }
+      ]
+    },
+    {
+      "id": "control-no-enemy-drop-grants-nothing",
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 5 }, "expect": { "entity": { "xp": 10, "level": 1, "xpBaseline": 5 }, "emits": [] } }
+      ]
+    },
+    {
+      "id": "kills-reaching-the-threshold-level-up-and-heal",
+      "config": { "xpPerKill": 50, "levelUpHeal": 3, "healTeam": "hero" },
+      "entity": { "id": "x", "xp": 80, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 2 }, "expect": { "entity": { "xp": 130, "xpToNext": 150, "level": 2 }, "emits": [{ "event": "HEAL", "payload": { "team": "hero", "amount": 3 } }, { "event": "XP_LEVELED", "payload": { "level": 2 } }] } }
+      ]
+    },
+    {
+      "id": "a-kill-level-up-emits-the-unlock-and-reads-the-level-table",
+      "config": { "xpPerKill": 50, "levelTable": [100, 300], "unlocks": [{ "level": 2, "tag": "slot-2" }] },
+      "entity": { "id": "x", "xp": 80, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 2 }, "expect": { "entity": { "level": 2, "xpToNext": 300 }, "emits": [{ "event": "HEAL", "payload": { "team": "player", "amount": 2 } }, { "event": "XP_LEVELED", "payload": { "level": 2 } }, { "event": "XP_UNLOCKED", "payload": { "level": 2, "tag": "slot-2" } }] } }
+      ]
+    },
+    {
+      "id": "past-the-end-of-the-level-table-the-increment-applies",
+      "config": { "xpPerKill": 50, "levelTable": [100], "xpToNextIncrement": 70 },
+      "entity": { "id": "x", "xp": 80, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 2 }, "expect": { "entity": { "level": 2, "xpToNext": 170 } } }
+      ]
+    },
+    {
+      "id": "a-kill-signal-without-an-enemy-count-keeps-the-row",
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "playersAlive": 1 }, "expect": { "entity": { "xp": 10, "level": 1, "xpBaseline": 3 } } }
+      ]
+    },
+    {
+      "id": "xp-is-frozen-when-not-running",
+      "config": { "running": false, "directGrants": true },
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "UNITS_CHANGED", "payload": { "enemiesAlive": 0 }, "expect": { "fired": false, "entity": { "xp": 10 } } },
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 50 }, "expect": { "fired": false, "entity": { "xp": 10 } } }
+      ]
+    },
+    {
+      "id": "a-direct-grant-adds-xp-when-enabled",
+      "config": { "directGrants": true },
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 30, "source": "quest" }, "expect": { "fired": true, "entity": { "xp": 40, "level": 1, "xpToNext": 100 }, "emits": [] } }
+      ]
+    },
+    {
+      "id": "control-a-direct-grant-is-ignored-by_default",
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 30, "source": "quest" }, "expect": { "fired": false, "entity": { "xp": 10 } } }
+      ]
+    },
+    {
+      "id": "control-a-zero-or-negative-grant-is-ignored",
+      "config": { "directGrants": true },
+      "entity": { "id": "x", "xp": 10, "xpToNext": 100, "level": 1, "xpBaseline": 3 },
+      "steps": [
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 0 }, "expect": { "fired": false, "entity": { "xp": 10 } } },
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": -5 }, "expect": { "fired": false, "entity": { "xp": 10 } } }
+      ]
+    },
+    {
+      "id": "a-direct-grant-levels-up-with-an-unlock",
+      "config": { "directGrants": true, "levelTable": [100, 250], "unlocks": [{ "level": 2, "tag": "slot-2" }] },
+      "entity": { "id": "x", "xp": 90, "xpToNext": 100, "level": 1, "xpBaseline": 0 },
+      "steps": [
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 20, "source": "quest" }, "expect": { "entity": { "xp": 110, "level": 2, "xpToNext": 250 }, "emits": [{ "event": "HEAL", "payload": { "team": "player", "amount": 2 } }, { "event": "XP_LEVELED", "payload": { "level": 2 } }, { "event": "XP_UNLOCKED", "payload": { "level": 2, "tag": "slot-2" } }] } }
+      ]
+    },
+    {
+      "id": "a-direct-grant-level-up-without-an-unlock-or-table-uses-the-increment",
+      "config": { "directGrants": true },
+      "entity": { "id": "x", "xp": 90, "xpToNext": 100, "level": 1, "xpBaseline": 0 },
+      "steps": [
+        { "from": "active", "event": "XP_GAIN", "payload": { "amount": 10 }, "expect": { "entity": { "level": 2, "xpToNext": 150 }, "emits": [{ "event": "HEAL", "payload": { "team": "player", "amount": 2 } }, { "event": "XP_LEVELED", "payload": { "level": 2 } }] } }
+      ]
+    }
+  ]
+}

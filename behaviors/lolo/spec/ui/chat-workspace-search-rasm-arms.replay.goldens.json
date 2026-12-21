@@ -1,0 +1,289 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "SearchPanelRasm",
+  "note": "arm coverage: INIT, hide, and every open-gated guard passes and fails",
+  "cases": [
+    {
+      "id": "init-changes-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_VISIBLE",
+              "SEARCH_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "hide-closes-the-open-panel",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rasmSearchOpen": false
+            },
+            "emits": [
+              {
+                "event": "RASM_VISIBLE",
+                "payload": {
+                  "owner": "searchPanel",
+                  "shown": [],
+                  "hidden": [
+                    "searchPanel"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "the-search-button-submits-the-form-when-open",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEARCH_RUN_TAPPED",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_FORM_SUBMIT",
+                "payload": {
+                  "id": "searchForm"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-the-search-button-does-nothing-when-closed",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEARCH_RUN_TAPPED",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_FORM_SUBMIT"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-results-are-ignored-when-closed",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": false,
+        "rasmSearchRows": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEARCH_FED",
+          "payload": {
+            "rows": [
+              {
+                "id": "m1",
+                "content": "hi",
+                "sender": "u1",
+                "channel": "c1",
+                "timestamp": "2026-01-01T00:00:00Z"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rasmSearchRows": []
+            },
+            "neverEmits": [
+              "RASM_LIST_ROWS"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "an-open-panel-shows-a-failed-search",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": true
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEARCH_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_STATE_SET",
+                "payload": {
+                  "id": "searchState",
+                  "kind": "error",
+                  "title": "",
+                  "body": "offline",
+                  "action": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-closed-panel-ignores-a-failed-search",
+      "entity": {
+        "id": "x",
+        "rasmSearchOpen": false
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEARCH_FAILED",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_STATE_SET"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

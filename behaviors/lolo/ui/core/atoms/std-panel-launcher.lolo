@@ -81,9 +81,12 @@ orbital PanelLauncherOrbital {
       OPEN -> open
         (set @entity.heading "")
         (emit PANEL_SCENE { scene: { open: true, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      CLOSE -> closed
+      LAUNCHER_CLOSE -> closed
     }
 
     state open {
+      OPEN -> open
       LAUNCHER_OPEN -> open
         (set @entity.heading (default ?heading ""))
         (emit PANEL_SCENE { scene: { open: true, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
@@ -236,7 +239,7 @@ orbital PanelLauncherOrbital {
         (set @entity.scene ?scene)
         (render-ui floating null)
         (render-ui @config.panelSlot @config.panelView)
-      PANEL_SCENE -> ready when (not ?scene.open)
+      PANEL_SCENE -> ready
         (set @entity.scene ?scene)
         (render-ui @config.panelSlot null)
         (when @config.button (render-ui floating @config.buttonView))
@@ -290,7 +293,7 @@ orbital PanelLauncherOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
         (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
-      PANEL_SCENE -> ready when (not ?scene.open)
+      PANEL_SCENE -> ready
         (set @entity.scene ?scene)
         (set @entity.pressed "")
         (set @entity.hasBody false)
@@ -409,7 +412,7 @@ orbital PanelLauncherOrbital {
             ] []))
             texts: @tx
           }))
-      LAUNCHER_RASM_PAINT -> ready when (and @entity.scene.open @entity.hasBody)
+      LAUNCHER_RASM_PAINT -> ready
         (let (
             (pid @config.id)
             (rtl (= @entity.dir "rtl"))

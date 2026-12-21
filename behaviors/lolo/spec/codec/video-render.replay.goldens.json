@@ -1,0 +1,1948 @@
+{
+  "atom": "codec/organisms/std-video-render.lolo",
+  "trait": "VideoRender",
+  "note": "host answers (os/mkdir, os/realpath, the step runner's STEPS_DONE and STEPS_FAILED) are played as each step's event; the measurement JSON is ffmpeg 7 loudnorm print_format=json text at the end of stderr; argv computed by hand from the plan: spans 1000-5500 and 7250-9000 ms, 10 ms fades, dir /w",
+  "cases": [
+    {
+      "id": "an empty keep list fails at plan",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "idle",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "plan",
+                  "message": "the plan keeps no span"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "frames without fps fails at plan",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "idle",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "plan",
+                  "message": "the plan has frames but no fps"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a valid plan with frames starts preparing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "idle",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing",
+            "neverEmits": [
+              "VIDEO_RENDER_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an audio-only plan needs no fps",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "idle",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "out": "/o/v.wav",
+              "preset": "proxy"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "",
+            "fps": 0,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing",
+            "neverEmits": [
+              "VIDEO_RENDER_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second render while preparing is refused as busy",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "preparing",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "busy",
+                  "message": "a render is already in flight"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second render while cutting is refused as busy",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "cutting",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "cutting",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "busy",
+                  "message": "a render is already in flight"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second render while measuring is refused as busy",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "measuring",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "measuring",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "busy",
+                  "message": "a render is already in flight"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second render while normalizing is refused as busy",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "normalizing",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "normalizing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "busy",
+                  "message": "a render is already in flight"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a second render while muxing is refused as busy",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VIDEO_RENDER",
+          "from": "muxing",
+          "payload": {
+            "plan": {
+              "source": "/rec/a.wav",
+              "keep": [
+                {
+                  "in": 1000,
+                  "out": 5500
+                },
+                {
+                  "in": 7250,
+                  "out": 9000
+                }
+              ],
+              "frames": "/f/%06d.png",
+              "fps": 60,
+              "out": "/o/v.mp4",
+              "preset": "final"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "muxing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "busy",
+                  "message": "a render is already in flight"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the work directory path starts the cut with the exact argv (final)",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_DIR_REAL",
+          "from": "preparing",
+          "payload": {
+            "value": {
+              "path": "/w"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "cutting",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "cutting"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "cut",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-i",
+                        "/rec/a.wav",
+                        "-filter_complex",
+                        "[0:a]atrim=start=1.000:end=5.500,asetpts=PTS-STARTPTS,afade=t=in:d=0.010,afade=t=out:st=4.490:d=0.010[a0];[0:a]atrim=start=7.250:end=9.000,asetpts=PTS-STARTPTS,afade=t=in:d=0.010,afade=t=out:st=1.740:d=0.010[a1];[a0][a1]concat=n=2:v=0:a=1[aout]",
+                        "-map",
+                        "[aout]",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "48000",
+                        "/w/cut.wav"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the work directory path starts the cut with the exact argv (proxy)",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_DIR_REAL",
+          "from": "preparing",
+          "payload": {
+            "value": {
+              "path": "/w"
+            }
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "proxy",
+            "dir": "",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "cutting",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "cutting"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "cut",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-i",
+                        "/rec/a.wav",
+                        "-filter_complex",
+                        "[0:a]atrim=start=1.000:end=5.500,asetpts=PTS-STARTPTS,afade=t=in:d=0.010,afade=t=out:st=4.490:d=0.010[a0];[0:a]atrim=start=7.250:end=9.000,asetpts=PTS-STARTPTS,afade=t=in:d=0.010,afade=t=out:st=1.740:d=0.010[a1];[a0][a1]concat=n=2:v=0:a=1[aout]",
+                        "-map",
+                        "[aout]",
+                        "-ac",
+                        "1",
+                        "-ar",
+                        "48000",
+                        "/w/cut.wav"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the work directory failing stops at preparing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_HOST_FAILED",
+          "from": "preparing",
+          "payload": {
+            "error": "denied",
+            "kind": "denied",
+            "key": "mkdir"
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "preparing",
+                  "message": "the work directory could not be prepared: denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the cut done starts the measurement",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "cutting",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "measuring",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "measuring"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "measure",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-i",
+                        "/w/cut.wav",
+                        "-af",
+                        "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                        "-f",
+                        "null",
+                        "-"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a cut exiting non-zero fails at cutting",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "cutting",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              1
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "cutting",
+                  "message": "ffmpeg exited non-zero"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a cut step failing fails at cutting",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_FAILED",
+          "from": "cutting",
+          "payload": {
+            "requestId": "x",
+            "index": 0,
+            "code": "step_failed",
+            "stderr": "boom",
+            "stdout": ""
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "cutting",
+                  "message": "step_failed: boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the measurement done starts the normalization from the printed JSON",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "measuring",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              "[Parsed_loudnorm_0 @ 0x1] \n{\n\t\"input_i\" : \"-23.10\",\n\t\"input_tp\" : \"-4.20\",\n\t\"input_lra\" : \"7.30\",\n\t\"input_thresh\" : \"-33.50\",\n\t\"output_i\" : \"-14.2\",\n\t\"target_offset\" : \"0.40\"\n}\n"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "normalizing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "normalizing"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "normalize",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-i",
+                        "/w/cut.wav",
+                        "-af",
+                        "loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-23.10:measured_TP=-4.20:measured_LRA=7.30:measured_thresh=-33.50:offset=0.40:linear=true",
+                        "-ar",
+                        "48000",
+                        "/w/norm.wav"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a measurement with no JSON fails at measuring",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "measuring",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              "no json here"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "measuring",
+                  "message": "loudnorm printed no measurement"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a measurement exiting non-zero fails at measuring",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "measuring",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              1
+            ],
+            "failures": [
+              "[Parsed_loudnorm_0 @ 0x1] \n{\n\t\"input_i\" : \"-23.10\",\n\t\"input_tp\" : \"-4.20\",\n\t\"input_lra\" : \"7.30\",\n\t\"input_thresh\" : \"-33.50\",\n\t\"output_i\" : \"-14.2\",\n\t\"target_offset\" : \"0.40\"\n}\n"
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "measuring",
+                  "message": "loudnorm printed no measurement"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a measurement step failing fails at measuring",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_FAILED",
+          "from": "measuring",
+          "payload": {
+            "requestId": "x",
+            "index": 0,
+            "code": "step_failed",
+            "stderr": "boom",
+            "stdout": ""
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "",
+            "mTp": "",
+            "mLra": "",
+            "mThresh": "",
+            "mOffset": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "measuring",
+                  "message": "step_failed: boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the normalization done muxes with the final preset",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "normalizing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "muxing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "muxing"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "mux",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-framerate",
+                        "60",
+                        "-i",
+                        "/f/%06d.png",
+                        "-i",
+                        "/w/norm.wav",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "slow",
+                        "-crf",
+                        "17",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-colorspace",
+                        "bt709",
+                        "-color_primaries",
+                        "bt709",
+                        "-color_trc",
+                        "bt709",
+                        "-movflags",
+                        "+faststart",
+                        "-c:a",
+                        "aac",
+                        "-b:a",
+                        "384k",
+                        "-shortest",
+                        "/o/v.mp4"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the normalization done muxes with the proxy preset",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "normalizing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "proxy",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "muxing",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_STAGE",
+                "payload": {
+                  "stage": "muxing"
+                }
+              },
+              {
+                "event": "VIDEO_STEPS_RUN",
+                "payload": {
+                  "requestId": "mux",
+                  "steps": [
+                    {
+                      "scope": "root",
+                      "args": [
+                        "-framerate",
+                        "60",
+                        "-i",
+                        "/f/%06d.png",
+                        "-i",
+                        "/w/norm.wav",
+                        "-c:v",
+                        "libx264",
+                        "-preset",
+                        "veryfast",
+                        "-crf",
+                        "23",
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-colorspace",
+                        "bt709",
+                        "-color_primaries",
+                        "bt709",
+                        "-color_trc",
+                        "bt709",
+                        "-movflags",
+                        "+faststart",
+                        "-c:a",
+                        "aac",
+                        "-b:a",
+                        "384k",
+                        "-shortest",
+                        "/o/v.mp4"
+                      ],
+                      "stdin": "",
+                      "feed": false,
+                      "tolerate": false,
+                      "raw": false
+                    }
+                  ],
+                  "prefix": [
+                    "-hide_banner",
+                    "-nostdin",
+                    "-y"
+                  ],
+                  "env": {},
+                  "rootDir": "/w",
+                  "repoDir": "/w",
+                  "dirFlag": "",
+                  "rawInputs": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an audio-only render ends with the normalized wav",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "normalizing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "",
+            "fps": 0,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDERED",
+                "payload": {
+                  "out": "/w/norm.wav",
+                  "durationMs": 6250
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_STAGE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a normalization exiting non-zero fails at normalizing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "normalizing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              1
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "normalizing",
+                  "message": "ffmpeg exited non-zero"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a normalization step failing fails at normalizing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_FAILED",
+          "from": "normalizing",
+          "payload": {
+            "requestId": "x",
+            "index": 0,
+            "code": "step_failed",
+            "stderr": "boom",
+            "stdout": ""
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "normalizing",
+                  "message": "step_failed: boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the mux done answers the output and the kept duration",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "muxing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              0
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDERED",
+                "payload": {
+                  "out": "/o/v.mp4",
+                  "durationMs": 6250
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDER_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a mux exiting non-zero fails at muxing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_DONE",
+          "from": "muxing",
+          "payload": {
+            "requestId": "x",
+            "outputs": [
+              ""
+            ],
+            "rawOuts": [
+              ""
+            ],
+            "codes": [
+              1
+            ],
+            "failures": [
+              ""
+            ]
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "muxing",
+                  "message": "ffmpeg exited non-zero"
+                }
+              }
+            ],
+            "neverEmits": [
+              "VIDEO_RENDERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a mux step failing fails at muxing",
+      "steps": [
+        {
+          "trait": "VideoRender",
+          "event": "VR_STEPS_FAILED",
+          "from": "muxing",
+          "payload": {
+            "requestId": "x",
+            "index": 0,
+            "code": "step_failed",
+            "stderr": "boom",
+            "stdout": ""
+          },
+          "entity": {
+            "id": "r",
+            "source": "/rec/a.wav",
+            "keep": [
+              {
+                "in": 1000,
+                "out": 5500
+              },
+              {
+                "in": 7250,
+                "out": 9000
+              }
+            ],
+            "frames": "/f/%06d.png",
+            "fps": 60,
+            "out": "/o/v.mp4",
+            "preset": "final",
+            "dir": "/w",
+            "durationMs": 6250,
+            "mI": "-23.10",
+            "mTp": "-4.20",
+            "mLra": "7.30",
+            "mThresh": "-33.50",
+            "mOffset": "0.40"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "VIDEO_RENDER_FAILED",
+                "payload": {
+                  "stage": "muxing",
+                  "message": "step_failed: boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

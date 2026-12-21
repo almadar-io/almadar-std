@@ -1,0 +1,258 @@
+app std-video-render [
+  version: "1.0.0",
+  exec: ["ffmpeg"],
+  fs: { "~/.almadar/film/work/**": [read, write, create], "~/.almadar/film/work": [read, create], "~/.almadar/film": [create], "~/.almadar": [create] },
+  description: "std-video-render — turns a render plan into audio or a finished video with ffmpeg, in four stages run by std-step-runner. VIDEO_RENDER { plan } first creates the workDir knob folder, then cutting joins the kept spans (milliseconds in the source) into one mono 48 kHz wav with a short fade at each edge, measuring runs loudnorm's analysis and reads its JSON from the end of stderr, normalizing applies a linear two-pass loudnorm to the measured values, and muxing (only when the plan names an image pattern) encodes the frames with the normalized audio as H.264 in yuv420p with bt709 tags, preset and crf from the final or proxy knobs. A plan without frames ends after normalizing and its output is workDir/norm.wav. VIDEO_RENDER_STAGE announces each stage, VIDEO_RENDERED answers the output path and the summed kept duration, VIDEO_RENDER_FAILED names the stage that stopped (plan, preparing, cutting, measuring, normalizing, muxing or busy). One render at a time. Needs the ffmpeg exec grant."
+]
+;; @capabilities "cut spans of a recording, normalize loudness and encode frames with audio to a video"
+
+uses Cli from "std/behaviors/std-cli"
+uses Runner from "std/behaviors/std-step-runner"
+
+type RenderSpan = { in : number!, out : number! }
+type RenderPlan = { source : string!, keep : [RenderSpan]!, frames : string?, fps : number?, out : string!, preset : "proxy" | "final"! }
+type LoudnormMeasure = { input_i : string!, input_tp : string!, input_lra : string!, input_thresh : string!, target_offset : string! }
+type VideoStep = { scope : "root" | "repo", args : [string], stdin : string, feed : boolean, tolerate : boolean, raw : boolean }
+
+orbital VideoRenderOrbital {
+  entity VideoRenderRun [runtime] {
+    id : string!
+    source : string = ""
+    keep : [RenderSpan] = []
+    frames : string = ""
+    fps : number = 0
+    out : string = ""
+    preset : string = "final"
+    dir : string = ""
+    durationMs : number = 0
+    mI : string = ""
+    mTp : string = ""
+    mLra : string = ""
+    mThresh : string = ""
+    mOffset : string = ""
+  }
+
+  trait VideoFfmpeg = Cli.traits.CliRunner {
+    listens {
+      VideoSteps.STEP_CLI_RUN -> CLI_RUN
+    }
+    config {
+      commands: ["ffmpeg"]
+      binaryOutput: true
+    }
+  }
+
+  trait VideoSteps = Runner.traits.StepRunner {
+    listens {
+      VideoRender.VIDEO_STEPS_RUN -> STEPS_RUN
+      VideoFfmpeg.CLI_DONE -> STEP_RAN
+      VideoFfmpeg.CLI_FAILED -> STEP_CLI_FAILED
+    }
+  }
+
+  trait VideoRender -> VideoRenderRun {
+    initial: idle
+
+    config {
+      workDir : string = "~/.almadar/film/work/"
+        @label "Work directory"
+        @description "Where the cut and normalized audio are written; created when absent."
+        @tier "infra"
+      fadeMs : number = 10
+        @label "Edge fade (ms)"
+        @description "The fade in and out at both ends of every kept span, so a cut never clicks."
+        @tier "presentation"
+      loudness : number = -14
+        @label "Integrated loudness"
+        @description "Target integrated loudness in LUFS."
+        @tier "domain"
+      truePeak : number = -1.5
+        @label "True peak"
+        @description "Target true peak in dBTP."
+        @tier "domain"
+      lra : number = 11
+        @label "Loudness range"
+        @description "Target loudness range in LU."
+        @tier "domain"
+      finalCrf : number = 17
+        @label "Final quality"
+        @description "x264 constant rate factor of the final render; lower is better."
+        @tier "presentation"
+      proxyCrf : number = 23
+        @label "Proxy quality"
+        @description "x264 constant rate factor of the proxy render."
+        @tier "presentation"
+      finalPreset : string = "slow"
+        @label "Final preset"
+        @description "x264 preset of the final render."
+        @tier "presentation"
+      proxyPreset : string = "veryfast"
+        @label "Proxy preset"
+        @description "x264 preset of the proxy render."
+        @tier "presentation"
+    }
+
+    state idle {
+      INIT -> idle
+      VIDEO_RENDER -> idle when (== (array/len @payload.plan.keep) 0)
+        (emit VIDEO_RENDER_FAILED { stage: "plan", message: "the plan keeps no span" })
+      VIDEO_RENDER -> idle when (and (> (array/len @payload.plan.keep) 0) (not (== (default @payload.plan.frames "") "")) (not (!= (default @payload.plan.fps null) null)))
+        (emit VIDEO_RENDER_FAILED { stage: "plan", message: "the plan has frames but no fps" })
+      VIDEO_RENDER -> preparing when (and (> (array/len @payload.plan.keep) 0) (or (not (not (== (default @payload.plan.frames "") ""))) (!= (default @payload.plan.fps null) null)))
+        (set @entity.source @payload.plan.source)
+        (set @entity.keep @payload.plan.keep)
+        (set @entity.frames (default @payload.plan.frames ""))
+        (set @entity.fps (default @payload.plan.fps 0))
+        (set @entity.out @payload.plan.out)
+        (set @entity.preset @payload.plan.preset)
+        (set @entity.durationMs (array/sum (array/map @payload.plan.keep (fn s (- (object/get @s "out") (object/get @s "in"))))))
+        (os/mkdir @config.workDir true { key: "mkdir", emit: { success: VR_DIR_MADE, failure: VR_HOST_FAILED } })
+    }
+
+    state preparing {
+      INIT -> preparing
+      VIDEO_RENDER -> preparing
+        (emit VIDEO_RENDER_FAILED { stage: "busy", message: "a render is already in flight" })
+      VR_DIR_MADE -> preparing
+        (os/realpath @config.workDir { key: "realpath", emit: { success: VR_DIR_REAL, failure: VR_HOST_FAILED } })
+      VR_DIR_REAL -> cutting
+        (set @entity.dir @payload.value.path)
+        (emit VIDEO_RENDER_STAGE { stage: "cutting" })
+        (emit VIDEO_STEPS_RUN { requestId: "cut", steps: [{ scope: "root", args: ["-i", @entity.source, "-filter_complex", (str/concat (str/join (array/map (array/range 0 (array/len @entity.keep)) (fn i (let ((s (array/nth @entity.keep @i))) (str/concat "[0:a]atrim=start=" (let ((m (object/get @s "in"))) (str/concat (math/floor (/ @m 1000)) "." (if (< (math/mod @m 1000) 100) "0" "") (if (< (math/mod @m 1000) 10) "0" "") (math/mod @m 1000))) ":end=" (let ((m (object/get @s "out"))) (str/concat (math/floor (/ @m 1000)) "." (if (< (math/mod @m 1000) 100) "0" "") (if (< (math/mod @m 1000) 10) "0" "") (math/mod @m 1000))) ",asetpts=PTS-STARTPTS,afade=t=in:d=" (let ((m @config.fadeMs)) (str/concat (math/floor (/ @m 1000)) "." (if (< (math/mod @m 1000) 100) "0" "") (if (< (math/mod @m 1000) 10) "0" "") (math/mod @m 1000))) ",afade=t=out:st=" (let ((m (- (object/get @s "out") (object/get @s "in") @config.fadeMs))) (str/concat (math/floor (/ @m 1000)) "." (if (< (math/mod @m 1000) 100) "0" "") (if (< (math/mod @m 1000) 10) "0" "") (math/mod @m 1000))) ":d=" (let ((m @config.fadeMs)) (str/concat (math/floor (/ @m 1000)) "." (if (< (math/mod @m 1000) 100) "0" "") (if (< (math/mod @m 1000) 10) "0" "") (math/mod @m 1000))) "[a" @i "]")))) ";") ";" (str/join (array/map (array/range 0 (array/len @entity.keep)) (fn i (str/concat "[a" @i "]"))) "") "concat=n=" (array/len @entity.keep) ":v=0:a=1[aout]"), "-map", "[aout]", "-ac", "1", "-ar", "48000", (str/concat @entity.dir "/cut.wav")], stdin: "", feed: false, tolerate: false, raw: false }], prefix: ["-hide_banner", "-nostdin", "-y"], env: {}, rootDir: @entity.dir, repoDir: @entity.dir, dirFlag: "", rawInputs: [] })
+      VR_HOST_FAILED -> idle
+        (emit VIDEO_RENDER_FAILED { stage: "preparing", message: (str/concat "the work directory could not be prepared: " (default @payload.error "unknown")) })
+    }
+
+    state cutting {
+      INIT -> cutting
+      VIDEO_RENDER -> cutting
+        (emit VIDEO_RENDER_FAILED { stage: "busy", message: "a render is already in flight" })
+      VR_STEPS_DONE -> measuring when (== (default (array/nth @payload.codes 0) 1) 0)
+        (emit VIDEO_RENDER_STAGE { stage: "measuring" })
+        (emit VIDEO_STEPS_RUN { requestId: "measure", steps: [{ scope: "root", args: ["-i", (str/concat @entity.dir "/cut.wav"), "-af", (str/concat (str/concat "loudnorm=I=" @config.loudness ":TP=" @config.truePeak ":LRA=" @config.lra) ":print_format=json"), "-f", "null", "-"], stdin: "", feed: false, tolerate: false, raw: false }], prefix: ["-hide_banner", "-nostdin", "-y"], env: {}, rootDir: @entity.dir, repoDir: @entity.dir, dirFlag: "", rawInputs: [] })
+      VR_STEPS_DONE -> idle when (not (== (default (array/nth @payload.codes 0) 1) 0))
+        (emit VIDEO_RENDER_FAILED { stage: "cutting", message: "ffmpeg exited non-zero" })
+      VR_STEPS_FAILED -> idle
+        (emit VIDEO_RENDER_FAILED { stage: "cutting", message: (str/concat @payload.code ": " @payload.stderr) })
+    }
+
+    state measuring {
+      INIT -> measuring
+      VIDEO_RENDER -> measuring
+        (emit VIDEO_RENDER_FAILED { stage: "busy", message: "a render is already in flight" })
+      VR_STEPS_DONE -> normalizing when (and (== (default (array/nth @payload.codes 0) 1) 0) (!= (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) null))
+        (set @entity.mI (object/get (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) "input_i"))
+        (set @entity.mTp (object/get (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) "input_tp"))
+        (set @entity.mLra (object/get (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) "input_lra"))
+        (set @entity.mThresh (object/get (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) "input_thresh"))
+        (set @entity.mOffset (object/get (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) "target_offset"))
+        (emit VIDEO_RENDER_STAGE { stage: "normalizing" })
+        (emit VIDEO_STEPS_RUN { requestId: "normalize", steps: [{ scope: "root", args: ["-i", (str/concat @entity.dir "/cut.wav"), "-af", (str/concat (str/concat "loudnorm=I=" @config.loudness ":TP=" @config.truePeak ":LRA=" @config.lra) ":measured_I=" @entity.mI ":measured_TP=" @entity.mTp ":measured_LRA=" @entity.mLra ":measured_thresh=" @entity.mThresh ":offset=" @entity.mOffset ":linear=true"), "-ar", "48000", (str/concat @entity.dir "/norm.wav")], stdin: "", feed: false, tolerate: false, raw: false }], prefix: ["-hide_banner", "-nostdin", "-y"], env: {}, rootDir: @entity.dir, repoDir: @entity.dir, dirFlag: "", rawInputs: [] })
+      VR_STEPS_DONE -> idle when (not (and (== (default (array/nth @payload.codes 0) 1) 0) (!= (json/parse (str/concat "{" (default (array/last (str/split (default (array/nth @payload.failures 0) "") "{")) "")) LoudnormMeasure) null)))
+        (emit VIDEO_RENDER_FAILED { stage: "measuring", message: "loudnorm printed no measurement" })
+      VR_STEPS_FAILED -> idle
+        (emit VIDEO_RENDER_FAILED { stage: "measuring", message: (str/concat @payload.code ": " @payload.stderr) })
+    }
+
+    state normalizing {
+      INIT -> normalizing
+      VIDEO_RENDER -> normalizing
+        (emit VIDEO_RENDER_FAILED { stage: "busy", message: "a render is already in flight" })
+      VR_STEPS_DONE -> muxing when (and (== (default (array/nth @payload.codes 0) 1) 0) (!= @entity.frames ""))
+        (emit VIDEO_RENDER_STAGE { stage: "muxing" })
+        (emit VIDEO_STEPS_RUN { requestId: "mux", steps: [{ scope: "root", args: ["-framerate", (str/concat "" @entity.fps), "-i", @entity.frames, "-i", (str/concat @entity.dir "/norm.wav"), "-c:v", "libx264", "-preset", (if (== @entity.preset "final") @config.finalPreset @config.proxyPreset), "-crf", (str/concat "" (if (== @entity.preset "final") @config.finalCrf @config.proxyCrf)), "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "384k", "-shortest", @entity.out], stdin: "", feed: false, tolerate: false, raw: false }], prefix: ["-hide_banner", "-nostdin", "-y"], env: {}, rootDir: @entity.dir, repoDir: @entity.dir, dirFlag: "", rawInputs: [] })
+      VR_STEPS_DONE -> idle when (and (== (default (array/nth @payload.codes 0) 1) 0) (== @entity.frames ""))
+        (emit VIDEO_RENDERED { out: (str/concat @entity.dir "/norm.wav"), durationMs: @entity.durationMs })
+      VR_STEPS_DONE -> idle when (not (== (default (array/nth @payload.codes 0) 1) 0))
+        (emit VIDEO_RENDER_FAILED { stage: "normalizing", message: "ffmpeg exited non-zero" })
+      VR_STEPS_FAILED -> idle
+        (emit VIDEO_RENDER_FAILED { stage: "normalizing", message: (str/concat @payload.code ": " @payload.stderr) })
+    }
+
+    state muxing {
+      INIT -> muxing
+      VIDEO_RENDER -> muxing
+        (emit VIDEO_RENDER_FAILED { stage: "busy", message: "a render is already in flight" })
+      VR_STEPS_DONE -> idle when (== (default (array/nth @payload.codes 0) 1) 0)
+        (emit VIDEO_RENDERED { out: @entity.out, durationMs: @entity.durationMs })
+      VR_STEPS_DONE -> idle when (not (== (default (array/nth @payload.codes 0) 1) 0))
+        (emit VIDEO_RENDER_FAILED { stage: "muxing", message: "ffmpeg exited non-zero" })
+      VR_STEPS_FAILED -> idle
+        (emit VIDEO_RENDER_FAILED { stage: "muxing", message: (str/concat @payload.code ": " @payload.stderr) })
+    }
+
+    emits {
+      VIDEO_RENDER_STAGE -> external {
+        stage : string!
+      }
+        @description "A render stage started: cutting, measuring, normalizing or muxing."
+        @tier "primary"
+      VIDEO_RENDERED -> external {
+        out : string!
+        durationMs : number!
+      }
+        @description "The render finished: the output path and the summed length of the kept spans in milliseconds."
+        @tier "primary"
+      VIDEO_RENDER_FAILED -> external {
+        stage : string!
+        message : string!
+      }
+        @description "The render stopped at the named stage."
+        @tier "primary"
+      VIDEO_STEPS_RUN {
+        requestId : string!
+        steps : [VideoStep]!
+        prefix : [string]!
+        env : Map string string!
+        rootDir : string!
+        repoDir : string!
+        dirFlag : string!
+        rawInputs : [bytes]!
+      }
+        @description "Internal: one ffmpeg step to std-step-runner."
+        @tier "internal"
+    }
+
+    listens {
+      VIDEO_RENDER {
+        plan : RenderPlan!
+      }
+        @description "Render this plan: cut, measure, normalize and, when it names frames, mux."
+        @synonyms "render video, cut and normalize"
+      VR_DIR_MADE {
+        key : string!
+      }
+        @description "The work directory exists."
+      VR_DIR_REAL {
+        value : { path : string! }!
+      }
+        @description "The work directory's absolute path."
+      VR_HOST_FAILED {
+        error : string
+        kind : string
+        key : string!
+      }
+        @description "The work directory could not be prepared."
+      VR_STEPS_DONE {
+        requestId : string!
+        outputs : [string]!
+        rawOuts : [bytes]!
+        codes : [number]!
+        failures : [string]!
+      }
+        @description "std-step-runner's STEPS_DONE."
+      VR_STEPS_FAILED {
+        requestId : string!
+        index : number!
+        code : string!
+        stderr : string!
+        stdout : string!
+      }
+        @description "std-step-runner's STEPS_FAILED."
+      VideoSteps.STEPS_DONE -> VR_STEPS_DONE
+      VideoSteps.STEPS_FAILED -> VR_STEPS_FAILED
+    }
+  }
+
+  page boot as VideoRenderPage -> VideoRender, VideoSteps, VideoFfmpeg
+}

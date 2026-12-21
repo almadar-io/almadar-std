@@ -1,0 +1,226 @@
+app std-story-player [
+  version: "0.1.0",
+  description: "std-story-player — plays a tale, a list of lines, one at a time over a frame sequence. A line is a speaker (who) and a text; the speaker's name and portrait come from the faces knob and the text types in. A tap finishes a typing line, then the next tap moves to the next line; skip ends the tale at once. A line may carry beats that run as it shows: frame jumps the sequence to that frame (an index into the tale's frames, two pictures per frame: start then end), camera pushes or pans it, sfx and music announce a cue (STORY_SFX, STORY_MUSIC) for the host to route to its audio, and waitMs holds the text back that long. A line with choices pauses once its text is typed: the host shows the choices (STORY_CHOICES) and answers one with STORY_PICK, and the pick is announced (STORY_CHOSEN) before the tale goes on. A tale without beats or choices plays line by line with nothing else."
+]
+;; @capabilities "cutscene, visual novel dialogue, tale player, story lines over frames, camera beats, audio cues, dialogue choices"
+
+type StoryCamera = { zoom : number!, panX : number!, panY : number!, ms : number! }
+type StoryBeat = { frame : number?, camera : StoryCamera?, waitMs : number?, sfx : string?, music : string? }
+type StoryChoice = { text : string!, value : string! }
+type StoryLine = { who : string!, text : string!, beats : StoryBeat?, choices : [StoryChoice]? }
+type StoryFrame = { start : string!, end : string! }
+type StoryShot = { url : string! }
+type StoryFace = { id : string!, name : string!, uri : string! }
+
+orbital StoryPlayerOrbital {
+  entity StoryRun [runtime] {
+    id : string!
+    tale : string @description "The key of the tale playing, empty when none is." = ""
+    lines : [StoryLine] @description "The lines of the tale playing, empty when none is." = []
+    at : number @description "The index of the line showing." = 0
+    typing : boolean @description "True from a line's text being set until its last character shows." = false
+    holding : boolean @description "True while a line's waitMs holds its text back." = false
+    holdUntil : number @description "The epoch ms a held line's text is set." = 0
+    choices : [StoryChoice] @description "The choices of the line showing, empty when it has none." = []
+    choosing : boolean @description "True from a choice line's text being typed until a choice is picked." = false
+  }
+
+  trait StoryPlayer -> StoryRun [client] {
+    initial: reading
+
+    state reading {
+      STORY_PLAY -> reading when (> (array/len ?lines) 0)
+        (set @entity.tale ?key)
+        (set @entity.lines ?lines)
+        (set @entity.at (default ?at 0))
+        (set @entity.holding false)
+        (set @entity.choosing false)
+        (set @entity.choices [])
+        (emit RASM_FRAMES_PLAY { id: @config.framesId, frames: (array/flatten (array/map ?frames (fn f [{ url: @f.start }, { url: @f.end }]))) })
+        (emit STORY_STARTED { key: ?key, lines: ?lines, frames: ?frames })
+        (emit STORY_SHOW { })
+      STORY_PLAY -> reading
+        (emit STORY_NONE { key: ?key })
+      STORY_SHOW -> reading
+        (let ((line : StoryLine (default (array/nth @entity.lines @entity.at) { who: "", text: "" })))
+          (let ((b : StoryBeat (default @line.beats { })))
+          (do
+            (let ((frame : number (default @b.frame -1))) (when (>= @frame 0) (emit RASM_FRAMES_GOTO { id: @config.framesId, index: @frame })))
+            (let ((cam : StoryCamera? @b.camera)) (when (!= @cam null) (emit RASM_FRAMES_CAMERA { id: @config.framesId, zoom: @cam.zoom, panX: @cam.panX, panY: @cam.panY, ms: @cam.ms })))
+            (let ((sfx : string (default @b.sfx ""))) (when (!= @sfx "") (emit STORY_SFX { key: @sfx })))
+            (let ((music : string (default @b.music ""))) (when (!= @music "") (emit STORY_MUSIC { key: @music })))
+            (emit STORY_LINE { key: @entity.tale, at: @entity.at })
+            (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+            (set @entity.choices (default @line.choices []))
+            (set @entity.holding (> (default @b.waitMs 0) 0))
+            (set @entity.holdUntil (+ (time/epoch-ms @now) (default @b.waitMs 0)))
+            (when (<= (default @b.waitMs 0) 0) (emit STORY_TEXT { })))))
+      STORY_TICK -> reading when (and @entity.holding (>= (time/epoch-ms @now) @entity.holdUntil))
+        (set @entity.holding false)
+        (emit STORY_TEXT { })
+      STORY_TICK -> reading
+      STORY_TEXT -> reading
+        (let ((line : StoryLine (default (array/nth @entity.lines @entity.at) { who: "", text: "" })))
+          (let ((f : StoryFace (default (array/find @config.faces (fn f (= @f.id @line.who))) { id: "", name: "", uri: "" })))
+            (do
+              (set @entity.typing true)
+              (emit RASM_TEXT_SET { id: @config.nameId, text: @f.name })
+              (emit RASM_TEXT_SET { id: @config.bodyId, text: @line.text })
+              (emit RASM_IMAGE { id: @config.faceId, url: @f.uri })
+              (emit STORY_HIDDEN { ids: (if (= @f.uri "") [@config.faceId, @config.nameId] []) }))))
+      STORY_ADVANCE -> reading when (or @entity.holding @entity.choosing)
+      STORY_ADVANCE -> reading when (and (> (array/len @entity.lines) 0) @entity.typing)
+        (emit RASM_TEXT_REVEAL_ALL { id: @config.bodyId })
+      STORY_ADVANCE -> reading when (> (array/len @entity.lines) 0)
+        (emit STORY_NEXT { })
+      STORY_ADVANCE -> reading
+      STORY_NEXT -> reading when (< (+ @entity.at 1) (array/len @entity.lines))
+        (set @entity.at (+ @entity.at 1))
+        (emit STORY_SHOW { })
+      STORY_NEXT -> reading
+        (emit STORY_ENDED { key: @entity.tale, skipped: false })
+        (emit STORY_CLEAR { })
+      STORY_SKIP -> reading when (> (array/len @entity.lines) 0)
+        (emit STORY_ENDED { key: @entity.tale, skipped: true })
+        (emit STORY_CLEAR { })
+      STORY_SKIP -> reading
+      STORY_CLEAR -> reading
+        (set @entity.tale "")
+        (set @entity.lines [])
+        (set @entity.at 0)
+        (set @entity.typing false)
+        (set @entity.holding false)
+        (set @entity.choosing false)
+        (set @entity.choices [])
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+      STORY_LINE_DONE -> reading when (> (array/len @entity.choices) 0)
+        (set @entity.typing false)
+        (set @entity.choosing true)
+        (emit STORY_CHOICES { key: @entity.tale, choices: @entity.choices })
+      STORY_LINE_DONE -> reading
+        (set @entity.typing false)
+      STORY_PICK -> reading when (and @entity.choosing (array/some @entity.choices (fn c (= @c.value ?value))))
+        (set @entity.choosing false)
+        (emit STORY_CHOSEN { key: @entity.tale, value: ?value })
+        (emit STORY_NEXT { })
+      STORY_PICK -> reading
+    }
+
+    ticks {
+      storyTick every 100ms in reading when @entity.holding
+        (emit STORY_TICK { })
+    }
+
+    emits {
+      STORY_SHOW -> internal { }
+        @description "Show the line at the entity's index: run its beats and cues, then set its text, after its hold."
+        @tier "internal"
+      STORY_TEXT -> internal { }
+        @description "Set the showing line's speaker, text and portrait."
+        @tier "internal"
+      STORY_NEXT -> internal { }
+        @description "Move to the next line, or end the tale after the last."
+        @tier "internal"
+      STORY_CLEAR -> internal { }
+        @description "Forget the tale and close its overlay."
+        @tier "internal"
+      STORY_TICK -> internal { }
+        @description "100 ms passed while a line's text is held back."
+        @tier "internal"
+      STORY_STARTED -> external { key : string!  lines : [StoryLine]!  frames : [StoryFrame]! }
+        @description "A tale with lines began."
+        @tier "domain"
+      STORY_NONE -> external { key : string! }
+        @description "A tale with no lines was asked to play: nothing plays."
+        @tier "domain"
+      STORY_LINE -> external { key : string!  at : number! }
+        @description "The line at this index began to show."
+        @tier "domain"
+      STORY_ENDED -> external { key : string!  skipped : boolean! }
+        @description "The tale ended after its last line or was skipped."
+        @tier "domain"
+      STORY_SFX -> external { key : string! }
+        @description "A beat's sound cue: the host plays the sound it names."
+        @tier "domain"
+      STORY_MUSIC -> external { key : string! }
+        @description "A beat's music cue: the host plays the track it names."
+        @tier "domain"
+      STORY_CHOICES -> external { key : string!  choices : [StoryChoice]! }
+        @description "A choice line's text is typed: the host shows the choices and answers one with STORY_PICK."
+        @tier "domain"
+      STORY_CHOSEN -> external { key : string!  value : string! }
+        @description "A choice was picked, before the tale goes on."
+        @tier "domain"
+      STORY_HIDDEN -> external { ids : [string]! }
+        @description "The ids to hide for a line with no portrait: the portrait and the name."
+        @tier "domain"
+      RASM_FRAMES_PLAY -> external { id : string!  frames : [StoryShot]! }
+        @description "Start the tale's frame sequence."
+        @tier "primary"
+      RASM_FRAMES_GOTO -> external { id : string!  index : number! }
+        @description "A beat's frame."
+        @tier "primary"
+      RASM_FRAMES_CAMERA -> external { id : string!  zoom : number!  panX : number!  panY : number!  ms : number! }
+        @description "A beat's camera move."
+        @tier "primary"
+      RASM_TEXT_SET -> external { id : string!  text : string! }
+        @description "Set the name or the body text."
+        @tier "primary"
+      RASM_TEXT_REVEAL_ALL -> external { id : string! }
+        @description "Show the whole typing line at once."
+        @tier "primary"
+      RASM_IMAGE -> external { id : string!  url : string! }
+        @description "Set the speaker's portrait."
+        @tier "primary"
+      RASM_OVERLAY_OPEN -> external { id : string! }
+        @description "Open the tale's overlay."
+        @tier "primary"
+      RASM_OVERLAY_CLOSE -> external { id : string! }
+        @description "Close the tale's overlay."
+        @tier "primary"
+    }
+
+    listens {
+      STORY_PLAY { key : string!  lines : [StoryLine]!  frames : [StoryFrame]!  at : number }
+        @description "Play this tale from the line at, or the first: its frames start, then its first line shows. A tale with no lines plays nothing."
+        @synonyms "play tale, start cutscene, tell story"
+      STORY_ADVANCE { }
+        @description "A tap: finish the typing line, else go to the next line, else end the tale. Ignored while a line is held or a choice is open."
+      STORY_SKIP { }
+        @description "End the tale now, with no choice made."
+      STORY_LINE_DONE { }
+        @description "The showing line's text finished typing: a line with choices now opens them."
+      STORY_PICK { value : string! }
+        @description "The host's answer to STORY_CHOICES: a value among them is chosen and the tale goes on; any other is ignored."
+    }
+
+    config {
+      framesId : string = "storyFrames"
+        @label "Frames id"
+        @description "The id of the frame sequence the tale plays over."
+        @tier "domain"
+      overlayId : string = "story"
+        @label "Overlay id"
+        @description "The id of the overlay opened with the first line and closed at the end."
+        @tier "domain"
+      nameId : string = "storyName"
+        @label "Name id"
+        @description "The id of the text that shows the speaker's name."
+        @tier "domain"
+      bodyId : string = "storyBody"
+        @label "Body id"
+        @description "The id of the typing text that shows the line."
+        @tier "domain"
+      faceId : string = "storyFace"
+        @label "Face id"
+        @description "The id of the image that shows the speaker's portrait."
+        @tier "domain"
+      faces : [StoryFace] = []
+        @label "Faces"
+        @description "The speakers: a line's who picks the face with that id; a speaker with none shows no name and no portrait."
+        @tier "domain"
+    }
+  }
+
+  page boot as StoryPlayerStart -> StoryPlayer
+}

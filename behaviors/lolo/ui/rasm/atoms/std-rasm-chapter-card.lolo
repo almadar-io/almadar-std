@@ -1,0 +1,332 @@
+app std-rasm-chapter-card [
+  version: "0.1.0",
+  description: "std-rasm-chapter-card — a full-frame chapter title card for educational video, painted on the Rasm canvas. CHAPTER_CARD_SHOW { index, title, eyebrow } fades the card in (entering), holds it, fades it out (leaving) and emits CHAPTER_CARD_DONE { index }; CHAPTER_CARD_HIDE cuts a card in or holding to leaving. Showing again while a card is up replaces it and enters again. Timings come from the announced trend's motion durations (enter, exit, chapterHold in milliseconds, RASM_TREND) and fall back to the enterMs, exitMs and holdMs knobs; the text block sits inside the trend's layout safe fraction for title (safe.title) and falls back to the safe knob. Looks: chaptercard/ground/idle (the fill behind the card), chaptercard/number/idle, chaptercard/title/idle and chaptercard/eyebrow/idle. Under reduced motion the card shows without rise or fade."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, height : number?, fit : "none" | "shrink"?, minSize : number?, animation : RasmAnimation? }
+type VideoLayout = { safe : Map string number }
+type VideoMotion = { durations : Map string number }
+
+orbital RasmChapterCardOrbital {
+  entity RasmChapterCardRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the card, null until placed." = null
+    durations : Map string number @description "The trend's motion durations by key, empty before a trend." = {}
+    safe : Map string number @description "The trend's layout safe fractions by key, empty before a trend." = {}
+    reduced : boolean @description "The viewer's reduced-motion preference." = false
+    index : number @description "The chapter number on show." = 0
+    title : string @description "The chapter title on show." = ""
+    eyebrow : string @description "The line above the number, empty for none." = ""
+    phase : "hidden" | "entering" | "holding" | "leaving" @description "Which part of the card's life it is in; painted from this." = "hidden"
+    phaseMs : number @description "The epoch-ms instant the phase began: its fade runs from here." = 0
+    elapsed : number @description "Milliseconds spent in the phase, counted in tick steps." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmChapterCard -> RasmChapterCardRun [client] {
+    initial: hidden
+
+    state hidden {
+      RASM_THEME -> hidden
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_MOTION -> hidden
+        (set @entity.reduced ?reduced)
+      RASM_TREND -> hidden
+        (set @entity.durations (default ?motion.durations {}))
+        (set @entity.safe (default ?layout.safe {}))
+      RASM_PLACE -> hidden when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> hidden when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      CARD_PAINT -> hidden
+        (let ((none : [node] []) (nt : [RasmText] []))
+          (if (or (= @entity.rect null) (= @entity.phase "hidden"))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+                    (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
+                    (tw (* @r.w @s)))
+                (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                  (let ((g (default (object/get @L "chaptercard/ground/idle" null) {})) (nl (default (object/get @L "chaptercard/number/idle" null) {})) (tl (default (object/get @L "chaptercard/title/idle" null) {})) (el (default (object/get @L "chaptercard/eyebrow/idle" null) {})))
+                    (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
+                      nodes: (if (object/has @L "chaptercard/ground/idle") [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @r.h, fill: @g.fill, animation: @fade, hit: false }] @none),
+                      texts: (array/concat
+                        (if (= @entity.eyebrow "") @nt [{ id: (str/concat @config.id ":eyebrow"), text: @entity.eyebrow, x: @x0, y: (+ @r.y (* @r.h 0.16)), z: (+ @z 1), align: "left", baseline: "top", color: @el.textColor, font: @el.font, width: @tw, wrap: true, height: (* @r.h 0.06), fit: "shrink", minSize: 14, animation: @an }])
+                        [{ id: (str/concat @config.id ":number"), text: (str/concat (if (< @entity.index 10) "0" "") @entity.index), x: @x0, y: (+ @r.y (* @r.h 0.24)), z: (+ @z 1), align: "left", baseline: "top", color: @nl.textColor, font: @nl.font, width: @tw, wrap: false, height: (* @r.h 0.3), fit: "shrink", minSize: 24, animation: @an },
+                         { id: (str/concat @config.id ":title"), text: @entity.title, x: @x0, y: (+ @r.y (* @r.h 0.6)), z: (+ @z 1), align: "left", baseline: "top", color: @tl.textColor, font: @tl.font, width: @tw, wrap: true, height: (* @r.h 0.2), fit: "shrink", minSize: 18, animation: @an }]) })))))))
+      CHAPTER_CARD_SHOW -> entering
+        (set @entity.index ?index)
+        (set @entity.title ?title)
+        (set @entity.eyebrow (default ?eyebrow ""))
+        (set @entity.elapsed 0)
+        (set @entity.phase "entering")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CHAPTER_CARD_HIDE -> hidden
+    }
+
+    state entering {
+      RASM_THEME -> entering
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_MOTION -> entering
+        (set @entity.reduced ?reduced)
+      RASM_TREND -> entering
+        (set @entity.durations (default ?motion.durations {}))
+        (set @entity.safe (default ?layout.safe {}))
+      RASM_PLACE -> entering when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> entering when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      CARD_PAINT -> entering
+        (let ((none : [node] []) (nt : [RasmText] []))
+          (if (or (= @entity.rect null) (= @entity.phase "hidden"))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+                    (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
+                    (tw (* @r.w @s)))
+                (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                  (let ((g (default (object/get @L "chaptercard/ground/idle" null) {})) (nl (default (object/get @L "chaptercard/number/idle" null) {})) (tl (default (object/get @L "chaptercard/title/idle" null) {})) (el (default (object/get @L "chaptercard/eyebrow/idle" null) {})))
+                    (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
+                      nodes: (if (object/has @L "chaptercard/ground/idle") [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @r.h, fill: @g.fill, animation: @fade, hit: false }] @none),
+                      texts: (array/concat
+                        (if (= @entity.eyebrow "") @nt [{ id: (str/concat @config.id ":eyebrow"), text: @entity.eyebrow, x: @x0, y: (+ @r.y (* @r.h 0.16)), z: (+ @z 1), align: "left", baseline: "top", color: @el.textColor, font: @el.font, width: @tw, wrap: true, height: (* @r.h 0.06), fit: "shrink", minSize: 14, animation: @an }])
+                        [{ id: (str/concat @config.id ":number"), text: (str/concat (if (< @entity.index 10) "0" "") @entity.index), x: @x0, y: (+ @r.y (* @r.h 0.24)), z: (+ @z 1), align: "left", baseline: "top", color: @nl.textColor, font: @nl.font, width: @tw, wrap: false, height: (* @r.h 0.3), fit: "shrink", minSize: 24, animation: @an },
+                         { id: (str/concat @config.id ":title"), text: @entity.title, x: @x0, y: (+ @r.y (* @r.h 0.6)), z: (+ @z 1), align: "left", baseline: "top", color: @tl.textColor, font: @tl.font, width: @tw, wrap: true, height: (* @r.h 0.2), fit: "shrink", minSize: 18, animation: @an }]) })))))))
+      CHAPTER_CARD_SHOW -> entering
+        (set @entity.index ?index)
+        (set @entity.title ?title)
+        (set @entity.eyebrow (default ?eyebrow ""))
+        (set @entity.elapsed 0)
+        (set @entity.phase "entering")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CHAPTER_CARD_HIDE -> leaving
+        (set @entity.elapsed 0)
+        (set @entity.phase "leaving")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CARD_TICK -> holding when (>= (+ @entity.elapsed 50) (default (object/get @entity.durations "enter" null) @config.enterMs))
+        (set @entity.elapsed 0)
+        (set @entity.phase "holding")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CARD_TICK -> entering when (< (+ @entity.elapsed 50) (default (object/get @entity.durations "enter" null) @config.enterMs))
+        (set @entity.elapsed (+ @entity.elapsed 50))
+    }
+
+    state holding {
+      RASM_THEME -> holding
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_MOTION -> holding
+        (set @entity.reduced ?reduced)
+      RASM_TREND -> holding
+        (set @entity.durations (default ?motion.durations {}))
+        (set @entity.safe (default ?layout.safe {}))
+      RASM_PLACE -> holding when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> holding when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      CARD_PAINT -> holding
+        (let ((none : [node] []) (nt : [RasmText] []))
+          (if (or (= @entity.rect null) (= @entity.phase "hidden"))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+                    (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
+                    (tw (* @r.w @s)))
+                (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                  (let ((g (default (object/get @L "chaptercard/ground/idle" null) {})) (nl (default (object/get @L "chaptercard/number/idle" null) {})) (tl (default (object/get @L "chaptercard/title/idle" null) {})) (el (default (object/get @L "chaptercard/eyebrow/idle" null) {})))
+                    (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
+                      nodes: (if (object/has @L "chaptercard/ground/idle") [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @r.h, fill: @g.fill, animation: @fade, hit: false }] @none),
+                      texts: (array/concat
+                        (if (= @entity.eyebrow "") @nt [{ id: (str/concat @config.id ":eyebrow"), text: @entity.eyebrow, x: @x0, y: (+ @r.y (* @r.h 0.16)), z: (+ @z 1), align: "left", baseline: "top", color: @el.textColor, font: @el.font, width: @tw, wrap: true, height: (* @r.h 0.06), fit: "shrink", minSize: 14, animation: @an }])
+                        [{ id: (str/concat @config.id ":number"), text: (str/concat (if (< @entity.index 10) "0" "") @entity.index), x: @x0, y: (+ @r.y (* @r.h 0.24)), z: (+ @z 1), align: "left", baseline: "top", color: @nl.textColor, font: @nl.font, width: @tw, wrap: false, height: (* @r.h 0.3), fit: "shrink", minSize: 24, animation: @an },
+                         { id: (str/concat @config.id ":title"), text: @entity.title, x: @x0, y: (+ @r.y (* @r.h 0.6)), z: (+ @z 1), align: "left", baseline: "top", color: @tl.textColor, font: @tl.font, width: @tw, wrap: true, height: (* @r.h 0.2), fit: "shrink", minSize: 18, animation: @an }]) })))))))
+      CHAPTER_CARD_SHOW -> entering
+        (set @entity.index ?index)
+        (set @entity.title ?title)
+        (set @entity.eyebrow (default ?eyebrow ""))
+        (set @entity.elapsed 0)
+        (set @entity.phase "entering")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CHAPTER_CARD_HIDE -> leaving
+        (set @entity.elapsed 0)
+        (set @entity.phase "leaving")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CARD_TICK -> leaving when (>= (+ @entity.elapsed 50) (default (object/get @entity.durations "chapterHold" null) @config.holdMs))
+        (set @entity.elapsed 0)
+        (set @entity.phase "leaving")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CARD_TICK -> holding when (< (+ @entity.elapsed 50) (default (object/get @entity.durations "chapterHold" null) @config.holdMs))
+        (set @entity.elapsed (+ @entity.elapsed 50))
+    }
+
+    state leaving {
+      RASM_THEME -> leaving
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_MOTION -> leaving
+        (set @entity.reduced ?reduced)
+      RASM_TREND -> leaving
+        (set @entity.durations (default ?motion.durations {}))
+        (set @entity.safe (default ?layout.safe {}))
+      RASM_PLACE -> leaving when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      RASM_PLACE -> leaving when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      CARD_PAINT -> leaving
+        (let ((none : [node] []) (nt : [RasmText] []))
+          (if (or (= @entity.rect null) (= @entity.phase "hidden"))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+                    (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
+                    (tw (* @r.w @s)))
+                (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                  (let ((g (default (object/get @L "chaptercard/ground/idle" null) {})) (nl (default (object/get @L "chaptercard/number/idle" null) {})) (tl (default (object/get @L "chaptercard/title/idle" null) {})) (el (default (object/get @L "chaptercard/eyebrow/idle" null) {})))
+                    (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
+                      nodes: (if (object/has @L "chaptercard/ground/idle") [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @r.h, fill: @g.fill, animation: @fade, hit: false }] @none),
+                      texts: (array/concat
+                        (if (= @entity.eyebrow "") @nt [{ id: (str/concat @config.id ":eyebrow"), text: @entity.eyebrow, x: @x0, y: (+ @r.y (* @r.h 0.16)), z: (+ @z 1), align: "left", baseline: "top", color: @el.textColor, font: @el.font, width: @tw, wrap: true, height: (* @r.h 0.06), fit: "shrink", minSize: 14, animation: @an }])
+                        [{ id: (str/concat @config.id ":number"), text: (str/concat (if (< @entity.index 10) "0" "") @entity.index), x: @x0, y: (+ @r.y (* @r.h 0.24)), z: (+ @z 1), align: "left", baseline: "top", color: @nl.textColor, font: @nl.font, width: @tw, wrap: false, height: (* @r.h 0.3), fit: "shrink", minSize: 24, animation: @an },
+                         { id: (str/concat @config.id ":title"), text: @entity.title, x: @x0, y: (+ @r.y (* @r.h 0.6)), z: (+ @z 1), align: "left", baseline: "top", color: @tl.textColor, font: @tl.font, width: @tw, wrap: true, height: (* @r.h 0.2), fit: "shrink", minSize: 18, animation: @an }]) })))))))
+      CHAPTER_CARD_SHOW -> entering
+        (set @entity.index ?index)
+        (set @entity.title ?title)
+        (set @entity.eyebrow (default ?eyebrow ""))
+        (set @entity.elapsed 0)
+        (set @entity.phase "entering")
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+      CHAPTER_CARD_HIDE -> leaving
+      CARD_TICK -> hidden when (>= (+ @entity.elapsed 50) (default (object/get @entity.durations "exit" null) @config.exitMs))
+        (set @entity.elapsed 0)
+        (set @entity.phase "hidden")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CARD_PAINT { n: @entity.paints })
+        (emit CHAPTER_CARD_DONE { index: @entity.index })
+      CARD_TICK -> leaving when (< (+ @entity.elapsed 50) (default (object/get @entity.durations "exit" null) @config.exitMs))
+        (set @entity.elapsed (+ @entity.elapsed 50))
+    }
+
+    ticks {
+      enterTick every 50ms in entering
+        (emit CARD_TICK { })
+      holdTick every 50ms in holding
+        (emit CARD_TICK { })
+      leaveTick every 50ms in leaving
+        (emit CARD_TICK { })
+    }
+
+    emits {
+      CARD_PAINT -> internal {
+        n : number!
+      }
+        @description "Paint the card as its phase stands."
+        @tier "internal"
+      CARD_TICK -> internal { }
+        @description "Fifty milliseconds passed in the phase."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The card's ground, eyebrow, number and title, or nothing while hidden."
+        @tier "primary"
+      CHAPTER_CARD_DONE -> external {
+        index : number!
+      }
+        @description "The card finished leaving: the next chapter may begin."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks the card is painted in."
+      RASM_MOTION { reduced : boolean! }
+        @description "The viewer's reduced-motion preference: reduced, the card shows without fade or rise."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the card's full-frame rect."
+      RASM_TREND { name : string!  layout : VideoLayout!  motion : VideoMotion! }
+        @description "Take the trend's motion durations and layout safe fractions."
+      CHAPTER_CARD_SHOW { index : number!  title : string!  eyebrow : string }
+        @description "Show a chapter card; one already up is replaced."
+      CHAPTER_CARD_HIDE { }
+        @description "Cut the card to leaving."
+    }
+
+    config {
+      id : string = "chapter-card"
+        @label "Id"
+        @description "The card's placed id and paint id."
+        @tier "domain"
+      z : number = 40
+        @label "Layer"
+        @description "The layer the card paints on: above the scene it covers."
+        @tier "presentation"
+      safe : number = 0.9
+        @label "Safe area"
+        @description "The fraction of the frame width the text block uses when the trend names no safe.title."
+        @tier "presentation"
+      enterMs : number = 500
+        @label "Enter"
+        @description "Milliseconds the card takes to come in when the trend names no enter duration."
+        @tier "presentation"
+      exitMs : number = 300
+        @label "Exit"
+        @description "Milliseconds the card takes to leave when the trend names no exit duration."
+        @tier "presentation"
+      holdMs : number = 2500
+        @label "Hold"
+        @description "Milliseconds the card stays up when the trend names no chapterHold duration."
+        @tier "presentation"
+      rise : number = 24
+        @label "Rise"
+        @description "Pixels the text rises while it comes in and sinks while it leaves."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmChapterCardStart -> RasmChapterCard
+}

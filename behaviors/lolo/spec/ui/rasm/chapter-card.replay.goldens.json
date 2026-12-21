@@ -1,0 +1,701 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-chapter-card.lolo",
+  "trait": "RasmChapterCard",
+  "cases": [
+    {
+      "id": "card-show-from-hidden-enters",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "CHAPTER_CARD_SHOW",
+          "payload": {
+            "index": 3,
+            "title": "Rome",
+            "eyebrow": "Chapter"
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-show-without-eyebrow-enters",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "CHAPTER_CARD_SHOW",
+          "payload": {
+            "index": 3,
+            "title": "Rome"
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hide-while-hidden-stays-hidden",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "CHAPTER_CARD_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "hidden",
+            "neverEmits": [
+              "CHAPTER_CARD_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-enter-not-due-stays-entering-knob",
+      "config": {
+        "enterMs": 500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 0
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-enter-due-holds-knob",
+      "config": {
+        "enterMs": 500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 450
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "holding"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-enter-from-trend-due-holds",
+      "config": {
+        "enterMs": 500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 150,
+        "durations": {
+          "enter": 200
+        }
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "holding"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-enter-knob-control-not-due-with-same-elapsed",
+      "config": {
+        "enterMs": 500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 150,
+        "durations": {}
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hide-during-entering-leaves",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 100
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CHAPTER_CARD_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "leaving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-show-while-entering-restarts",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "elapsed": 100,
+        "index": 1
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CHAPTER_CARD_SHOW",
+          "payload": {
+            "index": 2,
+            "title": "Two"
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hold-from-trend-due-leaves",
+      "config": {
+        "holdMs": 2500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "elapsed": 950,
+        "durations": {
+          "chapterHold": 1000
+        }
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "leaving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hold-knob-control-stays-holding-with-same-elapsed",
+      "config": {
+        "holdMs": 2500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "elapsed": 950,
+        "durations": {}
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "holding"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hold-knob-due-leaves",
+      "config": {
+        "holdMs": 2500
+      },
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "elapsed": 2450
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "leaving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hide-during-hold-leaves",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "elapsed": 100
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CHAPTER_CARD_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "leaving"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-show-while-holding-replaces",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "elapsed": 900,
+        "index": 1,
+        "title": "One"
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CHAPTER_CARD_SHOW",
+          "payload": {
+            "index": 2,
+            "title": "Two",
+            "eyebrow": "Next"
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-leave-not-due-stays-leaving-knob",
+      "config": {
+        "exitMs": 300
+      },
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 0
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "leaving",
+            "neverEmits": [
+              "CHAPTER_CARD_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-leave-due-hides-and-emits-done",
+      "config": {
+        "exitMs": 300
+      },
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 250,
+        "index": 4
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "hidden",
+            "emits": [
+              {
+                "event": "CHAPTER_CARD_DONE",
+                "payload": {
+                  "index": 4
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-leave-from-trend-due-hides",
+      "config": {
+        "exitMs": 300
+      },
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 100,
+        "index": 5,
+        "durations": {
+          "exit": 120
+        }
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "hidden",
+            "emits": [
+              {
+                "event": "CHAPTER_CARD_DONE",
+                "payload": {
+                  "index": 5
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-leave-knob-control-not-due-with-same-elapsed",
+      "config": {
+        "exitMs": 300
+      },
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 100,
+        "durations": {}
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CARD_TICK",
+          "payload": {},
+          "expect": {
+            "state": "leaving",
+            "neverEmits": [
+              "CHAPTER_CARD_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-hide-while-leaving-stays",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 100
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CHAPTER_CARD_HIDE",
+          "payload": {},
+          "expect": {
+            "state": "leaving",
+            "neverEmits": [
+              "CHAPTER_CARD_DONE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-show-while-leaving-replaces",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "phase": "leaving",
+        "elapsed": 100,
+        "index": 1
+      },
+      "steps": [
+        {
+          "from": "leaving",
+          "event": "CHAPTER_CARD_SHOW",
+          "payload": {
+            "index": 2,
+            "title": "Two"
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-theme-stores-looks-and-paints",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "t",
+            "looks": {}
+          },
+          "expect": {
+            "state": "hidden"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-trend-stores-durations-and-safe",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "RASM_TREND",
+          "payload": {
+            "name": "t",
+            "layout": {
+              "safe": {
+                "title": 0.8
+              }
+            },
+            "motion": {
+              "durations": {
+                "enter": 200
+              }
+            }
+          },
+          "expect": {
+            "state": "hidden"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-place-for-own-id-takes-rect",
+      "config": {
+        "id": "chapter-card"
+      },
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "chapter-card",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 1920,
+                  "h": 1080
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "hidden"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-place-for-other-id-ignored",
+      "config": {
+        "id": "chapter-card"
+      },
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "other",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 10,
+                  "h": 10
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "hidden",
+            "neverEmits": [
+              "CARD_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-motion-takes-reduced",
+      "config": {},
+      "entity": {
+        "id": "c"
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "RASM_MOTION",
+          "payload": {
+            "reduced": true
+          },
+          "expect": {
+            "state": "hidden"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-paint-while-hidden-paints-nothing",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080
+        }
+      },
+      "steps": [
+        {
+          "from": "hidden",
+          "event": "CARD_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "hidden",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "nodes": [],
+                  "texts": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-paint-entering-with-eyebrow",
+      "config": {
+        "id": "chapter-card"
+      },
+      "entity": {
+        "id": "c",
+        "phase": "entering",
+        "index": 3,
+        "title": "Rome",
+        "eyebrow": "Chapter",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080
+        },
+        "looks": {
+          "chaptercard/ground/idle": {
+            "fill": "#000"
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "entering",
+          "event": "CARD_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "entering"
+          }
+        }
+      ]
+    },
+    {
+      "id": "card-paint-holding-without-eyebrow-no-ground-look",
+      "config": {
+        "id": "chapter-card"
+      },
+      "entity": {
+        "id": "c",
+        "phase": "holding",
+        "index": 3,
+        "title": "Rome",
+        "eyebrow": "",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 1920,
+          "h": 1080
+        }
+      },
+      "steps": [
+        {
+          "from": "holding",
+          "event": "CARD_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "holding"
+          }
+        }
+      ]
+    }
+  ]
+}

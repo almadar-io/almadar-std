@@ -1,0 +1,245 @@
+{
+ "atom": "room/atoms/std-room.lolo",
+ "trait": "RoomPresence",
+ "note": "A session's end marks the seats its signed-in member holds offline and tells the room's peers; a session with no member, or a member holding no seat, changes nothing.",
+ "cases": [
+  {
+   "id": "a freed session of a member takes their online seat offline",
+   "steps": [
+    {
+     "event": "SESSION_ENDED",
+     "payload": {
+      "userId": "u1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    },
+    {
+     "event": "PRESENCE_ROOMS",
+     "from": "working",
+     "payload": {
+      "data": [
+       {
+        "id": "r1",
+        "seatCount": 2,
+        "seats": [
+         {
+          "seat": 1,
+          "name": "Ann",
+          "member": "h1",
+          "userId": "u1",
+          "online": true
+         }
+        ],
+        "turn": 1,
+        "rev": 2,
+        "status": "playing"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "let"
+       }
+      ],
+      "emits": [
+       {
+        "event": "ROOM_PRESENCE",
+        "payload": {
+         "room": "r1",
+         "seat": 1,
+         "online": false
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "working",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    },
+    {
+     "event": "PRESENCE_ROOMS",
+     "from": "working",
+     "payload": {
+      "data": [
+       {
+        "id": "r1",
+        "seatCount": 2,
+        "seats": [
+         {
+          "seat": 1,
+          "name": "Ann",
+          "member": "h1",
+          "userId": "u1",
+          "online": false
+         }
+        ],
+        "turn": 1,
+        "rev": 2,
+        "status": "playing"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "ROOM_PRESENCE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-freed-session-with-no-member-changes-nothing",
+   "steps": [
+    {
+     "event": "SESSION_ENDED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "ROOM_PRESENCE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-member-holding-no-seat-changes-nothing",
+   "steps": [
+    {
+     "event": "SESSION_ENDED",
+     "payload": {
+      "userId": "u9"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    },
+    {
+     "event": "PRESENCE_ROOMS",
+     "from": "working",
+     "payload": {
+      "data": [
+       {
+        "id": "r1",
+        "seatCount": 2,
+        "seats": [
+         {
+          "seat": 1,
+          "name": "Ann",
+          "member": "h1",
+          "userId": "u1",
+          "online": true
+         }
+        ],
+        "turn": 1,
+        "rev": 2,
+        "status": "playing"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "ROOM_PRESENCE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed read of the rooms ends the sweep",
+   "steps": [
+    {
+     "event": "SESSION_ENDED",
+     "payload": {
+      "userId": "u1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "PRESENCE_FAILED",
+     "from": "working",
+     "payload": {
+      "error": "down"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_PRESENCE_FAILED",
+        "payload": {
+         "error": "down"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a reopened presence trait starts idle",
+   "steps": [
+    {
+     "event": "INIT",
+     "from": "working",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-idle-presence-trait-takes-init",
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle"
+     }
+    }
+   ]
+  }
+ ]
+}

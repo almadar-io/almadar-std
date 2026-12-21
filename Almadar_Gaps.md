@@ -278,8 +278,23 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: OK2.
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
+- **G-STD-774** [architectural] — The film path cannot make a frame-exact video with sound. std-film plays the gaps between recorded dispatches on std-delay's wall clock (`maxGapMs`). std-film-export takes JPEG screenshots from Chrome at wall-clock `atMs`. Mp4JpegWriter writes Motion JPEG with no audio track. So two exports of one film differ, frames can be uneven, the voice has to be joined outside `.lolo`, and H.264 needs a separate ffmpeg step. Found 2026-12-21 (P-096 scouts). Owner: almadar-std (`dev/atoms/std-film.lolo`, `dev/organisms/std-film-export.lolo`, `codec/atoms/std-mp4.lolo`); the frame-exact path is P-096 1.1/1.2, with G-CROSS-1274. Reproduce: export the same film twice with std-film-export and compare frame counts and `atMs`. Related: G-STD-604. Prevention rung: (3) the verifiers (a film-export golden that pins frame times to the film clock).
+  Severity: medium.
+  Root cause: OK5.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-775** [mechanical] — std-transcribe drops word and segment timing. It asks for `verbose_json` but sends no `timestamp_granularities[]`, and `TranscribeReply` keeps only `text`, `language` and `duration`. So no caller can cut or time graphics to a spoken word. A Whisper SRT that stands in is too coarse: on the Fumbling recording (2026-12-21), cue starts sit a median 0.7 s (p90 2.4 s) from the nearest measured pause. Owner: almadar-std (`connect/atoms/std-transcribe.lolo`; P-096 1.3 adds a `granularity` knob and an OpenRouter audio vendor). Reproduce: TRANSCRIBE any clip and read TRANSCRIBED: no `words`. Prevention rung: (3) the verifiers (a transcribe golden with word timing).
+  Severity: medium.
+  Root cause: OK5.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-776** [mechanical] — std-rasm-contraption moves every channel linearly. The CONTRAPTION_SHOW handler interpolates `from + (to - from) * k` with no curve, while std-rasm-tween has four easings and the design systems declare springs. So machines in the video series start and stop abruptly, unlike everything else on the page. Owner: almadar-std (`ui/rasm/atoms/std-rasm-contraption.lolo`; P-096 1.4 adds `ease`/`curve` on ContraptionMove, read from the theme's named curves). The atom has no goldens at all. Reproduce: play 04-rome level 1 and watch the wheel. Prevention rung: (3) the verifiers (contraption goldens).
+  Severity: low.
+  Root cause: OK5.
+  Evidence: finding.
+  Validate-preventable: no.
 
-Next code: `G-STD-774`
+Next code: `G-STD-777`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

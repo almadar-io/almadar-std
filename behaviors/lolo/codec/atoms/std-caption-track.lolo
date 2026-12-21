@@ -1,0 +1,142 @@
+app std-caption-track [
+  version: "1.0.0",
+  description: "std-caption-track — caption text to cues and cues to caption files, in .lolo, over str/*, array/* and math/*. CAPTIONS_PARSE { format, text } reads SRT or WebVTT into CAPTIONS_CUES { cues } (integer milliseconds; an SRT index or a VTT cue id becomes the cue id, a cue with none is numbered) or answers CAPTIONS_FAILED { line, message } for a bad time line, an end before its start, a block with no time line or a time line with no blank line before it. CAPTIONS_BUILD { cues } answers CAPTIONS_BUILT { srt, vtt }: text is re-flowed to at most maxLines lines of maxChars characters (broken at spaces, a word longer than maxChars keeps its own line), a cue that needs more lines is split into consecutive cues that share its time in proportion to their characters, and every duration is clamped into [minMs, maxMs] without running into the next cue."
+]
+
+type CaptionCue = { id : string!, start : number!, end : number!, text : string! }
+type CaptionParse = { cues : [CaptionCue]!, open : boolean!, start : number!, end : number!, txt : string!, pend : string!, err : string!, eline : number! }
+type CaptionWrap = { lines : [string]!, cur : string! }
+type CaptionLine = { tl : string!, text : string! }
+
+orbital CaptionTrackOrbital {
+  entity CaptionTrackRun [runtime] {
+    id : string!
+  }
+
+  trait CaptionTrack -> CaptionTrackRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CAPTIONS_PARSE -> idle
+        (let ((srt (= ?format "srt")) (lines (str/split (str/concat (str/replaceAll ?text "\r\n" "\n") "\n") "\n")))
+          (let ((a0 : CaptionParse { cues: [], open: false, start: 0, end: 0, txt: "", pend: "", err: "", eline: 0 }))
+            (let ((r (array/reduce (array/range 0 (array/len @lines)) @a0 (fn a i
+              (let ((s (str/trim (array/nth @lines @i))) (ln (+ @i 1)))
+                (if (!= @a.err "") @a
+                (if (= @s "")
+                  (if @a.open
+                    (object/merge @a { cues: (array/append @a.cues { id: (if (= @a.pend "") (str/concat "" (+ (array/len @a.cues) 1)) @a.pend), start: @a.start, end: @a.end, text: @a.txt }), open: false, pend: "", txt: "" })
+                    (if (!= @a.pend "") (object/merge @a { err: "captions: block has no time line", eline: @ln }) @a))
+                  (if (str/includes @s "-->")
+                    (if @a.open
+                      (object/merge @a { err: "captions: no blank line before the time line", eline: @ln })
+                      (if (not (validate/pattern @s (if @srt "^\\d{2,}:\\d{2}:\\d{2},\\d{3} --> \\d{2,}:\\d{2}:\\d{2},\\d{3}$" "^\\d{2,}:\\d{2}:\\d{2}\\.\\d{3} --> \\d{2,}:\\d{2}:\\d{2}\\.\\d{3}( .*)?$")))
+                        (object/merge @a { err: "captions: bad time line", eline: @ln })
+                        (let ((parts (str/split @s " --> ")))
+                          (let ((ms (array/map [(array/nth @parts 0), (array/nth (str/split (array/nth @parts 1) " ") 0)] (fn p
+                            (let ((hm (str/split @p ":")))
+                              (let ((sm (str/split (str/replace (array/nth @hm 2) "," ".") ".")))
+                                (+ (+ (* (str/to-int (array/nth @hm 0)) 3600000) (* (str/to-int (array/nth @hm 1)) 60000)) (+ (* (str/to-int (array/nth @sm 0)) 1000) (str/to-int (array/nth @sm 1))))))))))
+                            (if (< (array/nth @ms 1) (array/nth @ms 0))
+                              (object/merge @a { err: "captions: end before start", eline: @ln })
+                              (object/merge @a { open: true, start: (array/nth @ms 0), end: (array/nth @ms 1), txt: "" }))))))
+                    (if @a.open
+                      (object/merge @a { txt: (if (= @a.txt "") @s (str/concat @a.txt " " @s)) })
+                      (if (= @a.pend "")
+                        (if (and (not @srt) (str/startsWith @s "WEBVTT")) @a (object/merge @a { pend: @s }))
+                        (object/merge @a { err: "captions: bad time line", eline: @ln }))))))))))))
+              (if (= @r.err "")
+                (emit CAPTIONS_CUES { cues: @r.cues })
+                (emit CAPTIONS_FAILED { line: @r.eline, message: @r.err })))))
+      CAPTIONS_BUILD -> idle
+        (let ((mc @config.maxChars) (ml @config.maxLines) (mn @config.minMs) (mx @config.maxMs))
+          (let ((flat (array/flatten (array/map ?cues (fn c
+            (let ((words (array/filter (str/split (str/replaceAll @c.text "\n" " ") " ") (fn w (!= @w "")))) (w0 : CaptionWrap { lines: [], cur: "" }))
+              (let ((wrapped (array/reduce @words @w0 (fn a w
+                (if (= @a.cur "")
+                  (object/merge @a { cur: @w })
+                  (if (<= (+ (+ (str/len @a.cur) 1) (str/len @w)) @mc)
+                    (object/merge @a { cur: (str/concat @a.cur " " @w) })
+                    (object/merge @a { lines: (array/append @a.lines @a.cur), cur: @w })))))))
+                (let ((ls (if (= @wrapped.cur "") @wrapped.lines (array/append @wrapped.lines @wrapped.cur))))
+                  (let ((nc (math/max 1 (math/ceil (default (/ (array/len @ls) @ml) 1)))))
+                    (let ((texts (array/map (array/range 0 @nc) (fn i (str/join (array/slice @ls (* @i @ml) (* (+ @i 1) @ml)) "\n")))))
+                      (let ((total (array/reduce @texts 0 (fn t x (+ @t (math/max 1 (str/len @x)))))) (d (- @c.end @c.start)))
+                        (let ((bs (array/map (array/range 0 @nc) (fn i
+                          (+ @c.start (math/round (default (/ (* @d (array/reduce (array/take @texts (+ @i 1)) 0 (fn t x (+ @t (math/max 1 (str/len @x)))))) @total) 0)))))))
+                          (array/map (array/range 0 @nc) (fn i
+                            { id: @c.id, start: (if (= @i 0) @c.start (array/nth @bs (- @i 1))), end: (array/nth @bs @i), text: (array/nth @texts @i) })))))))))))))
+            (let ((n (array/len @flat)))
+              (let ((fin (array/map (array/range 0 @n) (fn k
+                (let ((c (array/nth @flat @k)))
+                  (let ((ne (+ @c.start (math/max @mn (math/min @mx (- @c.end @c.start))))))
+                    { id: @c.id, start: @c.start, end: (if (< (+ @k 1) @n) (let ((nx (array/nth @flat (+ @k 1)))) (math/min @ne @nx.start)) @ne), text: @c.text }))))))
+                (let ((tls (array/map @fin (fn f
+                  { tl: (str/join (array/map [@f.start, @f.end] (fn ms
+                      (let ((h (math/floor (default (/ @ms 3600000) 0))))
+                        (let ((m (math/floor (default (/ (math/mod @ms 3600000) 60000) 0))))
+                          (let ((sc (math/floor (default (/ (math/mod @ms 60000) 1000) 0))))
+                            (str/concat (str/padStart (str/concat "" @h) 2 "0") ":" (str/padStart (str/concat "" @m) 2 "0") ":" (str/padStart (str/concat "" @sc) 2 "0") "." (str/padStart (str/concat "" (math/mod @ms 1000)) 3 "0")))))) " --> "), text: @f.text }))))
+                  (emit CAPTIONS_BUILT {
+                    srt: (str/concat (str/join (array/map (array/range 0 @n) (fn k (let ((l (array/nth @tls @k))) (str/concat (str/concat "" (+ @k 1)) "\n" (str/replaceAll @l.tl "." ",") "\n" @l.text)))) "\n\n") "\n"),
+                    vtt: (str/concat "WEBVTT\n\n" (str/join (array/map @tls (fn l (str/concat @l.tl "\n" @l.text))) "\n\n") "\n")
+                  })))))))
+    }
+
+    emits {
+      CAPTIONS_CUES -> external {
+        cues : [CaptionCue]!
+      }
+        @description "The cues read from the text, times in milliseconds."
+        @tier "primary"
+      CAPTIONS_FAILED -> external {
+        line : number!
+        message : string!
+      }
+        @description "The text was not a caption file: the line of the first bad block and why."
+        @tier "primary"
+      CAPTIONS_BUILT -> external {
+        srt : string!
+        vtt : string!
+      }
+        @description "The cues as an SRT file and as a WebVTT file, re-flowed, split and clamped."
+        @tier "primary"
+    }
+
+    listens {
+      CAPTIONS_PARSE -> input {
+        format : "srt" | "vtt"!
+        text : string!
+      }
+        @description "Read this SRT or WebVTT text into cues."
+        @synonyms "parse subtitles, read srt, read vtt"
+      CAPTIONS_BUILD -> input {
+        cues : [CaptionCue]!
+      }
+        @description "Write these cues as SRT and WebVTT."
+        @synonyms "write subtitles, build srt, build vtt"
+    }
+
+    config {
+      maxChars : number = 42
+        @label "Characters per line"
+        @description "The longest a caption line gets; lines break at spaces, a single longer word keeps its own line."
+        @tier "primary"
+      maxLines : number = 2
+        @label "Lines per cue"
+        @description "The most lines one cue shows; a cue that needs more is split into consecutive cues that share its time by their characters."
+        @tier "primary"
+      minMs : number = 1000
+        @label "Shortest cue (ms)"
+        @description "A shorter cue is held this long, up to the start of the next cue."
+        @tier "primary"
+      maxMs : number = 7000
+        @label "Longest cue (ms)"
+        @description "A longer cue is cut to this many milliseconds."
+        @tier "primary"
+    }
+  }
+
+  page boot as CaptionTrackPage -> CaptionTrack
+}

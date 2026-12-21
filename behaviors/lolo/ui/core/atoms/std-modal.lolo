@@ -150,6 +150,7 @@ orbital ModalRecordOrbital {
       ModalRecordLoadFailed -> closed
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       ;; stash only — a SEED never opens anything; OPEN reads it on demand
+      CLOSE -> closed
       SEED -> closed
         (set @entity.seedRow ?row)
       ;; Mode-aware guard: in create mode the modal opens unconditionally
@@ -448,7 +449,7 @@ orbital ModalRecordOrbital {
           gap: md
           type: @config.detailPattern
         })
-      MODAL_SCENE -> idle when (not ?open)
+      MODAL_SCENE -> idle
         (render-ui @config.detailSlot null)
       FORM_SUBMIT -> idle
         (emit SAVE_PRESSED { data: ?data })
@@ -588,7 +589,7 @@ orbital ModalRecordOrbital {
                 flags: (array/reduce @config.formFields {} (fn m f (if (= @f.kind "toggle") (object/set @m @f.name (= (default (object/get @r @f.name) "") "true")) @m))),
                 errors: {} })))
         (emit MODAL_RASM_PAINT { n: @entity.paints })
-      MODAL_SCENE -> ready when (not ?open)
+      MODAL_SCENE -> ready
         (set @entity.open false)
         (set @entity.error "")
         (set @entity.errorDenied false)
@@ -669,7 +670,7 @@ orbital ModalRecordOrbital {
       MODAL_RASM_PAINT -> ready when (not @entity.open)
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
         (when (or (> (array/len @config.formFields) 0) (!= @config.pickerControl "")) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map @config.formFields (fn f (array/concat [{ id: @f.control, rect: { x: 0, y: 0, w: 0, h: 0 } }] (if (= (default @f.errorId "") "") [] [{ id: (default @f.errorId ""), rect: { x: 0, y: 0, w: 0, h: 0 } }]))))) (if (= @config.pickerControl "") [] [{ id: @config.pickerControl, rect: { x: 0, y: 0, w: 0, h: 0 } }])) }))
-      MODAL_RASM_PAINT -> ready when @entity.open
+      MODAL_RASM_PAINT -> ready
         (let (
             (pid @config.id)
             (rtl (= @entity.dir "rtl"))

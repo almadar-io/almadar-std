@@ -1,0 +1,149 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageFeedData",
+  "note": "arm coverage: replies of another conversation are dropped, failed replies read still paints",
+  "cases": [
+    {
+      "id": "replies-of-the-open-conversation-are-kept",
+      "entity": {
+        "id": "x",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedRepliesLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "channel": "c1",
+                "threadRootId": "m1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "feedRepliesKnown": true,
+              "feedRepliesSettled": true
+            },
+            "emits": [
+              {
+                "event": "FeedPaint",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-replies-of-another-conversation-are-dropped",
+      "entity": {
+        "id": "x",
+        "activeChannel": "c1",
+        "feedRepliesKnown": false,
+        "feedRepliesSettled": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedRepliesLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "channel": "c2",
+                "threadRootId": "m1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "feedRepliesKnown": false,
+              "feedRepliesSettled": false
+            },
+            "neverEmits": [
+              "FeedPaint"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-failed-replies-read-settles-and-paints-the-roots",
+      "entity": {
+        "id": "x",
+        "activeChannel": "c1",
+        "feedRepliesKnown": true,
+        "feedRepliesSettled": false
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedRepliesLoadFailed",
+          "payload": {
+            "error": "offline"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "feedRepliesKnown": false,
+              "feedRepliesSettled": true
+            },
+            "emits": [
+              {
+                "event": "FeedPaint",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

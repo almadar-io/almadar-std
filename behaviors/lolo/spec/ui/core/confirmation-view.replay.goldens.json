@@ -4,7 +4,16 @@
  "cases": [
   {
    "id": "confirm is handed to the model as CONFIRM_PRESSED with the pending id",
-   "entity": { "id": "v", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "entity": {
+    "id": "v",
+    "scene": {
+     "open": true,
+     "title": "T",
+     "message": "M",
+     "name": "N",
+     "pendingId": "c-1"
+    }
+   },
    "steps": [
     {
      "from": "idle",
@@ -12,14 +21,23 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "exactEmits": [{ "event": "CONFIRM_PRESSED", "payload": { "id": "c-1" } }]
+      "exactEmits": [
+       {
+        "event": "CONFIRM_PRESSED",
+        "payload": {
+         "id": "c-1"
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "control: cancel is handed over as CANCEL_PRESSED only",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
     {
      "from": "idle",
@@ -27,14 +45,21 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "exactEmits": [{ "event": "CANCEL_PRESSED", "payload": {} }]
+      "exactEmits": [
+       {
+        "event": "CANCEL_PRESSED",
+        "payload": {}
+       }
+      ]
      }
     }
    ]
   },
   {
    "id": "close is handed over as CLOSE_PRESSED",
-   "entity": { "id": "v" },
+   "entity": {
+    "id": "v"
+   },
    "steps": [
     {
      "from": "idle",
@@ -42,7 +67,111 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }]
+      "exactEmits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-is-consumed",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_PRESSED",
+       "CANCEL_PRESSED",
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-open-scene-draws-the-modal-with-the-row-name",
+   "entity": {
+    "id": "v"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CONFIRM_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "title": "T",
+       "message": "M",
+       "name": "N",
+       "pendingId": "c-1"
+      }
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "rendered": [
+       {
+        "slot": "modal",
+        "props": {
+         "children.3.content": "N",
+         "children.4.content": "c-1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene draws no modal",
+   "entity": {
+    "id": "v",
+    "scene": {
+     "open": true,
+     "title": "T",
+     "message": "M",
+     "name": "N",
+     "pendingId": "c-1"
+    }
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CONFIRM_SCENE",
+     "payload": {
+      "scene": {
+       "open": false,
+       "title": "",
+       "message": "",
+       "name": "",
+       "pendingId": ""
+      }
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": [
+       "CONFIRM_PRESSED"
+      ]
      }
     }
    ]

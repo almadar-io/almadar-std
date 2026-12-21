@@ -1,0 +1,473 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageComposer",
+  "note": "arm coverage: INIT, tag tools, null draft, tag pool, suggestion pick, append, empty send",
+  "cases": [
+    {
+      "id": "init-clears-the-draft-and-asks-for-suggestions",
+      "entity": {
+        "id": "x",
+        "draft": "old"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": ""
+            },
+            "emits": [
+              {
+                "event": "SUGGEST",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "a-tag-tool-starts-a-scoped-mention",
+      "entity": {
+        "id": "x",
+        "draft": "hi"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TOOL_PRESSED",
+          "payload": {
+            "tool": "TAG_PERSON",
+            "tagKind": "person"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "tagScope": "person",
+              "draft": "hi @"
+            },
+            "neverEmits": [
+              "TOOL_USED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-tag-tool-after-a-space-adds-no-second-space",
+      "entity": {
+        "id": "x",
+        "draft": "hi "
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TOOL_PRESSED",
+          "payload": {
+            "tool": "TAG_PERSON",
+            "tagKind": "person"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "hi @"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-plain-tool-reaches-the-consumer-and-keeps-the-draft",
+      "entity": {
+        "id": "x",
+        "draft": "hi"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TOOL_PRESSED",
+          "payload": {
+            "tool": "ATTACH",
+            "tagKind": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "hi"
+            },
+            "emits": [
+              {
+                "event": "TOOL_USED",
+                "payload": {
+                  "tool": "ATTACH"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-a-null-draft-value-keeps-the-draft",
+      "entity": {
+        "id": "x",
+        "draft": "keep"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_CHANGED",
+          "payload": {
+            "value": null
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "keep"
+            },
+            "neverEmits": [
+              "SUGGEST"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "loaded-tags-replace-their-kind-in-the-pool",
+      "entity": {
+        "id": "x",
+        "tagPool": [
+          {
+            "value": "person:old",
+            "label": "Old",
+            "kind": "person",
+            "id": "old"
+          },
+          {
+            "value": "task:t1",
+            "label": "T1",
+            "kind": "task",
+            "id": "t1"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAGS_LOADED",
+          "payload": {
+            "kind": "person",
+            "rows": [
+              {
+                "value": "person:a",
+                "label": "Ann",
+                "kind": "person",
+                "id": "a"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "tagPool": [
+                {
+                  "value": "task:t1",
+                  "label": "T1",
+                  "kind": "task",
+                  "id": "t1"
+                },
+                {
+                  "value": "person:a",
+                  "label": "Ann",
+                  "kind": "person",
+                  "id": "a"
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "SUGGEST",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "picking-a-suggestion-writes-the-mention-and-records-the-tag",
+      "entity": {
+        "id": "x",
+        "draft": "hi @a",
+        "tags": [],
+        "tagPool": [
+          {
+            "value": "person:a",
+            "label": "Ann",
+            "kind": "person",
+            "id": "a"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_SUGGESTION_PICKED",
+          "payload": {
+            "value": "person:a",
+            "label": "Ann"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "hi @Ann ",
+              "tagScope": ""
+            },
+            "emits": [
+              {
+                "event": "TAG_PICKED",
+                "payload": {
+                  "kind": "person",
+                  "id": "a",
+                  "label": "Ann",
+                  "phone": ""
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-picking-an-unknown-suggestion-changes-nothing",
+      "entity": {
+        "id": "x",
+        "draft": "hi @a",
+        "tags": [],
+        "tagPool": [
+          {
+            "value": "person:a",
+            "label": "Ann",
+            "kind": "person",
+            "id": "a"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_SUGGESTION_PICKED",
+          "payload": {
+            "value": "person:zzz",
+            "label": "Ann"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "hi @a"
+            },
+            "neverEmits": [
+              "TAG_PICKED",
+              "PAINT"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "append-adds-text-to-the-draft",
+      "entity": {
+        "id": "x",
+        "draft": "hi"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "APPEND",
+          "payload": {
+            "text": " there"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "hi there"
+            },
+            "emits": [
+              {
+                "event": "PAINT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "control-sending-a-blank-draft-sends-nothing",
+      "entity": {
+        "id": "x",
+        "draft": "  ",
+        "activeChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEND",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "draft": "  "
+            },
+            "neverEmits": [
+              "SEND_MESSAGE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}

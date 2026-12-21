@@ -56,13 +56,13 @@ orbital HeroNavOrbital {
           (if (= @hero null) null
             (let ((nx (+ (object/get (object/get @hero position) x) ?dx))
                   (ny (+ (object/get (object/get @hero position) y) ?dy)))
-              (if (and (grid/in-bounds { x: @nx, y: @ny } (if @entity.navLoaded @entity.navW @config.gridWidth) (if @entity.navLoaded @entity.navH @config.gridHeight))
+              (if (and (or (not @config.budgeted) (<= (default ?cost 1) @entity.movesLeft)) (grid/in-bounds { x: @nx, y: @ny } (if @entity.navLoaded @entity.navW @config.gridWidth) (if @entity.navLoaded @entity.navH @config.gridHeight))
                        (not (array/some @entity.navBlocks (fn b (and (>= @nx @b.x) (< @nx (+ @b.x @b.w)) (>= @ny @b.y) (< @ny (+ @b.y @b.h))))))
                        (not (array/some @entity.tiles (fn t (and (= @t.x @nx) (= @t.y @ny) (= @t.passable false)))))
                        (not (array/some @entity.units (fn o (and (!= @o.id @hero.id) (= (object/get (object/get @o position) x) @nx) (= (object/get (object/get @o position) y) @ny))))))
                 (do
                   (set @entity.units (array/map @entity.units (fn u (if (= @u.id @hero.id) (object/merge @u { position: { x: @nx, y: @ny } }) @u))))
-                  (if @config.budgeted (set @entity.movesLeft (- @entity.movesLeft 1)) null)
+                  (if @config.budgeted (set @entity.movesLeft (- @entity.movesLeft (default ?cost 1))) null)
                   (emit HERO_STEPPED { unitId: @hero.id, x: @nx, z: @ny, movesLeft: @entity.movesLeft }))
                 null))))
 
@@ -92,8 +92,8 @@ orbital HeroNavOrbital {
 
     listens {
       MOVE { unitId : string?, x : number!, y : number! }
-      HERO_STEP { dx : number!, dy : number! }
-        @description "Step the player hero one cell; walls, impassable tiles, the board edge and another unit refuse it."
+      HERO_STEP { dx : number!, dy : number!, cost : number? }
+        @description "Step the player hero one cell, spending cost moves (one when absent); walls, impassable tiles, the board edge and another unit refuse it."
       LEVEL_LOAD { units : [Unit]!, blocks : [NavBlock]!, width : number!, height : number!, moves : number! }
         @description "Replace the roster, walls, board size and move budget with a level."
       WANDER { tick : number }

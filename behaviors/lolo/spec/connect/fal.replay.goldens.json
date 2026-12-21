@@ -561,6 +561,173 @@
      }
     }
    ]
+  },
+  {
+   "id": "music-run-keeps-its-fields",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/minimax-music/v2",
+      "input": {
+       "prompt": "voices and a frame drum",
+       "lyrics_prompt": "ah oh ah",
+       "music_length_ms": 75000,
+       "force_instrumental": false,
+       "audio_setting": {
+        "sample_rate": 44100,
+        "bitrate": 128,
+        "format": "mp3"
+       }
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/minimax-music/v2\",\"body\":\"{\\\"prompt\\\":\\\"voices and a frame drum\\\",\\\"lyrics_prompt\\\":\\\"ah oh ah\\\",\\\"music_length_ms\\\":75000,\\\"force_instrumental\\\":false,\\\"audio_setting\\\":{\\\"sample_rate\\\":44100,\\\"bitrate\\\":128,\\\"format\\\":\\\"mp3\\\"}}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "music-run-control-omits-unset-music-fields",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/minimax-music/v2",
+      "input": {
+       "prompt": "voices"
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/minimax-music/v2\",\"body\":\"{\\\"prompt\\\":\\\"voices\\\"}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-200-answers-done-with-its-audio-file",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_HTTP_OK",
+     "payload": {
+      "status": 200,
+      "headers": {},
+      "body": "{\"audio\":{\"url\":\"https://f/a.mp3\",\"content_type\":\"audio/mpeg\",\"file_name\":\"a.mp3\",\"file_size\":9}}",
+      "key": "{\"tag\":\"t\",\"model\":\"fal-ai/minimax-music/v2\",\"body\":\"{\\\"prompt\\\":\\\"voices\\\"}\",\"attempt\":0}"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DONE",
+        "payload": {
+         "tag": "t",
+         "model": "fal-ai/minimax-music/v2",
+         "files": [
+          {
+           "key": "audio",
+           "url": "https://f/a.mp3",
+           "contentType": "audio/mpeg",
+           "fileName": "a.mp3",
+           "size": 9
+          }
+         ],
+         "raw": "{\"audio\":{\"url\":\"https://f/a.mp3\",\"content_type\":\"audio/mpeg\",\"file_name\":\"a.mp3\",\"file_size\":9}}"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FAL_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "composition-plan-run-keeps-its-sections",
+   "defaults": [
+    "FalHttp",
+    "FalHttpFrame",
+    "FalTimeout",
+    "FalDelay"
+   ],
+   "steps": [
+    {
+     "event": "FAL_RUN",
+     "payload": {
+      "tag": "t",
+      "model": "fal-ai/elevenlabs/music",
+      "input": {
+       "composition_plan": {
+        "positive_global_styles": [
+         "male voices",
+         "frame drum"
+        ],
+        "negative_global_styles": [
+         "bass"
+        ],
+        "sections": [
+         {
+          "section_name": "Dread",
+          "positive_local_styles": [
+           "low solo male voice"
+          ],
+          "negative_local_styles": [
+           "female voice"
+          ],
+          "duration_ms": 18000,
+          "lines": []
+         }
+        ]
+       },
+       "respect_sections_durations": true
+      }
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FAL_DISPATCH",
+        "payload": {
+         "job": "{\"tag\":\"t\",\"model\":\"fal-ai/elevenlabs/music\",\"body\":\"{\\\"composition_plan\\\":{\\\"positive_global_styles\\\":[\\\"male voices\\\",\\\"frame drum\\\"],\\\"negative_global_styles\\\":[\\\"bass\\\"],\\\"sections\\\":[{\\\"section_name\\\":\\\"Dread\\\",\\\"positive_local_styles\\\":[\\\"low solo male voice\\\"],\\\"negative_local_styles\\\":[\\\"female voice\\\"],\\\"duration_ms\\\":18000,\\\"lines\\\":[]}]},\\\"respect_sections_durations\\\":true}\",\"attempt\":0}"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

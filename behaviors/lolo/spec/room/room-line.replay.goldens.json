@@ -1,0 +1,1512 @@
+{
+ "atom": "room/atoms/std-room.lolo",
+ "trait": "RoomLine",
+ "note": "A room is opened, entered by invite, resumed and read; every step is refused while another is in flight; a move runs the game rules once and advances the turn.",
+ "cases": [
+  {
+   "id": "the host opens a room and is handed a member token and an invite",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "t1",
+      "id": "h1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "invite"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "inv",
+      "id": "i1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_JOINED",
+        "payload": {
+         "room": "r1",
+         "seat": 1,
+         "token": "t1",
+         "invite": "inv"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a room answering a step refuses every other step as busy",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_OPEN",
+     "from": "working",
+     "payload": {
+      "room": "r1",
+      "name": "Bo",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_ENTER",
+     "from": "working",
+     "payload": {
+      "room": "r1",
+      "invite": "inv",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_RESUME",
+     "from": "working",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_AUTH_ASK",
+     "from": "working",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_RULES_DONE",
+     "from": "working",
+     "payload": {
+      "room": "r1",
+      "ok": true,
+      "next": 2,
+      "over": false
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_READ",
+     "from": "working",
+     "payload": {
+      "room": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "busy",
+         "message": "the room is answering another step"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-idle-room-takes-a-step-the-busy-room-refused",
+   "steps": [
+    {
+     "event": "ROOM_READ",
+     "payload": {
+      "room": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a full room refuses another visitor",
+   "steps": [
+    {
+     "event": "ROOM_ENTER",
+     "payload": {
+      "room": "r1",
+      "invite": "inv",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "inv"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "i1",
+      "row": {
+       "id": "i1",
+       "room": "r1",
+       "kind": "invite"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 1,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "full",
+         "message": "every seat is taken"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a_room_with_a_free_seat_seats_the_next_visitor",
+   "steps": [
+    {
+     "event": "ROOM_ENTER",
+     "payload": {
+      "room": "r1",
+      "invite": "inv",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "inv"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "i1",
+      "row": {
+       "id": "i1",
+       "room": "r1",
+       "kind": "invite"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "t2",
+      "id": "h2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "working",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_JOINED",
+        "payload": {
+         "room": "r1",
+         "seat": 2,
+         "token": "t2",
+         "invite": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a member ticket is no invite",
+   "steps": [
+    {
+     "event": "ROOM_ENTER",
+     "payload": {
+      "room": "r1",
+      "invite": "t1",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "wrong-ticket",
+         "message": "the token does not belong to this step"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a refused ticket is refused with its own code",
+   "steps": [
+    {
+     "event": "ROOM_RESUME",
+     "payload": {
+      "room": "r1",
+      "token": "x"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "x"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_REFUSED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "code": "unknown",
+      "message": "no such token"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "unknown",
+         "message": "no such token"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a returning member is seated again on the seat the token names and is online",
+   "steps": [
+    {
+     "event": "ROOM_RESUME",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1"
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "Room"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1"
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "working",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_JOINED",
+        "payload": {
+         "room": "r1",
+         "seat": 1,
+         "token": "",
+         "invite": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-invite-ticket-does-not-resume-a-seat",
+   "steps": [
+    {
+     "event": "ROOM_RESUME",
+     "payload": {
+      "room": "r1",
+      "token": "inv"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "inv"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "i1",
+      "row": {
+       "id": "i1",
+       "room": "r1",
+       "kind": "invite"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "wrong-ticket",
+         "message": "the token does not belong to this step"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the seat holding the turn is authorised",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_AUTHED",
+        "payload": {
+         "room": "r1",
+         "seat": 1,
+         "rev": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a seat out of turn is denied",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        },
+        {
+         "seat": 2,
+         "name": "Bo",
+         "member": "h2"
+        }
+       ],
+       "turn": 2,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-your-turn",
+         "message": "the turn belongs to another seat"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a room not playing takes no moves",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "open"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-playing",
+         "message": "the room is not taking moves"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an accepted move advances the turn and the revision",
+   "steps": [
+    {
+     "event": "ROOM_RULES_DONE",
+     "payload": {
+      "room": "r1",
+      "ok": true,
+      "next": 2,
+      "over": false
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "working",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a move the rules refused is denied",
+   "steps": [
+    {
+     "event": "ROOM_RULES_DONE",
+     "payload": {
+      "room": "r1",
+      "ok": false,
+      "next": 1,
+      "over": false,
+      "reason": "occupied"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "rejected",
+         "message": "occupied"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-move-the-rules-refused-without-a-reason-is-denied-with-the-default",
+   "steps": [
+    {
+     "event": "ROOM_RULES_DONE",
+     "payload": {
+      "room": "r1",
+      "ok": false,
+      "next": 1,
+      "over": false
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "rejected",
+         "message": "the rules refused the move"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the room is read as it stands",
+   "steps": [
+    {
+     "event": "ROOM_READ",
+     "payload": {
+      "room": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_STATE",
+        "payload": {
+         "room": "r1",
+         "seats": [
+          {
+           "seat": 1,
+           "name": "Ann",
+           "member": "h1"
+          }
+         ],
+         "turn": 1,
+         "rev": 2,
+         "status": "playing",
+         "seatCount": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed read or write is denied as a store failure",
+   "steps": [
+    {
+     "event": "ROOM_READ",
+     "payload": {
+      "room": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FAILED",
+     "from": "working",
+     "payload": {
+      "error": "down"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "",
+         "code": "store",
+         "message": "down"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a late answer of another purpose is ignored",
+   "steps": [
+    {
+     "event": "ROOM_READ",
+     "payload": {
+      "room": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "t",
+      "id": "h"
+     },
+     "expect": {
+      "fired": false
+     }
+    },
+    {
+     "event": "ROOM_SAVED",
+     "from": "working",
+     "payload": {
+      "id": "r1"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a fetch answered for a host still opening is ignored",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a room reopened from a busy state starts idle",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "INIT",
+     "from": "working",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a signed-in host is seated with their member id online",
+   "steps": [
+    {
+     "event": "ROOM_OPEN",
+     "payload": {
+      "room": "r1",
+      "name": "Ann",
+      "seats": 2
+     },
+     "identity": {
+      "id": "u1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_MINT",
+        "payload": {
+         "key": "r1",
+         "fields": [
+          {
+           "name": "room",
+           "value": "r1"
+          },
+          {
+           "name": "kind",
+           "value": "member"
+          }
+         ],
+         "ttlMs": 86400000
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "t1",
+      "id": "h1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "create",
+        "arg1": "Room"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-visitor-with-no-signed-in-member-enters-and-is-seated",
+   "steps": [
+    {
+     "event": "ROOM_ENTER",
+     "payload": {
+      "room": "r1",
+      "invite": "inv",
+      "name": "Bo"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "inv"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "i1",
+      "row": {
+       "id": "i1",
+       "room": "r1",
+       "kind": "invite"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "TOKEN_MINTED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "token": "t2",
+      "id": "h2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 2,
+       "status": "playing"
+      }
+     },
+     "identity": {
+      "id": "u2"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "effects": [
+       {
+        "type": "persist",
+        "arg0": "update",
+        "arg1": "Room"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

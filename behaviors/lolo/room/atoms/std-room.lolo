@@ -1,0 +1,417 @@
+app std-room [
+  version: "1.0.0",
+  description: "std-room — a room of seated members who take turns, joined by link, with the rules run once on the server. ROOM_OPEN { room, name, seats } makes the room and seats its host (ROOM_JOINED { room, seat, token, invite }: the member token stays with its holder, the invite is the link's token); ROOM_ENTER { room, invite, name } seats the next free seat for a holder of the invite; ROOM_RESUME { room, token } seats a returning member again with the same seat. Both tokens are std-opaque-token rows (the token's SHA-256 is a seat's member). A game composes its own rules trait: it hears its move event with the member token, emits ROOM_AUTH_ASK { room, token }, and this atom answers ROOM_AUTHED { room, seat, rev } when the token's seat holds the turn and the room is not over, else ROOM_DENIED; the game then runs its rules once, stores its own authoritative state, and answers ROOM_RULES_DONE { room, ok, next, over }, which advances the turn and the revision. Every write answers ROOM_SAVED, a persisted event the kernel relays to every other open window (EXEC-QUEUE-10), so each window asks ROOM_READ { room } and is answered ROOM_STATE with no polling. One row of RoomLine per room, so two rooms never mix and a room's steps run one at a time (EXEC-STEP-1a).",
+  locales: [en]
+]
+uses Opaque from "std/behaviors/std-opaque-token"
+
+type RoomSeat = { seat : number!, name : string, member : string!, userId : string, online : boolean }
+type RoomField = { name : string!, value : string! }
+
+orbital RoomOrbital {
+  entity RoomLineRun [runtime] {
+    id : string! @description "The room code: one row per room."
+    name : string @description "The name of the member being seated." = ""
+    purpose : string @description "What the room's step in flight is for." = ""
+    seatCount : number @description "The seat count of the room being opened." = 2
+    token : string @description "The member token being handed out, held only until it is answered." = ""
+    seatNo : number @description "The seat being claimed." = 0
+    userId : string @description "The id of the signed-in member whose step is in flight; blank for a visitor with none." = ""
+    next : number @description "The seat that holds the turn after the move being saved." = 1
+    over : boolean @description "Whether the move being saved ended the room." = false
+  }
+
+  entity RoomTicket [persistent: room_tickets] {
+    @read server "A ticket is found only by the hash of its token, on the server."
+    @create server "A ticket is minted by the room's own server step."
+    @update none "Nothing rewrites a ticket: it is read by its resolver and expires."
+    @delete none "No viewer removes tickets: they expire."
+    id : string! @description "SHA-256 (hex) of the token."
+    room : string @description "The room the ticket belongs to." = ""
+    kind : "member" | "invite" @description "A member ticket seats its holder; an invite ticket lets a holder be seated." = member
+    expiresAt : instant @description "When the ticket stops working; absent = never."
+  }
+
+  entity Room [persistent: rooms] {
+    @read server "A room is read through ROOM_READ, answered by the room's server step."
+    @create server "A room is made by ROOM_OPEN's server step."
+    @update none "No viewer changes these rows: only the program's own steps do (EXEC-FIELD-6)."
+    @delete none "No viewer removes rooms."
+    id : string! @description "The room code."
+    seatCount : number @description "How many seats the room has." = 2
+    seats : [RoomSeat] @description "The seats claimed so far, in claim order." = []
+    turn : number @description "The seat that holds the turn." = 1
+    rev : number @description "Advances once for every accepted move and every claimed seat." = 0
+    status : "open" | "playing" | "over" @description "open while a seat is free." = open
+  }
+
+  entity RoomView [runtime] {
+    id : string!
+    room : string = ""
+    seat : number = 0
+    token : string = ""
+    invite : string = ""
+    turn : number = 1
+    rev : number = 0
+    status : string = "open"
+    seats : [RoomSeat] = []
+    error : string = ""
+  }
+
+  trait RoomMint = Opaque.traits.OpaqueTokenMint {
+    config {
+      tokenEntity: RoomTicket
+      expiresAtField: expiresAt
+    }
+    listens {
+      MINT_TOKEN {
+        key : string
+        fields : [RoomField]!
+        ttlMs : number
+      }
+      RoomLine.ROOM_MINT -> MINT_TOKEN per @payload.key
+      TOKEN_DRAWN {
+        value : string!
+      }
+      TOKEN_DRAW_FAILED {
+        error : string!
+      }
+      TOKEN_SAVED {
+        id : string!
+      }
+      TOKEN_NOT_SAVED {
+        error : string!
+        code : string
+      }
+    }
+  }
+
+  trait RoomFind = Opaque.traits.OpaqueTokenResolve {
+    config {
+      tokenEntity: RoomTicket
+      expiresAtField: expiresAt
+      singleUse: false
+    }
+    listens {
+      RESOLVE_TOKEN {
+        key : string
+        token : string!
+      }
+      RoomLine.ROOM_FIND -> RESOLVE_TOKEN per @payload.key
+      TOKEN_ROW_FOUND {
+        data : RoomTicket!
+      }
+      TOKEN_ROW_ABSENT {
+        error : string
+        code : string
+      }
+    }
+  }
+
+  trait RoomLine -> RoomLineRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ROOM_OPEN -> working
+        (set @entity.purpose "host")
+        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (set @entity.name ?name)
+        (set @entity.seatCount ?seats)
+        (emit ROOM_MINT { key: ?room, fields: [{ name: "room", value: ?room }, { name: "kind", value: "member" }], ttlMs: @config.ttlMs })
+      ROOM_ENTER -> working
+        (set @entity.purpose "enter")
+        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (set @entity.name ?name)
+        (emit ROOM_FIND { key: ?room, token: ?invite })
+      ROOM_RESUME -> working
+        (set @entity.purpose "resume")
+        (set @entity.userId (if (validate/required @user.id) @user.id ""))
+        (emit ROOM_FIND { key: ?room, token: ?token })
+      ROOM_AUTH_ASK -> working
+        (set @entity.purpose "auth")
+        (emit ROOM_FIND { key: ?room, token: ?token })
+      ROOM_RULES_DONE -> working when ?ok
+        (set @entity.purpose "rules")
+        (set @entity.next ?next)
+        (set @entity.over ?over)
+        (fetch Room { id: ?room, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+      ROOM_RULES_DONE -> idle
+        (emit ROOM_DENIED { room: ?room, code: "rejected", message: (default ?reason "the rules refused the move") })
+      ROOM_READ -> working
+        (set @entity.purpose "read")
+        (fetch Room { id: ?room, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+    }
+
+    state working {
+      INIT -> idle
+      ROOM_OPEN -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      ROOM_ENTER -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      ROOM_RESUME -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      ROOM_AUTH_ASK -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      ROOM_RULES_DONE -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      ROOM_READ -> working
+        (emit ROOM_DENIED { room: ?room, code: "busy", message: "the room is answering another step" })
+      TOKEN_MINTED -> working when (= @entity.purpose "host")
+        (set @entity.token ?token)
+        (persist create Room { id: ?key, seatCount: @entity.seatCount, seats: [{ seat: 1, name: @entity.name, member: ?id, userId: @entity.userId, online: true }], turn: 1, rev: 1, status: (if (> @entity.seatCount 1) "open" "playing") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
+      ROOM_SAVED -> working when (= @entity.purpose "host")
+        (set @entity.purpose "host-invite")
+        (emit ROOM_MINT { key: (default ?id ""), fields: [{ name: "room", value: (default ?id "") }, { name: "kind", value: "invite" }], ttlMs: @config.ttlMs })
+      TOKEN_MINTED -> idle when (= @entity.purpose "host-invite")
+        (emit ROOM_JOINED { room: ?key, seat: 1, token: @entity.token, invite: ?token })
+        (set @entity.token "")
+      TICKET_FOUND -> working when (and (= @entity.purpose "enter") (= ?row.kind "invite"))
+        (fetch Room { id: ?key, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+      TICKET_FOUND -> working when (and (= @entity.purpose "resume") (= ?row.kind "member"))
+        (set @entity.token ?id)
+        (fetch Room { id: ?key, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+      TICKET_FOUND -> working when (and (= @entity.purpose "auth") (= ?row.kind "member"))
+        (set @entity.token ?id)
+        (fetch Room { id: ?key, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+      TICKET_FOUND -> idle
+        (emit ROOM_DENIED { room: ?key, code: "wrong-ticket", message: "the token does not belong to this step" })
+      TICKET_REFUSED -> idle
+        (emit ROOM_DENIED { room: ?key, code: ?code, message: ?message })
+      ROOM_FETCHED -> idle when (= @entity.purpose "read")
+        (emit ROOM_STATE { room: ?data.id, seats: ?data.seats, turn: ?data.turn, rev: ?data.rev, status: ?data.status, seatCount: ?data.seatCount })
+      ROOM_FETCHED -> idle when (and (= @entity.purpose "enter") (>= (array/len ?data.seats) ?data.seatCount))
+        (emit ROOM_DENIED { room: ?data.id, code: "full", message: "every seat is taken" })
+      ROOM_FETCHED -> working when (= @entity.purpose "enter")
+        (set @entity.seatNo (+ (array/len ?data.seats) 1))
+        (set @entity.purpose "enter-mint")
+        (emit ROOM_MINT { key: ?data.id, fields: [{ name: "room", value: ?data.id }, { name: "kind", value: "member" }], ttlMs: @config.ttlMs })
+      TOKEN_MINTED -> working when (= @entity.purpose "enter-mint")
+        (set @entity.token ?token)
+        (set @entity.purpose "enter-save")
+        (fetch Room { id: ?key, emit: { success: ROOM_FETCHED, failure: ROOM_FAILED } })
+      ROOM_FETCHED -> working when (= @entity.purpose "enter-save")
+        (persist update Room { id: ?data.id, seats: (array/append ?data.seats { seat: @entity.seatNo, name: @entity.name, member: (default (hash/sha 256 @entity.token "hex") ""), userId: @entity.userId, online: true }), rev: (+ ?data.rev 1), status: (if (>= @entity.seatNo ?data.seatCount) "playing" "open") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
+      ROOM_SAVED -> idle when (= @entity.purpose "enter-save")
+        (emit ROOM_JOINED { room: (default ?id ""), seat: @entity.seatNo, token: @entity.token, invite: "" })
+        (set @entity.token "")
+      ROOM_FETCHED -> working when (= @entity.purpose "resume")
+        (set @entity.seatNo (array/reduce ?data.seats 0 (fn (acc s) (if (= @s.member @entity.token) @s.seat @acc))))
+        (set @entity.purpose "resume-save")
+        (persist update Room { id: ?data.id, seats: (array/map ?data.seats (fn s (if (= @s.member @entity.token) (object/merge @s { userId: (if (validate/required @entity.userId) @entity.userId (default @s.userId "")), online: true }) @s))), rev: (+ ?data.rev 1) } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
+      ROOM_SAVED -> idle when (= @entity.purpose "resume-save")
+        (emit ROOM_JOINED { room: (default ?id ""), seat: @entity.seatNo, token: "", invite: "" })
+      ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") (!= ?data.status "playing"))
+        (emit ROOM_DENIED { room: ?data.id, code: "not-playing", message: "the room is not taking moves" })
+      ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") (= (array/len (array/filter ?data.seats (fn s (and (= @s.member @entity.token) (= @s.seat ?data.turn))))) 1))
+        (emit ROOM_AUTHED { room: ?data.id, seat: ?data.turn, rev: ?data.rev })
+      ROOM_FETCHED -> idle when (= @entity.purpose "auth")
+        (emit ROOM_DENIED { room: ?data.id, code: "not-your-turn", message: "the turn belongs to another seat" })
+      ROOM_FETCHED -> working when (= @entity.purpose "rules")
+        (set @entity.purpose "rules-save")
+        (persist update Room { id: ?data.id, turn: @entity.next, rev: (+ ?data.rev 1), status: (if @entity.over "over" "playing") } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
+      ROOM_SAVED -> idle when (= @entity.purpose "rules-save")
+      ROOM_FAILED -> idle
+        (emit ROOM_DENIED { room: "", code: "store", message: (default ?error "the room could not be read or written") })
+    }
+
+    emits {
+      ROOM_MINT -> external { key : string! fields : [RoomField]! ttlMs : number }
+        @description "Internal: asks RoomMint for a ticket, for the row of the room."
+        @tier "internal"
+      ROOM_FIND -> external { key : string! token : string! }
+        @description "Internal: asks RoomFind for the ticket a token names, for the row of the room."
+        @tier "internal"
+      ROOM_JOINED -> external { room : string! seat : number! token : string! invite : string }
+        @description "A member holds a seat: the member token (blank when it was already held) and, for the host, the invite token."
+        @tier "primary"
+      ROOM_AUTHED -> external { room : string! seat : number! rev : number! }
+        @description "The token's seat holds the turn: the game's rules may run once for this move."
+        @tier "primary"
+      ROOM_DENIED -> external { room : string! code : string! message : string! }
+        @description "A step was refused: busy, full, not-playing, not-your-turn, rejected, store, or the ticket's refusal."
+        @tier "primary"
+      ROOM_STATE -> external { room : string! seats : [RoomSeat]! turn : number! rev : number! status : string! seatCount : number! }
+        @description "The room as it stands, answering ROOM_READ."
+        @tier "primary"
+      ROOM_SAVED -> internal { id : string }
+        @description "A write of the room finished; the kernel relays this persisted event to every other window."
+        @tier "internal"
+      ROOM_FETCHED { data : Room! }
+        @tier "internal"
+      ROOM_FAILED { error : string code : string }
+        @tier "internal"
+    }
+
+    listens {
+      ROOM_OPEN { room : string! name : string! seats : number! }
+        @description "Make a room with this code and seat its host."
+      ROOM_ENTER { room : string! invite : string! name : string! }
+        @description "Seat the next free seat for a holder of the room's invite."
+      ROOM_RESUME { room : string! token : string! }
+        @description "Seat a returning member again, on the seat the token names."
+      ROOM_AUTH_ASK { room : string! token : string! }
+        @description "The game asks whether this token's seat holds the turn; wire the game's ask here with per @payload.room."
+      ROOM_RULES_DONE { room : string! ok : boolean! next : number! reason : string over : boolean! }
+        @description "The game ran its rules once: next is the seat that holds the turn, over ends the room; wire with per @payload.room."
+      ROOM_READ { room : string! }
+        @description "Read the room."
+      RoomClient.ROOM_OPEN -> ROOM_OPEN per @payload.room
+      RoomClient.ROOM_ENTER -> ROOM_ENTER per @payload.room
+      RoomClient.ROOM_RESUME -> ROOM_RESUME per @payload.room
+      RoomClient.ROOM_READ -> ROOM_READ per @payload.room
+      TOKEN_MINTED { key : string! token : string! id : string! expiresAt : instant }
+      RoomMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
+      TICKET_FOUND { key : string! id : string! row : RoomTicket! }
+      RoomFind.TOKEN_RESOLVED -> TICKET_FOUND per @payload.key
+      TICKET_REFUSED { key : string! code : string! message : string! }
+      RoomFind.TOKEN_REFUSED -> TICKET_REFUSED per @payload.key
+      ROOM_SAVED { id : string }
+      ROOM_FETCHED { data : Room! }
+      ROOM_FAILED { error : string code : string }
+    }
+
+    config {
+      ttlMs : number = 86400000
+        @label "Ticket lifetime"
+        @description "How long a member or invite token works, in milliseconds; 0 never expires."
+        @tier "policy"
+    }
+  }
+
+  entity RoomPresenceRun [runtime] {
+    id : string!
+    userId : string @description "The id of the member whose session ended; the seats it holds go offline." = ""
+  }
+
+  trait RoomPresence -> RoomPresenceRun [server] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SESSION_ENDED -> working when (validate/required ?userId)
+        (set @entity.userId ?userId)
+        (fetch Room { filter: (!= (object/get @entity status) "over"), limit: @config.maxRooms, emit: { success: PRESENCE_ROOMS, failure: PRESENCE_FAILED } })
+      SESSION_ENDED -> idle
+    }
+
+    state working {
+      INIT -> idle
+      PRESENCE_ROOMS -> working when (array/some ?data (fn r (array/some @r.seats (fn s (and (= @s.userId @entity.userId) (= @s.online true))))))
+        (let ((room (array/find ?data (fn r (array/some @r.seats (fn s (and (= @s.userId @entity.userId) (= @s.online true))))))))
+          (do
+            (persist update Room { id: @room.id, seats: (array/map @room.seats (fn s (if (= @s.userId @entity.userId) (object/merge @s { online: false }) @s))), rev: (+ @room.rev 1) } { emit: { success: ROOM_SAVED, failure: PRESENCE_FAILED } })
+            (emit ROOM_PRESENCE { room: @room.id, seat: (array/reduce @room.seats 0 (fn (acc s) (if (and (= @s.userId @entity.userId) (= @s.online true)) @s.seat @acc))), online: false })))
+      PRESENCE_ROOMS -> idle
+      ROOM_SAVED -> working
+        (fetch Room { filter: (!= (object/get @entity status) "over"), limit: @config.maxRooms, emit: { success: PRESENCE_ROOMS, failure: PRESENCE_FAILED } })
+      PRESENCE_FAILED -> idle
+        (emit ROOM_PRESENCE_FAILED { error: (default ?error "the rooms could not be read or written") })
+    }
+
+    emits {
+      ROOM_PRESENCE -> external { room : string! seat : number! online : boolean! }
+        @description "A seat's member went offline: their session ended."
+        @tier "primary"
+      ROOM_PRESENCE_FAILED -> external { error : string! }
+        @description "The sweep of a freed session's seats could not read or write the rooms."
+        @tier "primary"
+      ROOM_SAVED -> internal { id : string }
+        @description "A write of the room finished; the kernel relays this persisted event to every other window."
+        @tier "internal"
+      PRESENCE_ROOMS { data : [Room]! }
+        @tier "internal"
+      PRESENCE_FAILED { error : string code : string }
+        @tier "internal"
+    }
+
+    listens {
+      SESSION_ENDED { userId : string }
+      $SESSION_FREED -> SESSION_ENDED
+      ROOM_SAVED { id : string }
+      PRESENCE_ROOMS { data : [Room]! }
+      PRESENCE_FAILED { error : string code : string }
+    }
+
+    config {
+      maxRooms : number = 1000
+        @label "Rooms swept"
+        @description "The most open rooms read when a session ends to find the seats its member holds."
+        @tier "policy"
+    }
+  }
+
+  trait RoomClient -> RoomView [client] {
+    initial: out
+
+    state out {
+      INIT -> out
+      ROOM_HOST -> out
+        (set @entity.room ?room)
+        (emit ROOM_OPEN { room: ?room, name: ?name, seats: ?seats })
+      ROOM_ACCEPT -> out
+        (set @entity.room ?room)
+        (emit ROOM_ENTER { room: ?room, invite: ?invite, name: ?name })
+      ROOM_RETURN -> out
+        (set @entity.room ?room)
+        (set @entity.token ?token)
+        (emit ROOM_RESUME { room: ?room, token: ?token })
+      ROOM_JOINED -> in when (= ?room @entity.room)
+        (set @entity.seat ?seat)
+        (set @entity.token (if (!= ?token "") ?token @entity.token))
+        (set @entity.invite (if (!= (default ?invite "") "") (default ?invite "") @entity.invite))
+        (emit ROOM_READ { room: ?room })
+      ROOM_DENIED -> out
+        (set @entity.error ?message)
+    }
+
+    state in {
+      INIT -> out
+      ROOM_SAVED -> in when (= ?id @entity.room)
+        (emit ROOM_READ { room: @entity.room })
+      ROOM_STATE -> in when (and (= ?room @entity.room) (> ?rev @entity.rev))
+        (set @entity.seats ?seats)
+        (set @entity.turn ?turn)
+        (set @entity.rev ?rev)
+        (set @entity.status ?status)
+      ROOM_STATE -> in
+      ROOM_DENIED -> in
+        (set @entity.error ?message)
+    }
+
+    emits {
+      ROOM_OPEN -> external { room : string! name : string! seats : number! }
+        @description "Ask the server to make the room."
+        @tier "internal"
+      ROOM_ENTER -> external { room : string! invite : string! name : string! }
+        @description "Ask the server to seat this holder of the invite."
+        @tier "internal"
+      ROOM_RESUME -> external { room : string! token : string! }
+        @description "Ask the server to seat this returning member."
+        @tier "internal"
+      ROOM_READ -> external { room : string! }
+        @description "Ask the server for the room as it stands."
+        @tier "internal"
+    }
+
+    listens {
+      ROOM_HOST { room : string! name : string! seats : number! }
+        @description "The host opens a room."
+      ROOM_ACCEPT { room : string! invite : string! name : string! }
+        @description "A visitor opens an invite link."
+      ROOM_RETURN { room : string! token : string! }
+        @description "A member comes back with the token they kept."
+      ROOM_JOINED { room : string! seat : number! token : string! invite : string }
+      RoomLine.ROOM_JOINED -> ROOM_JOINED
+      ROOM_DENIED { room : string! code : string! message : string! }
+      RoomLine.ROOM_DENIED -> ROOM_DENIED
+      ROOM_STATE { room : string! seats : [RoomSeat]! turn : number! rev : number! status : string! seatCount : number! }
+      RoomLine.ROOM_STATE -> ROOM_STATE
+      ROOM_SAVED { id : string }
+      RoomLine.ROOM_SAVED -> ROOM_SAVED
+      RoomPresence.ROOM_SAVED -> ROOM_SAVED
+    }
+  }
+
+  page boot as RoomPage -> RoomMint, RoomFind, RoomLine, RoomPresence, RoomClient
+}

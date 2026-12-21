@@ -1,0 +1,70 @@
+app std-dice [
+  version: "1.0.0",
+  description: "Headless dice authority: the SOLE writer of lastRoll + rollLog. Applies ROLL intents with structured {count,sides,bonus} specs, normal/advantage/disadvantage on a single die (roll twice, keep higher/lower), flags natural min/max on a single die, compares against an optional dc, honors the deterministic rollQueue test hook (queue head per die, math/random fallback when it empties) and emits DICE_ROLLED. Renders nothing."
+]
+orbital DiceOrbital {
+  type DiceRoll = { purpose : string!, rolls : [number]!, kept : [number]!, total : number!, natMin : boolean!, natMax : boolean!, success : boolean! }
+  type DiceScan = { queue : [number]!, rolls : [number]! }
+  entity DiceData [runtime, shared] {
+    id : string!
+    lastRoll : DiceRoll = { purpose: "", rolls: [], kept: [], total: 0, natMin: false, natMax: false, success: false }
+    rollLog : [DiceRoll] = []
+  }
+
+  trait Dice -> @rebindable DiceData [client] {
+    initial: active
+
+    state active {
+      ROLL -> active when @config.running
+        (set @entity.lastRoll
+          (let ((n (if (and (!= @payload.mode "normal") (== @payload.count 1)) 2 @payload.count)))
+          (let ((scan0 : DiceScan { queue: @config.rollQueue, rolls: [] }))
+          (let ((r (array/reduce (array/range 0 @n) @scan0
+            (fn acc i
+              (let ((queued (> (array/len (object/get @acc queue)) 0)))
+              { queue: (if @queued (array/drop (object/get @acc queue) 1) (object/get @acc queue)),
+                rolls: (array/concat (object/get @acc rolls) (if @queued (array/take (object/get @acc queue) 1) [(+ 1 (math/floor (* (math/random) @payload.sides)))])) })))))
+          (let ((rolls (object/get @r rolls)))
+          (let ((kept (if (== @payload.mode "advantage") (array/reduce @rolls (array/take @rolls 1) (fn (hi x) (if (> @x (default (array/first @hi) 0)) [@x] @hi))) (if (== @payload.mode "disadvantage") (array/reduce @rolls (array/take @rolls 1) (fn (lo x) (if (< @x (default (array/first @lo) 0)) [@x] @lo))) @rolls))))
+          (let ((total (+ (array/sum @kept) @payload.bonus)))
+          { purpose: @payload.purpose, rolls: @rolls, kept: @kept, total: @total,
+            natMin: (and (== @payload.count 1) (== (default (array/first @kept) 0) 1)),
+            natMax: (and (== @payload.count 1) (== (default (array/first @kept) 0) @payload.sides)),
+            success: (and (!= @payload.dc null) (>= @total (default @payload.dc 0))) })))))))
+        (set @entity.rollLog (array/append @entity.rollLog @entity.lastRoll))
+        (emit DICE_ROLLED { purpose: @payload.purpose, rolls: (object/get @entity.lastRoll rolls), kept: (object/get @entity.lastRoll kept), total: (object/get @entity.lastRoll total), natMin: (object/get @entity.lastRoll natMin), natMax: (object/get @entity.lastRoll natMax), success: (object/get @entity.lastRoll success) })
+    }
+
+    emits {
+      DICE_ROLLED -> external {
+        purpose : string
+        rolls : [number]
+        kept : [number]
+        total : number
+        natMin : boolean
+        natMax : boolean
+        success : boolean
+      }
+        @description "A roll resolved: raw rolls, kept dice (after advantage/disadvantage), bonus-inclusive total, natural min/max flags on a single die, and success when the roll carried a dc and total reached it"
+        @tier "domain"
+    }
+
+    listens {
+      ROLL { sides : number!, count : number!, bonus : number!, mode : string!, purpose : string!, dc : number }
+        @description "Roll count dice of the given sides plus bonus; mode is normal, advantage or disadvantage (single die only); an optional dc makes the result carry success"
+    }
+
+    config {
+      running : boolean = true
+        @label "Running"
+        @description "When true, ROLL intents are rolled; toggle to freeze the dice"
+        @tier "internal"
+      rollQueue : [number] = []
+        @label "Roll Queue"
+        @description "Deterministic test hook: when non-empty, each die pops the queue head instead of math/random; when the queue empties mid-roll the remaining dice fall back to math/random"
+        @tier "domain"
+    }
+  }
+
+  page boot as DiceOrbitalStart -> Dice
+}

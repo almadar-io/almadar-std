@@ -1,0 +1,237 @@
+{
+ "atom": "flow/atoms/std-timeline.lolo",
+ "trait": "Timeline",
+ "cases": [
+  {
+   "id": "a valid load stores the edit and counts it",
+   "config": {},
+   "entity": { "id": "t" },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_LOAD",
+     "payload": {
+      "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+      "cues": [
+       { "id": "c1", "anchor": "a1", "offsetMs": 500, "address": "Stage.Deck.SHOW" },
+       { "id": "c2", "atMs": 5000, "offsetMs": 0, "address": "Stage.Deck.HIDE" }
+      ],
+      "durationMs": 10000
+     },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_LOADED", "payload": { "anchors": 1, "cues": 2 } }], "neverEmits": ["TIMELINE_FAILED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a cue with both anchor and atMs is refused",
+   "config": {},
+   "entity": { "id": "t" },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_LOAD",
+     "payload": {
+      "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+      "cues": [
+       { "id": "c1", "anchor": "a1", "offsetMs": 0, "address": "Stage.Deck.SHOW" },
+       { "id": "both", "anchor": "a1", "atMs": 5000, "offsetMs": 0, "address": "Stage.Deck.HIDE" }
+      ],
+      "durationMs": 10000
+     },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_FAILED", "payload": { "cue": "both", "message": "A cue names exactly one of anchor and atMs, and an anchor that exists." } }], "neverEmits": ["TIMELINE_LOADED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a cue with neither anchor nor atMs is refused",
+   "config": {},
+   "entity": { "id": "t" },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_LOAD",
+     "payload": {
+      "anchors": [],
+      "cues": [{ "id": "none", "offsetMs": 0, "address": "Stage.Deck.SHOW" }],
+      "durationMs": 10000
+     },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_FAILED", "payload": { "cue": "none", "message": "A cue names exactly one of anchor and atMs, and an anchor that exists." } }], "neverEmits": ["TIMELINE_LOADED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a cue naming an unknown anchor is refused",
+   "config": {},
+   "entity": { "id": "t" },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_LOAD",
+     "payload": {
+      "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+      "cues": [{ "id": "ghost", "anchor": "zz", "offsetMs": 0, "address": "Stage.Deck.SHOW" }],
+      "durationMs": 10000
+     },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_FAILED", "payload": { "cue": "ghost", "message": "A cue names exactly one of anchor and atMs, and an anchor that exists." } }], "neverEmits": ["TIMELINE_LOADED"] }
+    }
+   ]
+  },
+  {
+   "id": "valid cuts store the keep list, total it and drop the cues in removed regions",
+   "config": {},
+   "entity": {
+    "id": "t", "durationMs": 10000,
+    "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+    "cues": [
+     { "id": "z", "atMs": 5000, "offsetMs": 0, "address": "Stage.Deck.HIDE", "payload": { "n": 1 } },
+     { "id": "c1", "anchor": "a1", "offsetMs": 500, "address": "Stage.Deck.SHOW", "payload": { "n": 2 } },
+     { "id": "c4", "atMs": 1500, "offsetMs": 0, "address": "Stage.Deck.NEXT", "payload": { "n": 3 } },
+     { "id": "c3", "atMs": 8000, "offsetMs": 0, "address": "Stage.Deck.END", "payload": { "n": 4 } }
+    ],
+    "keep": [{ "in": 0, "out": 10000 }]
+   },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_APPLY_CUTS",
+     "payload": { "keep": [{ "in": 0, "out": 2000 }, { "in": 4500, "out": 7000 }] },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_CUT", "payload": { "cutMs": 4500, "dropped": ["c3"] } }], "neverEmits": ["TIMELINE_FAILED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: overlapping cuts are refused",
+   "config": {},
+   "entity": { "id": "t", "durationMs": 10000, "keep": [{ "in": 0, "out": 10000 }] },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_APPLY_CUTS",
+     "payload": { "keep": [{ "in": 0, "out": 3000 }, { "in": 2000, "out": 5000 }] },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_FAILED", "payload": { "cue": "", "message": "Keep spans must be sorted, non-overlapping and inside the duration." } }], "neverEmits": ["TIMELINE_CUT"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a cut past the duration is refused",
+   "config": {},
+   "entity": { "id": "t", "durationMs": 10000, "keep": [{ "in": 0, "out": 10000 }] },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_APPLY_CUTS",
+     "payload": { "keep": [{ "in": 0, "out": 12000 }] },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_FAILED", "payload": { "cue": "", "message": "Keep spans must be sorted, non-overlapping and inside the duration." } }], "neverEmits": ["TIMELINE_CUT"] }
+    }
+   ]
+  },
+  {
+   "id": "times in kept spans map to cut time",
+   "config": {},
+   "entity": { "id": "t", "durationMs": 10000, "keep": [{ "in": 0, "out": 2000 }, { "in": 4500, "out": 7000 }] },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_MAP",
+     "payload": { "times": [500, 1800, 5000, 7000] },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_MAPPED", "payload": { "times": [500, 1800, 2500, 4500] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: times in removed regions map to the start of the next kept span",
+   "config": {},
+   "entity": { "id": "t", "durationMs": 10000, "keep": [{ "in": 0, "out": 2000 }, { "in": 4500, "out": 7000 }] },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_MAP",
+     "payload": { "times": [3000, 8000, 10000] },
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_MAPPED", "payload": { "times": [2000, 4500, 4500] } }] }
+    }
+   ]
+  },
+  {
+   "id": "the journal resolves cues, drops removed ones and orders by time then cue order",
+   "config": {},
+   "entity": {
+    "id": "t", "durationMs": 10000,
+    "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+    "cues": [
+     { "id": "z", "atMs": 5000, "offsetMs": 0, "address": "Stage.Deck.HIDE", "payload": { "n": 1 } },
+     { "id": "c1", "anchor": "a1", "offsetMs": 500, "address": "Stage.Deck.SHOW", "payload": { "n": 2 } },
+     { "id": "c4", "atMs": 1500, "offsetMs": 0, "address": "Stage.Deck.NEXT", "payload": { "n": 3 } },
+     { "id": "c3", "atMs": 8000, "offsetMs": 0, "address": "Stage.Deck.END", "payload": { "n": 4 } }
+    ],
+    "keep": [{ "in": 0, "out": 2000 }, { "in": 4500, "out": 7000 }]
+   },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_JOURNAL",
+     "payload": {},
+     "expect": {
+      "fired": true, "state": "ready",
+      "emits": [{ "event": "TIMELINE_JOURNAL_READY", "payload": { "entries": [
+       { "atMs": 1500, "address": "Stage.Deck.SHOW", "payload": { "n": 2 } },
+       { "atMs": 1500, "address": "Stage.Deck.NEXT", "payload": { "n": 3 } },
+       { "atMs": 2500, "address": "Stage.Deck.HIDE", "payload": { "n": 1 } }
+      ] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with the whole recording kept no cue is dropped from the journal",
+   "config": {},
+   "entity": {
+    "id": "t", "durationMs": 10000,
+    "anchors": [],
+    "cues": [
+     { "id": "c3", "atMs": 8000, "offsetMs": 0, "address": "Stage.Deck.END", "payload": { "n": 4 } },
+     { "id": "c4", "atMs": 1500, "offsetMs": 0, "address": "Stage.Deck.NEXT", "payload": { "n": 3 } }
+    ],
+    "keep": [{ "in": 0, "out": 10000 }]
+   },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_JOURNAL",
+     "payload": {},
+     "expect": {
+      "fired": true, "state": "ready",
+      "emits": [{ "event": "TIMELINE_JOURNAL_READY", "payload": { "entries": [
+       { "atMs": 1500, "address": "Stage.Deck.NEXT", "payload": { "n": 3 } },
+       { "atMs": 8000, "address": "Stage.Deck.END", "payload": { "n": 4 } }
+      ] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "anchors are clipped to the kept parts and wholly removed ones are dropped",
+   "config": {},
+   "entity": {
+    "id": "t", "durationMs": 10000,
+    "anchors": [
+     { "id": "a1", "start": 1000, "end": 3000 },
+     { "id": "a2", "start": 4000, "end": 6000 },
+     { "id": "a3", "start": 2200, "end": 4200 }
+    ],
+    "keep": [{ "in": 0, "out": 2000 }, { "in": 4500, "out": 7000 }]
+   },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_ANCHORS_CUT",
+     "payload": {},
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_ANCHORS", "payload": { "anchors": [{ "id": "a1", "start": 1000, "end": 2000 }, { "id": "a2", "start": 2000, "end": 3500 }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: with the whole recording kept the anchors are unchanged",
+   "config": {},
+   "entity": {
+    "id": "t", "durationMs": 10000,
+    "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }],
+    "keep": [{ "in": 0, "out": 10000 }]
+   },
+   "steps": [
+    {
+     "from": "ready", "event": "TIMELINE_ANCHORS_CUT",
+     "payload": {},
+     "expect": { "fired": true, "state": "ready", "emits": [{ "event": "TIMELINE_ANCHORS", "payload": { "anchors": [{ "id": "a1", "start": 1000, "end": 3000 }] } }] }
+    }
+   ]
+  }
+ ]
+}

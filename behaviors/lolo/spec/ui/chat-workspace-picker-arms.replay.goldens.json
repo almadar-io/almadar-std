@@ -1,0 +1,157 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeoplePicker",
+  "note": "arm coverage: INIT in both states, refresh of another conversation",
+  "cases": [
+    {
+      "id": "closed-init-clears-the-panel",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui",
+                "arg0": "main"
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-init-changes-nothing",
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "open",
+            "neverEffects": [
+              "render-ui"
+            ],
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-refresh-of-the-picked-conversation-reloads",
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c1"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "PICK_REQUESTED",
+                "payload": {
+                  "channel": "c1"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    },
+    {
+      "id": "open-control-refresh-of-another-conversation-reloads-nothing",
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "c2"
+          },
+          "expect": {
+            "state": "open",
+            "neverEmits": [
+              "PICK_REQUESTED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ]
+    }
+  ]
+}
