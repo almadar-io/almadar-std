@@ -921,7 +921,7 @@
                 "event": "DISK_ANSWERED",
                 "payload": {
                   "status": 200,
-                  "body": "Disk: 2.0G used, 1.0G free of 3.0G (67%)\n\nFolders of at least 1G under /, 7 levels deep, largest first:\n\n   3.0G  /\n   2.0G    Users\n   2.0G      u\n   1.0G    private\n\n1 folder could not be read without admin rights.\n\nlook inside one:  orb disk --top <folder> [--min 100M]\ndelete one:       orb disk --delete <folder> [--yes]"
+                  "body": "Disk: 2.0G used, 1.0G free of 3.0G (67%)\n\nFolders of at least 1G under /, 7 levels deep, largest first:\n\n   3.0G  /\n   2.0G    Users\n   2.0G      u\n   1.0G    private\n\nWhere the space is, folders with nothing of at least 1G inside, largest first:\n\n   2.0G  /Users/u\n   1.0G  /private\n\n1 folder could not be read without admin rights.\n\nlook inside one:  orb disk --top <folder> [--min 100M]\ndelete one:       orb disk --delete <folder> [--yes]"
                 }
               }
             ]
@@ -1305,6 +1305,47 @@
                 "payload": {
                   "status": 400,
                   "body": "{\"kind\":\"error\",\"error\":\"refusing to remove /Users/u/a: only a folder at least two levels inside the home folder, or inside /tmp, may be removed\"}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a tree of the root alone names the root as where the space is",
+      "steps": [
+        {
+          "from": "measuring",
+          "event": "DISK_TOP_BUILT",
+          "payload": {},
+          "entity": {
+            "id": "d",
+            "topMode": true,
+            "topMin": "1G",
+            "topShown": "/",
+            "usedBytes": 2147483648,
+            "freeBytes": 1073741824,
+            "totalBytes": 3221225472,
+            "usePct": 67,
+            "unreadable": [],
+            "topRows": [
+              {
+                "path": "/",
+                "bytes": 3221225472,
+                "depth": 0,
+                "key": "a"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DISK_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "Disk: 2.0G used, 1.0G free of 3.0G (67%)\n\nFolders of at least 1G under /, 7 levels deep, largest first:\n\n   3.0G  /\n\nWhere the space is, folders with nothing of at least 1G inside, largest first:\n\n   3.0G  /\n\nlook inside one:  orb disk --top <folder> [--min 100M]\ndelete one:       orb disk --delete <folder> [--yes]"
                 }
               }
             ]
