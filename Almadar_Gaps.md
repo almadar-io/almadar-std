@@ -305,8 +305,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: periphery.
   Evidence: observed.
   Validate-preventable: no.
+- **G-STD-784** [mechanical] — std-rasm-machine's ring: a `minNamePx` shrink relayout passes through the measuring state, which leaves one unpainted frame (found 2026-12-21). Owner: packages/almadar-std std-rasm-machine. Reproduce: shrink the ring below `minNamePx` and watch the frame between the measure and the relayout paint. Prevention rung: (3) the verifiers (a render probe of the relayout).
+  Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
 
-Next code: `G-STD-784`
+Next code: `G-STD-785`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

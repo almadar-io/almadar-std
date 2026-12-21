@@ -27,6 +27,10 @@ orbital RasmOverlayOrbital {
     fresh : boolean @description "True from opening until the first paint, which plays the fade in." = false
     enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
     measuredH : number @description "The height the measured content stack reported through RASM_EXTENT, 0 before it did." = 0
+    reduced : boolean @description "The viewer's reduced-motion preference: when set a dragged sheet does not follow the finger." = false
+    dragging : boolean @description "True from a press on the grab strip until its release." = false
+    startY : number @description "The surface y of the press that began the drag." = 0
+    offsetY : number @description "How far the sheet follows the finger down, 0 at rest." = 0
     layouts : number @description "Counts layouts, so each layout in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
@@ -60,12 +64,16 @@ orbital RasmOverlayOrbital {
         (set @entity.viewW ?width)
         (set @entity.viewH ?height)
       RASM_OVERLAY_CLOSE -> closed
+      RASM_MOTION -> closed
+        (set @entity.reduced ?reduced)
       RASM_POINTER -> closed
       RASM_KEYPRESS -> closed
       RASM_EXTENT -> closed
       RASM_PLACE -> closed
       RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
         (set @entity.measuredH 0)
+        (set @entity.dragging false)
+        (set @entity.offsetY 0)
         (set @entity.fresh true)
         (set @entity.enteredMs (time/epoch-ms @now))
         (set @entity.layouts (+ @entity.layouts 1))
@@ -76,6 +84,8 @@ orbital RasmOverlayOrbital {
 
     state open {
       RASM_OVERLAY_OPEN -> open when (= ?id @config.id)
+        (set @entity.dragging false)
+        (set @entity.offsetY 0)
         (set @entity.fresh true)
         (set @entity.enteredMs (time/epoch-ms @now))
         (set @entity.layouts (+ @entity.layouts 1))
@@ -127,6 +137,30 @@ orbital RasmOverlayOrbital {
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
         (set @entity.hasPanel false)
       RASM_OVERLAY_CLOSE -> open
+      RASM_MOTION -> open
+        (set @entity.reduced ?reduced)
+      RASM_POINTER -> open when (and (and @config.swipeClose (= ?id (str/concat @config.id ":grab"))) (= ?kind "down"))
+        (set @entity.dragging true)
+        (set @entity.startY ?y)
+      RASM_POINTER -> open when (and (and @entity.dragging (= ?kind "move")) @entity.reduced)
+      RASM_POINTER -> open when (and @entity.dragging (= ?kind "move"))
+        (set @entity.offsetY (math/max 0 (- ?y @entity.startY)))
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit OVERLAY_LAYOUT { n: @entity.layouts })
+      RASM_POINTER -> closed when (and (and @entity.dragging (= ?kind "up")) (> (- ?y @entity.startY) @config.swipeDistance))
+        (set @entity.dragging false)
+        (set @entity.offsetY 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_PAINT { origin: "", n: @entity.paints, id: @config.id, z: @config.z, nodes: [] })
+        (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: @config.contents })
+        (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
+        (set @entity.hasPanel false)
+        (emit RASM_OVERLAY_DISMISSED { id: @config.id, reason: "swipe" })
+      RASM_POINTER -> open when (and @entity.dragging (= ?kind "up"))
+        (set @entity.dragging false)
+        (set @entity.offsetY 0)
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit OVERLAY_LAYOUT { n: @entity.layouts })
       RASM_POINTER -> closed when (and (and (= ?id (str/concat @config.id ":scrim")) (= ?kind "up")) @config.dismissOnScrim)
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_PAINT { origin: "", n: @entity.paints, id: @config.id, z: @config.z, nodes: [] })
@@ -147,7 +181,7 @@ orbital RasmOverlayOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PLACED { n: @entity.paints })
       OVERLAY_LAYOUT -> open when (!= @config.placement "anchor")
-        (set @entity.panel (let ((vw @entity.viewW) (vh @entity.viewH) (hh (if (and (!= @config.measureId "") (> @entity.measuredH 0)) (math/min @config.height (+ @entity.measuredH (* 2 @config.padding))) @config.height)) (m @config.margin) (pl @config.placement) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((sheetV (or (= @pl "top") (= @pl "bottom"))) (sheetH (or (= @pl "start") (= @pl "end")))) (let ((pw (if @sheetV @vw (if @sheetH (math/min @config.width @vw) (math/min @config.width (math/max 0 (- @vw (* 2 @m))))))) (ph (if @sheetH @vh (if @sheetV (math/min @hh @vh) (math/min @hh (math/max 0 (- @vh (* 2 @m))))))) (left (if (= @pl "start") (not @rtl) @rtl))) { x: (if @sheetH (if @left 0 (- @vw @pw)) (/ (- @vw @pw) 2)), y: (if @sheetV (if (= @pl "top") 0 (- @vh @ph)) (/ (- @vh @ph) 2)), w: @pw, h: @ph }))))
+        (set @entity.panel (let ((vw @entity.viewW) (vh @entity.viewH) (hh (if (> @config.share 0) (math/min (if (> @config.maxHeight 0) @config.maxHeight @vh) (math/max @config.minHeight (* @vh @config.share))) (if (and (!= @config.measureId "") (> @entity.measuredH 0)) (math/min @config.height (+ @entity.measuredH (* 2 @config.padding))) @config.height))) (m @config.margin) (pl @config.placement) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((sheetV (or (= @pl "top") (= @pl "bottom"))) (sheetH (or (= @pl "start") (= @pl "end")))) (let ((pw (if @sheetV @vw (if @sheetH (math/min @config.width @vw) (math/min @config.width (math/max 0 (- @vw (* 2 @m))))))) (ph (if @sheetH @vh (if @sheetV (math/min @hh @vh) (math/min @hh (math/max 0 (- @vh (* 2 @m))))))) (left (if (= @pl "start") (not @rtl) @rtl))) { x: (if @sheetH (if @left 0 (- @vw @pw)) (/ (- @vw @pw) 2)), y: (+ @entity.offsetY (if @sheetV (if (= @pl "top") 0 (- @vh @ph)) (/ (- @vh @ph) 2))), w: @pw, h: @ph }))))
         (set @entity.hasPanel true)
         (set @entity.paints (+ @entity.paints 1))
         (emit OVERLAY_PLACED { n: @entity.paints })
@@ -157,7 +191,7 @@ orbital RasmOverlayOrbital {
         (emit RASM_PLACE { n: ?n, placed: [{ id: @config.content, origin: "", rect: (let ((r @entity.panel) (pad @config.padding)) { x: (+ @r.x @pad), y: (+ @r.y @pad), w: (math/max 0 (- @r.w (* 2 @pad))), h: (math/max 0 (- @r.h (* 2 @pad))) }) }] })
         (emit OVERLAY_PAINT { n: @entity.paints })
       OVERLAY_PAINT -> open when (and @entity.hasPanel @entity.hasLooks)
-        (let ((sl (default (object/get @entity.looks "overlay/scrim/idle" null) {})) (pn (default (object/get @entity.looks (str/concat "overlay/" @config.intent "/idle") null) {})) (r @entity.panel)) (let ((fade (if @entity.fresh { durationMs: @config.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null)) (framed (= @pn.decor "naqsh-stars"))) (do (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: (array/concat (array/concat (array/concat [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":scrim"), position: { x: 0, y: 0 }, anchor: "top-left", width: @entity.viewW, height: @entity.viewH, fill: @sl.fill, backdrop: @sl.backdrop, material: @sl.material, spring: @sl.spring, animation: @fade, hit: true }, { type: draw-shape, shape: "rect", id: (str/concat @config.id ":panel"), position: { x: @r.x, y: @r.y }, anchor: "top-left", width: @r.w, height: @r.h, fill: @pn.fill, backdrop: @pn.backdrop, stroke: @pn.stroke, strokeWidth: @pn.strokeWidth, corners: @pn.corners, shadow: @pn.shadow, material: @pn.material, spring: @pn.spring, animation: @fade, hit: true, semantic: { role: "dialog", labelledBy: (as @config.labelledBy string), order: @config.order, focused: false } }] (if (= @pn.decor "glass-rim") [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":rim"), position: { x: (+ @r.x 1), y: (+ @r.y 1) }, anchor: "top-left", width: (- @r.w 2), height: (- @r.h 2), stroke: "rgba(255,255,255,0.18)", strokeWidth: 1, corners: (let ((c (default @pn.corners { radius: [0, 0, 0, 0], kind: "round" }))) { radius: (array/map @c.radius (fn v (math/max 0 (- @v 1)))), kind: @c.kind }), spring: @pn.spring, animation: @fade, hit: false }] [])) (if @framed (array/map [0, 1, 2, 3] (fn i { type: draw-shape, shape: "polygon", id: (str/concat @config.id ":star:" @i), position: { x: (- (+ @r.x (if (or (= @i 1) (= @i 2)) @r.w 0)) 6), y: (- (+ @r.y (if (>= @i 2) @r.h 0)) 6) }, anchor: "top-left", width: 12, height: 12, sides: 8, starRatio: 0.55, fill: @pn.stroke, spring: @pn.spring, animation: @fade, hit: false })) [])) []) })
+        (let ((sl (default (object/get @entity.looks "overlay/scrim/idle" null) {})) (pn (default (object/get @entity.looks (str/concat "overlay/" @config.intent "/idle") null) {})) (r @entity.panel)) (let ((fade (if @entity.fresh { durationMs: @config.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null)) (framed (= @pn.decor "naqsh-stars"))) (do (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: (array/concat (array/concat (array/concat (array/concat [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":scrim"), position: { x: 0, y: 0 }, anchor: "top-left", width: @entity.viewW, height: @entity.viewH, fill: @sl.fill, backdrop: @sl.backdrop, material: @sl.material, spring: @sl.spring, animation: @fade, hit: true }, { type: draw-shape, shape: "rect", id: (str/concat @config.id ":panel"), position: { x: @r.x, y: @r.y }, anchor: "top-left", width: @r.w, height: @r.h, fill: @pn.fill, backdrop: @pn.backdrop, stroke: @pn.stroke, strokeWidth: @pn.strokeWidth, corners: @pn.corners, shadow: @pn.shadow, material: @pn.material, spring: @pn.spring, animation: @fade, hit: true, semantic: { role: "dialog", labelledBy: (as @config.labelledBy string), order: @config.order, focused: false } }] (if (= @pn.decor "glass-rim") [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":rim"), position: { x: (+ @r.x 1), y: (+ @r.y 1) }, anchor: "top-left", width: (- @r.w 2), height: (- @r.h 2), stroke: "rgba(255,255,255,0.18)", strokeWidth: 1, corners: (let ((c (default @pn.corners { radius: [0, 0, 0, 0], kind: "round" }))) { radius: (array/map @c.radius (fn v (math/max 0 (- @v 1)))), kind: @c.kind }), spring: @pn.spring, animation: @fade, hit: false }] [])) (if @config.swipeClose [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":grab"), position: { x: @r.x, y: @r.y }, anchor: "top-left", width: @r.w, height: (math/min @config.grabHeight @r.h), animation: @fade, hit: true }] [])) (if @framed (array/map [0, 1, 2, 3] (fn i { type: draw-shape, shape: "polygon", id: (str/concat @config.id ":star:" @i), position: { x: (- (+ @r.x (if (or (= @i 1) (= @i 2)) @r.w 0)) 6), y: (- (+ @r.y (if (>= @i 2) @r.h 0)) 6) }, anchor: "top-left", width: 12, height: 12, sides: 8, starRatio: 0.55, fill: @pn.stroke, spring: @pn.spring, animation: @fade, hit: false })) [])) []) })
         (set @entity.fresh false))))
     }
 
@@ -221,9 +255,9 @@ orbital RasmOverlayOrbital {
         @tier "domain"
       RASM_OVERLAY_DISMISSED -> external {
         id : string!
-        reason : "scrim" | "escape"!
+        reason : "scrim" | "escape" | "swipe"!
       }
-        @description "The overlay closed itself: a press released on the scrim, or Escape."
+        @description "The overlay closed itself: a press released on the scrim, Escape, or a swipe down on the sheet."
         @tier "domain"
     }
 
@@ -239,9 +273,11 @@ orbital RasmOverlayOrbital {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Anchor's answer for the panel id, in anchor placement."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "A press released on the scrim dismisses."
+        @description "A press released on the scrim dismisses; with swipeClose a drag that starts on the grab strip follows the finger and a long enough drop dismisses."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
         @description "Escape dismisses."
+      RASM_MOTION { reduced : boolean! }
+        @description "The viewer's reduced-motion preference: reduced, a dragged sheet does not follow the finger."
       RASM_OVERLAY_OPEN { id : string! }
         @description "Open the overlay with this id."
       RASM_OVERLAY_CLOSE { id : string! }
@@ -280,6 +316,30 @@ orbital RasmOverlayOrbital {
       height : number = 240
         @label "Height"
         @description "Panel height in px (a top or bottom sheet's height), capped to the surface; with measureId it is the cap on the measured height and the height until the stack reports."
+        @tier "presentation"
+      share : number = 0
+        @label "Share"
+        @description "A top or bottom sheet's height as a fraction (0 to 1) of the surface height; above 0 it wins over height and the measured stack, clamped by minHeight and maxHeight; 0 keeps height."
+        @tier "presentation"
+      minHeight : number = 0
+        @label "Min height"
+        @description "With share, the least sheet height in px."
+        @tier "presentation"
+      maxHeight : number = 0
+        @label "Max height"
+        @description "With share, the greatest sheet height in px; 0 caps it at the surface."
+        @tier "presentation"
+      swipeClose : boolean = false
+        @label "Swipe close"
+        @description "A drag that starts in the panel's top grabHeight and moves down more than swipeDistance dismisses the overlay with reason swipe; the panel follows the finger and snaps back below the distance."
+        @tier "presentation"
+      grabHeight : number = 48
+        @label "Grab height"
+        @description "With swipeClose, the height in px of the panel's top strip where a drag starts."
+        @tier "presentation"
+      swipeDistance : number = 80
+        @label "Swipe distance"
+        @description "With swipeClose, the drag in px past which the release dismisses."
         @tier "presentation"
       measureId : string = ""
         @label "Measure id"

@@ -121,14 +121,17 @@ orbital GridTacticsOrbital {
                           (set @entity.units (array/map @entity.units (fn u (if (= @u.id @tgt.id) (let ((m (if @config.stacks (object/merge @u { health: @left, count: @tcnt }) (object/merge @u { health: @left })))) (if (> (default @u.shield 0) 0) (object/merge @m { shield: (math/max 0 (- (default @u.shield 0) @dmg)) }) @m)) (if (and @back (= @u.id @atk.id)) (let ((m (if @config.stacks (object/merge @u { health: @aleft, count: (math/ceil (default (/ @aleft (default @u.unitHp @u.health)) 0)) }) (object/merge @u { health: @aleft })))) (if (> (default @u.shield 0) 0) (object/merge @m { shield: (math/max 0 (- (default @u.shield 0) @rdmg)) }) @m)) @u)))))
                           (if @back (set @entity.struck (array/append @entity.struck @tgt.id)) null)
                           (emit BURST { particles: (array/concat [{ id: (str/concat "fx-atk-" @tgt.id), type: "hit", x: @tgt.position.x, z: @tgt.position.y, message: (str/concat "-" @dmg), ttl: 3 }] (if @back [{ id: (str/concat "fx-ret-" @atk.id), type: "hit", x: @atk.position.x, z: @atk.position.y, message: (str/concat "-" (- @atk.health @aleft)), ttl: 3 }] [])) })
-                          (emit ATTACK_RESOLVED { attackerId: (default ?attackerId ""), targetId: @tgt.id, damage: @dmg, ranged: @shot, retaliation: false })
-                          (if @back (emit ATTACK_RESOLVED { attackerId: @tgt.id, targetId: @atk.id, damage: @rdmg, ranged: false, retaliation: true }) null)
+                          (emit ATTACK_RESOLVED { attackerId: (default ?attackerId ""), targetId: @tgt.id, damage: @dmg, ranged: @shot, retaliation: false, targetX: @tgt.position.x, targetY: @tgt.position.y })
+                          (if @back (emit ATTACK_RESOLVED { attackerId: @tgt.id, targetId: @atk.id, damage: @rdmg, ranged: false, retaliation: true, targetX: @atk.position.x, targetY: @atk.position.y }) null)
+                          (if (= @left 0) (emit UNIT_FELL { unitId: @tgt.id, x: @tgt.position.x, y: @tgt.position.y }) null)
+                          (if (and @back (= @aleft 0)) (emit UNIT_FELL { unitId: @atk.id, x: @atk.position.x, y: @atk.position.y }) null)
                           (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
                           (emit UNITS_SYNC { units: @entity.units })
                           (if (and @config.initiative (!= @atk null)) (emit ADVANCE { }) null))))))))))
 
       ATTACK -> active when @config.running
-        (if (array/some @entity.units (fn u (and (== @u.id @payload.targetId) (> @u.health 0)))) (emit ATTACK_RESOLVED { attackerId: (default ?attackerId ""), targetId: (default ?targetId ""), damage: @config.attackDamage, ranged: false, retaliation: false }) null)
+        (let ((hit (array/find @entity.units (fn u (and (== @u.id @payload.targetId) (> @u.health 0))))))
+          (if (!= @hit null) (do (emit ATTACK_RESOLVED { attackerId: (default ?attackerId ""), targetId: (default ?targetId ""), damage: @config.attackDamage, ranged: false, retaliation: false, targetX: @hit.position.x, targetY: @hit.position.y }) (if (<= @hit.health @config.attackDamage) (emit UNIT_FELL { unitId: @hit.id, x: @hit.position.x, y: @hit.position.y }) null)) null))
         (emit BURST { particles: (array/map (array/filter @entity.units (fn u (and (== @u.id @payload.targetId) (> @u.health 0)))) (fn u { id: (str/concat "fx-atk-" @u.id), type: "hit", x: @u.position.x, z: @u.position.y, message: (str/concat "-" @config.attackDamage), ttl: 3 })) })
         (set @entity.units (array/map @entity.units (fn u (if (== @u.id @payload.targetId) (object/merge @u { health: (math/max 0 (- @u.health @config.attackDamage)) }) @u))))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
@@ -343,8 +346,11 @@ orbital GridTacticsOrbital {
       UNITS_SYNC -> external { units : [Unit]! }
         @description "The full roster after any change (spawn, death, move, damage, status); a bridge mirrors it"
         @tier "domain"
-      ATTACK_RESOLVED -> external { attackerId : string!  targetId : string!  damage : number!  ranged : boolean!  retaliation : boolean! }
-        @description "An attack or retaliation landed: damage is before the target shield, retaliation marks the strike back"
+      ATTACK_RESOLVED -> external { attackerId : string!  targetId : string!  damage : number!  ranged : boolean!  retaliation : boolean!  targetX : number!  targetY : number! }
+        @description "An attack or retaliation landed: damage is before the target shield, retaliation marks the strike back; targetX and targetY are the struck unit cell"
+        @tier "domain"
+      UNIT_FELL -> external { unitId : string!  x : number!  y : number! }
+        @description "A unit fell to zero health; x and y are the cell it fell on"
         @tier "domain"
       UNIT_MOVED -> external { unitId : string!  steps : number!  from : { x : number!  y : number! }!  to : { x : number!  y : number! }! }
         @description "A unit changed cell; steps is the manhattan distance walked"
