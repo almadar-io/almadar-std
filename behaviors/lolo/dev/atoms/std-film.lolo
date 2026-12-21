@@ -45,6 +45,9 @@ orbital FilmOrbital {
     guest : string = ""
     page : [string] = []
     cues : [FilmCue] = []
+    allCues : [FilmCue] = []
+    skipTo : number = 0
+    cueScene : string = ""
     lastAt : number = 0
     played : number = 0
     card : FilmScene?
@@ -575,17 +578,55 @@ orbital FilmOrbital {
         @description "The key that fires the next cue now and waits for the one after it from that moment."
         @synonyms "step key, advance key"
         @tier "presentation"
+      prevKey : string = "ArrowLeft"
+        @label "Previous key"
+        @description "The key that goes back one cue: the journal is replayed from its start, without waiting, up to the cue before the current one."
+        @synonyms "back key, step back key"
+        @tier "presentation"
+      restartKey : string = "KeyR"
+        @label "Restart key"
+        @description "The key that plays the journal again from its first cue."
+        @synonyms "replay key, start over key"
+        @tier "presentation"
     }
     initial: idle
 
     state idle {
       INIT -> idle
       FILM_CUE_NEXT -> idle
-      RASM_KEYPRESS -> idle
+      FILM_CUE_SEEK -> idle when (= (array/len @entity.allCues) 0)
+      FILM_CUE_SEEK -> playing when (> (array/len @entity.allCues) 0)
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo ?to)
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> playing when (and (= ?code @config.prevKey) (> (array/len @entity.allCues) 0))
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo (math/max 1 (- @entity.played 1)))
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> playing when (and (= ?code @config.restartKey) (> (array/len @entity.allCues) 0))
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo 1)
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> idle when (not (and (or (= ?code @config.prevKey) (= ?code @config.restartKey)) (> (array/len @entity.allCues) 0)))
       FILM_PLAY_STEPS -> idle when (= (array/len ?steps) 0)
         (emit FILM_CUES_PLAYED { played: 0 })
       FILM_PLAY_STEPS -> playing when (> (array/len ?steps) 0)
         (set @entity.cues (array/map ?steps (fn s { at: (default (object/get (object/get @s "request") "now") 0), steps: [@s] })))
+        (set @entity.allCues (array/map ?steps (fn s { at: (default (object/get (object/get @s "request") "now") 0), steps: [@s] })))
+        (set @entity.skipTo 0)
+        (set @entity.cueScene "")
         (set @entity.played 0)
         (emit FILM_CUE_WAIT { delayMs: (default (object/get (object/get (array/first ?steps) "request") "now") 0) })
     }
@@ -596,15 +637,42 @@ orbital FilmOrbital {
       FILM_CUE_NEXT -> playing
         (emit FILM_CUE_WAIT_CANCEL {})
         (emit FILM_CUE_ELAPSED { waitedMs: 0 })
-      RASM_KEYPRESS -> playing when (= ?key @config.nextKey)
-        (emit FILM_CUE_NEXT {})
-      RASM_KEYPRESS -> playing when (!= ?key @config.nextKey)
+      RASM_HOTKEY -> playing when (= ?code @config.nextKey)
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      FILM_CUE_SEEK -> playing when (= (array/len @entity.allCues) 0)
+      FILM_CUE_SEEK -> playing when (> (array/len @entity.allCues) 0)
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo ?to)
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> playing when (and (= ?code @config.prevKey) (> (array/len @entity.allCues) 0))
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo (math/max 1 (- @entity.played 1)))
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> playing when (and (= ?code @config.restartKey) (> (array/len @entity.allCues) 0))
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (when (!= @entity.cueScene "") (emit CUE_HIDE { scene: @entity.cueScene }))
+        (set @entity.cueScene "")
+        (set @entity.cues @entity.allCues)
+        (set @entity.skipTo 1)
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: 0 })
+      RASM_HOTKEY -> playing when (not (or (= ?code @config.nextKey) (and (or (= ?code @config.prevKey) (= ?code @config.restartKey)) (> (array/len @entity.allCues) 0))))
       FILM_CUE_ELAPSED -> playing when (> (array/len @entity.cues) 1)
         (let ((p (object/get (default (array/first (object/get (array/first @entity.cues) "steps")) { request: { orbital: "", trait: "", from: "", event: "", payload: {} } }) "request")) (pl (default (object/get @p "payload") {})))
           (do (when (= (object/get @pl "event") "SHOW") (emit CUE_SHOW { scene: (default (as (object/get @pl "scene") string) "") }))
               (when (= (object/get @pl "event") "BEAT") (emit CUE_BEAT { scene: (default (as (object/get @pl "scene") string) ""), n: (default (as (object/get @pl "n") number) 0) }))
-              (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") }))))
-        (emit FILM_CUE_WAIT { delayMs: (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) "at") (object/get (array/first @entity.cues) "at"))) })
+              (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") }))
+              (set @entity.cueScene (if (= (object/get @pl "event") "HIDE") "" (default (as (object/get @pl "scene") string) "")))))
+        (emit FILM_CUE_WAIT { delayMs: (if (< (+ @entity.played 1) @entity.skipTo) 0 (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) "at") (object/get (array/first @entity.cues) "at")))) })
         (set @entity.played (+ @entity.played 1))
         (set @entity.cues (array/drop @entity.cues 1))
       FILM_CUE_ELAPSED -> idle when (<= (array/len @entity.cues) 1)
@@ -612,8 +680,10 @@ orbital FilmOrbital {
           (when (> (array/len @entity.cues) 0)
                 (do (when (= (object/get @pl "event") "SHOW") (emit CUE_SHOW { scene: (default (as (object/get @pl "scene") string) "") }))
                     (when (= (object/get @pl "event") "BEAT") (emit CUE_BEAT { scene: (default (as (object/get @pl "scene") string) ""), n: (default (as (object/get @pl "n") number) 0) }))
-                    (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") })))))
+                    (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") }))
+                    (set @entity.cueScene (if (= (object/get @pl "event") "HIDE") "" (default (as (object/get @pl "scene") string) ""))))))
         (emit FILM_CUES_PLAYED { played: (+ @entity.played (array/len @entity.cues)) })
+        (set @entity.played (+ @entity.played (array/len @entity.cues)))
         (set @entity.cues [])
       FILM_CUES_STOP -> idle
         (emit FILM_CUE_WAIT_CANCEL {})
@@ -649,8 +719,6 @@ orbital FilmOrbital {
         @tier "internal"
       FILM_CUE_WAIT_CANCEL -> internal { }
         @tier "internal"
-      FILM_CUE_NEXT -> internal { }
-        @tier "internal"
       FILM_CUE_ELAPSED -> internal {
         waitedMs : number!
       }
@@ -668,12 +736,17 @@ orbital FilmOrbital {
       *.FILM_PLAY_STEPS -> FILM_PLAY_STEPS
       *.FILM_CUES_STOP -> FILM_CUES_STOP
       FilmCuesDelay.ELAPSED -> FILM_CUE_ELAPSED
-      FilmRasmSurface.RASM_KEYPRESS -> RASM_KEYPRESS
+      FilmRasmSurface.RASM_HOTKEY -> RASM_HOTKEY
       FILM_CUE_NEXT -> input { }
         @description "Fire the next cue now, cancel the pending wait, and wait for the cue after it from this moment."
         @synonyms "next cue, step forward"
-      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
-        @description "The next key fires the next cue."
+      RASM_HOTKEY { code : string! }
+        @description "The next key fires the next cue, the previous key goes back one cue, and the restart key plays the journal from its start."
+      FILM_CUE_SEEK -> input {
+        to : number!
+      }
+        @description "Play the journal again from its start, sending the first `to` cues without waiting, then keep its timing from there."
+        @synonyms "seek, go to cue, restart"
       FILM_CUE_ELAPSED {
         waitedMs : number!
       }
@@ -903,6 +976,7 @@ orbital FilmOrbital {
   trait FilmRasmSurface = SurfaceAtom.traits.RasmSurface {
     config {
       id: "film-rasm"
+      hotkeys: ["ArrowRight", "ArrowLeft", "KeyR"]
       width: 1280
       height: 720
       rootChild: "film-layer"

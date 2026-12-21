@@ -66,6 +66,8 @@ orbital GridTacticsOrbital {
     defending : [string] = []
     struck : [string] = []
     stepped : [string] = []
+    reach : [TacticsCell] = []
+    reachUnit : string = ""
   }
 
   trait GridTactics -> @rebindable TacticsState [client] {
@@ -75,15 +77,16 @@ orbital GridTacticsOrbital {
       INIT -> active
         (set @entity.units @config.units)
         (set @entity.tiles (if (> (array/len @config.tiles) 0) @config.tiles (array/flatten (array/map (array/range 0 @config.gridHeight) (fn gy (array/map (array/range 0 @config.gridWidth) (fn gx { id: (str/concat "t-" @gx "-" @gy), x: @gx, y: @gy, passable: true })))))))
+        (emit REACH_REFRESH { })
 
-      MOVE -> active when (and @config.running (or (and @config.gateActions (not (array/some @entity.units (fn u (and (= @u.id @payload.unitId) (array/includes (default @u.allowed ["move", "attack", "wait", "defend"]) "move")))))) (and @config.initiative (!= @entity.activeId @payload.unitId)) (and @config.moveRange (or (array/includes @entity.stepped (default @payload.unitId "")) (array/some @entity.units (fn u (and (= @u.id @payload.unitId) (> (grid/manhattan-distance @u.position { x: @payload.x, y: @payload.y }) (default @u.speed 1)))))))))
+      MOVE -> active when (and @config.running (or (and @config.gateActions (not (array/some @entity.units (fn u (and (= @u.id @payload.unitId) (array/includes (default @u.allowed ["move", "attack", "wait", "defend"]) "move")))))) (and @config.initiative (!= @entity.activeId @payload.unitId)) (and @config.moveRange (not (and (= @entity.reachUnit (default @payload.unitId "")) (array/some @entity.reach (fn r (and (= @r.x @payload.x) (= @r.y @payload.y)))))))))
         (emit UNIT_ACTION_REFUSED { unitId: (default @payload.unitId ""), action: "move" })
 
       MOVE -> active when @config.running
         (let ((old (array/find @entity.units (fn u (= @u.id @payload.unitId)))))
           (do
   (set @entity.units (array/map @entity.units (fn u (if (and (== @u.id @payload.unitId) (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (!= @o.id @payload.unitId) (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y))))))) 0))) (object/merge @u { position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, yaw:(if (and (== @payload.x (object/get (object/get @u position) x)) (== @payload.y (object/get (object/get @u position) y))) (object/get @u yaw 0) (if (>= (math/abs (- @payload.x (object/get (object/get @u position) x))) (math/abs (- @payload.y (object/get (object/get @u position) y)))) (if (> @payload.x (object/get (object/get @u position) x)) 1.5708 -1.5708) (if (> @payload.y (object/get (object/get @u position) y)) 0 3.1416))) }) @u))))
-  (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+  (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
             (if (and (!= @old null) (or (!= @old.position.x @payload.x) (!= @old.position.y @payload.y)) (array/some @entity.units (fn u (and (= @u.id @payload.unitId) (= @u.position.x @payload.x) (= @u.position.y @payload.y)))))
               (do
                 (set @entity.stepped (if @config.moveRange (array/append @entity.stepped @payload.unitId) @entity.stepped))
@@ -126,7 +129,7 @@ orbital GridTacticsOrbital {
                           (if (= @left 0) (emit UNIT_FELL { unitId: @tgt.id, x: @tgt.position.x, y: @tgt.position.y }) null)
                           (if (and @back (= @aleft 0)) (emit UNIT_FELL { unitId: @atk.id, x: @atk.position.x, y: @atk.position.y }) null)
                           (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
-                          (emit UNITS_SYNC { units: @entity.units })
+                          (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
                           (if (and @config.initiative (!= @atk null)) (emit ADVANCE { }) null))))))))))
 
       ATTACK -> active when @config.running
@@ -134,7 +137,16 @@ orbital GridTacticsOrbital {
           (if (!= @hit null) (do (emit ATTACK_RESOLVED { attackerId: (default ?attackerId ""), targetId: (default ?targetId ""), damage: @config.attackDamage, ranged: false, retaliation: false, targetX: @hit.position.x, targetY: @hit.position.y }) (if (<= @hit.health @config.attackDamage) (emit UNIT_FELL { unitId: @hit.id, x: @hit.position.x, y: @hit.position.y }) null)) null))
         (emit BURST { particles: (array/map (array/filter @entity.units (fn u (and (== @u.id @payload.targetId) (> @u.health 0)))) (fn u { id: (str/concat "fx-atk-" @u.id), type: "hit", x: @u.position.x, z: @u.position.y, message: (str/concat "-" @config.attackDamage), ttl: 3 })) })
         (set @entity.units (array/map @entity.units (fn u (if (== @u.id @payload.targetId) (object/merge @u { health: (math/max 0 (- @u.health @config.attackDamage)) }) @u))))
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
+
+      REACH_REFRESH -> active when (and @config.running @config.initiative (!= @entity.activeId ""))
+        (set @entity.reach (let ((cu (array/find @entity.units (fn u (and (= @u.id @entity.activeId) (> @u.health 0)))))) (if (or (= @cu null) (array/includes @entity.stepped @entity.activeId) (and @config.gateActions (not (array/includes (default @cu.allowed ["move", "attack", "wait", "defend"]) "move")))) [] (array/filter (array/flatten (array/map (array/range 0 (if @entity.gridLoaded @entity.gridH @config.gridHeight)) (fn gy (array/map (array/range 0 (if @entity.gridLoaded @entity.gridW @config.gridWidth)) (fn gx { x: @gx, y: @gy }))))) (fn c (and (<= (grid/manhattan-distance @cu.position @c) (default @cu.speed 1)) (if @entity.gridLoaded (not (array/some @entity.gridBlocks (fn b (and (>= @c.x @b.x) (< @c.x (+ @b.x @b.w)) (>= @c.y @b.y) (< @c.y (+ @b.y @b.h)))))) (array/some @entity.tiles (fn t (and (= @t.x @c.x) (= @t.y @c.y) (= @t.passable true))))) (not (array/some @entity.units (fn o (and (> @o.health 0) (= @o.position.x @c.x) (= @o.position.y @c.y)))))))))))
+        (set @entity.reachUnit @entity.activeId)
+        (if @config.emitReachable (emit REACHABLE { unitId: @entity.reachUnit, cells: @entity.reach }) null)
+
+      REACH_REFRESH -> active when @config.running
+        (set @entity.reach [])
+        (set @entity.reachUnit "")
 
       ADVANCE -> active when (and @config.running @config.initiative (> (array/len (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))) 0))
         (let ((rest (array/filter (array/drop @entity.order 1) (fn i (array/some @entity.units (fn u (and (= @u.id @i) (> @u.health 0))))))))
@@ -142,7 +154,8 @@ orbital GridTacticsOrbital {
             (set @entity.order @rest)
             (set @entity.activeId (default (array/first @rest) ""))
             (set @entity.defending (array/filter @entity.defending (fn d (!= @d (array/first @rest)))))
-            (emit TURN_STARTED { unitId: (default (array/first @rest) "") })))
+            (emit TURN_STARTED { unitId: (default (array/first @rest) "") })
+            (emit REACH_REFRESH { })))
 
       ADVANCE -> active when (and @config.running @config.initiative)
         (emit ROUND_START { })
@@ -161,7 +174,8 @@ orbital GridTacticsOrbital {
                 (set @entity.waited [])
                 (set @entity.defending (array/filter @entity.defending (fn d (!= @d @first))))
                 (emit ROUND_STARTED { round: @round, order: @ranked })
-                (if (!= @first "") (emit TURN_STARTED { unitId: @first }) null)))))
+                (if (!= @first "") (emit TURN_STARTED { unitId: @first }) null)
+                (emit REACH_REFRESH { })))))
 
       WAIT -> active when (and @config.running (or (not @config.initiative) (and @config.gateActions (not (array/some @entity.units (fn u (and (= @u.id ?unitId) (array/includes (default @u.allowed ["move", "attack", "wait", "defend"]) "wait")))))) (!= @entity.activeId ?unitId) (array/includes @entity.waited ?unitId)))
         (emit UNIT_ACTION_REFUSED { unitId: (default ?unitId ""), action: "wait" })
@@ -173,7 +187,8 @@ orbital GridTacticsOrbital {
             (set @entity.waited (array/append @entity.waited ?unitId))
             (set @entity.activeId (default (array/first @next) ""))
             (set @entity.defending (array/filter @entity.defending (fn d (!= @d (array/first @next)))))
-            (emit TURN_STARTED { unitId: (default (array/first @next) "") })))
+            (emit TURN_STARTED { unitId: (default (array/first @next) "") })
+            (emit REACH_REFRESH { })))
 
       DEFEND -> active when (and @config.running (or (not @config.initiative) (and @config.gateActions (not (array/some @entity.units (fn u (and (= @u.id ?unitId) (array/includes (default @u.allowed ["move", "attack", "wait", "defend"]) "defend")))))) (!= @entity.activeId ?unitId)))
         (emit UNIT_ACTION_REFUSED { unitId: (default ?unitId ""), action: "defend" })
@@ -184,14 +199,15 @@ orbital GridTacticsOrbital {
 
       SET_ALLOWED -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId) (object/merge @u { allowed: (default ?allowed []) }) @u))))
+        (emit REACH_REFRESH { })
 
       SPAWN -> active when @config.running
         (set @entity.units (if (and (if @entity.gridLoaded (and (grid/in-bounds { x: @payload.x, y: @payload.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @payload.x @b.x) (< @payload.x (+ @b.x @b.w)) (>= @payload.y @b.y) (< @payload.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @payload.x, y: @payload.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @payload.x) (= @t.y @payload.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @payload.x) (== (object/get (object/get @o position) y) @payload.y)))))) 0)) (array/append @entity.units { id: @payload.id, position: { x: @payload.x, y: @payload.y }, x: @payload.x, y: @payload.y, z: 0, team: @payload.team, health: @payload.health, maxHealth: @payload.maxHealth, unitType: @payload.unitType }) @entity.units))
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       HEAL -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (and (== @u.team @payload.team) (> @u.health 0)) (object/merge @u { health: (if (= @u.maxHealth null) (+ @u.health @payload.amount) (math/min @u.maxHealth (+ @u.health @payload.amount))) }) @u))))
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       AI_TURN -> active when (and @config.running @config.initiative (not (array/some @entity.units (fn u (and (= @u.id @entity.activeId) (> @u.health 0) (or (= @u.team "enemy") (and @config.autoPlayers (= @u.team "player") (!= @u.id (default ?hold "")))))))))
         (emit AI_DONE { })
@@ -227,7 +243,7 @@ orbital GridTacticsOrbital {
                 (if (> @soak 0) (object/merge @c { shield: (- (default @u.shield 0) @soak) }) @c))))
           @u))))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       UNIT_HEAL -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (and (= @u.id ?unitId) (> @u.health 0))
@@ -235,13 +251,13 @@ orbital GridTacticsOrbital {
             (if (and @config.stacks (!= @m.unitHp null)) (object/merge @m { count: (math/ceil (default (/ @m.health @m.unitHp) 0)) }) @m))
           @u))))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       UNIT_STATUS -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
           (if (= ?kind "shield") (object/merge @u { shield: ?amount, shieldRounds: ?rounds }) (if (= ?kind "buff") (object/merge @u { buff: ?amount, buffRounds: ?rounds, buffStat: (default ?stat "attack"), speed: (+ (default @u.speed 0) (if (= (default ?stat "attack") "movement") ?amount 0)), rng: (+ (default @u.rng 1) (if (= (default ?stat "attack") "ranged") ?amount 0)), firstStrike: (+ (default @u.firstStrike 0) (if (= (default ?stat "attack") "first-strike") ?amount 0)) }) @u))
           @u))))
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       UNIT_REVIVE -> active when @config.running
         (set @entity.units (array/map @entity.units (fn u (if (= @u.id ?unitId)
@@ -249,15 +265,15 @@ orbital GridTacticsOrbital {
             (if (and @config.stacks (!= @m.unitHp null)) (object/merge @m { count: (math/ceil (default (/ @m.health @m.unitHp) 0)) }) @m))
           @u))))
         (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) })
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       BARRIER_PLACE -> active when @config.running
         (set @entity.units (let ((r (default @payload.radius 0))) (let ((ring : [TacticsRing] (array/flatten (array/map (array/range (- 0 @r) (+ @r 1)) (fn dy (array/map (array/range (- 0 @r) (+ @r 1)) (fn dx { x: (+ @payload.x @dx), y: (+ @payload.y @dy), d: (+ (math/abs @dx) (math/abs @dy)) }))))))) (array/concat @entity.units (array/map (array/filter (array/filter @ring (fn q (<= @q.d @r))) (fn c (and (if @entity.gridLoaded (and (grid/in-bounds { x: @c.x, y: @c.y } @entity.gridW @entity.gridH) (not (array/some @entity.gridBlocks (fn b (and (>= @c.x @b.x) (< @c.x (+ @b.x @b.w)) (>= @c.y @b.y) (< @c.y (+ @b.y @b.h))))))) (and (grid/in-bounds { x: @c.x, y: @c.y } @config.gridWidth @config.gridHeight) (array/some @entity.tiles (fn t (and (= @t.x @c.x) (= @t.y @c.y) (= @t.passable true)))))) (== (array/len (array/filter @entity.units (fn o (and (> @o.health 0) (and (== (object/get (object/get @o position) x) @c.x) (== (object/get (object/get @o position) y) @c.y)))))) 0)))) (fn c { id: (str/concat "barrier-" @c.x "-" @c.y), position: { x: @c.x, y: @c.y }, x: @c.x, y: @c.y, z: 0, team: "barrier", health: @payload.hp, maxHealth: @payload.hp, barrier: true, barrierRounds: (default @payload.rounds 0) }))))))
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       ROUND_ENDED -> active when @config.running
         (set @entity.units (array/map (array/filter @entity.units (fn u (not (= (default @u.barrierRounds 0) 1)))) (fn u (if (or (> (default @u.shieldRounds 0) 0) (> (default @u.buffRounds 0) 0) (> (default @u.barrierRounds 0) 1)) (object/merge @u { shield: (if (> (default @u.shieldRounds 0) 1) (default @u.shield 0) 0), shieldRounds: (math/max 0 (- (default @u.shieldRounds 0) 1)), buff: (if (> (default @u.buffRounds 0) 1) (default @u.buff 0) 0), buffRounds: (math/max 0 (- (default @u.buffRounds 0) 1)), buffStat: (if (> (default @u.buffRounds 0) 1) (default @u.buffStat "attack") "attack"), speed: (- (default @u.speed 0) (if (and (<= (default @u.buffRounds 0) 1) (> (default @u.buffRounds 0) 0) (= (default @u.buffStat "attack") "movement")) (default @u.buff 0) 0)), rng: (- (default @u.rng 1) (if (and (<= (default @u.buffRounds 0) 1) (> (default @u.buffRounds 0) 0) (= (default @u.buffStat "attack") "ranged")) (default @u.buff 0) 0)), firstStrike: (- (default @u.firstStrike 0) (if (and (<= (default @u.buffRounds 0) 1) (> (default @u.buffRounds 0) 0) (= (default @u.buffStat "attack") "first-strike")) (default @u.buff 0) 0)), barrierRounds: (math/max 0 (- (default @u.barrierRounds 0) 1)) }) @u))))
-        (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       AI_ATTACK -> active when (and @config.running
           (let ((atk (array/find @entity.units (fn u (and (= @u.id (default ?attackerId "")) (> @u.health 0)))))
@@ -310,7 +326,7 @@ orbital GridTacticsOrbital {
                                 @acc))))))))))))))
 
       AI_DONE -> active when @config.running
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
 
       LEVEL_LOAD -> active
         (set @entity.units (array/map ?units (fn u (object/merge @u { x: @u.position.x, y: @u.position.y, z: (default @u.z 0), maxHealth: (default @u.maxHealth @u.health) }))))
@@ -324,7 +340,7 @@ orbital GridTacticsOrbital {
         (set @entity.struck [])
         (set @entity.waited [])
         (set @entity.defending [])
-        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units })
+        (emit UNITS_CHANGED { playersAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "player") (> @u.health 0))))), enemiesAlive: (array/len (array/filter @entity.units (fn u (and (== @u.team "enemy") (> @u.health 0))))) }) (emit UNITS_SYNC { units: @entity.units }) (emit REACH_REFRESH { })
         (if @config.initiative (emit ROUND_START { }) null)
     }
 
@@ -357,6 +373,11 @@ orbital GridTacticsOrbital {
         @tier "domain"
       ROUND_ENDED -> external { round : number! }
         @description "The round ended: emitted before the next ROUND_STARTED; unit statuses count down on it"
+        @tier "domain"
+      REACH_REFRESH -> internal { }
+        @tier "internal"
+      REACHABLE -> external { unitId : string!  cells : [TacticsCell]! }
+        @description "The cells the active unit's MOVE accepts right now (in reach of its speed, open, not yet stepped this round); sent whenever that set can change, only with emitReachable"
         @tier "domain"
       ROUND_START -> internal { }
         @tier "internal"
@@ -492,6 +513,10 @@ orbital GridTacticsOrbital {
       moveRange : boolean = false
         @label "Move Range"
         @description "A unit may move once per round and at most its speed in cells; a further or longer move is refused with UNIT_ACTION_REFUSED"
+        @tier "domain"
+      emitReachable : boolean = false
+        @label "Emit Reachable"
+        @description "With initiative and moveRange, REACHABLE lists the active unit's accepted MOVE cells whenever that set can change"
         @tier "domain"
       defendFactor : number = 0.5
         @label "Defend Factor"

@@ -1,0 +1,362 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-list.lolo",
+  "trait": "RasmList",
+  "cases": [
+    {
+      "id": "init-takes-the-rows-knob",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2,
+        "rows": [
+          {
+            "id": "k0",
+            "title": "K"
+          }
+        ]
+      },
+      "entity": {
+        "id": "l",
+        "rows": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "k0",
+                  "title": "K"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-unchanged-page-origin-does-not-repaint",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2
+      },
+      "entity": {
+        "id": "l",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 600,
+          "h": 50
+        },
+        "viewH": 50,
+        "rows": [
+          {
+            "id": "r0",
+            "title": "A"
+          }
+        ],
+        "winFrom": 0,
+        "winTo": 1,
+        "looks": {
+          "list/row/idle": {
+            "fill": "card"
+          },
+          "text/card/idle": {
+            "textColor": "foreground",
+            "font": "600 19px display"
+          }
+        },
+        "pageOrigins": {
+          "": {
+            "x": 1,
+            "y": 2
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PAGE_ORIGINS",
+          "payload": {
+            "offsets": {
+              "": {
+                "x": 1,
+                "y": 2
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-moved-page-origin-is-kept-and-repaints",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2
+      },
+      "entity": {
+        "id": "l",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 600,
+          "h": 50
+        },
+        "viewH": 50,
+        "rows": [
+          {
+            "id": "r0",
+            "title": "A"
+          }
+        ],
+        "winFrom": 0,
+        "winTo": 1,
+        "looks": {
+          "list/row/idle": {
+            "fill": "card"
+          },
+          "text/card/idle": {
+            "textColor": "foreground",
+            "font": "600 19px display"
+          }
+        },
+        "pageOrigins": {
+          "": {
+            "x": 1,
+            "y": 2
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PAGE_ORIGINS",
+          "payload": {
+            "offsets": {
+              "": {
+                "x": 5,
+                "y": 9
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "pageOrigins": {
+                "": {
+                  "x": 5,
+                  "y": 9
+                }
+              }
+            },
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "l"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-scroll-is-kept-and-repaints",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2
+      },
+      "entity": {
+        "id": "l",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 600,
+          "h": 50
+        },
+        "viewH": 50,
+        "rows": [
+          {
+            "id": "r0",
+            "title": "A"
+          }
+        ],
+        "winFrom": 0,
+        "winTo": 1,
+        "looks": {
+          "list/row/idle": {
+            "fill": "card"
+          },
+          "text/card/idle": {
+            "textColor": "foreground",
+            "font": "600 19px display"
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PAGE_SCROLLED",
+          "payload": {
+            "offset": 40,
+            "max": 100
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "offset": 40
+            },
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "l"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-rows-for-another-list-are-ignored",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2
+      },
+      "entity": {
+        "id": "l",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 600,
+          "h": 50
+        },
+        "viewH": 50,
+        "rows": [
+          {
+            "id": "r0",
+            "title": "A"
+          }
+        ],
+        "winFrom": 0,
+        "winTo": 1,
+        "looks": {
+          "list/row/idle": {
+            "fill": "card"
+          },
+          "text/card/idle": {
+            "textColor": "foreground",
+            "font": "600 19px display"
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_LIST_ROWS",
+          "payload": {
+            "id": "other",
+            "rows": [
+              {
+                "id": "x",
+                "title": "X"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rows": [
+                {
+                  "id": "r0",
+                  "title": "A"
+                }
+              ]
+            },
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-pointer-over-another-node-changes-nothing",
+      "config": {
+        "id": "l",
+        "rowH": 50,
+        "overscan": 0,
+        "nearEndAhead": 2
+      },
+      "entity": {
+        "id": "l",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 600,
+          "h": 50
+        },
+        "viewH": 50,
+        "rows": [
+          {
+            "id": "r0",
+            "title": "A"
+          }
+        ],
+        "winFrom": 0,
+        "winTo": 1,
+        "looks": {
+          "list/row/idle": {
+            "fill": "card"
+          },
+          "text/card/idle": {
+            "textColor": "foreground",
+            "font": "600 19px display"
+          }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "enter",
+            "id": "zz",
+            "x": 1,
+            "y": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "hotId": ""
+            },
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -4,13 +4,13 @@ app std-rasm-machine [
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
-type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
 type RasmSpring = { stiffness : number!, damping : number! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmBackdrop = { blur : number!, tint : string, saturate : number }
-type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, uri : string }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, uri : string? }
 type RasmKeyframe = { at : number!, opacity : number }
 type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
@@ -32,10 +32,15 @@ type LayoutPlacedNode = { id : string!, label : string!, width : number!, height
 type LayoutRoutedEdge = { id : string!, source : string!, target : string!, label : string!, labelWidth : number!, labelHeight : number!, points : [LayoutPoint]!, labelX : number!, labelY : number!, reversed : boolean! }
 type MachineWidths = Map string number
 type MachineLegend = { start : MessageKey!, guard : MessageKey!, effect : MessageKey! }
+type RingPlaced = { id : string!, from : string!, to : string!, self : boolean!, c : LayoutPoint!, pw : number!, ph : number!, pts : [LayoutPoint]!, cnt : number!, sIdx : number!, sx : number!, sy : number!, cx : number!, cy : number! }
 type RingArc = { id : string!, cx : number!, cy : number!, self : boolean! }
 type GeometryNode = { state : string!, x : number!, y : number!, r : number!, textX : number!, textY : number!, textW : number!, textH : number! }
 type GeometryArc = { id : string!, event : string!, from : string!, to : string!, points : [LayoutPoint]!, mid : LayoutPoint! }
 type MachineIcons = Map string string
+type RasmTextParams = Map string string
+type MachineCaptions = Map string MessageKey
+type MachineStateNote = { state : string!, note : MessageKey! }
+type MachineCaptionRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, icon : string, subtitle : string, subtitleKey : MessageKey?, subLook : string?, subWrap : boolean? }
 type MachineGoal = { state : string!, prompt : MessageKey!, solved : MessageKey!, hint : MessageKey!, moves : MessageKey! }
 
 orbital RasmMachineOrbital {
@@ -78,7 +83,12 @@ orbital RasmMachineOrbital {
     edgeLabels : Map string MessageKey @description "Runtime edge labels by event, over the configured ones." = {}
     askedId : string @description "The id of the machine that asked the describer for a subject, until its answer." = ""
     askedName : string @description "The subject name the describer is describing for askedId." = ""
+    askedQueue : [string] @description "The subject names the describer was asked for and has not answered yet, oldest first: an answer is tagged with the head." = []
+    shownSubject : string @description "The subject name of the last MACHINE_SUBJECT: a description is taken only when it answers this name." = ""
     iconsSet : boolean @description "A MACHINE_SUBJECT carried stateIcons, which replace the stateIcons knob." = false
+    lockedSet : boolean @description "A MACHINE_SUBJECT carried locked, which replaces the locked knob." = false
+    lockedStates : [string] @description "The locked states a MACHINE_SUBJECT carried." = []
+    edgeCaptions : Map string MessageKey @description "Focus labels: the catalog key of the caption row of each event, whose text takes the target state name as {to}; MACHINE_EDGE_LABELS sets it." = {}
     icons : MachineIcons @description "The subject's state icons from MACHINE_SUBJECT." = {}
     closeMs : number @description "The epoch-ms instant MACHINE_CLOSE began; 0 when open." = 0
     closeDur : number @description "The length of the close motion in ms." = 0
@@ -88,18 +98,37 @@ orbital RasmMachineOrbital {
     openedMs : number @description "The epoch-ms instant the ring layout opened, the start of the open sequence; 0 before any." = 0
     ringOrder : [string] @description "The ring shape's states in breadth-first order from the initial one, the order the medallions pop in." = []
     edgeIcons : MachineIcons @description "The oath fact icons by event from MACHINE_EDGE_ICONS: a 24 by 24 path drawn with the label text on the second line of that event's plaque." = {}
+    ringDiam : number @description "Ring shape: the outer diameter of the ring of medallions in layout units, the size the fill knob scales to the body." = 0
     geoFit : number @description "Ring shape: the factor the medallion and the smallest ring radius were shrunk by so the names stay at least minNamePx on screen; 1 when they were not." = 1
     fitPasses : number @description "Ring shape: how many times the layout was redone to keep the names at minNamePx." = 0
     arcs : [RingArc] @description "The ring shape's arcs, parallel to edges: the bezier control point of each." = []
+    origin : string @description "The origin the machine was placed in, empty for the page; the caption list is placed in the same one." = ""
+    focus : string @description "Focus labels: the state the reader pointed at or pressed; empty follows the current state." = ""
+    pinned : boolean @description "Focus labels: the focus was set by a press and stays until a press on the same state or on empty space." = false
+    hoverArc : string @description "Focus labels: the id of the arc group under the pointer; empty for none." = ""
+    dimFrom : string @description "Focus labels: the state that was in focus before the last focus change, the start of the dim ease." = ""
+    dimAt : number @description "Focus labels: the epoch-ms instant the focus last changed, 0 when none or after a new description; the dim eases from here for dimMs." = 0
+    stateNotes : [MachineStateNote] @description "Focus labels: the note of each state, shown under the focused state name in the caption list; MACHINE_STATE_NOTES sets it, a new subject clears it." = []
+    captionRows : number @description "Focus labels: how many rows the last MACHINE_CAPTION_ROWS carried." = 0
+    captionExtra : number @description "Focus labels: the px the caption list grew past its rows at captionRowH each (a wrapped note), from its last RASM_EXTENT; the ring reserves them too." = 0
+    captionH : number @description "Focus labels: the height the caption list reserves under the ring, in px." = 0
   }
 
   trait RasmMachine -> RasmMachineRun [client] {
     initial: describing
 
     state describing {
+      MACHINE_CRACK_SET -> describing
+        (set @entity.crack ?level)
+        (emit MACHINE_CRACK { level: ?level })
+
+      MACHINE_STATE_NOTES -> describing
+        (set @entity.stateNotes ?notes)
       MACHINE_SUBJECT -> describing
         (set @entity.variant (default ?variant ""))
         (set @entity.iconsSet (!= ?stateIcons null))
+        (set @entity.lockedSet (!= ?locked null))
+        (set @entity.lockedStates (let ((ls : [string]? ?locked)) (if (= @ls null) [] @ls)))
         (set @entity.icons (let ((si : MachineIcons? ?stateIcons)) (if (= @si null) {} @si)))
         (set @entity.closeMs 0)
         (set @entity.closed false)
@@ -110,13 +139,61 @@ orbital RasmMachineOrbital {
         (set @entity.solved false)
         (set @entity.firedLines [])
         (set @entity.error "")
+        (set @entity.shownSubject ?name)
+        (set @entity.states [])
+        (set @entity.groups [])
+        (set @entity.trans [])
+        (set @entity.srcLines [])
+        (set @entity.srcRanges [])
+        (set @entity.nodes [])
+        (set @entity.edges [])
+        (set @entity.arcs [])
+        (set @entity.ringOrder [])
+        (set @entity.active "")
+        (set @entity.from "")
+        (set @entity.fired "")
+        (set @entity.firedMs 0)
+        (set @entity.refused "")
+        (set @entity.refusedMs 0)
+        (set @entity.visited [])
+        (set @entity.focus "")
+        (set @entity.dimAt 0)
+        (set @entity.stateNotes [])
+        (set @entity.pinned false)
+        (set @entity.hoverArc "")
+        (set @entity.openedMs 0)
+        (set @entity.layoutW 0)
+        (set @entity.layoutH 0)
+        (set @entity.ringDiam 0)
+        (set @entity.geoFit 1)
+        (set @entity.fitPasses 0)
+        (set @entity.extentH -1)
+        (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
-      MACHINE_SUBJECT_DESCRIBED -> describing when (= ?id @config.id)
+      MACHINE_SUBJECT_DESCRIBED -> describing when (and (= ?id @config.id) (= ?name @entity.shownSubject))
         (emit MACHINE_DESCRIBED { value: ?value })
+      MACHINE_SUBJECT_REFUSED -> describing when (and (= ?id @config.id) (= ?name @entity.shownSubject))
+        (set @entity.error (str/concat "not described: " ?name))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      MACHINE_PAINT -> describing when (= @entity.rect null)
+      MACHINE_PAINT -> describing
+        (let ((r @entity.rect) (sl (default (object/get @entity.looks "machine/state/idle" null) {})) (none : [node] []) (noTexts : [RasmText] []))
+          (do
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (let ((ld : MessageKey? @config.machineLoading)) (if (and (!= @entity.shownSubject "") (= @entity.error "") (!= @ld null)) [{ id: (str/concat @config.id "-loading"), key: @ld, x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z, align: "center", baseline: "middle", color: (default @sl.textColor "#ffffff"), font: @sl.font }] @noTexts)),
+              nodes: (if (= @entity.error "") @none [{ type: draw-text, id: (str/concat @config.id "-error"), text: (str/concat @entity.shownSubject ": " @entity.error), anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @r.h 2)), z: @config.z }, align: "center", baseline: "middle", color: (default @sl.textColor "#ffffff"), font: @sl.font, hit: false }]) })
+            (when (!= @config.captionId "") (emit MACHINE_CAPTION_ROWS { id: @config.captionId, rows: [] }))))
+      MACHINE_DEFAULT_DESCRIBED -> describing when (= @entity.shownSubject "")
+        (emit MACHINE_DESCRIBED { value: ?value })
+      MACHINE_DEFAULT_DESCRIBED -> describing
       INIT -> describing
-        (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
+        (set @entity.shownSubject "")
+        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       RASM_BOOT -> describing
-        (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
+        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       MACHINE_DESCRIBED -> measuring
         (let ((ts (array/filter ?value.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
           (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to " " @t.event))))))
@@ -138,22 +215,31 @@ orbital RasmMachineOrbital {
         (set @entity.srcRanges (if (= ?value.source null) [] ?value.source.transitions))
         (set @entity.maxLines (let ((src ?value.source)) (if (= @src null) 0 (array/reduce (array/filter @src.transitions (fn rg (let ((t (array/nth ?value.machine.stateMachine.transitions @rg.index))) (and (!= @t null) (not (array/includes @config.omit @t.event)))))) 0 (fn acc rg (math/max @acc (+ 1 (- @rg.end @rg.start))))))))
         (set @entity.firedLines [])
+        (set @entity.focus "")
+        (set @entity.dimAt 0)
+        (set @entity.pinned false)
+        (set @entity.hoverArc "")
         (set @entity.openedMs 0)
         (set @entity.glyphs (default ?value.machine.glyphs {}))
         (set @entity.active (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) "" @ini.name)))
         (set @entity.visited (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) [] [@ini.name])))
-        (set @entity.widths {})
         (set @entity.geoFit 1)
         (set @entity.fitPasses 0)
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      MACHINE_DESCRIBE_FAILED -> describing
+      MACHINE_DEFAULT_DESCRIBE_FAILED -> describing
+        (emit MACHINE_DEFAULT_ERRORED { error: ?error })
+      MACHINE_DEFAULT_ERRORED -> describing when (= @entity.shownSubject "")
         (set @entity.error ?error)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      MACHINE_DEFAULT_ERRORED -> describing
       RASM_THEME -> describing
         (set @entity.looks ?looks)
       RASM_PLACE -> describing when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
       RASM_DIRECTION -> describing
         (set @entity.direction ?direction)
       RASM_MOTION -> describing
@@ -161,9 +247,17 @@ orbital RasmMachineOrbital {
     }
 
     state measuring {
+      MACHINE_CRACK_SET -> measuring
+        (set @entity.crack ?level)
+        (emit MACHINE_CRACK { level: ?level })
+
+      MACHINE_STATE_NOTES -> measuring
+        (set @entity.stateNotes ?notes)
       MACHINE_SUBJECT -> describing
         (set @entity.variant (default ?variant ""))
         (set @entity.iconsSet (!= ?stateIcons null))
+        (set @entity.lockedSet (!= ?locked null))
+        (set @entity.lockedStates (let ((ls : [string]? ?locked)) (if (= @ls null) [] @ls)))
         (set @entity.icons (let ((si : MachineIcons? ?stateIcons)) (if (= @si null) {} @si)))
         (set @entity.closeMs 0)
         (set @entity.closed false)
@@ -174,30 +268,70 @@ orbital RasmMachineOrbital {
         (set @entity.solved false)
         (set @entity.firedLines [])
         (set @entity.error "")
+        (set @entity.shownSubject ?name)
+        (set @entity.states [])
+        (set @entity.groups [])
+        (set @entity.trans [])
+        (set @entity.srcLines [])
+        (set @entity.srcRanges [])
+        (set @entity.nodes [])
+        (set @entity.edges [])
+        (set @entity.arcs [])
+        (set @entity.ringOrder [])
+        (set @entity.active "")
+        (set @entity.from "")
+        (set @entity.fired "")
+        (set @entity.firedMs 0)
+        (set @entity.refused "")
+        (set @entity.refusedMs 0)
+        (set @entity.visited [])
+        (set @entity.focus "")
+        (set @entity.dimAt 0)
+        (set @entity.stateNotes [])
+        (set @entity.pinned false)
+        (set @entity.hoverArc "")
+        (set @entity.openedMs 0)
+        (set @entity.layoutW 0)
+        (set @entity.layoutH 0)
+        (set @entity.ringDiam 0)
+        (set @entity.geoFit 1)
+        (set @entity.fitPasses 0)
+        (set @entity.extentH -1)
+        (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       INIT -> describing
+        (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
+        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
+      MACHINE_PAINT -> measuring when (and (= @config.shape "ring") (!= @entity.rect null) (> (array/len @entity.states) 0) (array/every @entity.states (fn st (object/has @entity.widths (str/concat @config.id "-m-s-" @st.name)))) (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @entity.widths (str/concat @config.id "-m-e-" @sg.event)))))))
+        (emit MACHINE_RELAY { })
       MACHINE_PAINT -> measuring when (and (!= @entity.rect null) (!= (object/get @entity.looks "machine/state/idle" null) null) (!= (object/get @entity.looks "machine/event/idle" null) null))
         (let ((r @entity.rect) (sl (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/idle") null) (object/get @entity.looks "machine/state/idle" null))) (el (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "event/idle") null) (object/get @entity.looks "machine/event/idle" null))))
-          (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [],
+          (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/map (array/filter (array/unique (array/flatten (array/map @entity.groups (fn g (array/map @g.segs (fn sg @sg.event)))))) (fn ev (object/has (object/merge @config.edgeLabels @entity.edgeLabels) @ev))) (fn ev { id: (str/concat @config.id "-m-e-" @ev), key: (default (object/get (object/merge @config.edgeLabels @entity.edgeLabels) @ev) ""), x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @el.font, measure: true })),
             nodes: (array/concat
               (array/map @entity.states (fn s { type: draw-text, id: (str/concat @config.id "-m-s-" @s.name), text: @s.name, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @sl.font, measure: true, hit: false }))
-              (array/map (array/unique (array/flatten (array/map @entity.groups (fn g (array/map @g.segs (fn sg @sg.event)))))) (fn ev { type: draw-text, id: (str/concat @config.id "-m-e-" @ev), text: @ev, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @el.font, measure: true, hit: false }))) }))
+              (array/map (array/filter (array/unique (array/flatten (array/map @entity.groups (fn g (array/map @g.segs (fn sg @sg.event)))))) (fn ev (not (object/has (object/merge @config.edgeLabels @entity.edgeLabels) @ev)))) (fn ev { type: draw-text, id: (str/concat @config.id "-m-e-" @ev), text: @ev, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @el.font, measure: true, hit: false }))) }))
       MACHINE_PAINT -> measuring
-      RASM_MEASURED -> showing when (and (= @config.shape "ring") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
+      RASM_MEASURED -> measuring when (and (= @config.shape "ring") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
           (and (array/every @entity.states (fn st (object/has @wm (str/concat @config.id "-m-s-" @st.name))))
                (array/every @entity.groups (fn g (array/every @g.segs (fn sg (object/has @wm (str/concat @config.id "-m-e-" @sg.event)))))))))
         (set @entity.widths (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id "-m-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width))))
-        (let ((m (* @config.medallion @entity.geoFit))) (let ((st (+ (* @config.medallion @entity.geoFit) @config.medallionGap))) (let ((n (array/len @entity.states))) (let ((tp 6.283185307179586)) (let ((rad (/ @m 2))) (let ((ini (default (array/find @entity.states (fn x (= @x.isInitial true))) (array/nth @entity.states 0)))) (let ((iname (if (= @ini null) "" @ini.name))) (let ((bfs (array/reduce (array/range 0 @n) (if (= @n 0) [] [@iname]) (fn (acc i) (let ((cur (array/nth @acc @i))) (if (= @cur null) @acc (array/concat @acc (array/filter (array/unique (array/concat (array/map (array/filter @entity.groups (fn g (= @g.from @cur))) (fn g @g.to)) (array/map (array/filter @entity.groups (fn g (= @g.to @cur))) (fn g @g.from)))) (fn x (not (array/includes @acc @x))))))))))) (let ((full (array/concat @bfs (array/filter (array/map @entity.states (fn x @x.name)) (fn x (not (array/includes @bfs @x))))))) (let ((k (if (> @n 9) (math/floor (/ @n 3)) 0))) (let ((degs (array/map @full (fn c (array/len (array/filter @entity.groups (fn g (or (= @g.from @c) (= @g.to @c))))))))) (let ((inner (array/filter @full (fn c (let ((ci (array/indexOf @full @c))) (and (> @ci 0) (< (array/len (array/filter (array/range 1 (array/len @full)) (fn oi (or (> (default (array/nth @degs @oi) 0) (default (array/nth @degs @ci) 0)) (and (= (default (array/nth @degs @oi) 0) (default (array/nth @degs @ci) 0)) (< @oi @ci)))))) @k))))))) (let ((outer (array/filter @full (fn c (not (array/includes @inner @c)))))) (let ((nIn (array/len @inner))) (let ((nOut (array/len @outer))) (let ((rIn (if (= @nIn 0) 0 (/ (* @nIn @st) @tp)))) (let ((rOut0 (if (<= @n 1) 0 (math/max (* @config.minRadius @entity.geoFit) (/ (* @nOut @st) @tp))))) (let ((rOut (if (= @nIn 0) @rOut0 (math/max @rOut0 (+ @rIn @st))))) (let ((pos (array/map @full (fn c (let ((io (array/indexOf @inner @c))) (let ((p (if (>= @io 0) @io (array/indexOf @outer @c))) (cnt (if (>= @io 0) @nIn @nOut)) (rr (if (>= @io 0) @rIn @rOut))) (let ((th (- (default (/ (* @tp @p) @cnt) 0) 1.5707963267948966))) { id: @c, x: (* @rr (math/cos @th)), y: (* @rr (math/sin @th)), ring: (if (>= @io 0) 1 0) }))))))) (let ((raw (array/map (array/range 0 (array/len @entity.groups)) (fn i (let ((g (array/nth @entity.groups @i))) (let ((a (default (array/find @pos (fn q (= @q.id @g.from))) { id: "", x: 0, y: 0, ring: 0 }))) (let ((b (default (array/find @pos (fn q (= @q.id @g.to))) { id: "", x: 0, y: 0, ring: 0 }))) (let ((j (array/len (array/filter (array/take @entity.groups @i) (fn h (and (= @h.from @g.from) (= @h.to @g.to))))))) (let ((fs (array/findIndex @entity.groups (fn h (and (= @h.from @g.from) (= @h.to @g.to)))))) (let ((fr (array/findIndex @entity.groups (fn h (and (= @h.from @g.to) (= @h.to @g.from)))))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((self (= @g.from @g.to))) (let ((dx (- @b.x @a.x))) (let ((dy (- @b.y @a.y))) (let ((al (math/hypot @a.x @a.y))) (let ((dist (math/max 0.001 (math/hypot @dx @dy)))) (let ((sign (if (or (< @fr 0) (< @fs @fr)) 1 -1))) (let ((oxn (if (< @al 0.001) 0 (/ @a.x @al)))) (let ((oyn (if (< @al 0.001) -1 (/ @a.y @al)))) (let ((ux (/ @dx @dist))) (let ((uy (/ @dy @dist))) (let ((p0 (if @self { x: (+ @a.x (* @rad (+ (* @oxn 0.8191520442889918) (* @oyn 0.573576436351046)))), y: (+ @a.y (* @rad (+ (* -1 @oxn 0.573576436351046) (* @oyn 0.8191520442889918)))) } { x: (+ @a.x (* @rad @ux)), y: (+ @a.y (* @rad @uy)) }))) (let ((p2 (if @self { x: (+ @a.x (* @rad (- (* @oxn 0.8191520442889918) (* @oyn 0.573576436351046)))), y: (+ @a.y (* @rad (+ (* @oxn 0.573576436351046) (* @oyn 0.8191520442889918)))) } { x: (- @b.x (* @rad @ux)), y: (- @b.y (* @rad @uy)) }))) (let ((mx (/ (+ @p0.x @p2.x) 2))) (let ((my (/ (+ @p0.y @p2.y) 2))) (let ((chord (math/max 0 (- @dist @m)))) (let ((nsg (if (>= (+ (* -1 @mx (* -1 @uy)) (* -1 @my @ux)) 0) 1 -1))) (let ((off (* @sign @config.bow (+ 1 (* 0.7 @j)) @chord @nsg))) (let ((petal (+ @rad (* @m 0.9 (+ 1 (* 0.6 @j)))))) (let ((c (if @self { x: (+ @a.x (* @petal @oxn)), y: (+ @a.y (* @petal @oyn)) } { x: (+ @mx (* (* -1 @uy) @off)), y: (+ @my (* @ux @off)) }))) (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))) (let ((pw (+ (* 2 @config.pillPad) (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) @ew (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))) (let ((selfd (+ @petal (/ @config.pillHeight 2) (* (math/abs @oxn) (/ @pw 2)) 4))) { id: @g.id, from: @g.from, to: @g.to, self: @self, c: @c, pw: @pw, ph: @config.pillHeight,
+        (emit MACHINE_RELAY { })
+      MACHINE_RELAY -> showing when (= @config.shape "ring")
+        (let ((m (* @config.medallion @entity.geoFit))) (let ((st (+ (* @config.medallion @entity.geoFit) @config.medallionGap))) (let ((n (array/len @entity.states))) (let ((tp 6.283185307179586)) (let ((rad (/ @m 2))) (let ((ini (default (array/find @entity.states (fn x (= @x.isInitial true))) (array/nth @entity.states 0)))) (let ((iname (if (= @ini null) "" @ini.name))) (let ((bfs (array/reduce (array/range 0 @n) (if (= @n 0) [] [@iname]) (fn (acc i) (let ((cur (array/nth @acc @i))) (if (= @cur null) @acc (array/concat @acc (array/filter (array/unique (array/concat (array/map (array/filter @entity.groups (fn g (= @g.from @cur))) (fn g @g.to)) (array/map (array/filter @entity.groups (fn g (= @g.to @cur))) (fn g @g.from)))) (fn x (not (array/includes @acc @x))))))))))) (let ((full (array/concat @bfs (array/filter (array/map @entity.states (fn x @x.name)) (fn x (not (array/includes @bfs @x))))))) (let ((k (if (> @n 9) (math/floor (/ @n 3)) 0))) (let ((degs (array/map @full (fn c (array/len (array/filter @entity.groups (fn g (or (= @g.from @c) (= @g.to @c))))))))) (let ((inner (array/filter @full (fn c (let ((ci (array/indexOf @full @c))) (and (> @ci 0) (< (array/len (array/filter (array/range 1 (array/len @full)) (fn oi (or (> (default (array/nth @degs @oi) 0) (default (array/nth @degs @ci) 0)) (and (= (default (array/nth @degs @oi) 0) (default (array/nth @degs @ci) 0)) (< @oi @ci)))))) @k))))))) (let ((outer (array/filter @full (fn c (not (array/includes @inner @c)))))) (let ((nIn (array/len @inner))) (let ((nOut (array/len @outer))) (let ((rIn (if (= @nIn 0) 0 (/ (* @nIn @st) @tp)))) (let ((rOut0 (if (<= @n 1) 0 (math/max (* @config.minRadius @entity.geoFit) (/ (* @nOut @st) @tp))))) (let ((rOut (if (= @nIn 0) @rOut0 (math/max @rOut0 (+ @rIn @st))))) (let ((pos (array/map @full (fn c (let ((io (array/indexOf @inner @c))) (let ((p (if (>= @io 0) @io (array/indexOf @outer @c))) (cnt (if (>= @io 0) @nIn @nOut)) (rr (if (>= @io 0) @rIn @rOut))) (let ((th (- (default (/ (* @tp @p) @cnt) 0) 1.5707963267948966))) { id: @c, x: (* @rr (math/cos @th)), y: (* @rr (math/sin @th)), ring: (if (>= @io 0) 1 0) }))))))) (let ((raw (array/map (array/range 0 (array/len @entity.groups)) (fn i (let ((g (array/nth @entity.groups @i))) (let ((a (default (array/find @pos (fn q (= @q.id @g.from))) { id: "", x: 0, y: 0, ring: 0 }))) (let ((b (default (array/find @pos (fn q (= @q.id @g.to))) { id: "", x: 0, y: 0, ring: 0 }))) (let ((j (array/len (array/filter (array/take @entity.groups @i) (fn h (and (= @h.from @g.from) (= @h.to @g.to))))))) (let ((fs (array/findIndex @entity.groups (fn h (and (= @h.from @g.from) (= @h.to @g.to)))))) (let ((fr (array/findIndex @entity.groups (fn h (and (= @h.from @g.to) (= @h.to @g.from)))))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((self (= @g.from @g.to))) (let ((dx (- @b.x @a.x))) (let ((dy (- @b.y @a.y))) (let ((al (math/hypot @a.x @a.y))) (let ((dist (math/max 0.001 (math/hypot @dx @dy)))) (let ((sign (if (or (< @fr 0) (< @fs @fr)) 1 -1))) (let ((oxn (if (< @al 0.001) 0 (/ @a.x @al)))) (let ((oyn (if (< @al 0.001) -1 (/ @a.y @al)))) (let ((ux (/ @dx @dist))) (let ((uy (/ @dy @dist))) (let ((p0 (if @self { x: (+ @a.x (* @rad (+ (* @oxn 0.8191520442889918) (* @oyn 0.573576436351046)))), y: (+ @a.y (* @rad (+ (* -1 @oxn 0.573576436351046) (* @oyn 0.8191520442889918)))) } { x: (+ @a.x (* @rad @ux)), y: (+ @a.y (* @rad @uy)) }))) (let ((p2 (if @self { x: (+ @a.x (* @rad (- (* @oxn 0.8191520442889918) (* @oyn 0.573576436351046)))), y: (+ @a.y (* @rad (+ (* @oxn 0.573576436351046) (* @oyn 0.8191520442889918)))) } { x: (- @b.x (* @rad @ux)), y: (- @b.y (* @rad @uy)) }))) (let ((mx (/ (+ @p0.x @p2.x) 2))) (let ((my (/ (+ @p0.y @p2.y) 2))) (let ((chord (math/max 0 (- @dist @m)))) (let ((nsg (if (>= (+ (* -1 @mx (* -1 @uy)) (* -1 @my @ux)) 0) 1 -1))) (let ((off (* @sign @config.bow (+ 1 (* 0.7 @j)) @chord @nsg))) (let ((petal (+ @rad (* @m 0.5 (+ 1 (* 0.6 @j)))))) (let ((c (if @self { x: (+ @a.x (* @petal @oxn)), y: (+ @a.y (* @petal @oyn)) } { x: (+ @mx (* (* -1 @uy) @off)), y: (+ @my (* @ux @off)) }))) (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))) (let ((pw (+ (* 2 @config.pillPad) (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) @ew (if (= (array/len @sg.heads) 0) 0 (+ @config.chipGap (* (array/len @sg.heads) (+ (* 2 @config.chipRadius) @config.chipGap))))))) (let ((same (array/filter (array/range 0 (array/len @entity.groups)) (fn k (let ((h (array/nth @entity.groups @k))) (and (= @h.from @g.from) (= @h.to @g.to))))))) (let ((cnt (if @self (array/len @same) 1))) (let ((spw (if @self (default (array/max (array/map @same (fn k (let ((h (array/nth @entity.groups @k))) (let ((sh2 (default (array/nth @h.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (+ (* 2 @config.pillPad) (if @sh2.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0) (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sh2.event)) 0) (if (= (array/len @sh2.heads) 0) 0 (+ @config.chipGap (* (array/len @sh2.heads) (+ (* 2 @config.chipRadius) @config.chipGap)))))))))) 0) @pw))) (let ((shr (* @cnt @config.pillHeight))) (let ((selfd (+ @petal (* (math/abs @oyn) (/ @shr 2)) (* (math/abs @oxn) (/ @spw 2)) 4))) { id: @g.id, from: @g.from, to: @g.to, self: @self, c: @c, pw: @spw, ph: @config.pillHeight, cnt: @cnt, sIdx: @j,
     pts: (array/map (array/range 0 12) (fn kk (let ((t (/ @kk 11))) (let ((u (- 1 @t))) { x: (+ (* @u @u @p0.x) (* 2 @u @t @c.x) (* @t @t @p2.x)), y: (+ (* @u @u @p0.y) (* 2 @u @t @c.y) (* @t @t @p2.y)) })))),
-    cands: (array/map [0.5, 0.4, 0.6, 0.3, 0.7] (fn t (let ((u (- 1 @t))) (if @self { x: (+ @a.x (* @oxn @selfd)), y: (+ @a.y (* @oyn @selfd)) } { x: (+ (* @u @u @p0.x) (* 2 @u @t @c.x) (* @t @t @p2.x)), y: (+ (* @u @u @p0.y) (* 2 @u @t @c.y) (* @t @t @p2.y)) })))) }))))))))))))))))))))))))))))))))) (let ((p1 (array/map @raw (fn r (array/nth @r.cands 0))))) (let ((fin (array/map (array/range 0 (array/len @raw)) (fn i (let ((r (array/nth @raw @i))) (let ((pref (if @r.self 0 (if (array/some (array/range (+ @i 1) (array/len @raw)) (fn j (let ((cj (array/nth @p1 @j)) (ci (array/nth @p1 @i)) (rj (array/nth @raw @j))) (and (< (* 2 (math/abs (- @ci.x @cj.x))) (+ @r.pw @rj.pw 8)) (< (* 2 (math/abs (- @ci.y @cj.y))) (+ @r.ph @rj.ph 8)))))) 1 (if (array/some (array/range 0 @i) (fn j (let ((cj (array/nth @p1 @j)) (ci (array/nth @p1 @i)) (rj (array/nth @raw @j))) (and (< (* 2 (math/abs (- @ci.x @cj.x))) (+ @r.pw @rj.pw 8)) (< (* 2 (math/abs (- @ci.y @cj.y))) (+ @r.ph @rj.ph 8)))))) 2 0))))) (let ((ci (default (array/find [@pref, 0, 1, 2, 3, 4] (fn kc (not (array/some @pos (fn q (let ((cc (array/nth @r.cands @kc))) (let ((nx (math/clamp @q.x (- @cc.x (/ @r.pw 2)) (+ @cc.x (/ @r.pw 2)))) (ny (math/clamp @q.y (- @cc.y (/ @r.ph 2)) (+ @cc.y (/ @r.ph 2))))) (< (math/hypot (- @q.x @nx) (- @q.y @ny)) (+ @rad 4))))))))) @pref))) (let ((cen (array/nth @r.cands @ci))) { id: @r.id, from: @r.from, to: @r.to, self: @r.self, c: @r.c, pw: @r.pw, ph: @r.ph, pts: @r.pts, cx: @cen.x, cy: @cen.y })))))))) (let ((hx (default (array/max (array/concat [0] (array/map @pos (fn q (+ (math/abs @q.x) (math/max @rad (+ (/ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) 2) @config.pillPad))))) (array/flatten (array/map @fin (fn f (array/concat (array/map @f.pts (fn p (math/abs @p.x))) [(+ (math/abs @f.cx) (/ @f.pw 2))])))))) 0))) (let ((hy (default (array/max (array/concat [0] (array/map @pos (fn q (math/max (+ @q.y @rad @config.nameHeight 6) (- @rad @q.y)))) (array/flatten (array/map @fin (fn f (array/concat (array/map @f.pts (fn p (math/abs @p.y))) [(+ @f.cy (/ @f.ph 2) 16), (- (/ @f.ph 2) @f.cy)])))))) 0))) (do
+    cands: (array/map (array/range 0 8) (fn kk (let ((stp (* @kk @config.pillHeight)) (x5 (+ (* 0.25 @p0.x) (* 0.5 @c.x) (* 0.25 @p2.x))) (y5 (+ (* 0.25 @p0.y) (* 0.5 @c.y) (* 0.25 @p2.y)))) (let ((osg (if (>= (+ (* -1 @uy @x5) (* @ux @y5)) 0) 1 -1))) (if @self { x: (+ @a.x (* @oxn (+ @selfd @stp))), y: (+ @a.y (* @oyn (+ @selfd @stp))) } { x: (+ @x5 (* @osg -1 @uy @stp)), y: (+ @y5 (* @osg @ux @stp)) }))))) }))))))))))))))))))))))))))))))))))))) (let ((fin (let ((init : [RingPlaced] [])) (array/reduce @raw @init (fn (acc r) (let ((cw (+ (* @config.centreScale (default (array/max (array/map @pos (fn q (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0)))) 0)) (* 2 @config.pillPad))) (ch (* @config.centreScale @config.nameHeight)) (shr (* @r.cnt @r.ph))) (let ((lead (if (and @r.self (> @r.sIdx 0)) (array/find @acc (fn e (and @e.self (= @e.from @r.from)))) null))) (let ((ci (if (= @lead null) (default (array/find (array/range 0 8) (fn kc (let ((cc (array/nth @r.cands @kc))) (not (or (array/some @pos (fn q (let ((nx (math/clamp @q.x (- @cc.x (/ @r.pw 2)) (+ @cc.x (/ @r.pw 2)))) (ny (math/clamp @q.y (- @cc.y (/ @shr 2)) (+ @cc.y (/ @shr 2))))) (< (math/hypot (- @q.x @nx) (- @q.y @ny)) (+ @rad 4))))) (array/some @pos (fn q (and (< (* 2 (math/abs (- @cc.x @q.x))) (+ @r.pw (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) (* 2 @config.pillPad) 8)) (< (* 2 (math/abs (- @cc.y (+ @q.y @rad 6 (/ @config.nameHeight 2))))) (+ @shr @config.nameHeight 8))))) (and (> @n 1) (< (* 2 (math/abs @cc.x)) (+ @r.pw @cw 8)) (< (* 2 (math/abs @cc.y)) (+ @shr @ch 8))) (array/some @acc (fn e (and (< (* 2 (math/abs (- @cc.x @e.sx))) (+ @r.pw @e.pw 8)) (< (* 2 (math/abs (- @cc.y @e.sy))) (+ @shr (* @e.cnt @e.ph) 8)))))))))) 7) 0))) (let ((cen (if (= @lead null) (array/nth @r.cands @ci) { x: @lead.sx, y: @lead.sy }))) (array/concat @acc [{ id: @r.id, from: @r.from, to: @r.to, self: @r.self, c: @r.c, pw: @r.pw, ph: @r.ph, pts: @r.pts, cnt: @r.cnt, sIdx: @r.sIdx, sx: @cen.x, sy: @cen.y, cx: @cen.x, cy: (if @r.self (+ (- @cen.y (/ (* (- @r.cnt 1) @r.ph) 2)) (* @r.sIdx @r.ph)) @cen.y) }])))))))))) (let ((fmR (= @config.labels "focus"))) (let ((hx (default (array/max (array/concat [0] (array/map @pos (fn q (let ((nwq (+ (/ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) 2) @config.pillPad)) (hq (math/hypot @q.x @q.y))) (if @fmR (let ((dxq (if (< @hq 0.001) 0 (/ @q.x @hq))) (dyq (if (< @hq 0.001) 1 (/ @q.y @hq)))) (math/max (+ (math/abs @q.x) @rad) (+ (math/abs (+ @q.x (* (+ @rad 6 (* (math/abs @dxq) @nwq) (* (math/abs @dyq) (/ @config.nameHeight 2))) @dxq))) @nwq))) (+ (math/abs @q.x) (math/max @rad @nwq)))))) (array/flatten (array/map @fin (fn f (array/concat (array/map @f.pts (fn p (math/abs @p.x))) [(+ (math/abs @f.cx) (/ @f.pw 2))])))))) 0))) (let ((hy (default (array/max (array/concat [0] (array/map @pos (fn q (let ((hq (math/hypot @q.x @q.y))) (if @fmR (let ((nwy (+ (/ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) 2) @config.pillPad)) (dxq (if (< @hq 0.001) 0 (/ @q.x @hq))) (dyq (if (< @hq 0.001) 1 (/ @q.y @hq)))) (math/max (+ (math/abs @q.y) @rad) (+ (math/abs (+ @q.y (* (+ @rad 6 (* (math/abs @dxq) @nwy) (* (math/abs @dyq) (/ @config.nameHeight 2))) @dyq))) (/ @config.nameHeight 2)))) (math/max (+ @q.y @rad @config.nameHeight 6) (- @rad @q.y)))))) (array/flatten (array/map @fin (fn f (array/concat (array/map @f.pts (fn p (math/abs @p.y))) [(+ @f.cy (/ @f.ph 2) 16), (- (/ @f.ph 2) @f.cy)])))))) 0))) (do
           (set @entity.nodes (array/map @pos (fn q { id: @q.id, label: @q.id, width: @m, height: @m, x: (/ (math/round (* (- @q.x @rad) 1000)) 1000), y: (/ (math/round (* (- @q.y @rad) 1000)) 1000), rank: @q.ring })))
           (set @entity.edges (array/map @fin (fn f { id: @f.id, source: @f.from, target: @f.to, label: @f.id, labelWidth: @f.pw, labelHeight: @f.ph, points: (array/map @f.pts (fn p { x: (/ (math/round (* @p.x 1000)) 1000), y: (/ (math/round (* @p.y 1000)) 1000) })), labelX: (/ (math/round (* (- @f.cx (/ @f.pw 2)) 1000)) 1000), labelY: (/ (math/round (* (- @f.cy (/ @f.ph 2)) 1000)) 1000), reversed: false })))
           (set @entity.arcs (array/map @fin (fn f { id: @f.id, cx: (/ (math/round (* @f.c.x 1000)) 1000), cy: (/ (math/round (* @f.c.y 1000)) 1000), self: @f.self })))
           (set @entity.ringOrder @full)
-          (set @entity.layoutW (/ (math/round (* (* 2 (+ @hx 12)) 1000)) 1000))
-          (set @entity.layoutH (/ (math/round (* (* 2 (+ @hy 12)) 1000)) 1000))
+          (set @entity.captionH (if (and @fmR (!= @config.captionId "")) (+ 6 (* @config.captionRowH (+ 1 (math/min @config.captionMaxRows (default (array/max (array/map @entity.states (fn st (array/len (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @st.name))) (fn g @g.segs))))))) 0))))) 0))
+          (set @entity.ringDiam (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (/ (math/round (* @m @config.lockedRingScale 1.12 1000)) 1000) (+ (* 2 @rOut) @m))))
+          (set @entity.layoutW (/ (math/round (* (math/max (* 2 (+ @hx 12)) (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (+ (* @m @config.lockedRingScale 1.12) 24) 0))) 1000)) 1000))
+          (set @entity.layoutH (/ (math/round (* (math/max (* 2 (+ @hy 12)) (let ((lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {})))) (if (and (= @n 1) (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @iname) (!= (default @lrk.uri "") "")) (+ (* @m @config.lockedRingScale 1.12) 24) 0))) 1000)) 1000))
           (set @entity.openedMs (if (= @entity.openedMs 0) (time/epoch-ms @now) @entity.openedMs))
           (set @entity.paints (+ @entity.paints 1))
           (emit MACHINE_PAINT { n: @entity.paints }))))))))))))))))))))))))))
@@ -219,6 +353,7 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> measuring when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_DIRECTION -> measuring
@@ -228,9 +363,17 @@ orbital RasmMachineOrbital {
     }
 
     state laying {
+      MACHINE_CRACK_SET -> laying
+        (set @entity.crack ?level)
+        (emit MACHINE_CRACK { level: ?level })
+
+      MACHINE_STATE_NOTES -> laying
+        (set @entity.stateNotes ?notes)
       MACHINE_SUBJECT -> describing
         (set @entity.variant (default ?variant ""))
         (set @entity.iconsSet (!= ?stateIcons null))
+        (set @entity.lockedSet (!= ?locked null))
+        (set @entity.lockedStates (let ((ls : [string]? ?locked)) (if (= @ls null) [] @ls)))
         (set @entity.icons (let ((si : MachineIcons? ?stateIcons)) (if (= @si null) {} @si)))
         (set @entity.closeMs 0)
         (set @entity.closed false)
@@ -241,10 +384,44 @@ orbital RasmMachineOrbital {
         (set @entity.solved false)
         (set @entity.firedLines [])
         (set @entity.error "")
+        (set @entity.shownSubject ?name)
+        (set @entity.states [])
+        (set @entity.groups [])
+        (set @entity.trans [])
+        (set @entity.srcLines [])
+        (set @entity.srcRanges [])
+        (set @entity.nodes [])
+        (set @entity.edges [])
+        (set @entity.arcs [])
+        (set @entity.ringOrder [])
+        (set @entity.active "")
+        (set @entity.from "")
+        (set @entity.fired "")
+        (set @entity.firedMs 0)
+        (set @entity.refused "")
+        (set @entity.refusedMs 0)
+        (set @entity.visited [])
+        (set @entity.focus "")
+        (set @entity.dimAt 0)
+        (set @entity.stateNotes [])
+        (set @entity.pinned false)
+        (set @entity.hoverArc "")
+        (set @entity.openedMs 0)
+        (set @entity.layoutW 0)
+        (set @entity.layoutH 0)
+        (set @entity.ringDiam 0)
+        (set @entity.geoFit 1)
+        (set @entity.fitPasses 0)
+        (set @entity.extentH -1)
+        (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       INIT -> describing
+        (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
+        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       LAYOUT_READY -> showing
         (set @entity.nodes ?nodes)
         (set @entity.edges ?edges)
@@ -262,6 +439,7 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
       RASM_DIRECTION -> laying
         (set @entity.direction ?direction)
       RASM_MOTION -> laying
@@ -270,9 +448,15 @@ orbital RasmMachineOrbital {
     }
 
     state showing {
+      MACHINE_STATE_NOTES -> showing
+        (set @entity.stateNotes ?notes)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_SUBJECT -> describing
         (set @entity.variant (default ?variant ""))
         (set @entity.iconsSet (!= ?stateIcons null))
+        (set @entity.lockedSet (!= ?locked null))
+        (set @entity.lockedStates (let ((ls : [string]? ?locked)) (if (= @ls null) [] @ls)))
         (set @entity.icons (let ((si : MachineIcons? ?stateIcons)) (if (= @si null) {} @si)))
         (set @entity.closeMs 0)
         (set @entity.closed false)
@@ -283,6 +467,39 @@ orbital RasmMachineOrbital {
         (set @entity.solved false)
         (set @entity.firedLines [])
         (set @entity.error "")
+        (set @entity.shownSubject ?name)
+        (set @entity.states [])
+        (set @entity.groups [])
+        (set @entity.trans [])
+        (set @entity.srcLines [])
+        (set @entity.srcRanges [])
+        (set @entity.nodes [])
+        (set @entity.edges [])
+        (set @entity.arcs [])
+        (set @entity.ringOrder [])
+        (set @entity.active "")
+        (set @entity.from "")
+        (set @entity.fired "")
+        (set @entity.firedMs 0)
+        (set @entity.refused "")
+        (set @entity.refusedMs 0)
+        (set @entity.visited [])
+        (set @entity.focus "")
+        (set @entity.dimAt 0)
+        (set @entity.stateNotes [])
+        (set @entity.pinned false)
+        (set @entity.hoverArc "")
+        (set @entity.openedMs 0)
+        (set @entity.layoutW 0)
+        (set @entity.layoutH 0)
+        (set @entity.ringDiam 0)
+        (set @entity.geoFit 1)
+        (set @entity.fitPasses 0)
+        (set @entity.extentH -1)
+        (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       MACHINE_CLOSE -> showing when (= ?id @config.id)
         (set @entity.closeMs (time/epoch-ms @now))
@@ -302,6 +519,7 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_EDGE_LABELS -> showing
         (set @entity.edgeLabels ?labels)
+        (set @entity.edgeCaptions (default ?captions {}))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_EDGE_ICONS -> showing
@@ -309,8 +527,9 @@ orbital RasmMachineOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       INIT -> describing
+        (set @entity.shownSubject "")
         (set @entity.widths {})
-        (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
+        (behavior/describe @config.subject { emit: { success: MACHINE_DEFAULT_DESCRIBED, failure: MACHINE_DEFAULT_DESCRIBE_FAILED } })
       RASM_THEME -> showing when (let ((na (default (object/get ?looks "machine/state/idle" null) {})) (oa (default (object/get @entity.looks "machine/state/idle" null) {})) (ne (default (object/get ?looks "machine/event/idle" null) {})) (oe (default (object/get @entity.looks "machine/event/idle" null) {}))) (and (= @na.font @oa.font) (= @ne.font @oe.font)))
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -321,12 +540,14 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> measuring when (and (= @config.shape "ring") (!= @entity.geoFit 1) (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.geoFit 1)
         (set @entity.fitPasses 0)
         (set @entity.paints (+ @entity.paints 1))
-        (emit MACHINE_PAINT { n: @entity.paints })
+        (emit MACHINE_RELAY { })
       RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h)))))
@@ -353,6 +574,10 @@ orbital RasmMachineOrbital {
                 (set @entity.wrong (if (or (< @dTo 0) (and (>= @dFrom 0) (> @dTo @dFrom))) (+ @entity.wrong 1) @entity.wrong))
                 (set @entity.solved (= ?state @gl.state))
                 (when (= ?state @gl.state) (emit MACHINE_SOLVED { moves: @entity.moves })))))))
+        (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active))
+        (set @entity.dimAt (time/epoch-ms @now))
+        (set @entity.focus "")
+        (set @entity.pinned false)
         (set @entity.from @entity.active)
         (set @entity.active ?state)
         (set @entity.fired ?event)
@@ -365,6 +590,10 @@ orbital RasmMachineOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
       MACHINE_AT -> showing when (and (array/some @entity.states (fn s (= @s.name ?state))) (not (array/some @entity.groups (fn g (and (= @g.from @entity.active) (= @g.to ?state) (array/some @g.segs (fn sg (= @sg.event ?event))))))))
+        (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active))
+        (set @entity.dimAt (time/epoch-ms @now))
+        (set @entity.focus "")
+        (set @entity.pinned false)
         (set @entity.from "")
         (set @entity.active ?state)
         (set @entity.moves (if (= ?keepCounters true) @entity.moves 0))
@@ -397,69 +626,114 @@ orbital RasmMachineOrbital {
         (set @entity.hovered "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "down") (array/some @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?id))))
+        (let ((st (default (array/find @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?id))) { name: "", isInitial: false }))) (let ((unpin (and @entity.pinned (= @entity.focus @st.name)))) (do (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active)) (set @entity.dimAt (time/epoch-ms @now)) (set @entity.pinned (not @unpin)) (set @entity.focus (if @unpin "" @st.name)) (set @entity.paints (+ @entity.paints 1)) (emit MACHINE_PAINT { n: @entity.paints }))))
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "enter") (not @entity.pinned) (array/some @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?id))))
+        (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active))
+        (set @entity.dimAt (time/epoch-ms @now))
+        (set @entity.focus (let ((st (default (array/find @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?id))) { name: "", isInitial: false }))) @st.name))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "leave") (not @entity.pinned) (array/some @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?id))))
+        (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active))
+        (set @entity.dimAt (time/epoch-ms @now))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "down") (= ?id (str/concat @config.id "-bg")))
+        (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active))
+        (set @entity.dimAt (time/epoch-ms @now))
+        (set @entity.pinned false)
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "enter") (str/startsWith ?id (str/concat @config.id "-arc-")))
+        (set @entity.hoverArc (str/slice ?id (str/len (str/concat @config.id "-arc-"))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_POINTER -> showing when (and (= @config.labels "focus") (= ?kind "leave") (!= @entity.hoverArc "") (= ?id (str/concat @config.id "-arc-" @entity.hoverArc)))
+        (set @entity.hoverArc "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
       RASM_POINTER -> showing
+      RASM_ACCESS -> showing when (and (= @config.labels "focus") (= ?action "activate") (array/some @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?target))))
+        (let ((st (default (array/find @entity.states (fn s (= (str/concat @config.id "-md-" @s.name "-hit") ?target))) { name: "", isInitial: false }))) (let ((unpin (and @entity.pinned (= @entity.focus @st.name)))) (do (set @entity.dimFrom (if (!= @entity.focus "") @entity.focus @entity.active)) (set @entity.dimAt (time/epoch-ms @now)) (set @entity.pinned (not @unpin)) (set @entity.focus (if @unpin "" @st.name)) (set @entity.paints (+ @entity.paints 1)) (emit MACHINE_PAINT { n: @entity.paints }))))
       RASM_ACCESS -> showing when (and (= ?action "activate") (str/startsWith ?target (str/concat @config.id "-ev-")))
         (let ((hit (array/find (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @entity.active))) (fn g (array/map (array/filter @g.segs (fn sg (and (!= @sg.event "INIT") (not (array/includes @config.passive @sg.event))))) (fn sg { id: (str/concat @config.id "-ev-" @g.id "-" @sg.event), event: @sg.event, from: @g.from, to: @g.to }))))) (fn b (= @b.id ?target)))))
           (if (= @hit null) null (emit MACHINE_PICK { event: @hit.event, from: @hit.from, to: @hit.to })))
       RASM_ACCESS -> showing
+      RASM_EXTENT -> showing when (and (!= @config.captionId "") (= ?id @config.captionId) (!= (math/max 0 (- ?h (* @entity.captionRows @config.captionRowH))) @entity.captionExtra))
+        (set @entity.captionExtra (math/max 0 (- ?h (* @entity.captionRows @config.captionRowH))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_EXTENT -> showing
       MACHINE_PAINT -> showing when (= @entity.rect null)
       MACHINE_PAINT -> showing
         (let ((r @entity.rect) (lw (math/max 1 @entity.layoutW)) (lh @entity.layoutH) (legendH (if (= @config.legend null) 0 (if (>= @r.w @config.legendRowWidth) 34 78)))
             (strip0 (if @config.showEffects (+ 30 (* 24 (if @config.showLines @entity.maxLines (array/reduce @entity.groups 0 (fn (m g) (array/reduce @g.segs @m (fn (m2 sg) (math/max @m2 (array/len @sg.notes))))))))) 0)))
-          (let ((goalH (let ((gl : MachineGoal? @config.goal)) (if (= @gl null) 0 84))))
-          (let ((strip (+ @strip0 @legendH @goalH))
-                (s (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @config.maxScale (/ @r.w @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH))) @lh))) (math/min @config.maxScale (/ @r.w @lw)))))
-            (let ((ox (+ @r.x (/ (- @r.w (* @lw @s)) 2))) (oy (+ @r.y @goalH (if (and (= @config.shape "ring") (= @config.fit "both")) (math/max 0 (/ (- (- @r.h @strip) (* @lh @s)) 2)) 0))) (rtl (= @entity.direction "rtl")) (h (+ (math/ceil (* @lh @s)) @strip)))
+          (let ((goalH (let ((gl : MachineGoal? @config.goal)) (if (= @gl null) 0 84))) (side (and (= @config.captionPlace "side") (= @config.labels "focus") (!= @config.captionId "") (> @r.h 0) (>= (/ @r.w @r.h) 1.2))) (ringW (if @side (- (- @r.w @config.captionSideW) 6) @r.w)) (rx0 (if (and @side (= @entity.direction "rtl")) (+ @r.x @config.captionSideW 6) @r.x)) (capH (if (and (= @config.labels "focus") (!= @config.captionId "") (not @side)) (+ @entity.captionH @entity.captionExtra) 0)))
+          (let ((strip (+ @strip0 @legendH @goalH @capH))
+                (s (let ((sf (if (and (= @config.shape "ring") (> @config.fill 0) (> @entity.ringDiam 0)) (/ (* @config.fill (math/min @ringW (if (and (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @ringW))) @entity.ringDiam) 0))) (if (> @sf 0) (if (= @config.nameFit "inward") @sf (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @sf (/ @ringW @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @sf (/ @ringW @lw)))) (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @config.maxScale (/ @ringW @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @config.maxScale (/ @ringW @lw)))))))
+            (let ((ox (+ @rx0 (/ (- @ringW (* @lw @s)) 2))) (oy (+ @r.y @goalH (if (and (= @config.shape "ring") (= @config.fit "both")) (if (= @config.nameFit "inward") (/ (- (- @r.h @strip) (* @lh @s)) 2) (math/max 0 (/ (- (- @r.h @strip) (* @lh @s)) 2))) 0))) (rtl (= @entity.direction "rtl")) (h (+ (if (and (= @config.nameFit "inward") (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/min (math/ceil (* @lh @s)) (math/max 1 (- @r.h @strip))) (math/ceil (* @lh @s))) @strip)))
               (do
                 (when (!= @h @entity.extentH) (do (set @entity.extentH @h) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })))
-                (emit MACHINE_DRAW { s: @s, ox: @ox, oy: @oy, rtl: @rtl, rx: @r.x, rw: @r.w }))))))
+                (emit MACHINE_DRAW { s: @s, ox: @ox, oy: @oy, rtl: @rtl, rx: @rx0, rw: @ringW, cx: (if @side (if (= @entity.direction "rtl") @r.x (- (+ @r.x @r.w) @config.captionSideW)) 0), cy: @r.y, cw: (if @side @config.captionSideW 0), ch: @r.h, ah: (if (and (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h @strip)) 0) }))))))
       MACHINE_DRAW -> measuring when (and (= @config.shape "ring") (> @config.namePx 0) (< @entity.fitPasses 4) (> @entity.geoFit 0.4) (< (* ?s @config.namePx) (- @config.minNamePx 0.001)))
         (set @entity.geoFit (math/max 0.4 (* @entity.geoFit (/ (* ?s @config.namePx) @config.minNamePx))))
         (set @entity.fitPasses (+ @entity.fitPasses 1))
         (set @entity.paints (+ @entity.paints 1))
-        (emit MACHINE_PAINT { n: @entity.paints })
+        (emit MACHINE_RELAY { })
       MACHINE_DRAW -> showing when (= @config.shape "ring")
-        (let ((sc ?s)) (let ((ox ?ox)) (let ((oy ?oy)) (let ((rtl ?rtl)) (let ((lw @entity.layoutW)) (let ((lh @entity.layoutH)) (let ((n (array/len @entity.states))) (let ((m (* @config.medallion @entity.geoFit))) (let ((rad (/ @m 2))) (let ((wIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/idle") null) (default (object/get @entity.looks "machine/wire/idle" null) {})))) (let ((wNext (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/next") null) (default (object/get @entity.looks "machine/wire/next" null) {})))) (let ((wLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/lit") null) (default (object/get @entity.looks "machine/wire/lit" null) {})))) (let ((pIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/idle") null) (default (object/get @entity.looks "machine/pill/idle" null) {})))) (let ((pNext (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/next") null) (default (object/get @entity.looks "machine/pill/next" null) {})))) (let ((pLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/lit") null) (default (object/get @entity.looks "machine/pill/lit" null) {})))) (let ((pHov (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/hovered") null) (default (object/get @entity.looks "machine/pill/hovered" null) {})))) (let ((sIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/idle") null) (default (object/get @entity.looks "machine/state/idle" null) {})))) (let ((sAct (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/active") null) (default (object/get @entity.looks "machine/state/active" null) {})))) (let ((sVis (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/visited") null) (default (object/get @entity.looks "machine/state/visited" null) {})))) (let ((sLock (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/locked") null) (default (object/get @entity.looks "machine/state/locked" null) @sIdle)))) (let ((gIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "guard/idle") null) (default (object/get @entity.looks "machine/guard/idle" null) {})))) (let ((eIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "event/idle") null) (default (object/get @entity.looks "machine/event/idle" null) {})))) (let ((eLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "event/lit") null) (default (object/get @entity.looks "machine/event/lit" null) {})))) (let ((gl (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "effect/other") null) (default (object/get @entity.looks "machine/effect/other" null) {})))) (let ((hl (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "halo") null) (default (object/get @entity.looks "machine/halo" null) {})))) (let ((rf (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "refused") null) (default (object/get @entity.looks "machine/refused" null) {})))) (let ((red @entity.reduced)) (let ((stg @config.staggerMs)) (let ((pop @config.popMs)) (let ((popEnd (+ (* (math/max 0 (- @n 1)) @stg) @pop))) (let ((arcEnd (+ @popEnd @config.openMs))) (let ((total (+ @arcEnd @pop))) (let ((opened @entity.openedMs)) (let ((cr @entity.crack)) (let ((opening (and (not @red) (> @opened 0) (< (- (time/epoch-ms @now) @opened) @total)))) (let ((fm @entity.firedMs)) (let ((firedG (array/find @entity.groups (fn g (and (= @g.from @entity.from) (= @g.to @entity.active) (array/some @g.segs (fn sg (= @sg.event @entity.fired)))))))) (let ((firedId (if (or (= @firedG null) (= @fm 0)) "" @firedG.id))) (let ((nothing : [node] [])) (let ((noTexts : [RasmText] [])) (let ((bp (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "backplate") null) (default (object/get @entity.looks "machine/backplate" null) {})))) (let ((bpuri (default @bp.uri ""))) (let ((bpd (* 2 (+ (default (array/max (array/map @entity.nodes (fn q (math/hypot (+ @q.x @rad) (+ @q.y @rad))))) 0) @rad @config.backplateMargin)))) (let ((bpl : [node] (if (= @bpuri "") @nothing (let ((nl : [node] [{ type: draw-group, id: (str/concat @config.id "-backplate-open"), position: { x: 0, y: 0, z: @config.z }, animation: (if @red null { durationMs: @config.openMs, startMs: @opened, loop: false, keyframes: [{ at: 0, rotate: 0 }, { at: 1, rotate: 0.10471975511965977 }] }), items: [{ type: draw-group, id: (str/concat @config.id "-backplate-turn"), position: { x: 0, y: 0, z: @config.z }, animation: (if (or @red (<= @config.backplateTurnS 0)) null { durationMs: (* @config.backplateTurnS 1000), startMs: (+ @opened @config.openMs), loop: true, keyframes: [{ at: 0, rotate: 0.10471975511965977 }, { at: 1, rotate: 6.387905062299246 }] }), items: [{ type: draw-sprite, id: (str/concat @config.id "-backplate"), asset: { url: @bpuri }, fit: "fill", anchor: "top-left", position: { x: (/ @bpd -2), y: (/ @bpd -2), z: @config.z }, width: @bpd, height: @bpd, hit: false }] }] }])) @nl)))) (let ((labels (object/merge @config.edgeLabels @entity.edgeLabels))) (let ((ne (array/len @entity.edges))) (do
+        (let ((sc ?s)) (let ((ox ?ox)) (let ((oy ?oy)) (let ((rtl ?rtl)) (let ((lw @entity.layoutW)) (let ((lh @entity.layoutH)) (let ((n (array/len @entity.states))) (let ((m (* @config.medallion @entity.geoFit))) (let ((rad (/ @m 2))) (let ((wIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/idle") null) (default (object/get @entity.looks "machine/wire/idle" null) {})))) (let ((wNext (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/next") null) (default (object/get @entity.looks "machine/wire/next" null) {})))) (let ((wLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "wire/lit") null) (default (object/get @entity.looks "machine/wire/lit" null) {})))) (let ((pIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/idle") null) (default (object/get @entity.looks "machine/pill/idle" null) {})))) (let ((pNext (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/next") null) (default (object/get @entity.looks "machine/pill/next" null) {})))) (let ((pLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/lit") null) (default (object/get @entity.looks "machine/pill/lit" null) {})))) (let ((pHov (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "pill/hovered") null) (default (object/get @entity.looks "machine/pill/hovered" null) {})))) (let ((sIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/idle") null) (default (object/get @entity.looks "machine/state/idle" null) {})))) (let ((sAct (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/active") null) (default (object/get @entity.looks "machine/state/active" null) {})))) (let ((sVis (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/visited") null) (default (object/get @entity.looks "machine/state/visited" null) {})))) (let ((sLock (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "state/locked") null) (default (object/get @entity.looks "machine/state/locked" null) @sIdle)))) (let ((gIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "guard/idle") null) (default (object/get @entity.looks "machine/guard/idle" null) {})))) (let ((eIdle (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "event/idle") null) (default (object/get @entity.looks "machine/event/idle" null) {})))) (let ((eLit (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "event/lit") null) (default (object/get @entity.looks "machine/event/lit" null) {})))) (let ((gl (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "effect/other") null) (default (object/get @entity.looks "machine/effect/other" null) {})))) (let ((hl (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "halo") null) (default (object/get @entity.looks "machine/halo" null) {})))) (let ((rf (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "refused") null) (default (object/get @entity.looks "machine/refused" null) {})))) (let ((red @entity.reduced) (fmode (= @config.labels "focus")) (foc (if (!= @entity.focus "") @entity.focus @entity.active)) (dimOp @config.dimOpacity) (pf @entity.dimFrom) (dimOn (and (= @config.labels "focus") (not @entity.reduced) (> @config.dimMs 0) (> @entity.dimAt 0) (< (- (time/epoch-ms @now) @entity.dimAt) @config.dimMs))) (kp (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/"))) (arcF (default (object/get @entity.looks (str/concat @kp "arc-focus") null) (default (object/get @entity.looks "machine/arc-focus" null) (default (object/get @entity.looks (str/concat @kp @config.arcFocusFallback) null) (default (object/get @entity.looks (str/concat "machine/" @config.arcFocusFallback) null) {})))))) (let ((stg @config.staggerMs)) (let ((pop @config.popMs)) (let ((popEnd (+ (* (math/max 0 (- @n 1)) @stg) @pop))) (let ((arcEnd (+ @popEnd @config.openMs))) (let ((total (+ @arcEnd @pop))) (let ((opened @entity.openedMs)) (let ((cr @entity.crack)) (let ((opening (and (not @red) (> @opened 0) (< (- (time/epoch-ms @now) @opened) @total)))) (let ((fm @entity.firedMs)) (let ((firedG (array/find @entity.groups (fn g (and (= @g.from @entity.from) (= @g.to @entity.active) (array/some @g.segs (fn sg (= @sg.event @entity.fired)))))))) (let ((firedId (if (or (= @firedG null) (= @fm 0)) "" @firedG.id))) (let ((nothing : [node] [])) (let ((noTexts : [RasmText] [])) (let ((bp (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "backplate") null) (default (object/get @entity.looks "machine/backplate" null) {})))) (let ((bpuri (default @bp.uri ""))) (let ((bpd (* 2 (+ (default (array/max (array/map @entity.nodes (fn q (math/hypot (+ @q.x @rad) (+ @q.y @rad))))) 0) @rad @config.backplateMargin)))) (let ((bpl : [node] (if (= @bpuri "") @nothing (let ((nl : [node] [{ type: draw-group, id: (str/concat @config.id "-backplate-open"), position: { x: 0, y: 0, z: @config.z }, animation: (if @red null { durationMs: @config.openMs, startMs: @opened, loop: false, keyframes: [{ at: 0, rotate: 0 }, { at: 1, rotate: 0.10471975511965977 }] }), items: [{ type: draw-group, id: (str/concat @config.id "-backplate-turn"), position: { x: 0, y: 0, z: @config.z }, animation: (if (or @red (<= @config.backplateTurnS 0)) null { durationMs: (* @config.backplateTurnS 1000), startMs: (+ @opened @config.openMs), loop: true, keyframes: [{ at: 0, rotate: 0.10471975511965977 }, { at: 1, rotate: 6.387905062299246 }] }), items: [{ type: draw-sprite, id: (str/concat @config.id "-backplate"), asset: { url: @bpuri }, fit: "fill", anchor: "top-left", position: { x: (/ @bpd -2), y: (/ @bpd -2), z: @config.z }, width: @bpd, height: @bpd, opacity: (object/get @config.backplateOpacity (if (= @entity.variant "") @config.variant @entity.variant) null), hit: false }] }] }])) @nl)))) (let ((labels (object/merge @config.edgeLabels @entity.edgeLabels))) (let ((ne (array/len @entity.edges))) (do
           (emit RASM_PAINT { n: @entity.paints, id: @config.id, z: @config.z,
-            texts: (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (if (not (object/has @labels @sg.event)) @noTexts [{ id: (str/concat @config.id "-edge-label-" @e.id), key: (default (object/get @labels @sg.event) ""), x: (+ @ox (* @sc (+ (/ @lw 2) (if (= (object/get @entity.edgeIcons @sg.event null) null) (if @rtl (* -1 (+ @e.labelX (/ @e.labelWidth 2))) (+ @e.labelX (/ @e.labelWidth 2))) (if @rtl (- (+ (* -1 (+ @e.labelX @e.labelWidth)) @e.labelWidth) (+ @config.pillPad @config.edgeIconSize 4)) (+ @e.labelX @config.pillPad @config.edgeIconSize 4)))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ @e.labelY @e.labelHeight 10)))), z: (+ @config.z 3), align: (if (= (object/get @entity.edgeIcons @sg.event null) null) "center" (if @rtl "right" "left")), baseline: "middle", color: @eIdle.textColor, font: @eIdle.font }]))))))),
+            texts: (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (if (or (not (object/has @labels @sg.event)) (and @fmode (not (or (array/includes @entity.offered @sg.event) (= @entity.hoverArc @e.id))))) @noTexts [{ id: (str/concat @config.id "-edge-label-" @e.id), key: (default (object/get @labels @sg.event) ""), x: (+ @ox (* @sc (+ (/ @lw 2) (if (= (object/get @entity.edgeIcons @sg.event null) null) (if @rtl (* -1 (+ @e.labelX (/ @e.labelWidth 2))) (+ @e.labelX (/ @e.labelWidth 2))) (if @rtl (- (+ (* -1 (+ @e.labelX @e.labelWidth)) @e.labelWidth) (+ @config.pillPad @config.edgeIconSize 4)) (+ @e.labelX @config.pillPad @config.edgeIconSize 4)))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ @e.labelY @e.labelHeight 10)))), z: (+ @config.z 3), align: (if (= (object/get @entity.edgeIcons @sg.event null) null) "center" (if @rtl "right" "left")), baseline: "middle", color: @eIdle.textColor, font: @eIdle.font }]))))))),
             nodes: (array/concat
               (let ((nl : [node] [{ type: draw-group, id: (str/concat @config.id "-g"), position: { x: (+ @ox (* @sc (+ (/ @lw 2) 0))), y: (+ @oy (* @sc (+ (/ @lh 2) 0))), z: @config.z }, scale: @sc, animation: (if (= @entity.closeMs 0) null (if @entity.closed { durationMs: 1, startMs: @entity.closeMs, loop: false, keyframes: [{ at: 0, opacity: 0, scale: @sc }, { at: 1, opacity: 0, scale: @sc }] } { durationMs: (math/max 1 @entity.closeDur), startMs: @entity.closeMs, loop: false, keyframes: [{ at: 0, opacity: 1, scale: @sc }, { at: 1, opacity: 0, scale: (* 0.94 @sc) }] })), items: (array/concat
                   @bpl
-                  (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((pts @e.points)) (let ((p0 (array/nth @pts 0))) (let ((pe (array/last @pts))) (let ((isLit (= @e.id @firedId))) (let ((isNext (and (= @g.from @entity.active) (not (array/includes @config.passive @sg.event))))) (let ((isOff (array/includes @entity.offered @sg.event))) (let ((wl (if @isLit @wLit (if @isNext @wNext @wIdle)))) (let ((d (str/concat "M" (if @rtl (* -1 @p0.x) @p0.x) " " @p0.y " Q" (if @rtl (* -1 @a.cx) @a.cx) " " @a.cy " " (if @rtl (* -1 @pe.x) @pe.x) " " @pe.y))) (let ((len (array/reduce (array/range 1 (array/len @pts)) 0 (fn (acc k) (let ((pa (array/nth @pts (- @k 1))) (pb (array/nth @pts @k))) (+ @acc (math/hypot (- @pb.x @pa.x) (- @pb.y @pa.y)))))))) (let ((tl (math/max 0.001 (math/hypot (- (if @rtl (* -1 @pe.x) @pe.x) (if @rtl (* -1 @a.cx) @a.cx)) (- @pe.y @a.cy))))) (let ((tx (/ (- (if @rtl (* -1 @pe.x) @pe.x) (if @rtl (* -1 @a.cx) @a.cx)) @tl))) (let ((ty (/ (- @pe.y @a.cy) @tl))) (let ((hh @config.headSize)) (let ((px (if @rtl (* -1 (+ @e.labelX @e.labelWidth)) @e.labelX))) (let ((rcy (+ @e.labelY (/ @e.labelHeight 2)))) (let ((bid (str/concat @config.id "-ev-" @g.id "-" @sg.event))) (let ((pl (if @isLit @pLit (if @isNext @pNext @pIdle)))) (let ((gx (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0))) (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))) (let ((btn (and @isNext (!= @sg.event "INIT")))) (array/concat
-  (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-wire-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: @d, fill: "", stroke: (if @isLit @wIdle.stroke @wl.stroke), strokeWidth: @wl.strokeWidth, strokeDash: (if @opening [@len, @len] (if @isOff [2, 4] (if (and @isNext (not @isLit)) [5, 4] null))), opacity: (if @isOff 0.45 1), hit: false,
-     animation: (if @opening { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, strokeDashOffset: @len }, { at: (/ @popEnd @total), strokeDashOffset: @len }, { at: (/ @arcEnd @total), strokeDashOffset: 0 }, { at: 1, strokeDashOffset: 0 }] } null) },
-   { type: draw-shape, id: (str/concat @config.id "-head-" @e.id), shape: "path", anchor: "top-left", position: { x: (if @rtl (* -1 @pe.x) @pe.x), y: @pe.y, z: @config.z }, d: (str/concat "M0 0 L" (+ (* -1 @hh @tx) (* (/ (* 4 @hh) 7) (* -1 @ty))) " " (+ (* -1 @hh @ty) (* (/ (* 4 @hh) 7) @tx)) " L" (- (* -1 @hh @tx) (* (/ (* 4 @hh) 7) (* -1 @ty))) " " (- (* -1 @hh @ty) (* (/ (* 4 @hh) 7) @tx)) " Z"), fill: @wl.stroke, opacity: (if @isOff 0.45 1), hit: false,
-     animation: (if @opening { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (/ @arcEnd @total), opacity: 0 }, { at: (+ 0.001 (/ @arcEnd @total)), opacity: (if @isOff 0.45 1) }, { at: 1, opacity: (if @isOff 0.45 1) }] } null) }])) @nl)
+                  (if (or (<= @n 1) (= @entity.active "")) @nothing (let ((cic (object/get (if @entity.iconsSet @entity.icons @config.stateIcons) @foc null)) (csz @config.centreIconSize) (nw (default (object/get @entity.widths (str/concat @config.id "-m-s-" @foc)) 0)) (nsc (if (> @nw 0) (math/min @config.centreScale (math/max (default (if (> @config.namePx 0) (/ @config.minNamePx (* @config.namePx (default @sc 1))) 0.1) 0.1) (/ (- @entity.ringDiam (* 2 @m)) @nw))) @config.centreScale)) (nth (* @nsc (if (> @config.namePx 0) @config.namePx @config.nameHeight))) (bh (+ @csz @config.centreGap @nth))) (let ((nl : [node] (if (= @cic null) [{ type: draw-group, id: (str/concat @config.id "-centre"), position: { x: 0, y: 0, z: (+ @config.z 3) }, scale: @config.centreScale, items: [{ type: draw-text, id: (str/concat @config.id "-centre-name"), text: @foc, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @fmode @sIdle.textColor @sAct.textColor), font: @sAct.font, hit: false }] }] [{ type: draw-group, id: (str/concat @config.id "-centre"), position: { x: 0, y: 0, z: (+ @config.z 3) }, items: [{ type: draw-shape, id: (str/concat @config.id "-centre-icon"), shape: "path", anchor: "top-left", position: { x: (/ @csz -2), y: (/ @bh -2), z: (+ @config.z 3) }, d: @cic, scale: (/ @csz 24), fill: (if @fmode @sIdle.textColor @sAct.textColor), stroke: (if @fmode @sIdle.textColor @sAct.textColor), strokeWidth: 1.8, opacity: 1, hit: false }, { type: draw-group, id: (str/concat @config.id "-centre-label"), position: { x: 0, y: (- (/ @bh 2) (/ @nth 2)), z: (+ @config.z 3) }, scale: @nsc, items: [{ type: draw-text, id: (str/concat @config.id "-centre-name"), text: @foc, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @fmode @sIdle.textColor @sAct.textColor), font: @sAct.font, opacity: 1, hit: false }] }] }]))) @nl)))
+                  (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((pts @e.points)) (let ((p0 (array/nth @pts 0))) (let ((pe (array/last @pts))) (let ((isLit (= @e.id @firedId))) (let ((isNext (and (= @g.from @entity.active) (not (array/includes @config.passive @sg.event))))) (let ((isOff (array/includes @entity.offered @sg.event))) (let ((inF (and @fmode (or (= @g.from @foc) (= @g.to @foc)))) (wl (if @isLit @wLit (if @inF @arcF (if @isNext @wNext @wIdle)))) (wop (if @isOff 0.45 (if (and @fmode (not @inF)) @dimOp 1))) (wopF (if @isOff 0.45 (if (and @fmode (not (or (= @g.from @pf) (= @g.to @pf)))) @dimOp 1))) (wDim (if (and @dimOn (!= @wopF @wop)) { durationMs: @config.dimMs, startMs: @entity.dimAt, loop: false, keyframes: [{ at: 0, opacity: @wopF }, { at: 1, opacity: @wop }] } null)) (shown (or (not @fmode) @isOff (= @entity.hoverArc @e.id)))) (let ((d (str/concat "M" (if @rtl (* -1 @p0.x) @p0.x) " " @p0.y " Q" (if @rtl (* -1 @a.cx) @a.cx) " " @a.cy " " (if @rtl (* -1 @pe.x) @pe.x) " " @pe.y))) (let ((len (array/reduce (array/range 1 (array/len @pts)) 0 (fn (acc k) (let ((pa (array/nth @pts (- @k 1))) (pb (array/nth @pts @k))) (+ @acc (math/hypot (- @pb.x @pa.x) (- @pb.y @pa.y)))))))) (let ((tl (math/max 0.001 (math/hypot (- (if @rtl (* -1 @pe.x) @pe.x) (if @rtl (* -1 @a.cx) @a.cx)) (- @pe.y @a.cy))))) (let ((tx (/ (- (if @rtl (* -1 @pe.x) @pe.x) (if @rtl (* -1 @a.cx) @a.cx)) @tl))) (let ((ty (/ (- @pe.y @a.cy) @tl))) (let ((hh @config.headSize)) (let ((px (if @rtl (* -1 (+ @e.labelX @e.labelWidth)) @e.labelX))) (let ((rcy (+ @e.labelY (/ @e.labelHeight 2)))) (let ((bid (str/concat @config.id "-ev-" @g.id "-" @sg.event))) (let ((pl (if @isLit @pLit (if @isNext @pNext @pIdle)))) (let ((gx (if @sg.guarded (+ (* 2 @config.guardRadius) @config.chipGap) 0))) (let ((ew (default (object/get @entity.widths (str/concat @config.id "-m-e-" @sg.event)) 0))) (let ((btn (and @isNext (!= @sg.event "INIT")))) (array/concat
+  (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-wire-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: @d, fill: "", stroke: (if @isLit @wIdle.stroke @wl.stroke), strokeWidth: @wl.strokeWidth, strokeDash: (if @opening [@len, @len] (if @isOff [2, 4] (if (and @isNext (not @isLit)) [5, 4] null))), opacity: @wop, hit: false,
+     animation: (if @opening { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, strokeDashOffset: @len }, { at: (/ @popEnd @total), strokeDashOffset: @len }, { at: (/ @arcEnd @total), strokeDashOffset: 0 }, { at: 1, strokeDashOffset: 0 }] } @wDim) },
+   { type: draw-shape, id: (str/concat @config.id "-head-" @e.id), shape: "path", anchor: "top-left", position: { x: (if @rtl (* -1 @pe.x) @pe.x), y: @pe.y, z: @config.z }, d: (str/concat "M0 0 L" (+ (* -1 @hh @tx) (* (/ (* 4 @hh) 7) (* -1 @ty))) " " (+ (* -1 @hh @ty) (* (/ (* 4 @hh) 7) @tx)) " L" (- (* -1 @hh @tx) (* (/ (* 4 @hh) 7) (* -1 @ty))) " " (- (* -1 @hh @ty) (* (/ (* 4 @hh) 7) @tx)) " Z"), fill: @wl.stroke, opacity: @wop, hit: false,
+     animation: (if @opening { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (/ @arcEnd @total), opacity: 0 }, { at: (+ 0.001 (/ @arcEnd @total)), opacity: @wop }, { at: 1, opacity: @wop }] } @wDim) }])) @nl)
   (if @isLit (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-lit-" @e.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: @d, fill: "", stroke: @wLit.stroke, strokeWidth: @wLit.strokeWidth, opacity: 1, hit: false }])) @nl) @nothing)
-  (let ((nl : [node] [{ type: draw-group, id: (str/concat @config.id "-pq-" @e.id), position: { x: 0, y: 0, z: (+ @config.z 1) },
+  (let ((ic2 (object/get @entity.edgeIcons @sg.event null)) (isz @config.edgeIconSize) (chw (/ (+ (* @config.centreScale (default (array/max (array/map @entity.nodes (fn qn (default (object/get @entity.widths (str/concat @config.id "-m-s-" @qn.id)) 0)))) 0)) (* 2 @config.pillPad)) 2)) (cic2 (!= (object/get (if @entity.iconsSet @entity.icons @config.stateIcons) @foc null) null)) (iw (/ @config.centreIconSize 2)) (nw2 (default (object/get @entity.widths (str/concat @config.id "-m-s-" @foc)) 0)) (nsc2 (if (and @cic2 (> @nw2 0)) (math/min @config.centreScale (math/max (default (if (> @config.namePx 0) (/ @config.minNamePx (* @config.namePx (default @sc 1))) 0.1) 0.1) (/ (- @entity.ringDiam (* 2 @m)) @nw2))) @config.centreScale)) (nth2 (* @nsc2 (if (and @cic2 (> @config.namePx 0)) @config.namePx @config.nameHeight))) (bh2 (+ @config.centreIconSize @config.centreGap @nth2)) (nc (if @cic2 (- (/ @bh2 2) (/ @nth2 2)) 0)) (nh2 (/ @nth2 2)) (ir (+ (/ @config.edgeIconSize 2) 3)) (tk (default (array/find [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.18, 0.82, 0.1, 0.9] (fn tt (let ((bx (+ (* (- 1 @tt) (- 1 @tt) @p0.x) (* 2 (- 1 @tt) @tt @a.cx) (* @tt @tt @pe.x))) (by (+ (* (- 1 @tt) (- 1 @tt) @p0.y) (* 2 (- 1 @tt) @tt @a.cy) (* @tt @tt @pe.y)))) (or (<= @n 1) (and (or (not @cic2) (>= (math/hypot (- @bx (math/clamp @bx (* -1 @iw) @iw)) (- @by (math/clamp @by (/ @bh2 -2) (+ (/ @bh2 -2) @config.centreIconSize)))) @ir)) (>= (math/hypot (- @bx (math/clamp @bx (* -1 @chw) @chw)) (- @by (math/clamp @by (- @nc @nh2) (+ @nc @nh2)))) @ir)))))) 0.5)) (mxl (+ (* (- 1 @tk) (- 1 @tk) @p0.x) (* 2 (- 1 @tk) @tk @a.cx) (* @tk @tk @pe.x))) (my (+ (* (- 1 @tk) (- 1 @tk) @p0.y) (* 2 (- 1 @tk) @tk @a.cy) (* @tk @tk @pe.y)))) (if (or (not @fmode) (= @ic2 null)) @nothing (let ((mx (if @rtl (* -1 @mxl) @mxl))) (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-aicon-bg-" @e.id), shape: "ellipse", anchor: "top-left", position: { x: @mx, y: @my, z: (+ @config.z 1) }, radiusX: (+ (/ @isz 2) 3), radiusY: (+ (/ @isz 2) 3), fill: @pIdle.fill, opacity: 0.85, hit: false }, { type: draw-shape, id: (str/concat @config.id "-aicon-" @e.id), shape: "path", anchor: "top-left", position: { x: (- @mx (/ @isz 2)), y: (- @my (/ @isz 2)), z: (+ @config.z 2) }, d: @ic2, scale: (/ @isz 24), fill: "", stroke: @eIdle.textColor, strokeWidth: 1.8, opacity: 1, hit: false }])) @nl))))
+  (if (not @shown) @nothing (let ((nl : [node] [{ type: draw-group, id: (str/concat @config.id "-pq-" @e.id), position: { x: 0, y: 0, z: (+ @config.z 1) },
      animation: (if @red null { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (/ @arcEnd @total), opacity: 0 }, { at: 1, opacity: 1 }] }),
      items: (array/concat
        (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-pill-" @e.id), shape: "rect", anchor: "top-left", position: { x: @px, y: @e.labelY, z: (+ @config.z 1) }, width: @e.labelWidth, height: @e.labelHeight, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, material: @pl.material, strokeDash: (if (and @isNext (not @isLit)) [4, 3] null), opacity: 1, hit: false }])) @nl)
        (if @btn (let ((nl : [node] [{ type: draw-shape, id: (str/concat @bid "-hover"), shape: "rect", anchor: "top-left", position: { x: @px, y: @e.labelY, z: (+ @config.z 1) }, width: @e.labelWidth, height: @e.labelHeight, fill: (if (= @entity.hovered @bid) @pHov.fill "rgba(0,0,0,0)"), opacity: 1, hit: false }])) @nl) @nothing)
        (if (and @sg.guarded (= (object/get @entity.edgeIcons @sg.event null) null)) (let ((nl : [node] [{ type: draw-shape, id: (str/concat @bid "-guard"), shape: "polygon", sides: 4, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad (* 2 @config.guardRadius))) (+ @px @config.pillPad)), y: (- @rcy @config.guardRadius), z: (+ @config.z 2) }, width: (* 2 @config.guardRadius), height: (* 2 @config.guardRadius), fill: @gIdle.fill, stroke: @gIdle.stroke, strokeWidth: @gIdle.strokeWidth, opacity: 1, hit: false }])) @nl) @nothing)
-       (let ((nl : [node] [{ type: draw-text, id: (str/concat @bid "-text"), text: @sg.event, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad @gx)) (+ @px @config.pillPad @gx)), y: @rcy, z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (if @isLit @eLit.textColor @eIdle.textColor), font: @eIdle.font, hit: false }])) @nl)
+       (if (object/has @labels @sg.event) @nothing (let ((nl : [node] [{ type: draw-text, id: (str/concat @bid "-text"), text: @sg.event, anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad @gx)) (+ @px @config.pillPad @gx)), y: @rcy, z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (if @isLit @eLit.textColor @eIdle.textColor), font: @eIdle.font, hit: false }])) @nl))
        (let ((ic (object/get @entity.edgeIcons @sg.event null))) (if (= @ic null) @nothing (let ((isz @config.edgeIconSize)) (let ((nl : [node] [{ type: draw-shape, id: (str/concat @bid "-icon"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad @isz)) (+ @px @config.pillPad)), y: (- (+ @e.labelY @e.labelHeight 10) (/ @isz 2)), z: (+ @config.z 2) }, d: @ic, scale: (/ @isz 24), fill: "", stroke: @eIdle.textColor, strokeWidth: 1.8, opacity: 1, hit: false }])) @nl))))
-       (let ((nl : [node] (array/map (array/range 0 (array/len @sg.heads)) (fn j (let ((hd (default (array/nth @sg.heads @j) ""))) { type: draw-shape, id: (str/concat @bid "-fx-" @j), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))) (+ @px @config.pillPad @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))), y: @rcy, z: (+ @config.z 2) }, d: (default (object/get @entity.glyphs @hd) (default @gl.decor "M-1 0 A1 1 0 1 0 1 0 A1 1 0 1 0 -1 0 Z")), scale: @config.chipRadius, fill: @gl.fill, stroke: @gl.stroke, strokeWidth: @gl.strokeWidth, opacity: 1, hit: false }))))) @nl)) }])) @nl)))))))))))))))))))))))))))))
-                  (let ((nl : [node] (array/map (array/range 0 @n) (fn i (let ((q (array/nth @entity.nodes @i))) (let ((nm @q.id)) (let ((qx (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad)))) (let ((qy (+ @q.y @rad))) (let ((isA (= @nm @entity.active))) (let ((vi (array/indexOf @entity.visited @nm))) (let ((isL (array/includes @config.locked @nm))) (let ((sl (if @isL @sLock (if @isA @sAct (if (>= @vi 0) @sVis @sIdle))))) (let ((tgt (if @isA 1.12 1))) (let ((oi (array/indexOf @entity.ringOrder @nm))) (let ((a0 (/ (* @oi @stg) @total))) (let ((a1 (/ (+ (* @oi @stg) @pop) @total))) (let ((frm (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "medallion") null) (default (object/get @entity.looks "machine/medallion" null) {})))) (let ((uri (default @frm.uri ""))) (let ((fx (if (and (= @n 1) (> @cr 0)) (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "fracture-" @cr) null) (default (object/get @entity.looks (str/concat "machine/fracture-" @cr) null) {})) {}))) (let ((furi (default @fx.uri ""))) (let ((ic (object/get (if @entity.iconsSet @entity.icons @config.stateIcons) @nm null))) (let ((nwid (+ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @nm)) 0) (* 2 @config.pillPad)))) (let ((circ (* 6.283185307179586 @rad))) (let ((brm (if (> @entity.pulseMs 0) @entity.pulseMs @config.breatheMs)) (isRef (and (not @red) @isA (> @entity.refusedMs 0))) (isPl (and (not @red) @isA (> @fm 0) (= @entity.refusedMs 0)))) { type: draw-group, id: (str/concat @config.id "-md-" @nm), position: { x: @qx, y: @qy, z: (+ @config.z 2) }, scale: @tgt,
+       (let ((nl : [node] (array/map (array/range 0 (array/len @sg.heads)) (fn j (let ((hd (default (array/nth @sg.heads @j) ""))) { type: draw-shape, id: (str/concat @bid "-fx-" @j), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @px @e.labelWidth) (+ @config.pillPad @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))) (+ @px @config.pillPad @gx @ew @config.chipGap @config.chipRadius (* @j (+ (* 2 @config.chipRadius) @config.chipGap)))), y: @rcy, z: (+ @config.z 2) }, d: (default (object/get @entity.glyphs @hd) (default @gl.decor "M-1 0 A1 1 0 1 0 1 0 A1 1 0 1 0 -1 0 Z")), scale: @config.chipRadius, fill: @gl.fill, stroke: @gl.stroke, strokeWidth: @gl.strokeWidth, opacity: 1, hit: false }))))) @nl)) }])) @nl))))))))))))))))))))))))))))))
+                  (let ((nl : [node] (array/map (array/range 0 @n) (fn i (let ((q (array/nth @entity.nodes @i))) (let ((nm @q.id)) (let ((qx (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad)))) (let ((qy (+ @q.y @rad))) (let ((isA (= @nm @entity.active))) (let ((vi (array/indexOf @entity.visited @nm))) (let ((isL (array/includes (if @entity.lockedSet @entity.lockedStates @config.locked) @nm))) (let ((sl (if @isL @sLock (if @isA @sAct (if (>= @vi 0) @sVis @sIdle))))) (let ((tgt (if @isA 1.12 1))) (let ((oi (array/indexOf @entity.ringOrder @nm))) (let ((a0 (/ (* @oi @stg) @total))) (let ((a1 (/ (+ (* @oi @stg) @pop) @total))) (let ((frm (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "medallion") null) (default (object/get @entity.looks "machine/medallion" null) {})))) (let ((uri (default @frm.uri ""))) (let ((fx (if (and (= @n 1) (> @cr 0)) (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "fracture-" @cr) null) (default (object/get @entity.looks (str/concat "machine/fracture-" @cr) null) {})) {}))) (let ((lkk (if (and (= @n 1) (> @cr 0)) (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "leak-" @cr) null) (default (object/get @entity.looks (str/concat "machine/leak-" @cr) null) {})) {})) (kuri (default @lkk.uri "")) (kd (* @m @config.leakScale)) (furi (default @fx.uri "")) (lrk (default (object/get @entity.looks (str/concat (if (= (if (= @entity.variant "") @config.variant @entity.variant) "") "machine/" (str/concat "machine/" (if (= @entity.variant "") @config.variant @entity.variant) "/")) "locked-ring") null) (default (object/get @entity.looks "machine/locked-ring" null) {}))) (luri (if (and @isL (= @n 1)) (default @lrk.uri "") "")) (lrd (* @m @config.lockedRingScale))) (let ((ic (object/get (if @entity.iconsSet @entity.icons @config.stateIcons) @nm null))) (let ((nwid (+ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @nm)) 0) (* 2 @config.pillPad)))) (let ((circ (* 6.283185307179586 @rad))) (let ((brm (if (> @entity.pulseMs 0) @entity.pulseMs @config.breatheMs)) (isRef (and (not @red) @isA (> @entity.refusedMs 0))) (isPl (and (not @red) @isA (> @fm 0) (= @entity.refusedMs 0))) (fd (and @fmode (not (or (= @nm @foc) (array/some @entity.groups (fn gg (or (and (= @gg.from @foc) (= @gg.to @nm)) (and (= @gg.to @foc) (= @gg.from @nm))))))))) (mop (if @fd @dimOp 1)) (fdF (and @fmode (not (or (= @nm @pf) (array/some @entity.groups (fn gg (or (and (= @gg.from @pf) (= @gg.to @nm)) (and (= @gg.to @pf) (= @gg.from @nm))))))))) (mopF (if @fdF @dimOp 1)) (mDimA (if (and @dimOn (!= @mopF @mop)) { durationMs: @config.dimMs, startMs: @entity.dimAt, loop: false, keyframes: [{ at: 0, opacity: @mopF }, { at: 1, opacity: @mop }] } null)) (mx (if (= @mDimA null) {} { animation: @mDimA })) (selfN (array/len (array/filter @entity.groups (fn gg (and (= @gg.from @nm) (= @gg.to @nm)))))) (cxn (+ @q.x @rad)) (cyn (+ @q.y @rad)) (hyp (math/hypot @cxn @cyn)) (dxn (if (< @hyp 0.001) 0 (/ @cxn @hyp))) (dyn (if (< @hyp 0.001) 1 (/ @cyn @hyp))) (ndist (+ @rad 6 (* (math/abs @dxn) (/ @nwid 2)) (* (math/abs @dyn) (/ @config.nameHeight 2)))) (inw (and @fmode (= @config.nameFit "inward") (let ((hw (default (/ ?rw (* 2 @sc)) 0)) (hh (default (/ (default ?ah 0) (* 2 @sc)) 0))) (or (> (+ (math/abs (+ @cxn (* @ndist @dxn))) (/ @nwid 2)) @hw) (and (> @hh 0) (> (+ (math/abs (+ @cyn (* @ndist @dyn))) (/ @config.nameHeight 2)) @hh)))))) (ncx (if @fmode (if @inw 0 (* @ndist (if @rtl -1 1) @dxn)) 0)) (ncy (if @fmode (if @inw (* (if (> @cyn 0) -1 1) (+ @rad 6 (/ @config.nameHeight 2))) (* @ndist @dyn)) (+ @rad 6 (/ @config.nameHeight 2))))) { type: draw-group, id: (str/concat @config.id "-md-" @nm), position: { x: @qx, y: @qy, z: (+ @config.z 2) }, scale: @tgt,
    animation: (if @red null { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, opacity: 0, scale: (* 0.6 @tgt) }, { at: (+ 0.0001 @a0), opacity: 0, scale: (* 0.6 @tgt) }, { at: (+ @a0 (* 0.7 (- @a1 @a0))), opacity: 1, scale: (* 1.08 @tgt) }, { at: @a1, opacity: 1, scale: @tgt }, { at: 1, opacity: 1, scale: @tgt }] }),
    items: (let ((its : [node] (array/concat
+     (if (= @luri "") @nothing [{ type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-lring"), asset: { url: @luri }, fit: "fill", anchor: "top-left", position: { x: (/ @lrd -2), y: (/ @lrd -2), z: @config.z }, width: @lrd, height: @lrd, hit: false }])
+     (if (= @kuri "") @nothing [{ type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-leak"), asset: { url: @kuri }, fit: "fill", anchor: "top-left", position: { x: (/ @kd -2), y: (/ @kd -2), z: @config.z }, width: @kd, height: @kd, hit: false }])
      (if @isA (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-halo"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, radiusX: (+ @rad 10), radiusY: (+ @rad 10), fill: @sAct.stroke, opacity: (if @red 0.35 0.25), hit: false,
           animation: (if @red null { durationMs: @brm, startMs: (+ @opened @total), loop: true, keyframes: [{ at: 0, opacity: 0.25, radiusX: (+ @rad 10), radiusY: (+ @rad 10) }, { at: 0.5, opacity: 0.65, radiusX: (+ @rad 16), radiusY: (+ @rad 16) }, { at: 1, opacity: 0.25, radiusX: (+ @rad 10), radiusY: (+ @rad 10) }] }) }])) @nl) @nothing)
      (if @isA (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-now"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, radiusX: (+ @rad 6), radiusY: (+ @rad 6), fill: "", stroke: (default @hl.stroke @sAct.stroke), strokeWidth: (default @hl.strokeWidth 2), opacity: 1, hit: false,
           animation: (if @red null { durationMs: @brm, startMs: (+ @opened @total), loop: true, keyframes: [{ at: 0, opacity: 0.45 }, { at: 0.5, opacity: 1 }, { at: 1, opacity: 0.45 }] }) }])) @nl) @nothing)
      (if @isRef (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-refused"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, radiusX: @rad, radiusY: @rad, fill: @rf.fill, stroke: @rf.stroke, strokeWidth: @rf.strokeWidth, opacity: 0, hit: false,
           animation: { durationMs: 300, startMs: @entity.refusedMs, loop: false, keyframes: [{ at: 0, opacity: 0.85 }, { at: 1, opacity: 0 }] } }])) @nl) @nothing)
-     (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-body"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, radiusX: @rad, radiusY: @rad, fill: @sl.fill, opacity: 1, hit: false },
-      { type: draw-shape, id: (str/concat @config.id "-md-" @nm "-rim"), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/concat "M" @rad " 0 A" @rad " " @rad " 0 1 1 " (* -1 @rad) " 0 A" @rad " " @rad " 0 1 1 " @rad " 0 Z"), fill: "", stroke: (if (= @uri "") @sl.stroke ""), strokeWidth: @sl.strokeWidth, strokeDash: (if @red null [@circ, @circ]), opacity: 1, hit: false,
-        animation: (if @red null { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, strokeDashOffset: @circ }, { at: (+ 0.0001 @a0), strokeDashOffset: @circ }, { at: (+ @a0 (* 0.6 (- @a1 @a0))), strokeDashOffset: 0 }, { at: 1, strokeDashOffset: 0 }] }) }])) @nl)
-     (if (= @uri "") @nothing (let ((nl : [node] [{ type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-frame"), asset: { url: @uri }, fit: "fill", anchor: "top-left", position: { x: (* -1 @rad), y: (* -1 @rad), z: (+ @config.z 1) }, width: @m, height: @m, hit: false }])) @nl))
+     (let ((nl : [node] [(object/merge { type: draw-shape, id: (str/concat @config.id "-md-" @nm "-body"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, radiusX: @rad, radiusY: @rad, fill: @sl.fill, opacity: @mop, hit: false } @mx),
+      { type: draw-shape, id: (str/concat @config.id "-md-" @nm "-rim"), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/concat "M" @rad " 0 A" @rad " " @rad " 0 1 1 " (* -1 @rad) " 0 A" @rad " " @rad " 0 1 1 " @rad " 0 Z"), fill: "", stroke: (if (= @uri "") @sl.stroke ""), strokeWidth: @sl.strokeWidth, strokeDash: (if @red null [@circ, @circ]), opacity: @mop, hit: false,
+        animation: (if @red null (if (and (not @opening) (!= @mDimA null)) { durationMs: @config.dimMs, startMs: @entity.dimAt, loop: false, keyframes: [{ at: 0, opacity: @mopF, strokeDashOffset: 0 }, { at: 1, opacity: @mop, strokeDashOffset: 0 }] } { durationMs: @total, startMs: @opened, loop: false, keyframes: [{ at: 0, strokeDashOffset: @circ }, { at: (+ 0.0001 @a0), strokeDashOffset: @circ }, { at: (+ @a0 (* 0.6 (- @a1 @a0))), strokeDashOffset: 0 }, { at: 1, strokeDashOffset: 0 }] })) }])) @nl)
+     (if (= @uri "") @nothing (let ((nl : [node] (if @fd [(object/merge { type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-frame"), asset: { url: @uri }, fit: "fill", anchor: "top-left", position: { x: (* -1 @rad), y: (* -1 @rad), z: (+ @config.z 1) }, width: @m, height: @m, opacity: @dimOp, hit: false } @mx)] [(object/merge { type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-frame"), asset: { url: @uri }, fit: "fill", anchor: "top-left", position: { x: (* -1 @rad), y: (* -1 @rad), z: (+ @config.z 1) }, width: @m, height: @m, hit: false } @mx)]))) @nl))
      (if (= @furi "") @nothing (let ((nl : [node] [{ type: draw-sprite, id: (str/concat @config.id "-md-" @nm "-fracture"), asset: { url: @furi }, fit: "fill", anchor: "top-left", position: { x: (* -1 @rad), y: (* -1 @rad), z: (+ @config.z 3) }, width: @m, height: @m, hit: false }])) @nl))
      (if (= @ic null) @nothing (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-icon"), shape: "path", anchor: "top-left", position: { x: (/ (* @config.medallionIconSize @entity.geoFit) -2), y: (/ (* @config.medallionIconSize @entity.geoFit) -2), z: (+ @config.z 2) }, d: @ic, scale: (/ (* @config.medallionIconSize @entity.geoFit) 24), fill: (if @isA @sl.textColor "rgba(0,0,0,0)"), stroke: @sl.textColor, strokeWidth: 1.8, hit: false }])) @nl))
-     (if @isL (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-chain"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, radiusX: (+ @rad 3), radiusY: (+ @rad 3), fill: "", stroke: @sl.stroke, strokeWidth: 3, strokeDash: [3, 3], opacity: 1, hit: false }])) @nl) @nothing)
-     (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-cart"), shape: "rect", anchor: "top-left", position: { x: (/ @nwid -2), y: (+ @rad 6), z: (+ @config.z 2) }, width: @nwid, height: @config.nameHeight, fill: @pIdle.fill, stroke: @pIdle.stroke, strokeWidth: @pIdle.strokeWidth, corners: @pIdle.corners, opacity: 1, hit: false },
-      { type: draw-text, id: (str/concat @config.id "-md-" @nm "-name"), text: @nm, anchor: "top-left", position: { x: 0, y: (+ @rad 6 (/ @config.nameHeight 2)), z: (+ @config.z 3) }, align: "center", baseline: "middle", color: @sl.textColor, font: @sl.font, hit: false }])) @nl)))) (if (or @isRef @isPl) [{ type: draw-group, id: (str/concat @config.id "-md-" @nm "-fx"), position: { x: 0, y: 0, z: @config.z }, animation: (if @isRef { durationMs: 300, startMs: @entity.refusedMs, loop: false, keyframes: [{ at: 0, offsetX: 0 }, { at: 0.0833, offsetX: 2 }, { at: 0.1667, offsetX: 0 }, { at: 0.25, offsetX: -2 }, { at: 0.3333, offsetX: 0 }, { at: 0.4167, offsetX: 2 }, { at: 0.5, offsetX: 0 }, { at: 0.5833, offsetX: -2 }, { at: 0.6667, offsetX: 0 }, { at: 0.75, offsetX: 2 }, { at: 0.8333, offsetX: 0 }, { at: 0.9167, offsetX: -2 }, { at: 1, offsetX: 0 }] } { durationMs: 240, startMs: @fm, loop: false, keyframes: [{ at: 0, scale: 1 }, { at: 0.5, scale: 1.12 }, { at: 1, scale: 1 }] }), items: @its }] @its)) })))))))))))))))))))))))) @nl)) }])) @nl)
-              (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((bid (str/concat @config.id "-ev-" @g.id "-" @sg.event))) (let ((px (if @rtl (* -1 (+ @e.labelX @e.labelWidth)) @e.labelX))) (if (or (!= @g.from @entity.active) (= @sg.event "INIT") (array/includes @config.passive @sg.event)) @nothing (let ((nl : [node] [{ type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: (+ @ox (* @sc (+ (/ @lw 2) @px))), y: (+ @oy (* @sc (+ (/ @lh 2) @e.labelY))), z: (+ @config.z 5) }, width: (* @sc @e.labelWidth), height: (* @sc @e.labelHeight), fill: "rgba(0,0,0,0)", opacity: 1, hit: true, semantic: { role: "button", labelledBy: (str/concat @bid "-text"), disabled: false, order: 0, focused: false } }])) @nl))))))))))) })
-          (emit MACHINE_GEOMETRY { id: @config.id, nodes: (array/map @entity.nodes (fn q { state: @q.id, x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad)))), r: (* @rad @sc), textX: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))), textY: (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad 6 (/ @config.nameHeight 2))))), textW: (* @sc (+ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) (* 2 @config.pillPad))), textH: (* @sc @config.nameHeight) })), arcs: (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((p0 (array/nth @e.points 0))) (let ((pe (array/last @e.points))) { id: @e.id, event: @sg.event, from: @e.source, to: @e.target, points: (array/map @e.points (fn p { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @p.x) @p.x)))), y: (+ @oy (* @sc (+ (/ @lh 2) @p.y))) })), mid: { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x))) (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x)))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ (* 0.25 @p0.y) (* 0.5 @a.cy) (* 0.25 @pe.y))))) } })))))))) }))))))))))))))))))))))))))))))))))))))))))))))))
+     (if (and @isL (= @luri "")) (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-chain"), shape: "ellipse", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, radiusX: (+ @rad 3), radiusY: (+ @rad 3), fill: "", stroke: @sl.stroke, strokeWidth: 3, strokeDash: [3, 3], opacity: 1, hit: false }])) @nl) @nothing)
+     (if (or (not @fmode) (= @selfN 0) (and @isL (= @n 1))) @nothing (let ((bx (* @rad 0.78 (if @rtl -1 1))) (by (* @rad -0.78))) (let ((nl : [node] [{ type: draw-shape, id: (str/concat @config.id "-md-" @nm "-loops-bg"), shape: "ellipse", anchor: "top-left", position: { x: @bx, y: @by, z: (+ @config.z 3) }, radiusX: 9, radiusY: 9, fill: @pIdle.fill, stroke: @pIdle.stroke, strokeWidth: @pIdle.strokeWidth, opacity: 1, hit: false }, { type: draw-text, id: (str/concat @config.id "-md-" @nm "-loops"), text: (str/concat "×" @selfN), anchor: "top-left", position: { x: @bx, y: @by, z: (+ @config.z 4) }, align: "center", baseline: "middle", color: @eIdle.textColor, font: @eIdle.font, hit: false }])) @nl)))
+     (let ((nl : [node] (array/concat [(object/merge { type: draw-shape, id: (str/concat @config.id "-md-" @nm "-cart"), shape: "rect", anchor: "top-left", position: { x: (if @fmode (- @ncx (/ @nwid 2)) (/ @nwid -2)), y: (if @fmode (- @ncy (/ @config.nameHeight 2)) (+ @rad 6)), z: (+ @config.z 2) }, width: @nwid, height: @config.nameHeight, fill: @pIdle.fill, stroke: @pIdle.stroke, strokeWidth: @pIdle.strokeWidth, corners: @pIdle.corners, opacity: @mop, hit: false } @mx)]
+      (if @fd [(object/merge { type: draw-text, id: (str/concat @config.id "-md-" @nm "-name"), text: @nm, anchor: "top-left", position: { x: @ncx, y: @ncy, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @fmode @sIdle.textColor @sl.textColor), font: @sl.font, opacity: @dimOp, hit: false } @mx)] [(object/merge { type: draw-text, id: (str/concat @config.id "-md-" @nm "-name"), text: @nm, anchor: "top-left", position: { x: @ncx, y: @ncy, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @fmode @sIdle.textColor @sl.textColor), font: @sl.font, hit: false } @mx)]))))  @nl)))) (if (or @isRef @isPl) [{ type: draw-group, id: (str/concat @config.id "-md-" @nm "-fx"), position: { x: 0, y: 0, z: @config.z }, animation: (if @isRef { durationMs: 300, startMs: @entity.refusedMs, loop: false, keyframes: [{ at: 0, offsetX: 0 }, { at: 0.0833, offsetX: 2 }, { at: 0.1667, offsetX: 0 }, { at: 0.25, offsetX: -2 }, { at: 0.3333, offsetX: 0 }, { at: 0.4167, offsetX: 2 }, { at: 0.5, offsetX: 0 }, { at: 0.5833, offsetX: -2 }, { at: 0.6667, offsetX: 0 }, { at: 0.75, offsetX: 2 }, { at: 0.8333, offsetX: 0 }, { at: 0.9167, offsetX: -2 }, { at: 1, offsetX: 0 }] } { durationMs: 240, startMs: @fm, loop: false, keyframes: [{ at: 0, scale: 1 }, { at: 0.5, scale: 1.12 }, { at: 1, scale: 1 }] }), items: @its }] @its)) })))))))))))))))))))))))) @nl)) }])) @nl)
+              (array/flatten (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((bid (str/concat @config.id "-ev-" @g.id "-" @sg.event))) (let ((px (if @rtl (* -1 (+ @e.labelX @e.labelWidth)) @e.labelX))) (if (or (!= @g.from @entity.active) (= @sg.event "INIT") (array/includes @config.passive @sg.event) (and @fmode (not (or (array/includes @entity.offered @sg.event) (= @entity.hoverArc @e.id))))) @nothing (let ((nl : [node] [{ type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: (+ @ox (* @sc (+ (/ @lw 2) @px))), y: (+ @oy (* @sc (+ (/ @lh 2) @e.labelY))), z: (+ @config.z 5) }, width: (* @sc @e.labelWidth), height: (* @sc @e.labelHeight), fill: "rgba(0,0,0,0)", opacity: 1, hit: true, semantic: { role: "button", labelledBy: (if (object/has @labels @sg.event) (str/concat @config.id "-edge-label-" @g.id) (str/concat @bid "-text")), disabled: false, order: 0, focused: false } }])) @nl)))))))))) (if (or (not @fmode) (> @entity.closeMs 0)) @nothing (array/concat
+            (let ((rr @entity.rect)) (if (= @rr null) @nothing [{ type: draw-shape, id: (str/concat @config.id "-bg"), shape: "rect", anchor: "top-left", position: { x: @rr.x, y: @rr.y, z: @config.z }, width: @rr.w, height: @rr.h, fill: "rgba(0,0,0,0)", opacity: 1, hit: true }]))
+            (array/map (array/range 0 @n) (fn i (let ((q (array/nth @entity.nodes @i))) (let ((cx (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))))) (let ((cy (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad)))))) { type: draw-shape, id: (str/concat @config.id "-md-" @q.id "-hit"), shape: "rect", anchor: "top-left", position: { x: (- @cx (* @sc @rad)), y: (- @cy (* @sc @rad)), z: (+ @config.z 6) }, width: (* 2 @sc @rad), height: (* 2 @sc @rad), fill: "rgba(0,0,0,0)", opacity: 1, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id "-md-" @q.id "-name"), disabled: false, order: @i, focused: false } })))))
+            (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((p0 (array/nth @e.points 0))) (let ((pe (array/last @e.points))) (let ((mxl (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x)))) { type: draw-shape, id: (str/concat @config.id "-arc-" @e.id), shape: "rect", anchor: "top-left", position: { x: (- (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @mxl) @mxl)))) 14), y: (- (+ @oy (* @sc (+ (/ @lh 2) (+ (* 0.25 @p0.y) (* 0.5 @a.cy) (* 0.25 @pe.y))))) 14), z: (+ @config.z 5) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", opacity: 1, hit: true })))))))))) })
+          (when (and @fmode (!= @config.captionId "")) (let ((outs (array/flatten (array/map (array/filter @entity.groups (fn gg (= @gg.from @foc))) (fn gg (array/map @gg.segs (fn sg2 { gid: @gg.id, to: @gg.to, event: @sg2.event })))))) (head : [MachineCaptionRow] (let ((nt (array/find @entity.stateNotes (fn n (= @n.state @foc))))) (if (= @nt null) [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "" }] [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "", subtitleKey: @nt.note, subLook: "machine/caption/note", subWrap: true }]))) (none : [MachineCaptionRow] [])) (let ((body : [MachineCaptionRow] (array/map @outs (fn o { id: (str/concat @o.gid "-" @o.event), title: "", titleKey: (default (object/get @entity.edgeCaptions @o.event null) (object/get @labels @o.event null)), titleParams: (if (= (object/get @entity.edgeCaptions @o.event null) null) null { to: (str/capitalize @o.to) }), icon: (default (object/get @entity.edgeIcons @o.event null) ""), subtitle: (if (= (object/get @entity.edgeCaptions @o.event null) null) (str/concat "→ " @o.to) "") })))) (do (set @entity.captionRows (if (> @entity.closeMs 0) 0 (array/len (array/concat @head @body)))) (emit MACHINE_CAPTION_ROWS { id: @config.captionId, rows: (if (> @entity.closeMs 0) @none (array/concat @head @body)) }) (emit MACHINE_CAPTION_PLACE { placed: [{ id: @config.captionId, origin: @entity.origin, rect: (if (> (default ?cw 0) 0) { x: (default ?cx 0), y: (default ?cy 0), w: (default ?cw 0), h: (default ?ch 0) } { x: ?rx, y: (+ @oy (math/ceil (* @entity.layoutH @sc)) 6), w: ?rw, h: (math/max 0 (- (+ @entity.captionH @entity.captionExtra) 6)) }) }] })))))
+          (emit MACHINE_GEOMETRY { id: @config.id, nodes: (array/map @entity.nodes (fn q (let ((cxn (+ @q.x @rad)) (cyn (+ @q.y @rad))) (let ((hyp (math/hypot @cxn @cyn))) (let ((dxn (if (< @hyp 0.001) 0 (/ @cxn @hyp))) (dyn (if (< @hyp 0.001) 1 (/ @cyn @hyp))) (nwid (+ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) (* 2 @config.pillPad)))) (let ((ndist (+ @rad 6 (* (math/abs @dxn) (/ @nwid 2)) (* (math/abs @dyn) (/ @config.nameHeight 2))))) (let ((inw (and @fmode (= @config.nameFit "inward") (let ((hw (default (/ ?rw (* 2 @sc)) 0)) (hh (default (/ (default ?ah 0) (* 2 @sc)) 0))) (or (> (+ (math/abs (+ @cxn (* @ndist @dxn))) (/ @nwid 2)) @hw) (and (> @hh 0) (> (+ (math/abs (+ @cyn (* @ndist @dyn))) (/ @config.nameHeight 2)) @hh))))))) (let ((tg (if (= @q.id @entity.active) 1.12 1)) (ncx (if @fmode (if @inw 0 (* @ndist (if @rtl -1 1) @dxn)) 0)) (ncy (if @fmode (if @inw (* (if (> @cyn 0) -1 1) (+ @rad 6 (/ @config.nameHeight 2))) (* @ndist @dyn)) (+ @rad 6 (/ @config.nameHeight 2))))) { state: @q.id, x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad)))), r: (* @rad @sc), textX: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @cxn) @cxn) (* @tg @ncx)))), textY: (+ @oy (* @sc (+ (/ @lh 2) @cyn (* @tg @ncy)))), textW: (* @sc @tg @nwid), textH: (* @sc @tg @config.nameHeight) })))))))), arcs: (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((p0 (array/nth @e.points 0))) (let ((pe (array/last @e.points))) { id: @e.id, event: @sg.event, from: @e.source, to: @e.target, points: (array/map @e.points (fn p { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @p.x) @p.x)))), y: (+ @oy (* @sc (+ (/ @lh 2) @p.y))) })), mid: { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x))) (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x)))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ (* 0.25 @p0.y) (* 0.5 @a.cy) (* 0.25 @pe.y))))) } })))))))) }))))))))))))))))))))))))))))))))))))))))))))))))
         (when (< @entity.geoFit 1) (emit MACHINE_FITTED { medallion: (* @config.medallion @entity.geoFit), namePx: (* @config.namePx ?s), met: (>= (* @config.namePx ?s) (- @config.minNamePx 0.001)) }))
       MACHINE_DRAW -> showing
         (let (
@@ -689,6 +963,9 @@ orbital RasmMachineOrbital {
       }
         @description "Paint from the stored description, measures, layout, rect, looks and last move."
         @tier "internal"
+      MACHINE_RELAY -> internal { }
+        @description "Lay the ring out from the stored measures."
+        @tier "internal"
       MACHINE_DRAW -> internal {
         s : number!
         ox : number!
@@ -696,18 +973,33 @@ orbital RasmMachineOrbital {
         rtl : boolean!
         rx : number!
         rw : number!
+        ah : number?
+        cx : number?
+        cy : number?
+        cw : number?
+        ch : number?
       }
-        @description "Draw the machine at a scale and origin."
+        @description "Draw the machine at a scale and origin; cw above 0 is the caption column (cx, cy, cw, ch) beside the ring."
         @tier "internal"
       MACHINE_DESCRIBED -> internal {
         value : DescribedSubject!
       }
         @description "The describe answer, delivered to the trait itself."
         @tier "internal"
-      MACHINE_DESCRIBE_FAILED -> internal {
+      MACHINE_DEFAULT_DESCRIBED -> internal {
+        value : DescribedSubject!
+      }
+        @description "The describe answer of the configured subject, delivered to the trait itself: taken only while no MACHINE_SUBJECT has switched the machine to another subject."
+        @tier "internal"
+      MACHINE_DEFAULT_DESCRIBE_FAILED -> internal {
         error : string!
       }
-        @description "The describe failure, delivered to the trait itself."
+        @description "The describe failure of the configured subject, delivered to the trait itself: taken only while no MACHINE_SUBJECT has switched the machine to another subject."
+        @tier "internal"
+      MACHINE_DEFAULT_ERRORED -> internal {
+        error : string!
+      }
+        @description "The configured subject failed to describe, forwarded from the failure event the kernel answers with: taken only while no MACHINE_SUBJECT has switched the machine to another subject."
         @tier "internal"
       RASM_PAINT -> external {
         n : number!
@@ -763,6 +1055,17 @@ orbital RasmMachineOrbital {
       }
         @description "Ring shape: after a paint whose layout was shrunk to keep the names readable, the medallion diameter used, the name size on screen in px, and whether it reached minNamePx."
         @tier "domain"
+      MACHINE_CAPTION_ROWS -> external {
+        id : string!
+        rows : [MachineCaptionRow]!
+      }
+        @description "Focus labels: the rows of the caption list for the focused state (its name first, then one row per outgoing transition: its oath icon, its edge label and the target state), addressed to the list whose id is the captionId knob; none while the mandala is closing or closed."
+        @tier "domain"
+      MACHINE_CAPTION_PLACE -> external {
+        placed : [RasmPlaced]!
+      }
+        @description "Focus labels: the rect of the caption list, under the ring, in the reserved height; the list takes it as its RASM_PLACE."
+        @tier "domain"
       MACHINE_PICK -> external {
         event : string!
         from : string!
@@ -777,11 +1080,17 @@ orbital RasmMachineOrbital {
         @description "The surface mounted: describe the subject."
       MACHINE_DESCRIBED { value : DescribedSubject! }
         @description "The description answered: group the transitions by pair of states, sit at the initial state and measure the names."
-      MACHINE_DESCRIBE_FAILED { error : string! }
-        @description "The description failed: keep the reason; nothing is painted."
+      MACHINE_DEFAULT_DESCRIBED { value : DescribedSubject! }
+        @description "The configured subject was described: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
+      MACHINE_DEFAULT_DESCRIBE_FAILED { error : string! }
+        @description "The configured subject failed to describe: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
+      MACHINE_DEFAULT_ERRORED { error : string! }
+        @description "The configured subject failed to describe: taken only while no MACHINE_SUBJECT has switched the subject, else dropped."
       MACHINE_PAINT { n : number! }
         @description "Paint what the current state shows."
-      MACHINE_DRAW { s : number!  ox : number!  oy : number!  rtl : boolean!  rx : number!  rw : number! }
+      MACHINE_RELAY { }
+        @description "The measures are known: lay the ring out again and paint (a measured name the surface already relayed is not relayed again)."
+      MACHINE_DRAW { s : number!  ox : number!  oy : number!  rtl : boolean!  rx : number!  rw : number!  ah : number?  cx : number?  cy : number?  cw : number?  ch : number? }
         @description "Draw at the computed scale and origin."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Keep the looks; fonts may have changed, so names are measured again and the machine laid out again."
@@ -791,6 +1100,8 @@ orbital RasmMachineOrbital {
         @description "The reading direction; rtl mirrors the layout."
       RASM_MOTION { reduced : boolean! }
         @description "Reduced motion: the final frame with an opacity crossfade only."
+      RASM_EXTENT { n : number  id : string!  w : number!  h : number! }
+        @description "Focus labels: the caption list reported its height; a wrapped note makes it taller than its rows, and the ring reserves the difference."
       RASM_MEASURED { items : [RasmMeasureItem]! }
         @description "Measured names: once every state and event name of this machine is measured, ask for the layout."
       LAYOUT_READY { nodes : [LayoutPlacedNode]!  edges : [LayoutRoutedEdge]!  width : number!  height : number! }
@@ -805,21 +1116,27 @@ orbital RasmMachineOrbital {
         @description "Set the crack level 0 to 3 and re-emit it as MACHINE_CRACK; the ring shape of a single state picks its crack-<level> frame look."
       MACHINE_OFFER { events : [string]! }
         @description "Draw the wires of these events as ghosts (dashed, faint): offered to the subject, not yet taken; an empty list clears them."
-      MACHINE_EDGE_LABELS { labels : Map string MessageKey! }
-        @description "Replace the runtime edge labels: event to the catalog key drawn beside its wire, over the configured edgeLabels."
+      MACHINE_EDGE_LABELS { labels : Map string MessageKey!  captions : MachineCaptions? }
+        @description "Replace the runtime edge labels: event to the catalog key drawn beside its wire, over the configured edgeLabels; captions, event to a catalog key whose text carries {to} for the target state name, is the title of the event's caption row in focus labels, in place of the label with the target on a second line."
+      MACHINE_STATE_NOTES { notes : [MachineStateNote]! }
+        @description "Focus labels: the note of each state, a catalog key shown on a second line under the focused state name in the caption list; a state without one shows no line; a new MACHINE_SUBJECT clears them, so send them again for the new subject."
+        @tier "presentation"
       MACHINE_EDGE_ICONS { icons : MachineIcons! }
         @description "Replace the oath fact icons: event to a 24 by 24 path drawn with its label text on the second line of the event's plaque in the ring shape, in place of the guard diamond."
-      MACHINE_SUBJECT { name : string!  variant : string?  crack : number?  stateIcons : MachineIcons? }
-        @description "Switch the shown machine to the subject of this name (variant picks the look family machine/<variant>/<key> over machine/<key>; crack 0 to 3 is re-emitted as MACHINE_CRACK and picks the ring's crack-<n> look; stateIcons, state to 24 by 24 path, replace the stateIcons knob for this subject): ask the describer, then describe, lay out and paint it with the counters reset."
+      MACHINE_SUBJECT { name : string!  variant : string?  crack : number?  stateIcons : MachineIcons?  locked : [string]? }
+        @description "Switch the shown machine to the subject of this name (variant picks the look family machine/<variant>/<key> over machine/<key>; crack 0 to 3 is re-emitted as MACHINE_CRACK and picks the ring's crack-<n> look; stateIcons, state to 24 by 24 path, replace the stateIcons knob for this subject; locked, the state names drawn locked, replaces the locked knob for this subject): ask the describer, then describe, lay out and paint it with the counters reset."
       RasmMachineDescriber.MACHINE_SUBJECT_DESCRIBED -> MACHINE_SUBJECT_DESCRIBED
+      RasmMachineDescriber.MACHINE_SUBJECT_REFUSED -> MACHINE_SUBJECT_REFUSED
+      MACHINE_SUBJECT_REFUSED { id : string!  name : string! }
+        @description "The describer refused a name outside its allow-list: the machine shows the refusal for its current subject; another id or name is ignored."
       MACHINE_SUBJECT_DESCRIBED { id : string!  name : string!  value : DescribedSubject! }
         @description "The describer answered for a machine id: take the description as if the machine had described its own subject; another id is ignored."
       MACHINE_REFUSED { event : string! }
         @description "A guarded event of the current state was refused: the token stops at its guard; an event with no guarded arm here changes nothing."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number!  index : number }
-        @description "Pointer events on an event button: down picks it, enter and leave set and clear its hover."
+        @description "Pointer events on an event button: down picks it, enter and leave set and clear its hover. With labels focus, also on a medallion (enter focuses it, leave returns focus to the current state, down pins it or, on the pinned one, releases it), on empty space (down releases the pin) and on an arc (enter and leave show and hide that arc's plaque)."
       RASM_ACCESS { target : string!  action : "focus" | "activate" | "increment" | "decrement"! }
-        @description "Assistive activation of an event button picks it."
+        @description "Assistive activation of an event button picks it; with labels focus, of a medallion pins or releases its focus."
     }
 
     config {
@@ -949,7 +1266,11 @@ orbital RasmMachineOrbital {
         @tier "presentation"
       locked : [string] = []
         @label "Locked states"
-        @description "Ring shape: states drawn desaturated with a chain ring, from the look machine/state/locked."
+        @description "Ring shape: states drawn desaturated with a chain ring, from the look machine/state/locked; a MACHINE_SUBJECT locked list replaces it."
+        @tier "presentation"
+      lockedRingScale : number = 3
+        @label "Locked ring scale"
+        @description "Ring shape: the diameter of the art of the look machine/locked-ring (machine/<variant>/locked-ring wins) as a multiple of the medallion, drawn under the one medallion of a single locked state in place of the chain ring; the fill then sizes the whole art to the body."
         @tier "presentation"
       medallion : number = 72
         @label "Medallion"
@@ -974,6 +1295,10 @@ orbital RasmMachineOrbital {
       nameHeight : number = 22
         @label "Name height"
         @description "Ring shape: the height of the name cartouche under a medallion."
+        @tier "presentation"
+      backplateOpacity : Map string number = {}
+        @label "Backplate opacity"
+        @description "Ring shape: the backplate opacity by variant; a variant not listed draws it fully opaque."
         @tier "presentation"
       backplateMargin : number = 24
         @label "Backplate margin"
@@ -1011,6 +1336,70 @@ orbital RasmMachineOrbital {
         @label "Oath icon size"
         @description "Ring shape: the size of an oath fact icon on the second line of a plaque."
         @tier "presentation"
+      fill : number = 0.82
+        @label "Ring fill"
+        @description "Ring shape: the share of the smaller side of the body the ring of medallions fills, so a small machine is drawn large; 0 keeps the scale cap."
+        @tier "presentation"
+      nameFit : "outside" | "inward" = "outside"
+        @label "Name fit"
+        @description "Ring shape with labels focus: outside caps the scale so every name stays outside its medallion inside the body; inward lets the ring reach the fill share of the smaller side and moves a name that would leave the body to just under its medallion (just above it for a medallion in the lower half)."
+        @tier "presentation"
+      leakScale : number = 1.6
+        @label "Leak glow scale"
+        @description "Ring shape, single locked state: the size of the machine/<variant>/leak-<crack> light drawn behind the medallion while the crack level is above 0, as a multiple of the medallion diameter; nothing is drawn when the theme declares no such look."
+        @tier "presentation"
+      centreScale : number = 2
+        @label "Centre name scale"
+        @description "Ring shape: how many times larger than a medallion name the current state name is drawn in the ring centre."
+        @tier "presentation"
+      centreGap : number = 8
+        @label "Centre gap"
+        @description "Ring shape: the gap in px between the focused state's centre icon and its name under it; icon and name are centred as one block on the ring centre."
+        @tier "presentation"
+      machineLoading : MessageKey? = null
+        @label "Loading text"
+        @description "The catalog key of the text drawn in the empty ring while a switched-to subject is being described; null draws nothing."
+        @tier "presentation"
+      centreIconSize : number = 56
+        @label "Centre icon size"
+        @description "Ring shape: the size in px of the focused state's icon drawn large in the ring centre, never dimmed; the state name sits under it."
+        @tier "presentation"
+      labels : "all" | "focus" = "all"
+        @label "Labels"
+        @description "Ring shape: all draws every arc's plaque; focus draws no plaque at rest, only each arc's oath icon at its midpoint, names radially outside the medallions, and a caption list for the focused state (the current one, or the one the reader hovers or presses), dimming the arcs, medallion frames and names that do not touch the focus (never an icon). An offered (ghost) arc and the hovered arc always show their plaque."
+        @tier "presentation"
+      dimOpacity : number = 0.25
+        @label "Dim opacity"
+        @description "Focus labels: the opacity of the arcs, medallion frames and names that do not touch the focused state."
+        @tier "presentation"
+      dimMs : number = 160
+        @label "Dim ease"
+        @description "Focus labels: the length in ms of the opacity ease when focus dims or undims the rest of the machine; 0 is instant. Icons never dim; reduced motion is instant."
+        @tier "presentation"
+      arcFocusFallback : string = "wire/next"
+        @label "Focused arc fallback"
+        @description "Focus labels: the look key, under machine/<variant>/ then machine/, a focused arc wears when the theme has no machine/<variant>/arc-focus or machine/arc-focus look."
+        @tier "presentation"
+      captionId : string = ""
+        @label "Caption list id"
+        @description "Focus labels: the id of the std-rasm-list that shows the caption rows (its RASM_LIST_ROWS id and RASM_PLACE key); empty draws no caption list and reserves no height."
+        @tier "presentation"
+      captionRowH : number = 28
+        @label "Caption row height"
+        @description "Focus labels: the height of a caption row; the list's rowH knob must be the same."
+        @tier "presentation"
+      captionMaxRows : number = 4
+        @label "Caption rows reserved"
+        @description "Focus labels: the most transition rows (besides the heading) whose height the ring reserves under it; more rows scroll in the list."
+        @tier "presentation"
+      captionPlace : "below" | "side" = "below"
+        @label "Caption place"
+        @description "Focus labels: below puts the caption list under the ring; side puts it in a column of captionSideW at the reading end with the ring in the rest, when the box is at least 1.2 times wider than tall, else below."
+        @tier "presentation"
+      captionSideW : number = 280
+        @label "Caption column width"
+        @description "Focus labels: the width of the caption column when captionPlace is side."
+        @tier "presentation"
       beatMs : number = 220
         @label "Beat time"
         @description "How long each of the five beats lasts in ms."
@@ -1025,11 +1414,16 @@ orbital RasmMachineOrbital {
       MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (array/includes @config.subjects ?name))
         (set @entity.askedId ?id)
         (set @entity.askedName ?name)
-        (behavior/describe ?name { emit: { success: MACHINE_SUBJECT_ANSWER, failure: MACHINE_DESCRIBE_FAILED } })
+        (set @entity.askedQueue (array/append @entity.askedQueue ?name))
+        (behavior/describe { behavior: (default (array/nth (str/split ?name ".traits.") 0) ""), trait: (default (array/nth (str/split ?name ".traits.") 1) "") } { emit: { success: MACHINE_SUBJECT_ANSWER, failure: MACHINE_SUBJECT_ERROR } })
       MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (not (array/includes @config.subjects ?name)))
         (emit MACHINE_SUBJECT_REFUSED { id: ?id, name: ?name })
       MACHINE_SUBJECT_ANSWER -> ready
-        (emit MACHINE_SUBJECT_DESCRIBED { id: @entity.askedId, name: @entity.askedName, value: ?value })
+        (emit MACHINE_SUBJECT_DESCRIBED { id: @entity.askedId, name: (if (= (array/len @entity.askedQueue) 0) @entity.askedName (default (array/nth @entity.askedQueue 0) @entity.askedName)), value: ?value })
+        (set @entity.askedQueue (array/drop @entity.askedQueue 1))
+      MACHINE_SUBJECT_ERROR -> ready
+        (emit MACHINE_SUBJECT_REFUSED { id: @entity.askedId, name: (if (= (array/len @entity.askedQueue) 0) @entity.askedName (default (array/nth @entity.askedQueue 0) @entity.askedName)) })
+        (set @entity.askedQueue (array/drop @entity.askedQueue 1))
     }
 
     emits {
@@ -1044,12 +1438,7 @@ orbital RasmMachineOrbital {
         id : string!
         name : string!
       }
-        @description "The asked name is not in the subjects allow-list; nothing was described."
-        @tier "domain"
-      MACHINE_DESCRIBE_FAILED -> external {
-        error : string!
-      }
-        @description "The describe failed."
+        @description "The asked name is not in the subjects allow-list, or its describe failed; nothing was described."
         @tier "domain"
     }
 
@@ -1059,6 +1448,8 @@ orbital RasmMachineOrbital {
         @description "Describe the named subject for the machine of this id when the name is in the allow-list; another id is ignored."
       MACHINE_SUBJECT_ANSWER { value : DescribedSubject! }
         @description "The describe answered: hand it back with the id and name asked."
+      MACHINE_SUBJECT_ERROR { error : string! }
+        @description "The describe failed: answer the machine with a refusal for the name asked, so it paints a visible state."
     }
 
     config {

@@ -8,6 +8,21 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **Close by deleting.** Remove the entry in the same commit as the fix. There is no "closed" section; git history is the record.
 - **Cross-repo gaps don't go here.** If fixing it needs another repo, describe it in your report or PR body; the monorepo coordinator files it.
 
+- **G-STD-793** [mechanical] — A ranks-shape `RasmMachine` waits in `measuring` forever when a re-open relays no new name widths: the ring-shape fast path (re-open reuses the stored widths and goes straight to `MACHINE_RELAY`) is ring-only, so a ranks machine that is re-opened or re-subjected with the same names never gets the `RASM_MEASURED` it waits for and never reaches `laying`/`showing`. Owner: packages/almadar-std/behaviors/lolo/ui/rasm/atoms/std-rasm-machine.lolo. Same class as the ring re-open fix; reproduction: a goldens case with `shape: "ranks"`, state `measuring`, widths already stored, and no `RASM_MEASURED` arriving after a re-open; the prevention rung is a goldens control case per shape for every re-open path.
+  Severity: medium.
+  Evidence: latent.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-792** [mechanical] — Four app composers fail `orb validate` with LOLO_LOWER_ERROR / INLINE_ERROR `trait reference "RTimeline.traits.TimelineFeedRasm" names trait "TimelineFeedRasm", but behavior "std-timeline" does not declare it; it declares Timeline`: std-construction-pm-rasm, std-devops-dashboard-rasm, std-legal-case-rasm (`uses RTimeline from "std/behaviors/std-timeline"`) and std-crm-rasm (via std-crm.lolo, `Timeline.traits.TimelineFeedModel`). Cause: commit c53c5d7e5 (erlang, 2026-12-21 04:32) added `behaviors/lolo/flow/atoms/std-timeline.lolo` (one orbital, one trait `Timeline`), and the `std/behaviors/std-timeline` name now resolves to it instead of almadar-behaviors `app/atoms/std-timeline.lolo` (TimelineFeedModel, TimelineFeed, TimelineFeedRasm; unchanged since 2026-12-16). Seen 2026-12-21; the std-crm.lolo web organism no longer lowers either (live behavior did not lower). Owner: packages/almadar-std (two atoms answer one behavior name; rename the flow atom or the app atom). Reproduce: `orb-erlang validate packages/almadar-behaviors/behaviors/lolo/app/organisms/std-construction-pm-rasm.lolo`. Prevention rung: (3) the verifiers (a sweep that validates every composer after a std atom is added or renamed, and a collision check on behavior names across std and behaviors).
+  Severity: critical.
+  Evidence: observed.
+  Validate-preventable: yes (verifier class: composer sweep after a std atom add or rename, behavior-name collision check).
+  Root cause: one-off.
+- **G-STD-786** [mechanical] — `spec/ui/rasm/callout.replay.goldens.json` has 10 red cases (show-draws-the-arrow-from-the-label-to-the-point-the-dot-and-the-label, two-callouts-at-once-paint-both-keyed-by-id, rasm-trend-durations-time-the-entry-instead-of-the-knob, a-theme-without-the-dot-look-paints-no-dot, and six more) because commit 91c10e46e (checkpoint 2026-12-21 11:18) moved std-rasm-callout labels from draw-text nodes into a separate `texts` list (z 41, align right, offset animation) without restating the golden. Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-callout.lolo` and its golden; whoever made the callout texts change (probably the episode-films / video session; a message to it was held undelivered). Reproduce: `orb-erlang goldens spec/ui/rasm/callout.replay.goldens.json`. Prevention rung: (3) the verifiers (the release check runs the std goldens).
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: yes (verifier class: release check runs std goldens).
+  Root cause: one-off.
 - **G-STD-767** [mechanical] — std-rasm-board scenery has no diamond clip for sheet kinds: a terrain sheet drew as stepped rectangles instead of iso diamonds. Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-board.lolo` (scenery paint). Workaround: the trait-wars and brass-bastion sheets bake transparent iso diamonds. Reproduce: draw a sheet-kind terrain with an opaque square sheet on an iso board. Prevention rung: (3) the verifiers (a render probe of a sheet terrain tile edge).
   Severity: medium.
   Evidence: observed.
@@ -310,8 +325,44 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: one-off.
   Evidence: observed.
   Validate-preventable: no.
+- **G-STD-787** [mechanical] — std-film-export cannot record a WebGPU Rasm page at film quality (found 2026-12-21, Fumbling lesson, P-096). Occurrences: (a) its std-chrome launches with `--disable-gpu` (`gpu` knob default false) and an app's nested config override of that knob is not applied, so every frame is white; (b) the stored profile `~/.almadar/film/chrome/profile` leaves the page unmounted (no canvas), a fresh profile mounts; (c) frame-exact mode (fps above 0) stops after 3 frames with `screencast timeout Page.captureScreenshot: no reply within 120000ms`; (d) real-time mode gives about 13.5 fps at 1920x1080. The Fumbling film was recorded with a scratch CDP screencast script instead. Owner: packages/almadar-std std-film-export, std-chrome. Related: G-STD-774.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-788** [mechanical] — std-film's cue player (FilmCues) has four loose ends (found 2026-12-21, Fumbling lesson). Occurrences: (a) it waits the gap between cues, not an absolute time, so late dispatches add up over a long journal (241 cues, 25 min; drift measured at mux, see P-096); (b) fast repeated next-key presses coalesce into one cue; (c) the previous and restart keys have no goldens; (d) a composer that rebinds the cue entity without the new fields (`allCues`, `skipTo`, `cueScene`) passes `orb validate` and the keys silently do nothing; (e) a click on the canvas gives it no key focus, so keys had to move to the surface's window hotkeys. Owner: packages/almadar-std std-film.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-789** [mechanical] — Four Rasm atoms fail when driven live in a video scene (found 2026-12-21, Fumbling lesson). Occurrences: (a) std-rasm-keyword reports itself shown and paints no text; (b) std-rasm-diagram's conveyor form draws nothing when fed live; (c) std-rasm-machine with `direction: down` stops with `width must be a number above zero`; (d) std-rasm-callout: 10 of its 15 goldens fail since its label moved to canvas text paint and still need updating to the new paint. Scenes use callout labels and left-to-right machines instead. Owner: packages/almadar-std ui/rasm atoms.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-790** [architectural] — A Rasm video page does not scale with its surface: stack padding, gaps and the code-focus font are fixed px (`codePx` did not change the painted size), so the same scene is laid out differently at 1280x720 and 1920x1080 and a film has to be judged at its final size (found 2026-12-21, Fumbling lesson). Owner: packages/almadar-std std-rasm-stack, std-rasm-code-focus, video layout tokens.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-791** [architectural] — A listen that is type-correct but can never deliver passes `orb validate`: a stack that takes `RASM_PLACE` from the surface instead of its page (or parent stack) is never placed and paints nothing, with 0 errors and 0 warnings (found 2026-12-21: all 21 Fumbling scenes and the lesson painted only the background). Owner: packages/almadar-std std lint atoms.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-785`
+- **G-STD-795** [mechanical] — `std-chrome` launches Chrome with `--disable-gpu` unless its `gpu` knob is on, and `std-browser-e2e` composers do not set it, so every journey on a WebGL/WebGPU app (Trait Wars, the games) screenshots the error page "no WebGPU ... no WebGL2 surface" and every step fails. Owner: packages/almadar-std/behaviors/lolo/connect/atoms/std-chrome.lolo + std-browser-e2e. Reproduce: `orb run packages/almadar-behaviors/behaviors/lolo/trait-wars/organisms/trait-wars-e2e.lolo` with ORB_CHROME = chrome-headless-shell; every shot is the same error page. The working headless tab uses `--enable-gpu --use-angle=metal --enable-unsafe-webgpu`. Prevention: a verifier class that fails a journey whose screenshot is the render-error page.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-796** [mechanical] — Unverified in-flight edits (2026-12-21, stopped mid-sweep when the session ended): `std-rasm-list` `RasmListRow.subLook`/`subWrap` and `std-rasm-machine` `captionPlace "below"|"side"` + `captionSideW` + caption note `subLook "machine/caption/note"`/`subWrap`, with new goldens `spec/ui/rasm/list-subwrap`, `list-events`, `machine-caption-side`. The list composer validate sweep did not finish; goldens and 100% arms not confirmed. Owner: packages/almadar-std/behaviors/lolo/ui/rasm/atoms/std-rasm-list.lolo, std-rasm-machine.lolo. Reproduce: run those goldens with --coverage and validate every std-rasm-list / std-rasm-machine composer. Prevention: goldens + composer validate before the edit is called done.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+
+Next code: `G-STD-797`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
