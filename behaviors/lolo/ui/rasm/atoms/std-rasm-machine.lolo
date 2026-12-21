@@ -40,7 +40,7 @@ type MachineIcons = Map string string
 type RasmTextParams = Map string string
 type MachineCaptions = Map string MessageKey
 type MachineStateNote = { state : string!, note : MessageKey! }
-type MachineCaptionRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, icon : string, subtitle : string, subtitleKey : MessageKey? }
+type MachineCaptionRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, icon : string, subtitle : string, subtitleKey : MessageKey?, subLook : string?, subWrap : boolean? }
 type MachineGoal = { state : string!, prompt : MessageKey!, solved : MessageKey!, hint : MessageKey!, moves : MessageKey! }
 
 orbital RasmMachineOrbital {
@@ -109,6 +109,8 @@ orbital RasmMachineOrbital {
     dimFrom : string @description "Focus labels: the state that was in focus before the last focus change, the start of the dim ease." = ""
     dimAt : number @description "Focus labels: the epoch-ms instant the focus last changed, 0 when none or after a new description; the dim eases from here for dimMs." = 0
     stateNotes : [MachineStateNote] @description "Focus labels: the note of each state, shown under the focused state name in the caption list; MACHINE_STATE_NOTES sets it, a new subject clears it." = []
+    captionRows : number @description "Focus labels: how many rows the last MACHINE_CAPTION_ROWS carried." = 0
+    captionExtra : number @description "Focus labels: the px the caption list grew past its rows at captionRowH each (a wrapped note), from its last RASM_EXTENT; the ring reserves them too." = 0
     captionH : number @description "Focus labels: the height the caption list reserves under the ring, in px." = 0
   }
 
@@ -167,6 +169,7 @@ orbital RasmMachineOrbital {
         (set @entity.fitPasses 0)
         (set @entity.extentH -1)
         (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
@@ -295,6 +298,7 @@ orbital RasmMachineOrbital {
         (set @entity.fitPasses 0)
         (set @entity.extentH -1)
         (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
@@ -410,6 +414,7 @@ orbital RasmMachineOrbital {
         (set @entity.fitPasses 0)
         (set @entity.extentH -1)
         (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
@@ -492,6 +497,7 @@ orbital RasmMachineOrbital {
         (set @entity.fitPasses 0)
         (set @entity.extentH -1)
         (set @entity.captionH 0)
+        (set @entity.captionExtra 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
         (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
@@ -656,17 +662,22 @@ orbital RasmMachineOrbital {
         (let ((hit (array/find (array/flatten (array/map (array/filter @entity.groups (fn g (= @g.from @entity.active))) (fn g (array/map (array/filter @g.segs (fn sg (and (!= @sg.event "INIT") (not (array/includes @config.passive @sg.event))))) (fn sg { id: (str/concat @config.id "-ev-" @g.id "-" @sg.event), event: @sg.event, from: @g.from, to: @g.to }))))) (fn b (= @b.id ?target)))))
           (if (= @hit null) null (emit MACHINE_PICK { event: @hit.event, from: @hit.from, to: @hit.to })))
       RASM_ACCESS -> showing
+      RASM_EXTENT -> showing when (and (!= @config.captionId "") (= ?id @config.captionId) (!= (math/max 0 (- ?h (* @entity.captionRows @config.captionRowH))) @entity.captionExtra))
+        (set @entity.captionExtra (math/max 0 (- ?h (* @entity.captionRows @config.captionRowH))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MACHINE_PAINT { n: @entity.paints })
+      RASM_EXTENT -> showing
       MACHINE_PAINT -> showing when (= @entity.rect null)
       MACHINE_PAINT -> showing
         (let ((r @entity.rect) (lw (math/max 1 @entity.layoutW)) (lh @entity.layoutH) (legendH (if (= @config.legend null) 0 (if (>= @r.w @config.legendRowWidth) 34 78)))
             (strip0 (if @config.showEffects (+ 30 (* 24 (if @config.showLines @entity.maxLines (array/reduce @entity.groups 0 (fn (m g) (array/reduce @g.segs @m (fn (m2 sg) (math/max @m2 (array/len @sg.notes))))))))) 0)))
-          (let ((goalH (let ((gl : MachineGoal? @config.goal)) (if (= @gl null) 0 84))) (capH (if (and (= @config.labels "focus") (!= @config.captionId "")) @entity.captionH 0)))
+          (let ((goalH (let ((gl : MachineGoal? @config.goal)) (if (= @gl null) 0 84))) (side (and (= @config.captionPlace "side") (= @config.labels "focus") (!= @config.captionId "") (> @r.h 0) (>= (/ @r.w @r.h) 1.2))) (ringW (if @side (- (- @r.w @config.captionSideW) 6) @r.w)) (rx0 (if (and @side (= @entity.direction "rtl")) (+ @r.x @config.captionSideW 6) @r.x)) (capH (if (and (= @config.labels "focus") (!= @config.captionId "") (not @side)) (+ @entity.captionH @entity.captionExtra) 0)))
           (let ((strip (+ @strip0 @legendH @goalH @capH))
-                (s (let ((sf (if (and (= @config.shape "ring") (> @config.fill 0) (> @entity.ringDiam 0)) (/ (* @config.fill (math/min @r.w (if (and (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @r.w))) @entity.ringDiam) 0))) (if (> @sf 0) (if (= @config.nameFit "inward") @sf (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @sf (/ @r.w @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @sf (/ @r.w @lw)))) (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @config.maxScale (/ @r.w @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @config.maxScale (/ @r.w @lw)))))))
-            (let ((ox (+ @r.x (/ (- @r.w (* @lw @s)) 2))) (oy (+ @r.y @goalH (if (and (= @config.shape "ring") (= @config.fit "both")) (if (= @config.nameFit "inward") (/ (- (- @r.h @strip) (* @lh @s)) 2) (math/max 0 (/ (- (- @r.h @strip) (* @lh @s)) 2))) 0))) (rtl (= @entity.direction "rtl")) (h (+ (if (and (= @config.nameFit "inward") (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/min (math/ceil (* @lh @s)) (math/max 1 (- @r.h @strip))) (math/ceil (* @lh @s))) @strip)))
+                (s (let ((sf (if (and (= @config.shape "ring") (> @config.fill 0) (> @entity.ringDiam 0)) (/ (* @config.fill (math/min @ringW (if (and (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @ringW))) @entity.ringDiam) 0))) (if (> @sf 0) (if (= @config.nameFit "inward") @sf (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @sf (/ @ringW @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @sf (/ @ringW @lw)))) (if (and (= @config.fit "both") (> @r.h 0) (> @lh 0)) (math/min @config.maxScale (/ @ringW @lw) (math/max @config.minScale (/ (math/max 1 (- @r.h (+ @strip0 @legendH @goalH @capH))) @lh))) (math/min @config.maxScale (/ @ringW @lw)))))))
+            (let ((ox (+ @rx0 (/ (- @ringW (* @lw @s)) 2))) (oy (+ @r.y @goalH (if (and (= @config.shape "ring") (= @config.fit "both")) (if (= @config.nameFit "inward") (/ (- (- @r.h @strip) (* @lh @s)) 2) (math/max 0 (/ (- (- @r.h @strip) (* @lh @s)) 2))) 0))) (rtl (= @entity.direction "rtl")) (h (+ (if (and (= @config.nameFit "inward") (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/min (math/ceil (* @lh @s)) (math/max 1 (- @r.h @strip))) (math/ceil (* @lh @s))) @strip)))
               (do
                 (when (!= @h @entity.extentH) (do (set @entity.extentH @h) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })))
-                (emit MACHINE_DRAW { s: @s, ox: @ox, oy: @oy, rtl: @rtl, rx: @r.x, rw: @r.w, ah: (if (and (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h @strip)) 0) }))))))
+                (emit MACHINE_DRAW { s: @s, ox: @ox, oy: @oy, rtl: @rtl, rx: @rx0, rw: @ringW, cx: (if @side (if (= @entity.direction "rtl") @r.x (- (+ @r.x @r.w) @config.captionSideW)) 0), cy: @r.y, cw: (if @side @config.captionSideW 0), ch: @r.h, ah: (if (and (= @config.shape "ring") (= @config.fit "both") (> @r.h 0)) (math/max 1 (- @r.h @strip)) 0) }))))))
       MACHINE_DRAW -> measuring when (and (= @config.shape "ring") (> @config.namePx 0) (< @entity.fitPasses 4) (> @entity.geoFit 0.4) (< (* ?s @config.namePx) (- @config.minNamePx 0.001)))
         (set @entity.geoFit (math/max 0.4 (* @entity.geoFit (/ (* ?s @config.namePx) @config.minNamePx))))
         (set @entity.fitPasses (+ @entity.fitPasses 1))
@@ -721,7 +732,7 @@ orbital RasmMachineOrbital {
             (let ((rr @entity.rect)) (if (= @rr null) @nothing [{ type: draw-shape, id: (str/concat @config.id "-bg"), shape: "rect", anchor: "top-left", position: { x: @rr.x, y: @rr.y, z: @config.z }, width: @rr.w, height: @rr.h, fill: "rgba(0,0,0,0)", opacity: 1, hit: true }]))
             (array/map (array/range 0 @n) (fn i (let ((q (array/nth @entity.nodes @i))) (let ((cx (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))))) (let ((cy (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad)))))) { type: draw-shape, id: (str/concat @config.id "-md-" @q.id "-hit"), shape: "rect", anchor: "top-left", position: { x: (- @cx (* @sc @rad)), y: (- @cy (* @sc @rad)), z: (+ @config.z 6) }, width: (* 2 @sc @rad), height: (* 2 @sc @rad), fill: "rgba(0,0,0,0)", opacity: 1, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id "-md-" @q.id "-name"), disabled: false, order: @i, focused: false } })))))
             (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((p0 (array/nth @e.points 0))) (let ((pe (array/last @e.points))) (let ((mxl (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x)))) { type: draw-shape, id: (str/concat @config.id "-arc-" @e.id), shape: "rect", anchor: "top-left", position: { x: (- (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @mxl) @mxl)))) 14), y: (- (+ @oy (* @sc (+ (/ @lh 2) (+ (* 0.25 @p0.y) (* 0.5 @a.cy) (* 0.25 @pe.y))))) 14), z: (+ @config.z 5) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", opacity: 1, hit: true })))))))))) })
-          (when (and @fmode (!= @config.captionId "")) (let ((outs (array/flatten (array/map (array/filter @entity.groups (fn gg (= @gg.from @foc))) (fn gg (array/map @gg.segs (fn sg2 { gid: @gg.id, to: @gg.to, event: @sg2.event })))))) (head : [MachineCaptionRow] (let ((nt (array/find @entity.stateNotes (fn n (= @n.state @foc))))) (if (= @nt null) [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "" }] [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "", subtitleKey: @nt.note }]))) (none : [MachineCaptionRow] [])) (let ((body : [MachineCaptionRow] (array/map @outs (fn o { id: (str/concat @o.gid "-" @o.event), title: "", titleKey: (default (object/get @entity.edgeCaptions @o.event null) (object/get @labels @o.event null)), titleParams: (if (= (object/get @entity.edgeCaptions @o.event null) null) null { to: (str/capitalize @o.to) }), icon: (default (object/get @entity.edgeIcons @o.event null) ""), subtitle: (if (= (object/get @entity.edgeCaptions @o.event null) null) (str/concat "→ " @o.to) "") })))) (do (emit MACHINE_CAPTION_ROWS { id: @config.captionId, rows: (if (> @entity.closeMs 0) @none (array/concat @head @body)) }) (emit MACHINE_CAPTION_PLACE { placed: [{ id: @config.captionId, origin: @entity.origin, rect: { x: ?rx, y: (+ @oy (math/ceil (* @entity.layoutH @sc)) 6), w: ?rw, h: (math/max 0 (- @entity.captionH 6)) } }] })))))
+          (when (and @fmode (!= @config.captionId "")) (let ((outs (array/flatten (array/map (array/filter @entity.groups (fn gg (= @gg.from @foc))) (fn gg (array/map @gg.segs (fn sg2 { gid: @gg.id, to: @gg.to, event: @sg2.event })))))) (head : [MachineCaptionRow] (let ((nt (array/find @entity.stateNotes (fn n (= @n.state @foc))))) (if (= @nt null) [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "" }] [{ id: "head", title: @foc, titleKey: null, icon: "", subtitle: "", subtitleKey: @nt.note, subLook: "machine/caption/note", subWrap: true }]))) (none : [MachineCaptionRow] [])) (let ((body : [MachineCaptionRow] (array/map @outs (fn o { id: (str/concat @o.gid "-" @o.event), title: "", titleKey: (default (object/get @entity.edgeCaptions @o.event null) (object/get @labels @o.event null)), titleParams: (if (= (object/get @entity.edgeCaptions @o.event null) null) null { to: (str/capitalize @o.to) }), icon: (default (object/get @entity.edgeIcons @o.event null) ""), subtitle: (if (= (object/get @entity.edgeCaptions @o.event null) null) (str/concat "→ " @o.to) "") })))) (do (set @entity.captionRows (if (> @entity.closeMs 0) 0 (array/len (array/concat @head @body)))) (emit MACHINE_CAPTION_ROWS { id: @config.captionId, rows: (if (> @entity.closeMs 0) @none (array/concat @head @body)) }) (emit MACHINE_CAPTION_PLACE { placed: [{ id: @config.captionId, origin: @entity.origin, rect: (if (> (default ?cw 0) 0) { x: (default ?cx 0), y: (default ?cy 0), w: (default ?cw 0), h: (default ?ch 0) } { x: ?rx, y: (+ @oy (math/ceil (* @entity.layoutH @sc)) 6), w: ?rw, h: (math/max 0 (- (+ @entity.captionH @entity.captionExtra) 6)) }) }] })))))
           (emit MACHINE_GEOMETRY { id: @config.id, nodes: (array/map @entity.nodes (fn q (let ((cxn (+ @q.x @rad)) (cyn (+ @q.y @rad))) (let ((hyp (math/hypot @cxn @cyn))) (let ((dxn (if (< @hyp 0.001) 0 (/ @cxn @hyp))) (dyn (if (< @hyp 0.001) 1 (/ @cyn @hyp))) (nwid (+ (default (object/get @entity.widths (str/concat @config.id "-m-s-" @q.id)) 0) (* 2 @config.pillPad)))) (let ((ndist (+ @rad 6 (* (math/abs @dxn) (/ @nwid 2)) (* (math/abs @dyn) (/ @config.nameHeight 2))))) (let ((inw (and @fmode (= @config.nameFit "inward") (let ((hw (default (/ ?rw (* 2 @sc)) 0)) (hh (default (/ (default ?ah 0) (* 2 @sc)) 0))) (or (> (+ (math/abs (+ @cxn (* @ndist @dxn))) (/ @nwid 2)) @hw) (and (> @hh 0) (> (+ (math/abs (+ @cyn (* @ndist @dyn))) (/ @config.nameHeight 2)) @hh))))))) (let ((tg (if (= @q.id @entity.active) 1.12 1)) (ncx (if @fmode (if @inw 0 (* @ndist (if @rtl -1 1) @dxn)) 0)) (ncy (if @fmode (if @inw (* (if (> @cyn 0) -1 1) (+ @rad 6 (/ @config.nameHeight 2))) (* @ndist @dyn)) (+ @rad 6 (/ @config.nameHeight 2))))) { state: @q.id, x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ @q.x @rad)) (+ @q.x @rad))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ @q.y @rad)))), r: (* @rad @sc), textX: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @cxn) @cxn) (* @tg @ncx)))), textY: (+ @oy (* @sc (+ (/ @lh 2) @cyn (* @tg @ncy)))), textW: (* @sc @tg @nwid), textH: (* @sc @tg @config.nameHeight) })))))))), arcs: (array/map (array/range 0 @ne) (fn i (let ((e (array/nth @entity.edges @i))) (let ((a (array/nth @entity.arcs @i))) (let ((g (default (array/find @entity.groups (fn h (= @h.id @e.id))) { id: "", from: "", to: "", segs: [] }))) (let ((sg (default (array/nth @g.segs 0) { event: "", guarded: false, heads: [], notes: [] }))) (let ((p0 (array/nth @e.points 0))) (let ((pe (array/last @e.points))) { id: @e.id, event: @sg.event, from: @e.source, to: @e.target, points: (array/map @e.points (fn p { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 @p.x) @p.x)))), y: (+ @oy (* @sc (+ (/ @lh 2) @p.y))) })), mid: { x: (+ @ox (* @sc (+ (/ @lw 2) (if @rtl (* -1 (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x))) (+ (* 0.25 @p0.x) (* 0.5 @a.cx) (* 0.25 @pe.x)))))), y: (+ @oy (* @sc (+ (/ @lh 2) (+ (* 0.25 @p0.y) (* 0.5 @a.cy) (* 0.25 @pe.y))))) } })))))))) }))))))))))))))))))))))))))))))))))))))))))))))))
         (when (< @entity.geoFit 1) (emit MACHINE_FITTED { medallion: (* @config.medallion @entity.geoFit), namePx: (* @config.namePx ?s), met: (>= (* @config.namePx ?s) (- @config.minNamePx 0.001)) }))
       MACHINE_DRAW -> showing
@@ -963,8 +974,12 @@ orbital RasmMachineOrbital {
         rx : number!
         rw : number!
         ah : number?
+        cx : number?
+        cy : number?
+        cw : number?
+        ch : number?
       }
-        @description "Draw the machine at a scale and origin."
+        @description "Draw the machine at a scale and origin; cw above 0 is the caption column (cx, cy, cw, ch) beside the ring."
         @tier "internal"
       MACHINE_DESCRIBED -> internal {
         value : DescribedSubject!
@@ -1075,7 +1090,7 @@ orbital RasmMachineOrbital {
         @description "Paint what the current state shows."
       MACHINE_RELAY { }
         @description "The measures are known: lay the ring out again and paint (a measured name the surface already relayed is not relayed again)."
-      MACHINE_DRAW { s : number!  ox : number!  oy : number!  rtl : boolean!  rx : number!  rw : number!  ah : number? }
+      MACHINE_DRAW { s : number!  ox : number!  oy : number!  rtl : boolean!  rx : number!  rw : number!  ah : number?  cx : number?  cy : number?  cw : number?  ch : number? }
         @description "Draw at the computed scale and origin."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Keep the looks; fonts may have changed, so names are measured again and the machine laid out again."
@@ -1085,6 +1100,8 @@ orbital RasmMachineOrbital {
         @description "The reading direction; rtl mirrors the layout."
       RASM_MOTION { reduced : boolean! }
         @description "Reduced motion: the final frame with an opacity crossfade only."
+      RASM_EXTENT { n : number  id : string!  w : number!  h : number! }
+        @description "Focus labels: the caption list reported its height; a wrapped note makes it taller than its rows, and the ring reserves the difference."
       RASM_MEASURED { items : [RasmMeasureItem]! }
         @description "Measured names: once every state and event name of this machine is measured, ask for the layout."
       LAYOUT_READY { nodes : [LayoutPlacedNode]!  edges : [LayoutRoutedEdge]!  width : number!  height : number! }
@@ -1374,6 +1391,14 @@ orbital RasmMachineOrbital {
       captionMaxRows : number = 4
         @label "Caption rows reserved"
         @description "Focus labels: the most transition rows (besides the heading) whose height the ring reserves under it; more rows scroll in the list."
+        @tier "presentation"
+      captionPlace : "below" | "side" = "below"
+        @label "Caption place"
+        @description "Focus labels: below puts the caption list under the ring; side puts it in a column of captionSideW at the reading end with the ring in the rest, when the box is at least 1.2 times wider than tall, else below."
+        @tier "presentation"
+      captionSideW : number = 280
+        @label "Caption column width"
+        @description "Focus labels: the width of the caption column when captionPlace is side."
         @tier "presentation"
       beatMs : number = 220
         @label "Beat time"

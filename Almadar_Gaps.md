@@ -351,7 +351,18 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-795`
+- **G-STD-795** [mechanical] — `std-chrome` launches Chrome with `--disable-gpu` unless its `gpu` knob is on, and `std-browser-e2e` composers do not set it, so every journey on a WebGL/WebGPU app (Trait Wars, the games) screenshots the error page "no WebGPU ... no WebGL2 surface" and every step fails. Owner: packages/almadar-std/behaviors/lolo/connect/atoms/std-chrome.lolo + std-browser-e2e. Reproduce: `orb run packages/almadar-behaviors/behaviors/lolo/trait-wars/organisms/trait-wars-e2e.lolo` with ORB_CHROME = chrome-headless-shell; every shot is the same error page. The working headless tab uses `--enable-gpu --use-angle=metal --enable-unsafe-webgpu`. Prevention: a verifier class that fails a journey whose screenshot is the render-error page.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-796** [mechanical] — Unverified in-flight edits (2026-12-21, stopped mid-sweep when the session ended): `std-rasm-list` `RasmListRow.subLook`/`subWrap` and `std-rasm-machine` `captionPlace "below"|"side"` + `captionSideW` + caption note `subLook "machine/caption/note"`/`subWrap`, with new goldens `spec/ui/rasm/list-subwrap`, `list-events`, `machine-caption-side`. The list composer validate sweep did not finish; goldens and 100% arms not confirmed. Owner: packages/almadar-std/behaviors/lolo/ui/rasm/atoms/std-rasm-list.lolo, std-rasm-machine.lolo. Reproduce: run those goldens with --coverage and validate every std-rasm-list / std-rasm-machine composer. Prevention: goldens + composer validate before the edit is called done.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: yes (orb validate rule).
+
+Next code: `G-STD-797`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.
