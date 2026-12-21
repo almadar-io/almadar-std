@@ -5,7 +5,8 @@ app std-rasm-callout [
 
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, textColor : string, font : string }
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
-type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], durations : Map string number }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmCalloutItem = { id : string!, label : string!, x : number!, y : number!, side : string!, startMs : number!, hiddenMs : number!, hidden : boolean! }
 
 orbital RasmCalloutOrbital {
@@ -60,7 +61,7 @@ orbital RasmCalloutOrbital {
                     (array/concat
                       (if (= @ar null) [] [{ type: draw-group, id: (str/concat @config.id ":arrow:" @c.id), position: { x: @lx, y: @ly }, animation: @grow, items: [{ type: draw-shape, shape: "path", id: (str/concat @config.id ":arrow-line:" @c.id), position: { x: 0, y: 0 }, anchor: "top-left", d: (str/concat "M0 0 L" (- @px @lx) " " (- @py @ly)), stroke: @ar.stroke, strokeWidth: @ar.strokeWidth, hit: false }] }])
                       (if (= @dt null) [] [{ type: draw-shape, shape: "ellipse", id: (str/concat @config.id ":dot:" @c.id), position: { x: @px, y: @py }, anchor: "center", radiusX: @config.dotRadius, radiusY: @config.dotRadius, fill: @dt.fill, animation: @appear, hit: false }])
-                      (if (= @lb null) [] [{ type: draw-text, id: (str/concat @config.id ":label:" @c.id), text: @c.label, x: @lx, y: @ly, z: @config.z, align: (if (= @c.side "left") "end" (if (= @c.side "right") "start" "center")), baseline: (if (= @c.side "top") "bottom" (if (= @c.side "bottom") "top" "middle")), color: @lb.textColor, font: @lb.font, animation: @appear }]))))))))) })))
+                      (if (= @lb null) [] [{ type: draw-text, id: (str/concat @config.id ":label:" @c.id), text: @c.label, x: @lx, y: @ly, z: @config.z, align: (if (= @c.side "left") "end" (if (= @c.side "right") "start" "center")), baseline: (if (= @c.side "top") "bottom" (if (= @c.side "bottom") "top" "middle")), color: @lb.textColor, font: @lb.font, animation: @appear }])))))))) })))
       CALLOUT_PAINT -> ready
     }
 
@@ -120,10 +121,6 @@ orbital RasmCalloutOrbital {
       outMs : number = 250
         @label "Exit time"
         @description "Milliseconds of the fade-out when the motion announces no `exit` duration."
-        @tier "presentation"
-      staggerMs : number = 80
-        @label "Stagger"
-        @description "Milliseconds between callouts shown together when the motion announces no `stagger` duration (kept for the program that sequences shows)."
         @tier "presentation"
     }
   }

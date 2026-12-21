@@ -1,0 +1,165 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-machine.lolo",
+ "trait": "RasmMachineDescriber",
+ "cases": [
+  {
+   "id": "describer-describes-an-allow-listed-name",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MACHINE_DESCRIBE",
+     "payload": {
+      "id": "m",
+      "name": "pack.traits.A"
+     },
+     "entity": {
+      "id": "m"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "askedId": "m",
+       "askedName": "pack.traits.A"
+      },
+      "effects": [
+       {
+        "type": "behavior/describe"
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "id": "m",
+    "subjects": [
+     "pack.traits.A"
+    ]
+   }
+  },
+  {
+   "id": "describer-refuses-a-name-outside-the-allow-list",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MACHINE_DESCRIBE",
+     "payload": {
+      "id": "m",
+      "name": "pack.traits.Z"
+     },
+     "entity": {
+      "id": "m"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MACHINE_SUBJECT_REFUSED",
+        "payload": {
+         "id": "m",
+         "name": "pack.traits.Z"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "id": "m",
+    "subjects": [
+     "pack.traits.A"
+    ]
+   }
+  },
+  {
+   "id": "control-describer-ignores-another-id",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MACHINE_DESCRIBE",
+     "payload": {
+      "id": "other",
+      "name": "pack.traits.A"
+     },
+     "entity": {
+      "id": "m"
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready"
+     }
+    }
+   ],
+   "config": {
+    "id": "m",
+    "subjects": [
+     "pack.traits.A"
+    ]
+   }
+  },
+  {
+   "id": "describer-hands-the-answer-back-tagged",
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MACHINE_SUBJECT_ANSWER",
+     "payload": {
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "askedId": "m",
+      "askedName": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "MACHINE_SUBJECT_DESCRIBED",
+        "payload": {
+         "id": "m",
+         "name": "pack.traits.A",
+         "value": {
+          "machine": {
+           "stateMachine": {
+            "states": [
+             {
+              "name": "a",
+              "isInitial": true
+             }
+            ],
+            "transitions": []
+           }
+          },
+          "source": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "id": "m",
+    "subjects": [
+     "pack.traits.A"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,625 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-progress-bar.lolo",
+  "trait": "RasmProgressBar",
+  "cases": [
+    {
+      "id": "chapters-set-stores-the-chapters-and-starts-on-the-chapter-of-the-value",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "value": 700,
+            "index": 0,
+            "prevIndex": 3
+          },
+          "event": "PROGRESS_BAR_CHAPTERS",
+          "payload": {
+            "id": "bar",
+            "titles": [
+              "A",
+              "B"
+            ],
+            "startsMs": [
+              0,
+              500
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "titles": [
+                "A",
+                "B"
+              ],
+              "startsMs": [
+                0,
+                500
+              ],
+              "index": 1,
+              "prevIndex": -1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-chapters-for-another-id-change-nothing",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p"
+          },
+          "event": "PROGRESS_BAR_CHAPTERS",
+          "payload": {
+            "id": "other",
+            "titles": [
+              "A"
+            ],
+            "startsMs": [
+              0
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_BAR_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-inside-a-chapter-moves-the-value-and-keeps-the-name",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_BAR_SET",
+          "payload": {
+            "id": "bar",
+            "value": 1500
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "value": 1500,
+              "index": 1,
+              "prevIndex": 0
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-at-a-chapter-boundary-changes-the-chapter-and-starts-the-cross-fade",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_BAR_SET",
+          "payload": {
+            "id": "bar",
+            "value": 2000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "value": 2000,
+              "index": 2,
+              "prevIndex": 1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-set-one-before-the-boundary-stays-in-the-chapter",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_BAR_SET",
+          "payload": {
+            "id": "bar",
+            "value": 1999
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "index": 1,
+              "prevIndex": 0
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-bar-without-chapters-sets-its-value-and-never-changes-chapter",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p"
+          },
+          "event": "PROGRESS_BAR_SET",
+          "payload": {
+            "id": "bar",
+            "value": 2500
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "value": 2500,
+              "index": 0,
+              "prevIndex": -1
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-set-for-another-id-changes-nothing",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ]
+          },
+          "event": "PROGRESS_BAR_SET",
+          "payload": {
+            "id": "other",
+            "value": 2000
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_BAR_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "place-takes-the-rect-of-its-own-id",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p"
+          },
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "bar",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 1920,
+                  "h": 6
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "rect": {
+                "x": 0,
+                "y": 0,
+                "w": 1920,
+                "h": 6
+              }
+            },
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-place-of-another-id-is-ignored",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p"
+          },
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "x",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 1920,
+                  "h": 6
+                }
+              }
+            ],
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "PROGRESS_BAR_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "theme-stores-the-looks-and-repaints",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p"
+          },
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "t",
+            "looks": {
+              "progress-bar/primary/track": {
+                "fill": "#222222"
+              },
+              "progress-bar/primary/fill": {
+                "fill": "#d4a017"
+              },
+              "progress-bar/primary/tick": {
+                "fill": "#ffffff"
+              },
+              "progress-bar/primary/name": {
+                "textColor": "#ffffff",
+                "font": "600 28px sans-serif"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "PROGRESS_BAR_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-paint-before-placement-paints-nothing",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ]
+          },
+          "event": "PROGRESS_BAR_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-bar-without-chapters-paints-only-its-track-and-fill",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1920,
+              "h": 6
+            },
+            "looks": {
+              "progress-bar/primary/track": {
+                "fill": "#222222"
+              },
+              "progress-bar/primary/fill": {
+                "fill": "#d4a017"
+              },
+              "progress-bar/primary/tick": {
+                "fill": "#ffffff"
+              },
+              "progress-bar/primary/name": {
+                "textColor": "#ffffff",
+                "font": "600 28px sans-serif"
+              }
+            },
+            "value": 1500,
+            "titles": [],
+            "startsMs": []
+          },
+          "event": "PROGRESS_BAR_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "bar",
+                  "z": 0,
+                  "nodes": [
+                    {
+                      "type": "draw-shape",
+                      "id": "bar:track",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 0
+                      },
+                      "width": 1920,
+                      "height": 6,
+                      "fill": "#222222",
+                      "corners": null,
+                      "hit": false
+                    },
+                    {
+                      "type": "draw-shape",
+                      "id": "bar:fill",
+                      "shape": "rect",
+                      "anchor": "top-left",
+                      "position": {
+                        "x": 0,
+                        "y": 0,
+                        "z": 1
+                      },
+                      "width": 960,
+                      "height": 6,
+                      "fill": "#d4a017",
+                      "corners": null,
+                      "spring": null,
+                      "hit": false
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-chaptered-bar-paints-ticks-and-the-chapter-name-too",
+      "config": {
+        "id": "bar",
+        "max": 3000
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "titles": [
+              "Intro",
+              "Machines",
+              "Rome"
+            ],
+            "startsMs": [
+              0,
+              1000,
+              2000
+            ],
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1920,
+              "h": 6
+            },
+            "looks": {
+              "progress-bar/primary/track": {
+                "fill": "#222222"
+              },
+              "progress-bar/primary/fill": {
+                "fill": "#d4a017"
+              },
+              "progress-bar/primary/tick": {
+                "fill": "#ffffff"
+              },
+              "progress-bar/primary/name": {
+                "textColor": "#ffffff",
+                "font": "600 28px sans-serif"
+              }
+            },
+            "value": 1500,
+            "index": 1,
+            "prevIndex": 0
+          },
+          "event": "PROGRESS_BAR_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "bar",
+                  "z": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

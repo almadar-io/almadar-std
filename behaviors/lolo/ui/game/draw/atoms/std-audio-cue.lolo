@@ -49,6 +49,12 @@ orbital AudioCueOrbital {
       MUSIC -> active when (object/has @config.manifest ?key)
         (set @entity.music ?key)
 
+      MUSIC_ROW -> active when (and (= ?action @config.playAction) (object/has @config.manifest ?id))
+        (set @entity.music ?id)
+
+      MUSIC_ROW -> active when (= ?action @config.stopAction)
+        (set @entity.music "")
+
       STOP_MUSIC -> active
         (set @entity.music "")
 
@@ -90,6 +96,9 @@ orbital AudioCueOrbital {
         @tier "domain"
       MUSIC { key : string! }
         @description "Crossfade to a looping background track by manifest key."
+        @tier "domain"
+      MUSIC_ROW { id : string!  action : string! }
+        @description "A list row's action drives the music: the row id is a manifest key, and the playAction action crossfades to it while the stopAction action fades the music out."
         @tier "domain"
       STOP_MUSIC
         @description "Fade out and stop the current music."
@@ -136,6 +145,14 @@ orbital AudioCueOrbital {
         @label "Stop Fade Ms"
         @description "Fade-out length in milliseconds when music stops."
         @tier "presentation"
+      playAction : string = "play"
+        @label "Play Action"
+        @description "The MUSIC_ROW action id that plays the row's track."
+        @tier "domain"
+      stopAction : string = "stop"
+        @label "Stop Action"
+        @description "The MUSIC_ROW action id that stops the music."
+        @tier "domain"
       initialMusic : string = ""
         @label "Initial Music"
         @description "Manifest key auto-played as looping music on INIT/RESTART; empty plays none."

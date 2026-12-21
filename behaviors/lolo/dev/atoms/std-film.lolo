@@ -1,10 +1,19 @@
 app std-film [
   version: "1.0.0",
-  description: "std-film — replays a film std-film-recorder recorded, on the running product opened as a guest. FILM_PLAY { film, behavior?, route, env? } (from any trait on the page, so a composer starts the film from its own trait with a literal behavior/ref) reads the film's FilmDispatch rows in seq order (more than maxDispatches is refused, never truncated), opens the behavior as a live guest through std-guest-session's GuestOpener with route as its first page and env as its env (the composer's own sign-in values); with no behavior, FilmSelf (server) reads the running program itself (program/self) and opens it, less the orbitals its omit knob names, with START_ROUTE and STAGE_SHOW from one transition, so the film plays on the app it was recorded on, with that app's own knobs, and the program never travels to the browser; and plays each dispatch's steps with STAGE_SEND at the address Orbital.Trait.EVENT and the recorded payload. A dispatch is sent once the trait its first step names is on the guest's page (GUEST_PAINTS page) and, after the first, once the recorded gap since the previous dispatch (the difference of their at stamps, EXEC-SEED-1) has passed on a std-delay timer, so a step that waits for a page the previous step opened is held until that page paints. The last dispatch sent answers FILM_PLAYED { film, dispatches }. A film with no rows, a read that fails, a guest that cannot open (GUEST_ERROR) or a step the guest refuses (GUEST_NOTICE) answers FILM_PLAY_FAILED { film, error } and stops; FILM_STOP stops and answers FILM_STOPPED { film, played }. The guest acts as the viewer: a live guest is signed in with the viewer's own session. FilmStage paints the guest full screen, with the scenes knob drawn over it: cards (title, body, image) that cover the screen and hold the film before a dispatch, captions over the bottom of the screen across a range of dispatches, and zooms that scale the product toward a point across a range, each coming in with its enter motion; a card placed at the dispatch count is the end card. Subject-agnostic: it knows nothing of the product it replays. The atom states no access policy: the composing program declares who may read FilmDispatch rows."
+  description: "std-film — replays a film std-film-recorder recorded, on the running product opened as a guest. FILM_PLAY { film, behavior?, route, env? } (from any trait on the page, so a composer starts the film from its own trait with a literal behavior/ref) reads the film's FilmDispatch rows in seq order (more than maxDispatches is refused, never truncated), opens the behavior as a live guest through std-guest-session's GuestOpener with route as its first page and env as its env (the composer's own sign-in values); with no behavior, FilmSelf (server) reads the running program itself (program/self) and opens it, less the orbitals its omit knob names, with START_ROUTE and STAGE_SHOW from one transition, so the film plays on the app it was recorded on, with that app's own knobs, and the program never travels to the browser; and plays each dispatch's steps with STAGE_SEND at the address Orbital.Trait.EVENT and the recorded payload. A dispatch is sent once the trait its first step names is on the guest's page (GUEST_PAINTS page) and, after the first, once the recorded gap since the previous dispatch (the difference of their at stamps, EXEC-SEED-1) has passed on a std-delay timer, so a step that waits for a page the previous step opened is held until that page paints. The last dispatch sent answers FILM_PLAYED { film, dispatches }. A film with no rows, a read that fails, a guest that cannot open (GUEST_ERROR) or a step the guest refuses (GUEST_NOTICE) answers FILM_PLAY_FAILED { film, error } and stops; FILM_STOP stops and answers FILM_STOPPED { film, played }. The guest acts as the viewer: a live guest is signed in with the viewer's own session. FilmStage paints the guest full screen and zooms it toward a point across a range of dispatches. The scenes knob's cards and captions are drawn over it by the Rasm overlay atoms in one embedded Rasm surface (std-rasm-chapter-card with std-rasm-image for a plain card's picture and logo, std-rasm-keyword for a scatter card, std-rasm-diagram for a levels or hubs card, std-rasm-lower-third for a caption), which FilmScenes drives from FILM_SCENES_CHANGED: cards cover the screen and hold the film before a dispatch, two chapter cards alternate on the card count so the next fades in as the last fades out, captions sit over the bottom of the screen (or the top) across a range of dispatches, each coming in with its enter motion; a card placed at the dispatch count is the end card and stays. Subject-agnostic: it knows nothing of the product it replays. The atom states no access policy: the composing program declares who may read FilmDispatch rows."
 ]
 ;; @capabilities "replay a recorded click-through of a product as a film"
 uses Guest from "std/behaviors/std-guest-session"
 uses Delay from "std/behaviors/std-delay"
+uses ThemeAtom from "std/behaviors/std-rasm-theme"
+uses TrendAtom from "std/behaviors/std-rasm-trend"
+uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses CardAtom from "std/behaviors/std-rasm-chapter-card"
+uses ImageAtom from "std/behaviors/std-rasm-image"
+uses ThirdAtom from "std/behaviors/std-rasm-lower-third"
+uses KeywordAtom from "std/behaviors/std-rasm-keyword"
+uses DiagramAtom from "std/behaviors/std-rasm-diagram"
 
 type FilmJson = string | number | boolean | [FilmJson?] | Map string FilmJson?
 type FilmLazySource = { behavior : string!, splitPages : boolean? }
@@ -14,6 +23,8 @@ type FilmStep = { entityId : string?, request : FilmStepRequest! }
 type FilmCue = { at : number!, steps : [FilmStep]! }
 type FilmLevel = { name : string!, concepts : [string]! }
 type FilmHub = { goal : string!, concepts : [string]!, link : string? }
+type DiagramLiveNode = { id : string!, name : string!, kind : string?, group : string?, at : number?, note : MessageKey? }
+type DiagramLiveEdge = { id : string!, source : string!, target : string!, name : string? }
 type FilmScene = { at : number!, kind : "card" | "caption" | "zoom" | "hold" | "theme" | "route"!, title : string?, route : string?, place : "top" | "bottom"?, theme : string?, body : string?, image : string?, holdMs : number?, until : number?, enter : "none" | "fade" | "rise" | "scale" | "slide"?, scale : number?, x : number?, y : number?, levels : [FilmLevel]?, hubs : [FilmHub]?, scatter : [string]?, logo : string? }
 
 orbital FilmOrbital {
@@ -45,6 +56,10 @@ orbital FilmOrbital {
     routedAt : number = -1
     paintedGuest : string = ""
     paintedPage : [string] = []
+    sceneNo : number = -1
+    sceneKind : string = ""
+    capTop : string = ""
+    capBottom : string = ""
   }
 
   trait FilmPlayer -> FilmPlay [client] {
@@ -259,7 +274,7 @@ orbital FilmOrbital {
         (set @entity.prevCard @entity.card)
         (set @entity.card (array/find @config.scenes (fn s (and (= @s.kind "card") (= @s.at @entity.played)))))
         (set @entity.cardNo (+ @entity.cardNo 1))
-        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom })
+        (emit FILM_SCENES_CHANGED { card: @entity.card, prevCard: @entity.prevCard, cardNo: @entity.cardNo, captions: @entity.captions, zoom: @entity.zoom, final: true })
         (emit FILM_PLAYED { film: @entity.film, dispatches: @entity.played })
       FILM_CUE_GO -> waiting when (> (array/len @entity.cues) 1)
         (emit FILM_STEPS_SEND { guest: @entity.guest, steps: (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) steps) })
@@ -342,8 +357,9 @@ orbital FilmOrbital {
         cardNo : number!
         captions : [FilmScene]!
         zoom : FilmScene?
+        final : boolean?
       }
-        @description "The card, captions or zoom over the product changed."
+        @description "The card, captions or zoom over the product changed; final is true on the change that sends the last dispatch, so a card at the dispatch count is the end card."
         @tier "internal"
     }
 
@@ -556,10 +572,10 @@ orbital FilmOrbital {
 
     state idle {
       INIT -> idle
-        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }, children: [@trait.FilmGuestStage] }, { type: box }, { type: box }] })
+        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }, children: [@trait.FilmGuestStage] }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: [@trait.FilmRasmSurface] }] })
         (emit FILM_STAGE_ASK {})
       SCENES_CHANGED -> idle
-        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: (if (= ?zoom null) { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" } { transform: (str/concat "scale(" (default (object/get (default ?zoom { at: 0, kind: "zoom" }) scale) 1) ")"), transformOrigin: (str/concat (default (object/get (default ?zoom { at: 0, kind: "zoom" }) x) 50) "% " (default (object/get (default ?zoom { at: 0, kind: "zoom" }) y) 50) "%"), transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }), children: [@trait.FilmGuestStage] }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: (array/map ?captions (fn c { type: box, enter: (default @c.enter "rise"), bg: "inverse", rounded: "2xl", shadow: "xl", paddingX: "xl", paddingY: "md", style: (if (= @c.place "top") { position: "absolute", left: "50%", top: "6%", transform: "translateX(-50%)", maxWidth: "72%", textAlign: "center" } { position: "absolute", left: "50%", bottom: "7%", transform: "translateX(-50%)", maxWidth: "72%", textAlign: "center" }), children: (array/concat [{ type: typography, variant: "h3", weight: "semibold", content: (default @c.title "") }] (if (= @c.body null) [] [{ type: typography, variant: "body1", content: (default @c.body "") }])) })) }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: (array/map [{ z: (if (= (math/mod ?cardNo 2) 0) "2" "1"), cards: (if (and (= (math/mod ?cardNo 2) 0) (!= ?card null)) [(default ?card { at: 0, kind: "card" })] (if (and (!= (math/mod ?cardNo 2) 0) (!= ?card null) (!= ?prevCard null)) [(default ?prevCard { at: 0, kind: "card" })] [])) }, { z: (if (= (math/mod ?cardNo 2) 1) "2" "1"), cards: (if (and (= (math/mod ?cardNo 2) 1) (!= ?card null)) [(default ?card { at: 0, kind: "card" })] (if (and (!= (math/mod ?cardNo 2) 1) (!= ?card null) (!= ?prevCard null)) [(default ?prevCard { at: 0, kind: "card" })] [])) }] (fn layer li { type: box, style: { position: "absolute", inset: "0", zIndex: @layer.z }, children: (array/map @layer.cards (fn c { type: box, enter: (default @c.enter "rise"), style: { position: "absolute", inset: "0", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "30px", padding: "5%", textAlign: "center", overflow: "hidden", color: "#f4f5ff", background: "radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--color-primary) 30%, #0b0e22) 0%, #070914 62%, #04050b 100%)" }, children: (let ((kids : [node] (if (!= @c.scatter null) (array/concat [{ type: box, style: { position: "absolute", inset: "0" }, children: (array/map (default @c.scatter []) (fn w i { type: box, enter: "fade", style: { position: "absolute", left: (str/concat (+ 3 (math/mod (* @i 37) 82)) "%"), top: (str/concat (+ 6 (math/mod (* @i 53) 84)) "%"), opacity: (str/concat (+ 0.28 (* 0.04 (math/mod @i 6)))), animationDelay: (str/concat (* @i 80) "ms"), animationDuration: "700ms", whiteSpace: "nowrap" }, children: [{ type: typography, variant: "body1", content: @w, style: { fontSize: (str/concat (+ 1.25 (* 0.06 (math/mod (* @i 7) 19))) "vw"), color: "#f4f5ff", fontWeight: "500" } }] })) }] [{ type: box, style: { position: "relative", display: "flex", flexDirection: "column", gap: "22px", alignItems: "center" }, children: (array/concat [{ type: typography, variant: "h1", content: (default @c.title ""), style: { fontSize: "5vw", color: "#f4f5ff", lineHeight: "1.15", fontWeight: "800", letterSpacing: "-0.02em", textShadow: "0 0 40px #04050b, 0 0 18px #04050b" } }] (if (= @c.body null) [] [{ type: typography, variant: "h3", content: (default @c.body ""), style: { fontSize: "2.5vw", color: "var(--color-primary)", lineHeight: "1.15", fontWeight: "700", textShadow: "0 0 30px #04050b, 0 0 14px #04050b" } }])) }]) (if (!= @c.levels null) (array/concat (if (= @c.body null) [] [{ type: typography, variant: "h4", content: (default @c.body ""), style: { fontSize: "1.77vw", color: "rgba(244,245,255,0.62)", lineHeight: "1.15" } }]) [{ type: box, rounded: "2xl", paddingX: "2xl", paddingY: "lg", style: { background: "rgba(255,255,255,0.06)", border: "2px solid var(--color-primary)", boxShadow: "0 0 60px color-mix(in srgb, var(--color-primary) 40%, transparent)", minWidth: "46vw", color: "#f4f5ff" }, children: [{ type: box, style: { display: "flex", justifyContent: "center", whiteSpace: "pre" }, children: (array/map (str/split (default @c.title "") "") (fn ch ci { type: box, enter: "fade", style: { animationDelay: (str/concat (* @ci (/ (math/min (* (str/len (default @c.title "")) 40) (* (default @c.holdMs 2500) 0.25)) (math/max 1 (str/len (default @c.title ""))))) "ms"), animationDuration: "40ms" }, children: [{ type: typography, variant: "h2", content: @ch, style: { fontSize: "3.4vw", fontWeight: "700", color: "#f4f5ff", lineHeight: "1.2" } }] })) }] }] [{ type: box, style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }, children: (array/map (default @c.levels []) (fn l li { type: box, style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }, children: [{ type: box, enter: "fade", style: { animationDelay: (str/concat (+ (math/min (* (str/len (default @c.title "")) 40) (* (default @c.holdMs 2500) 0.25)) (* @li (/ (* (default @c.holdMs 2500) 0.45) (math/max 1 (array/len (default @c.levels [])))))) "ms"), lineHeight: "0" }, children: [{ type: svg-connection, x1: 4, y1: 0, x2: 4, y2: 40, width: 8, height: 40, variant: "animated", color: "var(--color-primary)", strokeWidth: 4 }] }, { type: box, style: { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: "16px", maxWidth: "86vw" }, children: (array/concat [{ type: box, enter: "fade", style: { animationDelay: (str/concat (+ (math/min (* (str/len (default @c.title "")) 40) (* (default @c.holdMs 2500) 0.25)) (* @li (/ (* (default @c.holdMs 2500) 0.45) (math/max 1 (array/len (default @c.levels [])))))) "ms"), marginRight: "10px" }, children: [{ type: typography, variant: "caption", content: @l.name, style: { fontSize: "0.99vw", color: "var(--color-primary)", lineHeight: "1.15", fontWeight: "800", letterSpacing: "0.14em", textTransform: "uppercase" } }] }] (array/map @l.concepts (fn k ki { type: box, enter: "scale", rounded: "full", paddingX: "xl", paddingY: "sm", style: { background: "color-mix(in srgb, var(--color-primary) 34%, rgba(10,12,28,0.6))", border: "1.5px solid color-mix(in srgb, var(--color-primary) 80%, white)", boxShadow: "0 0 28px color-mix(in srgb, var(--color-primary) 45%, transparent)", animationDelay: (str/concat (+ (math/min (* (str/len (default @c.title "")) 40) (* (default @c.holdMs 2500) 0.25)) (* @li (/ (* (default @c.holdMs 2500) 0.45) (math/max 1 (array/len (default @c.levels []))))) 120 (* @ki 110)) "ms"), animationDuration: "420ms", whiteSpace: "nowrap" }, children: [{ type: typography, variant: "body1", content: @k, style: { fontSize: "1.41vw", color: "#f4f5ff", lineHeight: "1.15", fontWeight: "600" } }] }))) }] })) }]) (if (!= @c.hubs null) (array/concat [{ type: typography, variant: "h2", content: (default @c.title ""), style: { fontSize: "3.75vw", color: "#f4f5ff", lineHeight: "1.15", fontWeight: "800", letterSpacing: "-0.02em" } }] (if (= @c.body null) [] [{ type: typography, variant: "h4", content: (default @c.body ""), style: { fontSize: "1.67vw", color: "rgba(244,245,255,0.62)", lineHeight: "1.15" } }]) [{ type: box, style: { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", rowGap: "44px", maxWidth: "94vw", marginTop: "16px" }, children: (array/map (default @c.hubs []) (fn h hi { type: box, style: { display: "flex", alignItems: "center" }, children: (array/concat [{ type: box, enter: "scale", style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", width: "14vw", animationDelay: (str/concat (* @hi 240) "ms"), animationDuration: "480ms" }, children: (array/concat [{ type: box, rounded: "full", paddingX: "lg", paddingY: "sm", style: { background: "var(--color-primary)", boxShadow: "0 0 36px color-mix(in srgb, var(--color-primary) 60%, transparent)", textAlign: "center" }, children: [{ type: typography, variant: "body1", content: @h.goal, style: { fontSize: "1.2vw", color: "#ffffff", lineHeight: "1.15", fontWeight: "800" } }] }] (array/map @h.concepts (fn k ki { type: box, rounded: "full", paddingX: "md", paddingY: "xs", style: { border: "1.5px solid color-mix(in srgb, var(--color-primary) 70%, white)", background: "rgba(255,255,255,0.05)" }, children: [{ type: typography, variant: "caption", content: @k, style: { fontSize: "0.99vw", color: "rgba(244,245,255,0.62)", lineHeight: "1.15" } }] }))) }] (if (= @h.link null) [] [{ type: box, enter: "fade", style: { display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", animationDelay: (str/concat (+ 180 (* @hi 240)) "ms"), lineHeight: "1" }, children: [{ type: typography, variant: "caption", content: (default @h.link ""), style: { fontSize: "0.89vw", color: "var(--color-primary)", lineHeight: "1.15", fontWeight: "700" } }, { type: svg-connection, x1: 0, y1: 4, x2: 100, y2: 4, width: 100, height: 8, variant: "animated", color: "var(--color-primary)", strokeWidth: 4 }] }])) })) }]) (array/concat (if (= @c.logo null) [] [{ type: box, enter: "scale", style: { width: "9vw", height: "9vw", lineHeight: "0", filter: "drop-shadow(0 0 2.4vw rgba(99,102,241,0.55))" }, children: [{ type: image, src: (default @c.logo ""), alt: "KFlow", fit: "contain", priority: true }] }]) (if (= @c.image null) [] [{ type: box, shadow: "xl", rounded: "2xl", overflow: "hidden", style: { width: "min(64vw, 104vh)", maxHeight: "58vh", lineHeight: "0" }, children: [{ type: image, src: (default @c.image ""), alt: (default @c.title ""), fit: "cover", priority: true }] }]) [{ type: typography, variant: "h1", content: (default @c.title ""), style: { fontSize: "4.79vw", color: "#f4f5ff", lineHeight: "1.15", fontWeight: "800", letterSpacing: "-0.02em" } }] (if (= @c.body null) [] [{ type: typography, variant: "h4", content: (default @c.body ""), style: { fontSize: "2.08vw", color: "rgba(244,245,255,0.62)", lineHeight: "1.15" } }]))))))) @kids) })) })) }] })
+        (render-ui main { type: box, className: "h-screen w-screen overflow-hidden", style: { overflow: "clip" }, children: [{ type: box, className: "h-screen w-screen", style: (if (= ?zoom null) { transform: "scale(1)", transformOrigin: "50% 50%", transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" } { transform: (str/concat "scale(" (default (object/get (default ?zoom { at: 0, kind: "zoom" }) scale) 1) ")"), transformOrigin: (str/concat (default (object/get (default ?zoom { at: 0, kind: "zoom" }) x) 50) "% " (default (object/get (default ?zoom { at: 0, kind: "zoom" }) y) 50) "%"), transition: "transform 1400ms cubic-bezier(0.16, 1, 0.3, 1)", overflow: "clip" }), children: [@trait.FilmGuestStage] }, { type: box, style: { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "1000" }, children: [@trait.FilmRasmSurface] }] })
     }
 
     emits {
@@ -576,7 +592,400 @@ orbital FilmOrbital {
         cardNo : number!
         captions : [FilmScene]!
         zoom : FilmScene?
+        final : boolean?
       }
+    }
+  }
+
+  ;; FilmScenes turns the player's scenes into the Rasm overlays' events; two chapter cards alternate on the card count, and a scatter, levels or hubs card shows its overlay over a chapter card that is its ground
+  trait FilmScenes -> FilmPlay [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SCENES_CHANGED -> ready
+        (let ((c (default ?card { at: 0, kind: "card" }))
+              (k (if (= ?card null) "" (if (!= (object/get (default ?card { at: 0, kind: "card" }) scatter) null) "keyword" (if (or (!= (object/get (default ?card { at: 0, kind: "card" }) levels) null) (!= (object/get (default ?card { at: 0, kind: "card" }) hubs) null)) "diagram" "chapter"))))
+              (even (= (math/mod ?cardNo 2) 0))
+              (fresh (and (!= ?card null) (!= ?cardNo @entity.sceneNo)))
+              (hold (default (object/get (default ?card { at: 0, kind: "card" }) holdMs) 2500))
+              (plain (and (!= ?card null) (= (object/get (default ?card { at: 0, kind: "card" }) scatter) null) (= (object/get (default ?card { at: 0, kind: "card" }) levels) null) (= (object/get (default ?card { at: 0, kind: "card" }) hubs) null)))
+              (tops (array/filter ?captions (fn s (= @s.place "top"))))
+              (bots (array/filter ?captions (fn s (!= @s.place "top")))))
+          (do
+            (when @fresh
+              (do
+                (set @entity.sceneNo ?cardNo)
+                (set @entity.sceneKind @k)
+                (when (or (not @even) (= @k "")) (emit FILM_CARD_A_HIDE {}))
+                (when (or @even (= @k "")) (emit FILM_CARD_B_HIDE {}))
+                (when (!= @k "keyword") (emit FILM_KEYWORD_HIDE {}))
+                (when (!= @k "diagram") (emit FILM_DIAGRAM_HIDE {}))
+                (when @even (emit FILM_CARD_A_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false) }))
+                (when (not @even) (emit FILM_CARD_B_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false) }))
+                (when (= @k "keyword") (emit FILM_KEYWORD_SHOW { text: (default @c.title ""), sub: @c.body, scatter: @c.scatter }))
+                (when (and (= @k "diagram") (!= @c.levels null))
+                  (let ((lv (default @c.levels [])) (head (math/min (* (str/len (default @c.title "")) 40) (* @hold 0.25))))
+                    (emit FILM_DIAGRAM_GRAPH { id: "film-diagram", form: "levels", heading: (default @c.title ""), body: @c.body, headingMs: @head, startMs: @head, stepMs: (/ (* @hold 0.45) (math/max 1 (array/len @lv))), reveal: true, edges: [],
+                      nodes: (array/concat [{ id: "goal", name: (default @c.title ""), group: "goal" }] (array/concat (array/map @lv (fn l i { id: (str/concat "l" @i), name: @l.name, group: "level" })) (array/flatten (array/map @lv (fn l i (array/map @l.concepts (fn q j { id: (str/concat "l" @i "c" @j), name: @q, group: "concept", at: @i }))))))),
+                      steps: (array/map @lv (fn l i (array/concat [(str/concat "l" @i)] (array/map @l.concepts (fn q j (str/concat "l" @i "c" @j)))))) })))
+                (when (and (= @k "diagram") (!= @c.hubs null))
+                  (let ((hb (default @c.hubs [])))
+                    (emit FILM_DIAGRAM_GRAPH { id: "film-diagram", form: "hubs", heading: (default @c.title ""), body: @c.body, headingMs: 0, startMs: 0, stepMs: 240, reveal: true,
+                      nodes: (array/concat (array/map @hb (fn h i { id: (str/concat "h" @i), name: @h.goal, group: "hub" })) (array/flatten (array/map @hb (fn h i (array/map @h.concepts (fn q j { id: (str/concat "h" @i "c" @j), name: @q, group: "chip", at: @i })))))),
+                      edges: (array/flatten (array/map @hb (fn h i (if (or (= @h.link null) (>= (+ @i 1) (array/len @hb))) [] [{ id: (str/concat "e" @i), source: (str/concat "h" @i), target: (str/concat "h" (+ @i 1)), name: @h.link }])))),
+                      steps: (array/map @hb (fn h i (array/concat [(str/concat "h" @i)] (array/concat (array/map @h.concepts (fn q j (str/concat "h" @i "c" @j))) (if (and (> @i 0) (!= (default (object/get (default (array/nth @hb (- @i 1)) { goal: "", concepts: [] }) link) "") "")) [(str/concat "e" (- @i 1))] []))))) })))))
+            (when (and (= ?card null) (!= @entity.sceneKind ""))
+              (do
+                (set @entity.sceneKind "")
+                (emit FILM_CARD_A_HIDE {})
+                (emit FILM_CARD_B_HIDE {})
+                (emit FILM_KEYWORD_HIDE {})
+                (emit FILM_DIAGRAM_HIDE {})))
+            (when (and (> (array/len @tops) 0) (!= @entity.capTop (str/concat (default (object/get (array/last @tops) title) "") "|" (default (object/get (array/last @tops) body) "") "|" (default (object/get (array/last @tops) enter) ""))))
+              (do
+                (set @entity.capTop (str/concat (default (object/get (array/last @tops) title) "") "|" (default (object/get (array/last @tops) body) "") "|" (default (object/get (array/last @tops) enter) "")))
+                (emit FILM_CAP_TOP_SHOW { name: (default (object/get (array/last @tops) title) ""), role: (object/get (array/last @tops) body), place: "top", align: "center", enter: (object/get (array/last @tops) enter) })))
+            (when (and (= (array/len @tops) 0) (!= @entity.capTop ""))
+              (do
+                (set @entity.capTop "")
+                (emit FILM_CAP_TOP_HIDE {})))
+            (when (and (> (array/len @bots) 0) (!= @entity.capBottom (str/concat (default (object/get (array/last @bots) title) "") "|" (default (object/get (array/last @bots) body) "") "|" (default (object/get (array/last @bots) enter) ""))))
+              (do
+                (set @entity.capBottom (str/concat (default (object/get (array/last @bots) title) "") "|" (default (object/get (array/last @bots) body) "") "|" (default (object/get (array/last @bots) enter) "")))
+                (emit FILM_CAP_BOTTOM_SHOW { name: (default (object/get (array/last @bots) title) ""), role: (object/get (array/last @bots) body), place: "bottom", align: "center", enter: (object/get (array/last @bots) enter) })))
+            (when (and (= (array/len @bots) 0) (!= @entity.capBottom ""))
+              (do
+                (set @entity.capBottom "")
+                (emit FILM_CAP_BOTTOM_HIDE {})))))
+    }
+
+    emits {
+      FILM_CARD_A_SHOW -> internal {
+        index : number!
+        title : string!
+        body : string?
+        image : string?
+        logo : string?
+        enter : "none" | "fade" | "rise" | "scale" | "slide"?
+        holdMs : number?
+        stay : boolean?
+      }
+        @description "Show the first of the two alternating chapter cards."
+        @tier "internal"
+      FILM_CARD_B_SHOW -> internal {
+        index : number!
+        title : string!
+        body : string?
+        image : string?
+        logo : string?
+        enter : "none" | "fade" | "rise" | "scale" | "slide"?
+        holdMs : number?
+        stay : boolean?
+      }
+        @description "Show the second of the two alternating chapter cards."
+        @tier "internal"
+      FILM_CARD_A_HIDE -> internal { }
+        @tier "internal"
+      FILM_CARD_B_HIDE -> internal { }
+        @tier "internal"
+      FILM_KEYWORD_SHOW -> internal {
+        text : string!
+        sub : string?
+        scatter : [string]?
+      }
+        @tier "internal"
+      FILM_KEYWORD_HIDE -> internal { }
+        @tier "internal"
+      FILM_DIAGRAM_GRAPH -> internal {
+        id : string!
+        nodes : [DiagramLiveNode]!
+        edges : [DiagramLiveEdge]!
+        form : "levels" | "hubs"?
+        body : string?
+        heading : string?
+        headingMs : number?
+        reveal : boolean?
+        startMs : number?
+        stepMs : number?
+        steps : [[string]]?
+      }
+        @tier "internal"
+      FILM_DIAGRAM_HIDE -> internal { }
+        @tier "internal"
+      FILM_CAP_TOP_SHOW -> internal {
+        name : string!
+        role : string?
+        place : "top" | "bottom" | "lower"?
+        align : "start" | "center"?
+        enter : "none" | "fade" | "rise" | "scale" | "slide"?
+      }
+        @tier "internal"
+      FILM_CAP_TOP_HIDE -> internal { }
+        @tier "internal"
+      FILM_CAP_BOTTOM_SHOW -> internal {
+        name : string!
+        role : string?
+        place : "top" | "bottom" | "lower"?
+        align : "start" | "center"?
+        enter : "none" | "fade" | "rise" | "scale" | "slide"?
+      }
+        @tier "internal"
+      FILM_CAP_BOTTOM_HIDE -> internal { }
+        @tier "internal"
+    }
+
+    listens {
+      FilmPlayer.FILM_SCENES_CHANGED -> SCENES_CHANGED
+      SCENES_CHANGED {
+        card : FilmScene?
+        prevCard : FilmScene?
+        cardNo : number!
+        captions : [FilmScene]!
+        zoom : FilmScene?
+        final : boolean?
+      }
+        @tier "internal"
+    }
+  }
+
+  trait FilmRasmTheme = ThemeAtom.traits.RasmTheme {
+    config {
+      looks: {
+        "chaptercard/ground/idle": { fill: "#070914" },
+        "chaptercard/number/idle": { textColor: "#00000000", font: "800 40px display" },
+        "chaptercard/eyebrow/idle": { textColor: "#f4f5ff", font: "600 20px body" },
+        "chaptercard/title/idle": { textColor: "#f4f5ff", font: "800 64px display" },
+        "chaptercard/body/idle": { textColor: "primary", font: "700 36px display" },
+        "keyword/text/idle": { textColor: "#f4f5ff", font: "800 72px display" },
+        "keyword/sub/idle": { textColor: "primary", font: "700 36px display" },
+        "keyword/underline/idle": { fill: "primary", strokeWidth: 4 },
+        "lowerthird/bar/idle": { fill: "foreground", corners: { radius: [18, 18, 18, 18], kind: "round" } },
+        "lowerthird/name/idle": { textColor: "background", font: "700 26px display" },
+        "lowerthird/role/idle": { textColor: "background", font: "500 20px body" },
+        "diagram/node/idle": { fill: "#1e2358", stroke: "primary", strokeWidth: 2, corners: { radius: [24, 24, 24, 24], kind: "round" }, textColor: "#f4f5ff", font: "600 22px body" },
+        "diagram/edge/idle": { stroke: "primary", strokeWidth: 4 },
+        "diagram/label/idle": { textColor: "primary", font: "700 20px body" },
+        "diagram/title/idle": { textColor: "#f4f5ff", font: "800 56px display" },
+        "diagram/body/idle": { textColor: "#b9bccf", font: "400 28px body" }
+      }
+    }
+    listens {
+      FilmRasmSurface.RASM_BOOT -> RASM_BOOT
+      FilmRasmSurface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+    }
+  }
+
+  trait FilmRasmTrend = TrendAtom.traits.RasmTrend {
+    listens {
+      FilmRasmSurface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait FilmRasmSurface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "film-rasm"
+      width: 1280
+      height: 720
+      rootChild: "film-layer"
+      rootRect: { x: 0, y: 0, w: 1280, h: 720 }
+      fill: true
+      ground: false
+      landmark: region
+      margin: 0
+    }
+    listens {
+      FilmRasmLayer.RASM_PLACE -> RASM_PLACE
+      FilmCardA.RASM_PLACE -> RASM_PLACE
+      FilmCardB.RASM_PLACE -> RASM_PLACE
+      FilmRasmLayer.RASM_ORIGIN -> RASM_ORIGIN
+      FilmRasmLayer.RASM_EXTENT -> RASM_EXTENT
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmSurface.RASM_RESIZE -> RASM_RESIZE
+      FilmRasmLayer.RASM_PAINT -> RASM_PAINT
+      FilmCardA.RASM_PAINT -> RASM_PAINT
+      FilmCardB.RASM_PAINT -> RASM_PAINT
+      FilmCardAImage.RASM_PAINT -> RASM_PAINT
+      FilmCardALogo.RASM_PAINT -> RASM_PAINT
+      FilmCardBImage.RASM_PAINT -> RASM_PAINT
+      FilmCardBLogo.RASM_PAINT -> RASM_PAINT
+      FilmKeyword.RASM_PAINT -> RASM_PAINT
+      FilmDiagram.RASM_PAINT -> RASM_PAINT
+      FilmCaptionTop.RASM_PAINT -> RASM_PAINT
+      FilmCaptionBottom.RASM_PAINT -> RASM_PAINT
+    }
+  }
+
+  trait FilmRasmLayer = StackAtom.traits.RasmStack {
+    config {
+      id: "film-layer"
+      axis: "layer"
+      look: ""
+      z: 1
+      children: [{ id: "film-card-a", size: "fill" }, { id: "film-card-b", size: "fill" }, { id: "film-diagram", size: "fill" }]
+    }
+    listens {
+      FilmRasmSurface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      FilmRasmSurface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmSurface.RASM_DIRECTION -> RASM_DIRECTION
+      FilmRasmSurface.RASM_PLACE -> RASM_PLACE
+      FilmRasmSurface.RASM_MEASURED -> RASM_MEASURED
+      FilmRasmSurface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait FilmCardA = CardAtom.traits.RasmChapterCard {
+    config {
+      id: "film-card-a"
+      imageId: "film-card-a-image"
+      logoId: "film-card-a-logo"
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmSurface.RASM_MOTION -> RASM_MOTION
+      FilmRasmLayer.RASM_PLACE -> RASM_PLACE
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmScenes.FILM_CARD_A_SHOW -> CHAPTER_CARD_SHOW
+      FilmScenes.FILM_CARD_A_HIDE -> CHAPTER_CARD_HIDE
+    }
+  }
+
+  trait FilmCardB = CardAtom.traits.RasmChapterCard {
+    config {
+      id: "film-card-b"
+      imageId: "film-card-b-image"
+      logoId: "film-card-b-logo"
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmSurface.RASM_MOTION -> RASM_MOTION
+      FilmRasmLayer.RASM_PLACE -> RASM_PLACE
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmScenes.FILM_CARD_B_SHOW -> CHAPTER_CARD_SHOW
+      FilmScenes.FILM_CARD_B_HIDE -> CHAPTER_CARD_HIDE
+    }
+  }
+
+  trait FilmCardAImage = ImageAtom.traits.RasmImage {
+    config {
+      id: "film-card-a-image"
+      decorative: true
+      z: 42
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmCardA.RASM_IMAGE -> RASM_IMAGE
+      FilmCardA.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FilmCardALogo = ImageAtom.traits.RasmImage {
+    config {
+      id: "film-card-a-logo"
+      fit: contain
+      decorative: true
+      z: 42
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmCardA.RASM_IMAGE -> RASM_IMAGE
+      FilmCardA.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FilmCardBImage = ImageAtom.traits.RasmImage {
+    config {
+      id: "film-card-b-image"
+      decorative: true
+      z: 42
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmCardB.RASM_IMAGE -> RASM_IMAGE
+      FilmCardB.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FilmCardBLogo = ImageAtom.traits.RasmImage {
+    config {
+      id: "film-card-b-logo"
+      fit: contain
+      decorative: true
+      z: 42
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmCardB.RASM_IMAGE -> RASM_IMAGE
+      FilmCardB.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FilmKeyword = KeywordAtom.traits.RasmKeyword {
+    config {
+      id: "film-keyword"
+      z: 50
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmSurface.RASM_RESIZE -> RASM_RESIZE
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmScenes.FILM_KEYWORD_SHOW -> KEYWORD_SHOW
+      FilmScenes.FILM_KEYWORD_HIDE -> KEYWORD_HIDE
+    }
+  }
+
+  trait FilmDiagram = DiagramAtom.traits.RasmDiagram {
+    config {
+      id: "film-diagram"
+      z: 45
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmLayer.RASM_PLACE -> RASM_PLACE
+      FilmRasmSurface.RASM_DIRECTION -> RASM_DIRECTION
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmRasmSurface.RASM_MOTION -> RASM_MOTION
+      FilmRasmSurface.RASM_MEASURED -> RASM_MEASURED
+      FilmRasmSurface.RASM_POINTER -> RASM_POINTER
+      FilmRasmSurface.RASM_WHEEL -> RASM_WHEEL
+      FilmScenes.FILM_DIAGRAM_GRAPH -> DIAGRAM_GRAPH
+      FilmScenes.FILM_DIAGRAM_HIDE -> DIAGRAM_HIDE
+    }
+  }
+
+  trait FilmCaptionTop = ThirdAtom.traits.RasmLowerThird {
+    config {
+      id: "film-caption-top"
+      z: 60
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmRasmSurface.RASM_MEASURED -> RASM_MEASURED
+      FilmRasmSurface.RASM_RESIZE -> RASM_RESIZE
+      FilmScenes.FILM_CAP_TOP_SHOW -> LOWER_THIRD_SHOW
+      FilmScenes.FILM_CAP_TOP_HIDE -> LOWER_THIRD_HIDE
+    }
+  }
+
+  trait FilmCaptionBottom = ThirdAtom.traits.RasmLowerThird {
+    config {
+      id: "film-caption-bottom"
+      z: 60
+    }
+    listens {
+      FilmRasmTheme.RASM_THEME -> RASM_THEME
+      FilmRasmTrend.RASM_TREND -> RASM_TREND
+      FilmRasmSurface.RASM_MEASURED -> RASM_MEASURED
+      FilmRasmSurface.RASM_RESIZE -> RASM_RESIZE
+      FilmScenes.FILM_CAP_BOTTOM_SHOW -> LOWER_THIRD_SHOW
+      FilmScenes.FILM_CAP_BOTTOM_HIDE -> LOWER_THIRD_HIDE
     }
   }
 
@@ -612,6 +1021,6 @@ orbital FilmOrbital {
     }
   }
 
-  page "/film" as FilmPage -> FilmPlayer, FilmReader, FilmSelf, FilmStepper, FilmStage, FilmDelay, FilmGuestOpener, FilmGuestSession, FilmGuestPersonas
+  page "/film" as FilmPage -> FilmPlayer, FilmReader, FilmSelf, FilmStepper, FilmStage, FilmScenes, FilmRasmTheme, FilmRasmTrend, FilmRasmSurface, FilmRasmLayer, FilmCardA, FilmCardB, FilmCardAImage, FilmCardALogo, FilmCardBImage, FilmCardBLogo, FilmKeyword, FilmDiagram, FilmCaptionTop, FilmCaptionBottom, FilmDelay, FilmGuestOpener, FilmGuestSession, FilmGuestPersonas
   page boot as FilmGuestPlanBoot -> FilmGuestPlan, FilmGuestPlanStream
 }

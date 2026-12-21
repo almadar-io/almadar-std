@@ -288,13 +288,18 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: OK5.
   Evidence: observed.
   Validate-preventable: no.
-- **G-STD-776** [mechanical] — std-rasm-contraption moves every channel linearly. The CONTRAPTION_SHOW handler interpolates `from + (to - from) * k` with no curve, while std-rasm-tween has four easings and the design systems declare springs. So machines in the video series start and stop abruptly, unlike everything else on the page. Owner: almadar-std (`ui/rasm/atoms/std-rasm-contraption.lolo`; P-096 1.4 adds `ease`/`curve` on ContraptionMove, read from the theme's named curves). The atom has no goldens at all. Reproduce: play 04-rome level 1 and watch the wheel. Prevention rung: (3) the verifiers (contraption goldens).
+- **G-STD-776** [owner-decision] — std-rasm-contraption cannot follow a design system's named easing curves. Every channel moves on a fixed smoothstep, while std-rasm-tween, the one owner of easing, now reads the theme's cubic-bezier `motion.curves`. Tween animates one value per instance and its 45 composers depend on that, so a contraption's many per-scene channels cannot be routed through it. Owner 2026-12-21: keep smoothstep and remove the duplicate bezier this wave copied into contraption. Named curves for contraptions wait on tween gaining a keyed run table. Owner: almadar-std (`ui/rasm/atoms/std-rasm-tween.lolo`, `std-rasm-contraption.lolo`). Reproduce: set `motion.curves` in a design system and play 04-rome level 1; the wheel ignores it. Prevention rung: none (a feature gap, not a defect).
   Severity: low.
   Root cause: OK5.
   Evidence: finding.
   Validate-preventable: no.
+- **G-STD-777** [mechanical] — DIAGRAM_HIDE fades out only the `levels` and `hubs` forms; every other std-rasm-diagram form disappears at once when the exit ends, so hiding a pipeline or nest diagram cuts instead of fading. Owner: almadar-std (`ui/rasm/atoms/std-rasm-diagram.lolo`). Reproduce: send DIAGRAM_GRAPH with form `flow`, then DIAGRAM_HIDE; the paint has no exit animation. Prevention rung: verifiers (an overlay hide with no exit animation in one form).
+  Severity: low.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
-Next code: `G-STD-777`
+Next code: `G-STD-778`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

@@ -1,0 +1,562 @@
+{
+  "atom": "../ui/game/draw/atoms/std-audio-cue.lolo",
+  "trait": "AudioCue",
+  "cases": [
+    {
+      "id": "a-play-row-action-sets-the-music-to-the-row-id",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          },
+          "battle": {
+            "path": "battle.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "play"
+          },
+          "expect": {
+            "fired": true,
+            "state": "active",
+            "entity": {
+              "music": "title"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-play-row-action-switches-the-music",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          },
+          "battle": {
+            "path": "battle.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "play"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title"
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "battle",
+            "action": "play"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "battle"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stop-row-action-clears-the-music",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "play"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title"
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "stop"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-play-row-action-for-an-id-outside-the-manifest-does-nothing",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "missing",
+            "action": "play"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-row-action-that-is-neither-play-nor-stop-does-nothing",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "rename"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-play-and-stop-action-names-are-config",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        },
+        "playAction": "start",
+        "stopAction": "halt"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "play"
+          },
+          "expect": {
+            "fired": false
+          }
+        },
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "start"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title"
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "MUSIC_ROW",
+          "payload": {
+            "id": "title",
+            "action": "halt"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-plain-music-event-still-plays-by-key",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC",
+          "payload": {
+            "key": "title"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-seeds-the-state-from-config",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        },
+        "initialMusic": "title",
+        "initialMuted": true,
+        "initialVolume": 0.5
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title",
+              "muted": true,
+              "volume": 0.5,
+              "cueSeq": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-cue-fires-and-counts",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CUE",
+          "payload": {
+            "key": "title"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "cue": "title",
+              "cueSeq": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-cue-is-dropped-while-muted",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        },
+        "initialMuted": true
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "active",
+          "event": "CUE",
+          "payload": {
+            "key": "title"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-music-key-outside-the-manifest-does-nothing",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUSIC",
+          "payload": {
+            "key": "nope"
+          },
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "stop-music-clears-the-track",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        },
+        "initialMusic": "title"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title"
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "STOP_MUSIC",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "mute-and-unmute-and-toggle-emit-the-state",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "MUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": true
+            },
+            "emits": [
+              {
+                "event": "AUDIO_MUTED",
+                "payload": {
+                  "muted": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "UNMUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": false
+            },
+            "emits": [
+              {
+                "event": "AUDIO_MUTED",
+                "payload": {
+                  "muted": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "active",
+          "event": "TOGGLE_MUTE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "muted": true
+            },
+            "emits": [
+              {
+                "event": "AUDIO_MUTED",
+                "payload": {
+                  "muted": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "set-volume-clamps-to-one",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        }
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "SET_VOLUME",
+          "payload": {
+            "volume": 3
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "volume": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-reseeds-from-config",
+      "config": {
+        "manifest": {
+          "title": {
+            "path": "title.mp3"
+          }
+        },
+        "initialMusic": "title"
+      },
+      "entity": {
+        "id": "a"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "STOP_MUSIC",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": ""
+            }
+          }
+        },
+        {
+          "from": "active",
+          "event": "RESTART",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "music": "title",
+              "cueSeq": 0,
+              "volume": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

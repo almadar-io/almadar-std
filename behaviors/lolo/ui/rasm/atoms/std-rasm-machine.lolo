@@ -70,12 +70,23 @@ orbital RasmMachineOrbital {
     solved : boolean @description "The goal state was reached." = false
     offered : [string] @description "Events drawn as ghost wires: offered to the subject, not yet taken." = []
     edgeLabels : Map string MessageKey @description "Runtime edge labels by event, over the configured ones." = {}
+    askedId : string @description "The id of the machine that asked the describer for a subject, until its answer." = ""
+    askedName : string @description "The subject name the describer is describing for askedId." = ""
   }
 
   trait RasmMachine -> RasmMachineRun [client] {
     initial: describing
 
     state describing {
+      MACHINE_SUBJECT -> describing
+        (set @entity.moves 0)
+        (set @entity.wrong 0)
+        (set @entity.solved false)
+        (set @entity.firedLines [])
+        (set @entity.error "")
+        (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
+      MACHINE_SUBJECT_DESCRIBED -> describing when (= ?id @config.id)
+        (emit MACHINE_DESCRIBED { value: ?value })
       INIT -> describing
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
       RASM_BOOT -> describing
@@ -121,6 +132,13 @@ orbital RasmMachineOrbital {
     }
 
     state measuring {
+      MACHINE_SUBJECT -> describing
+        (set @entity.moves 0)
+        (set @entity.wrong 0)
+        (set @entity.solved false)
+        (set @entity.firedLines [])
+        (set @entity.error "")
+        (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       INIT -> describing
         (set @entity.widths {})
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
@@ -158,6 +176,13 @@ orbital RasmMachineOrbital {
     }
 
     state laying {
+      MACHINE_SUBJECT -> describing
+        (set @entity.moves 0)
+        (set @entity.wrong 0)
+        (set @entity.solved false)
+        (set @entity.firedLines [])
+        (set @entity.error "")
+        (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       INIT -> describing
         (set @entity.widths {})
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
@@ -186,6 +211,13 @@ orbital RasmMachineOrbital {
     }
 
     state showing {
+      MACHINE_SUBJECT -> describing
+        (set @entity.moves 0)
+        (set @entity.wrong 0)
+        (set @entity.solved false)
+        (set @entity.firedLines [])
+        (set @entity.error "")
+        (emit MACHINE_DESCRIBE { id: @config.id, name: ?name })
       MACHINE_OFFER -> showing
         (set @entity.offered ?events)
         (set @entity.paints (+ @entity.paints 1))
@@ -496,6 +528,17 @@ orbital RasmMachineOrbital {
     }
 
     emits {
+      MACHINE_DESCRIBE -> external {
+        id : string!
+        name : string!
+      }
+        @description "Ask the describer for the allow-listed subject of this name; its answer is MACHINE_SUBJECT_DESCRIBED."
+        @tier "domain"
+      MACHINE_DESCRIBED -> internal {
+        value : DescribedSubject!
+      }
+        @description "The description of the switched-to subject, handed to the arm that takes a described subject."
+        @tier "internal"
       MACHINE_PAINT -> internal {
         n : number!
       }
@@ -589,6 +632,11 @@ orbital RasmMachineOrbital {
         @description "Draw the wires of these events as ghosts (dashed, faint): offered to the subject, not yet taken; an empty list clears them."
       MACHINE_EDGE_LABELS { labels : Map string MessageKey! }
         @description "Replace the runtime edge labels: event to the catalog key drawn beside its wire, over the configured edgeLabels."
+      MACHINE_SUBJECT { name : string! }
+        @description "Switch the shown machine to the subject of this name: ask the describer, then describe, lay out and paint it with the counters reset."
+      RasmMachineDescriber.MACHINE_SUBJECT_DESCRIBED -> MACHINE_SUBJECT_DESCRIBED
+      MACHINE_SUBJECT_DESCRIBED { id : string!  name : string!  value : DescribedSubject! }
+        @description "The describer answered for a machine id: take the description as if the machine had described its own subject; another id is ignored."
       MACHINE_REFUSED { event : string! }
         @description "A guarded event of the current state was refused: the token stops at its guard; an event with no guarded arm here changes nothing."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number!  index : number }
@@ -721,5 +769,60 @@ orbital RasmMachineOrbital {
     }
   }
 
-  page boot as RasmMachineStart -> RasmMachine
+  trait RasmMachineDescriber -> RasmMachineRun {
+    initial: ready
+
+    state ready {
+      MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (array/includes @config.subjects ?name))
+        (set @entity.askedId ?id)
+        (set @entity.askedName ?name)
+        (behavior/describe ?name { emit: { success: MACHINE_SUBJECT_ANSWER, failure: MACHINE_DESCRIBE_FAILED } })
+      MACHINE_DESCRIBE -> ready when (and (= ?id @config.id) (not (array/includes @config.subjects ?name)))
+        (emit MACHINE_SUBJECT_REFUSED { id: ?id, name: ?name })
+      MACHINE_SUBJECT_ANSWER -> ready
+        (emit MACHINE_SUBJECT_DESCRIBED { id: @entity.askedId, name: @entity.askedName, value: ?value })
+    }
+
+    emits {
+      MACHINE_SUBJECT_DESCRIBED -> external {
+        id : string!
+        name : string!
+        value : DescribedSubject!
+      }
+        @description "The described subject asked for by a MACHINE_DESCRIBE."
+        @tier "domain"
+      MACHINE_SUBJECT_REFUSED -> external {
+        id : string!
+        name : string!
+      }
+        @description "The asked name is not in the subjects allow-list; nothing was described."
+        @tier "domain"
+      MACHINE_DESCRIBE_FAILED -> external {
+        error : string!
+      }
+        @description "The describe failed."
+        @tier "domain"
+    }
+
+    listens {
+      RasmMachine.MACHINE_DESCRIBE -> MACHINE_DESCRIBE
+      MACHINE_DESCRIBE { id : string!  name : string! }
+        @description "Describe the named subject for the machine of this id when the name is in the allow-list; another id is ignored."
+      MACHINE_SUBJECT_ANSWER { value : DescribedSubject! }
+        @description "The describe answered: hand it back with the id and name asked."
+    }
+
+    config {
+      id : string = "machine"
+        @label "Id"
+        @description "The id of the machine this describer serves; a MACHINE_DESCRIBE for another id is ignored."
+        @tier "presentation"
+      subjects : [string] = []
+        @label "Subjects"
+        @description "The trait refs a MACHINE_DESCRIBE may name; any other name is refused."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmMachineStart -> RasmMachine, RasmMachineDescriber
 }

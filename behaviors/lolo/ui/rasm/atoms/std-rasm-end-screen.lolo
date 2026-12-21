@@ -14,16 +14,20 @@ type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners 
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmText = { id : string!, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, height : number?, fit : "none" | "shrink"?, minSize : number?, animation : RasmAnimation? }
-type VideoLayout = { safe : Map string number }
-type VideoMotion = { durations : Map string number }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 
 orbital RasmEndScreenOrbital {
   entity RasmEndScreenRun [runtime] {
     id : string!
     looks : Map string RasmLook @description "The announced look table." = {}
     rect : RasmRect? @description "The rect RASM_PLACE gave the screen, null until placed." = null
-    durations : Map string number @description "The trend's motion durations by key, empty before a trend." = {}
-    safe : Map string number @description "The trend's layout safe fractions by key, empty before a trend." = {}
+    motion : RasmMotion? @description "The trend's motion (durations by key), null before a trend." = null
+    safe : RasmSafe? @description "The trend's layout safe fractions, null before a trend." = null
     reduced : boolean @description "The viewer's reduced-motion preference." = false
     next : string @description "The next video's title." = ""
     nextLabel : string @description "The small label over the next video's title, empty for none." = ""
@@ -45,8 +49,8 @@ orbital RasmEndScreenOrbital {
       RASM_MOTION -> hidden
         (set @entity.reduced ?reduced)
       RASM_TREND -> hidden
-        (set @entity.durations (default ?motion.durations {}))
-        (set @entity.safe (default ?layout.safe {}))
+        (set @entity.motion ?motion)
+        (set @entity.safe ?layout.safe)
       RASM_PLACE -> hidden when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
@@ -56,12 +60,12 @@ orbital RasmEndScreenOrbital {
         (let ((none : [node] []) (nt : [RasmText] []))
           (if (or (= @entity.rect null) (= @entity.phase "hidden"))
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
-            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
-              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (if (= @entity.safe null) @config.safe (let ((sf @entity.safe)) @sf.title))) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs)))))
                     (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
                     (tw (* @r.w @s)))
                 (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
-                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) })))
                   (let ((g (default (object/get @L "endscreen/ground/idle" null) {})) (nx (default (object/get @L "endscreen/next/idle" null) {})) (ln (default (object/get @L "endscreen/line/idle" null) {})))
                     (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
                       nodes: (array/concat
@@ -90,8 +94,8 @@ orbital RasmEndScreenOrbital {
       RASM_MOTION -> entering
         (set @entity.reduced ?reduced)
       RASM_TREND -> entering
-        (set @entity.durations (default ?motion.durations {}))
-        (set @entity.safe (default ?layout.safe {}))
+        (set @entity.motion ?motion)
+        (set @entity.safe ?layout.safe)
       RASM_PLACE -> entering when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
@@ -101,12 +105,12 @@ orbital RasmEndScreenOrbital {
         (let ((none : [node] []) (nt : [RasmText] []))
           (if (or (= @entity.rect null) (= @entity.phase "hidden"))
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
-            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
-              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (if (= @entity.safe null) @config.safe (let ((sf @entity.safe)) @sf.title))) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs)))))
                     (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
                     (tw (* @r.w @s)))
                 (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
-                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) })))
                   (let ((g (default (object/get @L "endscreen/ground/idle" null) {})) (nx (default (object/get @L "endscreen/next/idle" null) {})) (ln (default (object/get @L "endscreen/line/idle" null) {})))
                     (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
                       nodes: (array/concat
@@ -130,13 +134,13 @@ orbital RasmEndScreenOrbital {
         (set @entity.phaseMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit END_PAINT { n: @entity.paints })
-      END_TICK -> shown when (>= (+ @entity.elapsed 50) (default (object/get @entity.durations "enter" null) @config.enterMs))
+      END_TICK -> shown when (>= (+ @entity.elapsed 50) (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))))
         (set @entity.elapsed 0)
         (set @entity.phase "shown")
         (set @entity.phaseMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit END_PAINT { n: @entity.paints })
-      END_TICK -> entering when (< (+ @entity.elapsed 50) (default (object/get @entity.durations "enter" null) @config.enterMs))
+      END_TICK -> entering when (< (+ @entity.elapsed 50) (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))))
         (set @entity.elapsed (+ @entity.elapsed 50))
     }
 
@@ -148,8 +152,8 @@ orbital RasmEndScreenOrbital {
       RASM_MOTION -> shown
         (set @entity.reduced ?reduced)
       RASM_TREND -> shown
-        (set @entity.durations (default ?motion.durations {}))
-        (set @entity.safe (default ?layout.safe {}))
+        (set @entity.motion ?motion)
+        (set @entity.safe ?layout.safe)
       RASM_PLACE -> shown when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
@@ -159,12 +163,12 @@ orbital RasmEndScreenOrbital {
         (let ((none : [node] []) (nt : [RasmText] []))
           (if (or (= @entity.rect null) (= @entity.phase "hidden"))
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
-            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
-              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (if (= @entity.safe null) @config.safe (let ((sf @entity.safe)) @sf.title))) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs)))))
                     (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
                     (tw (* @r.w @s)))
                 (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
-                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) })))
                   (let ((g (default (object/get @L "endscreen/ground/idle" null) {})) (nx (default (object/get @L "endscreen/next/idle" null) {})) (ln (default (object/get @L "endscreen/line/idle" null) {})))
                     (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
                       nodes: (array/concat
@@ -198,8 +202,8 @@ orbital RasmEndScreenOrbital {
       RASM_MOTION -> leaving
         (set @entity.reduced ?reduced)
       RASM_TREND -> leaving
-        (set @entity.durations (default ?motion.durations {}))
-        (set @entity.safe (default ?layout.safe {}))
+        (set @entity.motion ?motion)
+        (set @entity.safe ?layout.safe)
       RASM_PLACE -> leaving when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
@@ -209,12 +213,12 @@ orbital RasmEndScreenOrbital {
         (let ((none : [node] []) (nt : [RasmText] []))
           (if (or (= @entity.rect null) (= @entity.phase "hidden"))
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @none, texts: @nt })
-            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (default (object/get @entity.safe "title" null) @config.safe)) (z @config.z) (ph @entity.phase))
-              (let ((ms (if (= @ph "entering") (default (object/get @entity.durations "enter" null) @config.enterMs) (default (object/get @entity.durations "exit" null) @config.exitMs)))
+            (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (L @entity.looks) (s (if (= @entity.safe null) @config.safe (let ((sf @entity.safe)) @sf.title))) (z @config.z) (ph @entity.phase))
+              (let ((ms (if (= @ph "entering") (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs)))))
                     (x0 (+ @r.x (* @r.w (/ (- 1 @s) 2))))
                     (tw (* @r.w @s)))
                 (let ((an : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: (- 0 @config.rise) }]) }))
-                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) }))
+                      (fade : RasmAnimation? (if (or @entity.reduced (= @ph "shown") (= @ph "holding")) null { durationMs: @ms, startMs: @entity.phaseMs, loop: false, keyframes: (if (= @ph "entering") [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] [{ at: 0, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0, offsetY: 0 }]) })))
                   (let ((g (default (object/get @L "endscreen/ground/idle" null) {})) (nx (default (object/get @L "endscreen/next/idle" null) {})) (ln (default (object/get @L "endscreen/line/idle" null) {})))
                     (emit RASM_PAINT { n: ?n, id: @config.id, z: @z,
                       nodes: (array/concat
@@ -233,12 +237,12 @@ orbital RasmEndScreenOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit END_PAINT { n: @entity.paints })
       END_SCREEN_HIDE -> leaving
-      END_TICK -> hidden when (>= (+ @entity.elapsed 50) (default (object/get @entity.durations "exit" null) @config.exitMs))
+      END_TICK -> hidden when (>= (+ @entity.elapsed 50) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))))
         (set @entity.elapsed 0)
         (set @entity.phase "hidden")
         (set @entity.paints (+ @entity.paints 1))
         (emit END_PAINT { n: @entity.paints })
-      END_TICK -> leaving when (< (+ @entity.elapsed 50) (default (object/get @entity.durations "exit" null) @config.exitMs))
+      END_TICK -> leaving when (< (+ @entity.elapsed 50) (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))))
         (set @entity.elapsed (+ @entity.elapsed 50))
     }
 
@@ -276,7 +280,7 @@ orbital RasmEndScreenOrbital {
         @description "The viewer's reduced-motion preference: reduced, the screen shows without fade or rise."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the screen's full-frame rect."
-      RASM_TREND { name : string!  layout : VideoLayout!  motion : VideoMotion! }
+      RASM_TREND { name : string!  layout : RasmLayout!  motion : RasmMotion! }
         @description "Take the trend's motion durations and layout safe fractions."
       END_SCREEN_SHOW { next : string!  nextLabel : string  line : string }
         @description "Show the end screen; one already up is replaced."

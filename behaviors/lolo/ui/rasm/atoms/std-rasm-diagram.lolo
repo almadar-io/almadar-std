@@ -18,7 +18,7 @@ type RasmClip = { x : number!, y : number!, width : number!, height : number! }
 type RasmText = { id : string!, key : MessageKey!, clip : RasmClip?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number?, params : Map string string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type DiagramNode = { id : string!, label : MessageKey!, name : string?, note : MessageKey?, kind : string?, group : string?, at : number?, from : "start" | "end"?, leavesAt : number? }
-type DiagramLiveNode = { id : string!, name : string!, kind : string? }
+type DiagramLiveNode = { id : string!, name : string!, kind : string?, group : string?, at : number?, note : MessageKey? }
 type DiagramEdge = { id : string!, source : string!, target : string!, label : MessageKey?, name : string? }
 type DiagramLiveEdge = { id : string!, source : string!, target : string!, name : string? }
 type NotedNode = { id : string!, note : MessageKey! }
@@ -29,6 +29,12 @@ type LayoutEdge = { id : string!, source : string!, target : string!, label : st
 type LayoutPlacedNode = { id : string!, label : string!, width : number!, height : number!, x : number!, y : number!, rank : number! }
 type LayoutRoutedEdge = { id : string!, source : string!, target : string!, label : string!, labelWidth : number!, labelHeight : number!, points : [LayoutPoint]!, labelX : number!, labelY : number!, reversed : boolean! }
 type DiagramWidths = Map string number
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 
 orbital RasmDiagramOrbital {
   entity RasmDiagramRun [runtime] {
@@ -60,6 +66,19 @@ orbital RasmDiagramOrbital {
     liveSteps : [[string]] @description "The ids the last DIAGRAM_LIGHT lit, as one step (a live graph clears them)." = []
     lit : boolean @description "A DIAGRAM_LIGHT named this diagram, so its lit ids come from that light, not from the steps knob, live graph or not." = false
     graphs : number @description "Counts the graphs that arrived as data." = 0
+    liveBody : string? @description "The subtitle the last DIAGRAM_GRAPH carried." = null
+    leaveMs : number @description "The epoch-ms instant DIAGRAM_HIDE began the exit; 0 when not leaving." = 0
+    elapsed : number @description "Milliseconds the exit has run." = 0
+    titleScale : number? @description "The announced layout.videoScale.title; null until announced." = null
+    bodyScale : number? @description "The announced layout.videoScale.body; null until announced." = null
+    exitMs : number? @description "The announced exit duration; null until announced." = null
+    liveForm : "flow" | "rings" | "beats" | "queue" | "nest" | "plugs" | "lanes" | "conveyor" | "levels" | "hubs"? @description "The form the last DIAGRAM_GRAPH named; null keeps the config's." = null
+    liveHeading : string? @description "The heading the last DIAGRAM_GRAPH carried." = null
+    liveHeadingMs : number? = null
+    liveReveal : boolean? = null
+    liveStartMs : number? = null
+    liveStepMs : number? = null
+    readable : number? @description "The smallest scale a drawing may be shown at, from the announced layout.videoScale; null until announced." = null
     mark : string @description "The part of a measuring label's id after the diagram's own: it changes with every graph that arrives as data and with every theme change after the first layout, so each graph's labels are measured afresh even when a name was measured before." = "-m"
   }
 
@@ -67,6 +86,13 @@ orbital RasmDiagramOrbital {
     initial: measuring
 
     state measuring {
+      DIAGRAM_HIDE -> measuring
+      DIAGRAM_BEAT -> measuring
+      RASM_TREND -> measuring
+        (set @entity.readable (let ((vs ?layout.videoScale)) (if (= @vs null) null (default (/ 1 @vs.body) null))))
+        (set @entity.titleScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.title)))
+        (set @entity.bodyScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.body)))
+        (set @entity.exitMs (object/get (default ?motion.durations {}) "exit" null))
       INIT -> measuring
         (set @entity.widths {})
       DIAGRAM_PAINT -> measuring when (and (!= @entity.rect null) (!= (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)) null))
@@ -79,7 +105,7 @@ orbital RasmDiagramOrbital {
               (array/map (array/filter (if @entity.live @entity.liveNodes @config.nodes) (fn nd (!= @nd.note null))) (fn nd { id: (str/concat @config.id @entity.mark "-o-" @nd.id), key: (let ((kn (as @nd NotedNode))) @kn.note), x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: (if (= @ol null) "" @ol.font), measure: true }))
               (array/map (array/filter (if @entity.live @entity.liveEdges @config.edges) (fn ed (!= @ed.label null))) (fn ed { id: (str/concat @config.id @entity.mark "-e-" @ed.id), key: (let ((ke (as @ed LabelledEdge))) @ke.label), params: { t: (default @ed.name "") }, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: (if (= @al null) "" @al.font), measure: true }))) }))
       DIAGRAM_PAINT -> measuring when (not (and (!= @entity.rect null) (!= (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)) null)))
-      RASM_MEASURED -> laying when (and (= @config.form "flow") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
+      RASM_MEASURED -> laying when (and (= (default @entity.liveForm @config.form) "flow") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
           (and (array/every (if @entity.live @entity.liveNodes @config.nodes) (fn nd (and (object/has @wm (str/concat @config.id @entity.mark "-n-" @nd.id)) (or (= @nd.note null) (object/has @wm (str/concat @config.id @entity.mark "-o-" @nd.id))))))
                (array/every (if @entity.live @entity.liveEdges @config.edges) (fn ed (or (= @ed.label null) (object/has @wm (str/concat @config.id @entity.mark "-e-" @ed.id))))))))
         (set @entity.widths (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width))))
@@ -91,7 +117,7 @@ orbital RasmDiagramOrbital {
           edges: (array/map (if @entity.live @entity.liveEdges @config.edges) (fn ed { id: @ed.id, source: @ed.source, target: @ed.target, label: @ed.id,
             labelWidth: (if (= @ed.label null) 0 (+ (* 2 @config.labelPad) (default (object/get @entity.widths (str/concat @config.id @entity.mark "-e-" @ed.id)) 0))),
             labelHeight: (if (= @ed.label null) 0 @config.labelHeight) })) })
-      RASM_MEASURED -> showing when (and (!= @config.form "flow") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
+      RASM_MEASURED -> showing when (and (!= (default @entity.liveForm @config.form) "flow") (let ((wm (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width)))))
           (and (array/every (if @entity.live @entity.liveNodes @config.nodes) (fn nd (and (object/has @wm (str/concat @config.id @entity.mark "-n-" @nd.id)) (or (= @nd.note null) (object/has @wm (str/concat @config.id @entity.mark "-o-" @nd.id))))))
                (array/every (if @entity.live @entity.liveEdges @config.edges) (fn ed (or (= @ed.label null) (object/has @wm (str/concat @config.id @entity.mark "-e-" @ed.id))))))))
         (set @entity.widths (array/reduce (array/filter ?items (fn it (str/startsWith @it.id (str/concat @config.id @entity.mark "-")))) @entity.widths (fn (acc it) (object/set @acc @it.id @it.width))))
@@ -122,9 +148,19 @@ orbital RasmDiagramOrbital {
         (set @entity.zoom 1)
         (set @entity.panX 0)
         (set @entity.panY 0)
-        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind })))
+        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind, group: @n.group, at: @n.at, note: @n.note })))
         (set @entity.liveEdges (array/map ?edges (fn e { id: @e.id, source: @e.source, target: @e.target, label: (if (= (default @e.name "") "") null @config.nameLabel), name: @e.name })))
-        (set @entity.liveSteps [])
+        (set @entity.liveSteps (default ?steps []))
+        (set @entity.liveForm ?form)
+        (set @entity.liveHeading ?heading)
+        (set @entity.liveBody ?body)
+        (set @entity.leaveMs 0)
+        (set @entity.elapsed 0)
+        (set @entity.liveHeadingMs ?headingMs)
+        (set @entity.liveReveal ?reveal)
+        (set @entity.liveStartMs ?startMs)
+        (set @entity.liveStepMs ?stepMs)
+        (set @entity.playMs (if (or (= ?form "levels") (= ?form "hubs")) (time/epoch-ms @now) @entity.playMs))
         (set @entity.graphs (+ @entity.graphs 1))
         (set @entity.mark (str/concat "-m" (+ @entity.graphs 1)))
         (set @entity.widths {})
@@ -141,6 +177,13 @@ orbital RasmDiagramOrbital {
     }
 
     state laying {
+      DIAGRAM_HIDE -> laying
+      DIAGRAM_BEAT -> laying
+      RASM_TREND -> laying
+        (set @entity.readable (let ((vs ?layout.videoScale)) (if (= @vs null) null (default (/ 1 @vs.body) null))))
+        (set @entity.titleScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.title)))
+        (set @entity.bodyScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.body)))
+        (set @entity.exitMs (object/get (default ?motion.durations {}) "exit" null))
       INIT -> measuring
         (set @entity.widths {})
       LAYOUT_READY -> showing
@@ -173,9 +216,19 @@ orbital RasmDiagramOrbital {
         (set @entity.zoom 1)
         (set @entity.panX 0)
         (set @entity.panY 0)
-        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind })))
+        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind, group: @n.group, at: @n.at, note: @n.note })))
         (set @entity.liveEdges (array/map ?edges (fn e { id: @e.id, source: @e.source, target: @e.target, label: (if (= (default @e.name "") "") null @config.nameLabel), name: @e.name })))
-        (set @entity.liveSteps [])
+        (set @entity.liveSteps (default ?steps []))
+        (set @entity.liveForm ?form)
+        (set @entity.liveHeading ?heading)
+        (set @entity.liveBody ?body)
+        (set @entity.leaveMs 0)
+        (set @entity.elapsed 0)
+        (set @entity.liveHeadingMs ?headingMs)
+        (set @entity.liveReveal ?reveal)
+        (set @entity.liveStartMs ?startMs)
+        (set @entity.liveStepMs ?stepMs)
+        (set @entity.playMs (if (or (= ?form "levels") (= ?form "hubs")) (time/epoch-ms @now) @entity.playMs))
         (set @entity.graphs (+ @entity.graphs 1))
         (set @entity.mark (str/concat "-m" (+ @entity.graphs 1)))
         (set @entity.widths {})
@@ -190,6 +243,43 @@ orbital RasmDiagramOrbital {
     }
 
     state showing {
+      DIAGRAM_HIDE -> showing when (= @entity.leaveMs 0)
+        (set @entity.leaveMs (time/epoch-ms @now))
+        (set @entity.elapsed 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_PAINT { n: @entity.paints })
+      DIAGRAM_HIDE -> showing when (> @entity.leaveMs 0)
+      DIAGRAM_BEAT -> showing when (and (> @entity.leaveMs 0) (< (+ @entity.elapsed @config.beatMs) (default @entity.exitMs @config.exitMs)))
+        (set @entity.elapsed (+ @entity.elapsed @config.beatMs))
+      DIAGRAM_BEAT -> showing when (and (> @entity.leaveMs 0) (>= (+ @entity.elapsed @config.beatMs) (default @entity.exitMs @config.exitMs)))
+        (set @entity.live true)
+        (set @entity.liveNodes [])
+        (set @entity.liveEdges [])
+        (set @entity.liveSteps [])
+        (set @entity.liveForm null)
+        (set @entity.liveHeading null)
+        (set @entity.liveBody null)
+        (set @entity.liveReveal null)
+        (set @entity.liveStartMs null)
+        (set @entity.liveStepMs null)
+        (set @entity.liveHeadingMs null)
+        (set @entity.nodes [])
+        (set @entity.edges [])
+        (set @entity.playMs 0)
+        (set @entity.lit false)
+        (set @entity.leaveMs 0)
+        (set @entity.elapsed 0)
+        (emit DIAGRAM_HIDDEN { })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_PAINT { n: @entity.paints })
+      DIAGRAM_BEAT -> showing when (= @entity.leaveMs 0)
+      RASM_TREND -> showing
+        (set @entity.readable (let ((vs ?layout.videoScale)) (if (= @vs null) null (default (/ 1 @vs.body) null))))
+        (set @entity.titleScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.title)))
+        (set @entity.bodyScale (let ((vs ?layout.videoScale)) (if (= @vs null) null @vs.body)))
+        (set @entity.exitMs (object/get (default ?motion.durations {}) "exit" null))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_PAINT { n: @entity.paints })
       RASM_POINTER -> showing when (and @config.pan (= ?kind "down") (= ?id (str/concat @config.id ":bg")))
         (set @entity.dragging true)
         (set @entity.downX ?x)
@@ -241,7 +331,7 @@ orbital RasmDiagramOrbital {
         (emit DIAGRAM_PAINT { n: @entity.paints })
       RASM_ENTER -> showing when (not (and (= @entity.playMs 0) (array/some ?order (fn o (array/includes (if (= (array/len @config.playOn) 0) [@config.id] @config.playOn) @o)))))
       DIAGRAM_PAINT -> showing when (= @entity.rect null)
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "flow"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "flow"))
         (let ((r @entity.rect) (lw (math/max 1 @entity.layoutW)) (lh (math/max 1 @entity.layoutH)))
           (let ((s (* (if @config.pan @entity.zoom 1) (if (> @r.h 0) (math/min @config.maxScale (/ @r.w @lw) (/ @r.h @lh)) (math/min @config.maxScale (/ @r.w @lw))))))
             (let ((tc : RasmClip? (if @config.pan { x: @r.x, y: @r.y, width: @r.w, height: @r.h } null))
@@ -313,7 +403,7 @@ orbital RasmDiagramOrbital {
                         [{ type: draw-shape, id: (str/concat @config.id "-n-" @n.id), shape: "rect", anchor: "top-left", position: { x: @nx, y: @n.y, z: (+ @config.z 1) }, width: @n.width, height: @n.height, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, opacity: 1, hit: false }]
                         (if (or (< @k 0) (= @nlit null) (not (or @lit @done))) []
                           [{ type: draw-shape, id: (str/concat @config.id "-nl-" @n.id), shape: "rect", anchor: "top-left", position: { x: @nx, y: @n.y, z: (+ @config.z 2) }, width: @n.width, height: @n.height, fill: @nlit.fill, stroke: @nlit.stroke, strokeWidth: @nlit.strokeWidth, corners: @nlit.corners, opacity: (if (and @done (>= @k 0)) 1 0), hit: false, animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.35 @config.stepMs)) @dur)), opacity: 1 }, { at: 1, opacity: 1 }] } null) }])))))))) })) (if @config.pan [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":bg"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: "rgba(0,0,0,0)", opacity: 1, hit: true, drag: true, wheel: true }, { type: draw-group, id: (str/concat @config.id "-clip"), position: { x: @r.x, y: @r.y, z: @config.z }, clip: (str/concat "M0 0H" @r.w "V" @r.h "H0Z"), items: [@g] }] [@g])) }))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "rings") (array/some @config.nodes (fn c (= @c.group "core"))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "rings") (array/some @config.nodes (fn c (= @c.group "core"))))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((cores (array/filter @config.nodes (fn c (= @c.group "core"))))
                 (rings (array/filter @config.nodes (fn c (= @c.group "ring"))))
@@ -369,8 +459,8 @@ orbital RasmDiagramOrbital {
                                     (let ((c (array/nth @arounds @j)) (w (default (array/nth @aws @j) 0)))
                                       (let ((bx (if @rtl (- @lw (+ (default (array/nth @axs @j) 0) @w)) (default (array/nth @axs @j) 0))) (by @ay) (bh (if (= @c.note null) @nh (+ @nh @oh))) (k (array/findIndex @config.steps (fn st (array/includes @st @c.id)))))
                                         (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))) (array/concat (if (or (< @k 0) (= @nlit null) (not (or @lit @done))) [] [{ type: draw-shape, id: (str/concat @config.id "-nl-" @c.id), shape: "rect", anchor: "top-left", position: { x: (+ @bx 7), y: (+ @by 7), z: @config.z }, width: @w, height: @bh, fill: @nlit.fill, stroke: @nlit.stroke, strokeWidth: @nlit.strokeWidth, corners: @nlit.corners, opacity: (if (and @done (>= @k 0)) 1 0), hit: false, animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.35 @config.stepMs)) @dur)), opacity: 1 }, { at: 1, opacity: 1 }] } null) }]) [{ type: draw-shape, id: (str/concat @config.id "-n-" @c.id), shape: "rect", anchor: "top-left", position: { x: @bx, y: @by, z: (+ @config.z 1) }, width: @w, height: @bh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: 1, hit: false }])))))))) }] }))))))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "rings") (not (array/some @config.nodes (fn c (= @c.group "core")))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "beats"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "rings") (not (array/some @config.nodes (fn c (= @c.group "core")))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "beats"))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((beats (array/filter @config.nodes (fn c (= @c.group "beat"))))
                 (cards (array/filter @config.nodes (fn c (= @c.group "card")))))
@@ -429,7 +519,7 @@ orbital RasmDiagramOrbital {
                                             animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: (array/concat [{ at: 0, opacity: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) 60) @dur)), opacity: 1 }]
                                               (if (< @kn 0) [{ at: 1, opacity: 1 }] [{ at: (math/max 0 (/ (* @kn @config.stepMs) @dur)), opacity: 1 }, { at: (math/max 0 (/ (+ (* @kn @config.stepMs) 60) @dur)), opacity: 0 }, { at: 1, opacity: 0 }])) } null) }])))))))))
  }] }))))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "queue") (array/some @config.nodes (fn c (= @c.group "desk"))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "queue") (array/some @config.nodes (fn c (= @c.group "desk"))))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((tickets (array/filter @config.nodes (fn c (= @c.group "ticket"))))
                 (movers (array/filter @config.nodes (fn c (or (= @c.group "ticket") (= @c.group "done")))))
@@ -498,8 +588,8 @@ orbital RasmDiagramOrbital {
                                         [{ type: draw-group, id: (str/concat @config.id "-tk-" @c.id), position: { x: 0, y: 0 }, animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: (array/concat [{ at: 0, opacity: 0, offsetX: (* 1 @sxo), offsetY: 0 }, { at: (math/max 0 (/ (* @kin @config.stepMs) @dur)), opacity: 0, offsetX: (* 1 @sxo), offsetY: 0 }, { at: (math/max 0 (/ (+ (* @kin @config.stepMs) (* 0.3 @config.stepMs)) @dur)), opacity: 1, offsetX: 0, offsetY: 0 }] (if (< @kout 0) [{ at: 1, opacity: 1, offsetX: 0, offsetY: 0 }] [{ at: (math/max 0 (/ (* @kout @config.stepMs) @dur)), opacity: 1, offsetX: 0, offsetY: 0 }, { at: (math/max 0 (/ (+ (* @kout @config.stepMs) (* 0.5 @config.stepMs)) @dur)), opacity: 0, offsetX: (* 1 @ddx), offsetY: (* 1 @ddy) }, { at: 1, opacity: 0, offsetX: (* 1 @ddx), offsetY: (* 1 @ddy) }])) } null), items: [
                                           { type: draw-shape, id: (str/concat @config.id "-n-" @c.id), shape: "rect", anchor: "top-left", position: { x: @bx, y: @by, z: (+ @config.z 2) }, width: @w, height: @bh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: 1, hit: false },
                                           { type: draw-shape, id: (str/concat @config.id "-perf-" @c.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, d: (let ((px (if @rtl (- (+ @bx @w) 12) (+ @bx 12)))) (str/concat "M" @px " " (+ @by 6) " L" @px " " (- (+ @by @bh) 6))), fill: "", stroke: @lk.stroke, strokeWidth: 1.2, strokeDash: [3, 3], opacity: 1, hit: false }] }])))))))) }] }))))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "queue") (not (array/some @config.nodes (fn c (= @c.group "desk")))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "nest"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "queue") (not (array/some @config.nodes (fn c (= @c.group "desk")))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "nest"))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((frames (array/filter @config.nodes (fn c (= @c.group "frame")))))
             (let ((ls (array/map @frames (fn c (object/get @entity.widths (str/concat @config.id @entity.mark "-n-" @c.id) 0))))
@@ -540,7 +630,52 @@ orbital RasmDiagramOrbital {
 
                                           (if (or (= @c.note null) (< @k 0) (not (or @lit @done))) []
                                               [{ type: draw-shape, id: (str/concat @config.id "-cl-" @c.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, d: (str/concat "M" @xc " " (+ @cy 16) " L" @xc " " (- @chipsY 2)), fill: "", stroke: (if (= @elit null) @el.stroke @elit.stroke), strokeWidth: 1.5, strokeDash: [3, 3], opacity: (if (and @done (>= @k 0)) 1 0), hit: false, animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.35 @config.stepMs)) @dur)), opacity: 1 }, { at: 1, opacity: 1 }] } null) }])))))))))) }] }))))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "plugs"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "levels"))
+        (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (+ (default @entity.liveStartMs @config.startMs) (* (default @entity.liveStepMs @config.stepMs) (+ (array/len (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps)) 1)))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight) (rv (default @entity.liveReveal @config.reveal)) (xd (default @entity.exitMs @config.exitMs)) (lv (> @entity.leaveMs 0)))
+          (let ((goal (array/find (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.group "goal")))) (lvls (array/filter (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.group "level")))) (cons (array/filter (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.group "concept")))))
+            (let ((nl (array/len @lvls)) (gw (if (= @goal null) 0 (object/get @entity.boxW @goal.id 0))) (gap 14) (conn 28) (topH (if (= (default @entity.liveBody @config.body) "") 0 (* 28 (default @entity.bodyScale 1)))))
+              (let ((rows (array/map (array/range 0 @nl) (fn i { l: (array/nth @lvls @i), cs: (array/filter @cons (fn c (= (default @c.at 0) @i))) }))))
+                (let ((rws (array/map @rows (fn rw (+ (object/get @entity.boxW (default @rw.l.id "") 0) (array/reduce @rw.cs 0 (fn (a c) (+ @a @gap (object/get @entity.boxW @c.id 0)))))))))
+                  (let ((lw (+ (* 2 @pad) (math/max @gw (array/reduce @rws 0 (fn (m w) (math/max @m @w)))))) (lh (+ @topH @pad @nh (* @nl (+ @conn @nh)) @pad)) (cx 0))
+                    (let ((s (if (> @r.h 0) (math/min @config.maxScale (/ @r.w (math/max 1 @lw)) (/ @r.h (math/max 1 @lh))) (math/min @config.maxScale (/ @r.w (math/max 1 @lw)))))) (let ((ox (+ @r.x (/ (- @r.w (* @lw @s)) 2))) (oy (+ @r.y (if (> @r.h 0) (/ (- @r.h (* @lh @s)) 2) 0))) (oyc (+ @r.y (if (> @r.h 0) (/ (- @r.h (* @lh @s)) 2) 0) (* @s @topH))))
+                      (let ((cx (/ @lw 2)) (cells (array/flatten (array/map (array/range 0 @nl) (fn i
+                              (let ((rw (array/nth @rows @i)) (wd (default (array/nth @rws @i) 0)) (y (+ @pad @nh (* (+ @i 1) @conn) (* @i @nh))))
+                                (let ((x0 (/ (- @lw @wd) 2)) (wl (object/get @entity.boxW (default @rw.l.id "") 0)))
+                                  (array/concat
+                                    [{ c: @rw.l, x: @x0, w: @wl, y: @y, pill: false }]
+                                    (array/map (array/range 0 (array/len @rw.cs)) (fn j (let ((cc (array/nth @rw.cs @j))) { c: @cc, x: (+ @x0 @wl @gap (array/reduce (array/take @rw.cs @j) 0 (fn (a c) (+ @a (object/get @entity.boxW @c.id 0) @gap)))), w: (object/get @entity.boxW @cc.id 0), y: @y, pill: true })))))))))))
+                        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z,
+                          texts: (array/concat
+                            (array/flatten (array/map @cells (fn cell (let ((c @cell.c)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id))))) (if (not (or (not @rv) (and (>= @k 0) (or @lit @done)))) [] (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)))) (bx (if @rtl (- @lw (+ @cell.x @cell.w)) @cell.x))) [{ id: (str/concat @config.id "-nt-" @c.id), key: @c.label, params: { t: (default @c.name "") }, x: (+ @ox (* @s (+ @bx (/ @cell.w 2)))), y: (+ @oyc (* @s (+ @cell.y (/ @nh 2)))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, maxWidth: (math/max 1 (* @s (- @cell.w @pad))), animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }])))))))
+                            (if (or (= @goal null) (!= (default @entity.liveHeading @config.heading) "") (not (or (not @rv) @lit @done))) [] (let ((c @goal) (k -1) (lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @goal.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))) [{ id: (str/concat @config.id "-nt-" @c.id), key: @c.label, params: { t: (default @c.name "") }, x: (+ @ox (* @s @cx)), y: (+ @oyc (* @s (+ @pad (/ @nh 2)))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, maxWidth: (math/max 1 (* @s (- @gw @pad))), animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))),
+                          nodes: (array/concat
+                            (if (or (= @goal null) (= (default @entity.liveHeading @config.heading) "") (not (or (not @rv) @lit @done))) [] (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @goal.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))) [{ type: draw-text, id: (str/concat @config.id "-head"), text: (default @entity.liveHeading @config.heading), x: (+ @ox (* @s @cx)), y: (+ @oyc (* @s (+ @pad (/ @nh 2)))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, reveal: (if (and @lit (> (default @entity.liveHeadingMs @config.headingMs) 0)) { startMs: @entity.playMs, perGlyphMs: (/ (default @entity.liveHeadingMs @config.headingMs) (math/max 1 (str/len (default @entity.liveHeading @config.heading)))), durationMs: (default @entity.liveHeadingMs @config.headingMs), offsetY: 0 } null), animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))
+                            (if (or (= (default @entity.liveBody @config.body) "") (not (or (not @rv) @lit @done))) [] (let ((lk (default (object/get @entity.looks "diagram/body/idle" null) (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))))) [{ type: draw-text, id: (str/concat @config.id "-body"), text: (default @entity.liveBody @config.body), x: (+ @ox (* @s @cx)), y: (+ @oy (* @s (/ @topH 2))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))
+                            [{ type: draw-group, id: (str/concat @config.id "-g"), position: { x: @ox, y: @oyc, z: @config.z }, scale: @s, items: (array/concat
+                              (if (or (= @goal null) (not (or (not @rv) @lit @done))) [] (let ((c @goal) (k -1) (lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @goal.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))) [{ type: draw-shape, id: (str/concat @config.id "-n-" @c.id), shape: "rect", anchor: "top-left", position: { x: (- @cx (/ @gw 2)), y: @pad, z: (+ @config.z 1) }, width: @gw, height: @nh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: 1, hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))
+                              (array/flatten (array/map (array/range 0 @nl) (fn i (let ((c (array/nth @lvls @i))) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id)))) (y0 (+ @pad @nh (* @i (+ @conn @nh))))) (if (not (or (not @rv) (and (>= @k 0) (or @lit @done)))) [] [{ type: draw-shape, id: (str/concat @config.id "-cn-" @c.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: (str/concat "M" @cx " " @y0 " L" @cx " " (+ @y0 @conn)), fill: "", stroke: @el.stroke, strokeWidth: @el.strokeWidth, opacity: (if @lv 1 (if @rv (if @done 1 0) 1)), hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }]))))))
+                              (array/flatten (array/map @cells (fn cell (let ((c @cell.c)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id))))) (if (or (not @cell.pill) (not (or (not @rv) (and (>= @k 0) (or @lit @done))))) [] (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)))) (bx (if @rtl (- @lw (+ @cell.x @cell.w)) @cell.x))) [{ type: draw-shape, id: (str/concat @config.id "-n-" @c.id), shape: "rect", anchor: "top-left", position: { x: @bx, y: @cell.y, z: (+ @config.z 1) }, width: @cell.w, height: @nh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if @lv 1 (if @rv (if @done 1 0) 1)), hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }])))))))) }]) }))))))))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "hubs"))
+        (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (+ (default @entity.liveStartMs @config.startMs) (* (default @entity.liveStepMs @config.stepMs) (+ (array/len (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps)) 1)))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight) (rv (default @entity.liveReveal @config.reveal)) (xd (default @entity.exitMs @config.exitMs)) (lv (> @entity.leaveMs 0)))
+          (let ((hubs (array/filter (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.group "hub")))) (chips (array/filter (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.group "chip")))) (topH (+ (if (= (default @entity.liveHeading @config.heading) "") 0 (* 40 (default @entity.titleScale 1))) (if (= (default @entity.liveBody @config.body) "") 0 (* 28 (default @entity.bodyScale 1)))))) (let ((nh2 (array/len @hubs))) (let ((cols (array/map (array/range 0 @nh2) (fn i { h: (array/nth @hubs @i), cs: (array/filter @chips (fn c (= (default @c.at 0) @i))) })))) (let ((cwa (array/map @cols (fn cl (math/max (object/get @entity.boxW (default @cl.h.id "") 0) (array/reduce @cl.cs 0 (fn (m c) (math/max @m (object/get @entity.boxW @c.id 0)))))))) (gapa (array/map (array/range 0 @nh2) (fn i (if (= @i (- @nh2 1)) 0 (let ((ed (array/find (if @entity.live @entity.liveEdges @config.edges) (fn e (= @e.source (let ((hh (array/nth @hubs @i))) @hh.id)))))) (if (= @ed null) 40 (math/max 40 (if (= @ed.label null) 0 (+ (* 2 @config.labelPad) 12 (object/get @entity.widths (str/concat @config.id @entity.mark "-e-" @ed.id) 0))))))))))) (let ((mc (array/reduce @cols 0 (fn (m cl) (math/max @m (array/len @cl.cs))))) (cwm (array/reduce @cwa 0 (fn (m w) (math/max @m @w)))) (gm (array/reduce @gapa 0 (fn (m w) (math/max @m @w))))) (let ((cap (math/max 1 (default (math/floor (/ (+ (- (/ @r.w (math/max 0.01 (default @entity.readable @config.minScale))) (* 2 @pad)) @gm) (math/max 1 (+ @cwm @gm)))) 1)))) (let ((nr (math/max 1 (math/ceil (/ @nh2 @cap))))) (let ((gapb (array/map (array/range 0 @nh2) (fn i (if (= (math/mod (+ @i 1) @cap) 0) 0 (default (array/nth @gapa @i) 0)))))) (let ((rowH (+ @lhh @nh 10 (* @mc (+ @lhh 8)) 24))) (let ((rws (array/map (array/range 0 @nr) (fn q (array/reduce (array/filter (array/range 0 @nh2) (fn j (= (math/floor (/ @j @cap)) @q))) 0 (fn (a j) (+ @a (default (array/nth @cwa @j) 0) (default (array/nth @gapb @j) 0)))))))) (let ((lw (+ (* 2 @pad) (array/reduce @rws 0 (fn (m w) (math/max @m @w))))) (lh (+ @topH (* 2 @pad) (* @nr @rowH) -24))) (let ((s (if (> @r.h 0) (math/min @config.maxScale (/ @r.w (math/max 1 @lw)) (/ @r.h (math/max 1 @lh))) (math/min @config.maxScale (/ @r.w (math/max 1 @lw)))))) (let ((ox (+ @r.x (/ (- @r.w (* @lw @s)) 2))) (oy (+ @r.y (if (> @r.h 0) (/ (- @r.h (* @lh @s)) 2) 0))) (oyc (+ @r.y (if (> @r.h 0) (/ (- @r.h (* @lh @s)) 2) 0) (* @s @topH)))) (let ((xs (array/map (array/range 0 @nh2) (fn i (+ (/ (- @lw (default (array/nth @rws (math/floor (/ @i @cap))) 0)) 2) (array/reduce (array/filter (array/range 0 @i) (fn j (= (math/floor (/ @j @cap)) (math/floor (/ @i @cap))))) 0 (fn (a j) (+ @a (default (array/nth @cwa @j) 0) (default (array/nth @gapb @j) 0))))))))) (let ((cells (array/flatten (array/map (array/range 0 @nh2) (fn i
+      (let ((cl (array/nth @cols @i)) (cw (default (array/nth @cwa @i) 0)) (x0 (default (array/nth @xs @i) 0)) (y0 (+ @pad (* (math/floor (/ @i @cap)) @rowH))))
+        (let ((wh (object/get @entity.boxW (default @cl.h.id "") 0)))
+          (array/concat
+            [{ c: @cl.h, x: (+ @x0 (/ (- @cw @wh) 2)), w: @wh, y: (+ @y0 @lhh), h: @nh, pill: false }]
+            (array/map (array/range 0 (array/len @cl.cs)) (fn j (let ((cc (array/nth @cl.cs @j))) { c: @cc, x: (+ @x0 (/ (- @cw (object/get @entity.boxW @cc.id 0)) 2)), w: (object/get @entity.boxW @cc.id 0), y: (+ @y0 @lhh @nh 10 (* @j (+ @lhh 8))), h: @lhh, pill: true })))))))))) (arrows (array/flatten (array/map (array/range 0 (- @nh2 1)) (fn i
+      (let ((hh (array/nth @hubs @i)) (h2 (array/nth @hubs (+ @i 1))) (cw (default (array/nth @cwa @i) 0)) (cw2 (default (array/nth @cwa (+ @i 1)) 0)) (xa (default (array/nth @xs @i) 0)) (xb (default (array/nth @xs (+ @i 1)) 0)))
+        (let ((ed (array/find (if @entity.live @entity.liveEdges @config.edges) (fn e (= @e.source @hh.id)))) (x0 (+ @xa (/ (+ @cw (object/get @entity.boxW @hh.id 0)) 2) 4)) (x1 (- (+ @xb (/ (- @cw2 (object/get @entity.boxW @h2.id 0)) 2)) 4)) (ay (+ @pad (* (math/floor (/ @i @cap)) @rowH) @lhh (/ @nh 2))))
+          (if (or (= @ed null) (<= (default (array/nth @gapb @i) 0) 0)) [] [{ e: @ed, x0: @x0, x1: @x1, ay: @ay }]))))))) (dir (if @rtl -1 1))) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z,
+      texts: (array/concat
+        (array/flatten (array/map @cells (fn cell (let ((c @cell.c)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id))))) (if (not (or (not @rv) (and (>= @k 0) (or @lit @done)))) [] (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)))) (bx (if @rtl (- @lw (+ @cell.x @cell.w)) @cell.x))) [{ id: (str/concat @config.id "-nt-" @c.id), key: @c.label, params: { t: (default @c.name "") }, x: (+ @ox (* @s (+ @bx (/ @cell.w 2)))), y: (+ @oyc (* @s (+ @cell.y (/ @cell.h 2)))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, maxWidth: (math/max 1 (* @s (- @cell.w @pad))), animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }])))))))
+        (array/flatten (array/map @arrows (fn ar (let ((c @ar.e)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id))))) (if (or (= @c.label null) (= @al null) (not (or (not @rv) (and (>= @k 0) (or @lit @done))))) [] [{ id: (str/concat @config.id "-l-" @c.id), key: (let ((ke (as @c LabelledEdge))) @ke.label), params: { t: (default @c.name "") }, x: (+ @ox (* @s (if @rtl (- @lw (/ (+ @ar.x0 @ar.x1) 2)) (/ (+ @ar.x0 @ar.x1) 2)))), y: (+ @oyc (* @s (- (- @ar.ay (/ @lhh 2)) 2))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (math/max 1 (* @s (math/abs (- @ar.x1 @ar.x0)))), animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }]))))))),
+      nodes: (array/concat
+        (if (or (= (default @entity.liveHeading @config.heading) "") (not (or (not @rv) @lit @done))) [] (let ((lk (default (object/get @entity.looks "diagram/title/idle" null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))) [{ type: draw-text, id: (str/concat @config.id "-title"), text: (default @entity.liveHeading @config.heading), x: (+ @ox (* @s (/ @lw 2))), y: (+ @oy (* @s 20 (default @entity.titleScale 1))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))
+        (if (or (= (default @entity.liveBody @config.body) "") (not (or (not @rv) @lit @done))) [] (let ((lk (default (object/get @entity.looks "diagram/body/idle" null) (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))))) [{ type: draw-text, id: (str/concat @config.id "-body"), text: (default @entity.liveBody @config.body), x: (+ @ox (* @s (/ @lw 2))), y: (+ @oy (* @s (+ (if (= (default @entity.liveHeading @config.heading) "") 0 (* 40 (default @entity.titleScale 1))) (* 14 (default @entity.bodyScale 1))))), z: (+ @config.z 4), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } null) }]))
+        [{ type: draw-group, id: (str/concat @config.id "-g"), position: { x: @ox, y: @oyc, z: @config.z }, scale: @s, items: (array/concat
+        (array/flatten (array/map @arrows (fn ar (let ((c @ar.e)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id)))) (p0 (if @rtl (- @lw @ar.x0) @ar.x0)) (p1 (if @rtl (- @lw @ar.x1) @ar.x1))) (if (not (or (not @rv) (and (>= @k 0) (or @lit @done)))) [] [{ type: draw-shape, id: (str/concat @config.id "-e-" @c.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: (str/concat "M" @p0 " " @ar.ay " L" @p1 " " @ar.ay), fill: "", stroke: @el.stroke, strokeWidth: @el.strokeWidth, opacity: (if @lv 1 (if @rv (if @done 1 0) 1)), hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }, { type: draw-shape, id: (str/concat @config.id "-h-" @c.id), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, d: (str/concat "M" @p1 " " @ar.ay " L" (- @p1 (* 9 @dir)) " " (- @ar.ay 5) " L" (- @p1 (* 9 @dir)) " " (+ @ar.ay 5) " Z"), fill: @el.stroke, opacity: (if @lv 1 (if @rv (if @done 1 0) 1)), hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }]))))))
+        (array/flatten (array/map @cells (fn cell (let ((c @cell.c)) (let ((k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @c.id))))) (if (not (or (not @rv) (and (>= @k 0) (or @lit @done)))) [] (let ((lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)))) (bx (if @rtl (- @lw (+ @cell.x @cell.w)) @cell.x))) [{ type: draw-shape, id: (str/concat @config.id "-n-" @c.id), shape: "rect", anchor: "top-left", position: { x: @bx, y: @cell.y, z: (+ @config.z 1) }, width: @cell.w, height: @cell.h, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if @lv 1 (if @rv (if @done 1 0) 1)), hit: false, animation: (if @lv { durationMs: @xd, startMs: @entity.leaveMs, loop: false, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } (if (and @rv @lit (>= @k 0)) { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 0 }, { at: (default (/ (+ (default @entity.liveStartMs @config.startMs) (* @k (default @entity.liveStepMs @config.stepMs)) (* 0.35 (default @entity.liveStepMs @config.stepMs))) @dur) 0), opacity: 1 }, { at: 1, opacity: 1 }] } null)) }])))))))) }]) })))))))))))))))))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "plugs"))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((plugs (array/filter @config.nodes (fn c (= @c.group "plug"))))
                 (sockets (array/filter @config.nodes (fn c (= @c.group "socket"))))
@@ -589,7 +724,7 @@ orbital RasmDiagramOrbital {
                             (array/flatten (array/map @stamps (fn c (let ((k (array/findIndex @config.steps (fn st (array/includes @st @c.id)))) (lk (default (object/get @entity.looks (str/concat "diagram/node/" (default @c.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null)))))
                               (if (or (< @k 0) (not (or @lit @done))) []
                                 [{ type: draw-shape, id: (str/concat @config.id "-stamp-" @c.id), shape: "rect", anchor: "top-left", position: { x: @tx, y: @ty, z: (+ @config.z 5) }, width: @tw, height: @th, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: 3, corners: @lk.corners, shadow: @lk.shadow, opacity: (if (and @done (>= @k 0)) 1 0), hit: false, animation: (if @lit { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.35 @config.stepMs)) @dur)), opacity: 1 }, { at: 1, opacity: 1 }] } null) }])))))) }] })))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "lanes"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "lanes"))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((lanes (array/filter @config.nodes (fn c (= @c.group "lane")))))
             (let ((gap (+ 44 (array/reduce @lanes 0 (fn (m c) (math/max @m (object/get @entity.boxW @c.id 0))))))
@@ -646,7 +781,7 @@ orbital RasmDiagramOrbital {
                                               (if (or (< @k 0) (= @tl null) (not @lit) @loopy) []
                                                 [{ type: draw-shape, id: (str/concat @config.id "-mtk-" @e.id), shape: "ellipse", anchor: "top-left", position: { x: @xs, y: @y, z: (+ @config.z 4) }, radiusX: 6, radiusY: 6, fill: @tl.fill, stroke: @tl.stroke, strokeWidth: @tl.strokeWidth, opacity: 0, hit: false,
                                                   animation: { durationMs: @dur, startMs: @entity.playMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: 0 }, { at: (math/max 0 (/ (* @k @config.stepMs) @dur)), opacity: 1, offsetX: 0, offsetY: 0 }, { at: (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.8 @config.stepMs)) @dur)), opacity: 1, offsetX: (- @xt @xs), offsetY: 0 }, { at: (math/min 1 (math/max 0 (/ (+ (* @k @config.stepMs) (* 0.85 @config.stepMs)) @dur))), opacity: 0, offsetX: (- @xt @xs), offsetY: 0 }, { at: 1, opacity: 0, offsetX: (- @xt @xs), offsetY: 0 }] } }]))))))))))))) }] })))))))))
-      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= @config.form "conveyor"))
+      DIAGRAM_PAINT -> showing when (and (!= @entity.rect null) (= (default @entity.liveForm @config.form) "conveyor"))
         (let ((r @entity.rect) (rtl (= @entity.direction "rtl")) (dur (* @config.stepMs (+ (array/len @config.steps) 1))) (lit (and (> @entity.playMs 0) (not @entity.reduced))) (done (and (> @entity.playMs 0) @entity.reduced)) (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null))) (ol (default (object/get @entity.looks "diagram/note/idle" null) (object/get @entity.looks "machine/event/idle" null))) (el (default (object/get @entity.looks "diagram/edge/idle" null) (object/get @entity.looks "machine/wire/idle" null))) (elit (default (object/get @entity.looks "diagram/edge/lit" null) (object/get @entity.looks "machine/wire/lit" null))) (al (default (object/get @entity.looks "diagram/label/idle" null) (object/get @entity.looks "machine/event/idle" null))) (pl (default (object/get @entity.looks "diagram/pill/idle" null) (object/get @entity.looks "machine/pill/idle" null))) (tl (default (object/get @entity.looks "diagram/token/idle" null) (object/get @entity.looks "machine/token/idle" null))) (pad @config.nodePad) (nh @config.nodeHeight) (oh @config.noteHeight) (lhh @config.labelHeight))
           (let ((stations (array/filter @config.nodes (fn c (= @c.group "station")))))
             (let ((gap (+ 36 (array/reduce @stations 0 (fn (m c) (math/max @m (object/get @entity.boxW @c.id 0))))))
@@ -695,9 +830,19 @@ orbital RasmDiagramOrbital {
         (set @entity.zoom 1)
         (set @entity.panX 0)
         (set @entity.panY 0)
-        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind })))
+        (set @entity.liveNodes (array/map ?nodes (fn n { id: @n.id, label: @config.nameLabel, name: @n.name, kind: @n.kind, group: @n.group, at: @n.at, note: @n.note })))
         (set @entity.liveEdges (array/map ?edges (fn e { id: @e.id, source: @e.source, target: @e.target, label: (if (= (default @e.name "") "") null @config.nameLabel), name: @e.name })))
-        (set @entity.liveSteps [])
+        (set @entity.liveSteps (default ?steps []))
+        (set @entity.liveForm ?form)
+        (set @entity.liveHeading ?heading)
+        (set @entity.liveBody ?body)
+        (set @entity.leaveMs 0)
+        (set @entity.elapsed 0)
+        (set @entity.liveHeadingMs ?headingMs)
+        (set @entity.liveReveal ?reveal)
+        (set @entity.liveStartMs ?startMs)
+        (set @entity.liveStepMs ?stepMs)
+        (set @entity.playMs (if (or (= ?form "levels") (= ?form "hubs")) (time/epoch-ms @now) @entity.playMs))
         (set @entity.graphs (+ @entity.graphs 1))
         (set @entity.mark (str/concat "-m" (+ @entity.graphs 1)))
         (set @entity.widths {})
@@ -713,7 +858,18 @@ orbital RasmDiagramOrbital {
       DIAGRAM_LIGHT -> showing when (!= ?id @config.id)
     }
 
+    ticks {
+      exitBeat every 50ms in showing when (> @entity.leaveMs 0)
+        (emit DIAGRAM_BEAT { })
+    }
+
     emits {
+      DIAGRAM_BEAT -> internal { }
+        @description "One beat of the exit clock."
+        @tier "internal"
+      DIAGRAM_HIDDEN -> external { }
+        @description "The exit finished: the diagram is empty."
+        @tier "domain"
       DIAGRAM_PAINT -> internal {
         n : number!
       }
@@ -747,6 +903,11 @@ orbital RasmDiagramOrbital {
         @description "With pan on: a press on the diagram's ground and a drag move the drawing."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean? }
         @description "With pan on: the wheel over the diagram zooms the drawing in and out about its middle."
+      RASM_TREND { name : string!  layout : RasmLayout!  motion : RasmMotion! }
+        @description "Keep the announced video type scale: the hubs form wraps its columns rather than draw below the inverse of its body scale."
+      DIAGRAM_HIDE -> input { }
+        @description "Fade the levels or hubs card out with the announced exit motion, then leave the diagram empty."
+        @synonyms "hide the diagram, take the card off"
       RASM_MOTION { reduced : boolean! }
         @description "Reduced motion: once entered, every step is lit at once with no motion."
       RASM_MEASURED { items : [RasmMeasureItem]! }
@@ -755,7 +916,7 @@ orbital RasmDiagramOrbital {
         @description "The layout: keep it and paint."
       LAYOUT_REJECTED { reason : string!  ids : [string]! }
         @description "The layout refused the request: keep the reason; nothing is painted."
-      DIAGRAM_GRAPH -> input { id : string!  nodes : [DiagramLiveNode]!  edges : [DiagramLiveEdge]! }
+      DIAGRAM_GRAPH -> input { id : string!  nodes : [DiagramLiveNode]!  edges : [DiagramLiveEdge]!  form : "flow" | "rings" | "beats" | "queue" | "nest" | "plugs" | "lanes" | "conveyor" | "levels" | "hubs"?  body : string?  heading : string?  headingMs : number?  reveal : boolean?  startMs : number?  stepMs : number?  steps : [[string]]? }
         @description "For this diagram's id, in the flow form: boxes and arrows that arrive as data replace the declared ones and are measured and laid out afresh. Each box shows its `name` as written, through the nameLabel message, and so does each arrow that carries a `name`."
         @synonyms "draw this graph, show these boxes and arrows"
       DIAGRAM_LIGHT -> input { id : string!  ids : [string]! }
@@ -786,9 +947,9 @@ orbital RasmDiagramOrbital {
         @label "Arrows"
         @description "The arrows between box ids, each with an optional catalog-keyed label."
         @tier "domain"
-      form : "flow" | "rings" | "beats" | "queue" | "nest" | "plugs" | "lanes" | "conveyor" = "flow"
+      form : "flow" | "rings" | "beats" | "queue" | "nest" | "plugs" | "lanes" | "conveyor" | "levels" | "hubs" = "flow"
         @label "Form"
-        @description "How the diagram is drawn. flow: boxes and arrows laid out by std-graph-layout. rings: an exploded orbital, the box in group core at the centre, each box in group ring an ellipse around it (inner first), the boxes in group around in a row under it joined to the outer ring. beats: the boxes in group beat on a ruler with a playhead that sweeps to each as its step lights, and the first box in group card above the beat its `at` names, replaced by the second card at that card's step. queue: the boxes in group ticket in the slots their `at` names, front first, each sliding in from its `from` end at its step and, at its `leavesAt` step, carried down to the box in group desk; the boxes in group end caption the front and the back; a box in group done appears under the row. nest: the boxes in group frame, outer first, drawn one inside the next, with each box's note as a value chip under it that appears at its step. plugs: the box in group plug, the box in group socket and the box in group stamp, with a mismatched tab and slot and the stamp laid over the gap at its step. lanes: the boxes in group lane as lifelines across, and the arrows as messages down the page in order. conveyor: the boxes in group station along a belt, with a sheet that rides to each station as its step lights."
+        @description "How the diagram is drawn. flow: boxes and arrows laid out by std-graph-layout. rings: an exploded orbital, the box in group core at the centre, each box in group ring an ellipse around it (inner first), the boxes in group around in a row under it joined to the outer ring. beats: the boxes in group beat on a ruler with a playhead that sweeps to each as its step lights, and the first box in group card above the beat its `at` names, replaced by the second card at that card's step. queue: the boxes in group ticket in the slots their `at` names, front first, each sliding in from its `from` end at its step and, at its `leavesAt` step, carried down to the box in group desk; the boxes in group end caption the front and the back; a box in group done appears under the row. nest: the boxes in group frame, outer first, drawn one inside the next, with each box's note as a value chip under it that appears at its step. plugs: the box in group plug, the box in group socket and the box in group stamp, with a mismatched tab and slot and the stamp laid over the gap at its step. lanes: the boxes in group lane as lifelines across, and the arrows as messages down the page in order. conveyor: the boxes in group station along a belt, with a sheet that rides to each station as its step lights. levels: one box in group goal on top (its text is `heading`, typed in over headingMs, when heading is set), then for each level a connector line down and a row of the level name (group level) and its concept pills (group concept), a box belonging to the level whose index equals its `at`. hubs: one column per box in group hub (its index is `at`), its concept chips (group chip, same `at`) under it, and each arrow in `edges` whose source is a hub drawn to the next hub with its label above it; columns wrap onto further rows when a row would be drawn smaller than the minimum readable scale (the announced layout.videoScale.body inverted, else `minScale`). In levels and hubs, `reveal` hides a box and arrow until its step lights it; without reveal they are all drawn and the steps do nothing. A DIAGRAM_GRAPH may carry form, heading, headingMs, reveal, startMs, stepMs and steps, which win over the config while that graph is live."
         @tier "presentation"
       steps : [[string]] = []
         @label "Steps"
@@ -817,6 +978,38 @@ orbital RasmDiagramOrbital {
       maxScale : number = 1.4
         @label "Largest scale"
         @description "The diagram is scaled to fit its rect, never above this."
+        @tier "presentation"
+      reveal : boolean = false
+        @label "Reveal"
+        @description "In the levels and hubs forms: a box or arrow is not drawn until the step that names it lights it, and fades in then; the goal box of levels shows from the start. Off, everything is drawn and the steps do nothing."
+        @tier "presentation"
+      startMs : number = 0
+        @label "First step delay"
+        @description "In the levels and hubs forms: milliseconds from entering until the first step lights, so a typed heading can finish first."
+        @tier "presentation"
+      heading : string = ""
+        @label "Heading"
+        @description "In the levels form: the literal text typed in character by character inside the goal box, which is sized by the goal box's own measured label (give both the same text). Empty draws the goal box's label as written."
+        @tier "presentation"
+      headingMs : number = 0
+        @label "Heading time"
+        @description "Milliseconds the heading takes to type in; 0 draws it at once."
+        @tier "presentation"
+      body : string = ""
+        @label "Body"
+        @description "In the levels form a subtitle above the goal box; in the hubs form a subtitle under the heading, which is then the title above the columns. Their line heights follow the announced layout.videoScale body and title sizes, 28 and 40 layout units without one."
+        @tier "presentation"
+      exitMs : number = 300
+        @label "Exit time"
+        @description "Milliseconds DIAGRAM_HIDE takes to fade the levels and hubs forms out when the announced motion has no exit duration."
+        @tier "presentation"
+      beatMs : number = 50
+        @label "Beat"
+        @description "Milliseconds per beat of the exit clock; keep it equal to the tick."
+        @tier "internal"
+      minScale : number = 0.8
+        @label "Smallest readable scale"
+        @description "In the hubs form: columns wrap onto another row rather than draw smaller than this scale. An announced layout.videoScale.body replaces it with its inverse."
         @tier "presentation"
       nodeHeight : number = 48
         @label "Box height"

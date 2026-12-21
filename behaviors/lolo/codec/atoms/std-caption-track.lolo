@@ -34,18 +34,18 @@ orbital CaptionTrackOrbital {
                       (if (not (validate/pattern @s (if @srt "^\\d{2,}:\\d{2}:\\d{2},\\d{3} --> \\d{2,}:\\d{2}:\\d{2},\\d{3}$" "^\\d{2,}:\\d{2}:\\d{2}\\.\\d{3} --> \\d{2,}:\\d{2}:\\d{2}\\.\\d{3}( .*)?$")))
                         (object/merge @a { err: "captions: bad time line", eline: @ln })
                         (let ((parts (str/split @s " --> ")))
-                          (let ((ms (array/map [(array/nth @parts 0), (array/nth (str/split (array/nth @parts 1) " ") 0)] (fn p
+                          (let ((ms (array/map [(default (array/nth @parts 0) "") (default (array/first (str/split (default (array/nth @parts 1) "") " ")) "")] (fn p
                             (let ((hm (str/split @p ":")))
-                              (let ((sm (str/split (str/replace (array/nth @hm 2) "," ".") ".")))
-                                (+ (+ (* (str/to-int (array/nth @hm 0)) 3600000) (* (str/to-int (array/nth @hm 1)) 60000)) (+ (* (str/to-int (array/nth @sm 0)) 1000) (str/to-int (array/nth @sm 1))))))))))
-                            (if (< (array/nth @ms 1) (array/nth @ms 0))
+                              (let ((sm (str/split (str/replace (default (array/nth @hm 2) "") "," ".") ".")))
+                                (+ (+ (* (default (str/to-int (default (array/nth @hm 0) "")) 0) 3600000) (* (default (str/to-int (default (array/nth @hm 1) "")) 0) 60000)) (+ (* (default (str/to-int (default (array/nth @sm 0) "")) 0) 1000) (default (str/to-int (default (array/nth @sm 1) "")) 0)))))))))
+                            (if (< (default (array/nth @ms 1) 0) (default (array/nth @ms 0) 0))
                               (object/merge @a { err: "captions: end before start", eline: @ln })
-                              (object/merge @a { open: true, start: (array/nth @ms 0), end: (array/nth @ms 1), txt: "" }))))))
+                              (object/merge @a { open: true, start: (default (array/nth @ms 0) 0), end: (default (array/nth @ms 1) 0), txt: "" }))))))
                     (if @a.open
                       (object/merge @a { txt: (if (= @a.txt "") @s (str/concat @a.txt " " @s)) })
                       (if (= @a.pend "")
                         (if (and (not @srt) (str/startsWith @s "WEBVTT")) @a (object/merge @a { pend: @s }))
-                        (object/merge @a { err: "captions: bad time line", eline: @ln }))))))))))))
+                        (object/merge @a { err: "captions: bad time line", eline: @ln })))))))))))
               (if (= @r.err "")
                 (emit CAPTIONS_CUES { cues: @r.cues })
                 (emit CAPTIONS_FAILED { line: @r.eline, message: @r.err })))))
@@ -62,26 +62,26 @@ orbital CaptionTrackOrbital {
                 (let ((ls (if (= @wrapped.cur "") @wrapped.lines (array/append @wrapped.lines @wrapped.cur))))
                   (let ((nc (math/max 1 (math/ceil (default (/ (array/len @ls) @ml) 1)))))
                     (let ((texts (array/map (array/range 0 @nc) (fn i (str/join (array/slice @ls (* @i @ml) (* (+ @i 1) @ml)) "\n")))))
-                      (let ((total (array/reduce @texts 0 (fn t x (+ @t (math/max 1 (str/len @x)))))) (d (- @c.end @c.start)))
+                      (let ((total (array/reduce @texts 0 (fn t x (+ @t (math/max 1 (str/len @x)))))) (d (- (default @c.end 0) @c.start)))
                         (let ((bs (array/map (array/range 0 @nc) (fn i
                           (+ @c.start (math/round (default (/ (* @d (array/reduce (array/take @texts (+ @i 1)) 0 (fn t x (+ @t (math/max 1 (str/len @x)))))) @total) 0)))))))
                           (array/map (array/range 0 @nc) (fn i
-                            { id: @c.id, start: (if (= @i 0) @c.start (array/nth @bs (- @i 1))), end: (array/nth @bs @i), text: (array/nth @texts @i) })))))))))))))
+                            { id: @c.id, start: (if (= @i 0) @c.start (array/nth @bs (- @i 1))), end: (array/nth @bs @i), text: (array/nth @texts @i) }))))))))))))))
             (let ((n (array/len @flat)))
               (let ((fin (array/map (array/range 0 @n) (fn k
                 (let ((c (array/nth @flat @k)))
-                  (let ((ne (+ @c.start (math/max @mn (math/min @mx (- @c.end @c.start))))))
+                  (let ((ne (+ @c.start (math/max @mn (math/min @mx (- (default @c.end 0) @c.start))))))
                     { id: @c.id, start: @c.start, end: (if (< (+ @k 1) @n) (let ((nx (array/nth @flat (+ @k 1)))) (math/min @ne @nx.start)) @ne), text: @c.text }))))))
                 (let ((tls (array/map @fin (fn f
-                  { tl: (str/join (array/map [@f.start, @f.end] (fn ms
+                  { tl: (str/join (array/map [@f.start @f.end] (fn ms
                       (let ((h (math/floor (default (/ @ms 3600000) 0))))
                         (let ((m (math/floor (default (/ (math/mod @ms 3600000) 60000) 0))))
                           (let ((sc (math/floor (default (/ (math/mod @ms 60000) 1000) 0))))
-                            (str/concat (str/padStart (str/concat "" @h) 2 "0") ":" (str/padStart (str/concat "" @m) 2 "0") ":" (str/padStart (str/concat "" @sc) 2 "0") "." (str/padStart (str/concat "" (math/mod @ms 1000)) 3 "0")))))) " --> "), text: @f.text }))))
+                            (str/concat (str/padStart (str/concat "" @h) 2 "0") ":" (str/padStart (str/concat "" @m) 2 "0") ":" (str/padStart (str/concat "" @sc) 2 "0") "." (str/padStart (str/concat "" (math/mod @ms 1000)) 3 "0"))))))) " --> "), text: @f.text }))))
                   (emit CAPTIONS_BUILT {
-                    srt: (str/concat (str/join (array/map (array/range 0 @n) (fn k (let ((l (array/nth @tls @k))) (str/concat (str/concat "" (+ @k 1)) "\n" (str/replaceAll @l.tl "." ",") "\n" @l.text)))) "\n\n") "\n"),
-                    vtt: (str/concat "WEBVTT\n\n" (str/join (array/map @tls (fn l (str/concat @l.tl "\n" @l.text))) "\n\n") "\n")
-                  })))))))
+                    srt: (str/concat (str/join (array/map (array/range 0 @n) (fn k (let ((l (array/nth @tls @k))) (str/concat (str/concat "" (+ @k 1)) "\n" (str/replaceAll @l.tl "." ",") "\n" (default @l.text ""))))) "\n\n") "\n"),
+                    vtt: (str/concat "WEBVTT\n\n" (str/join (array/map @tls (fn l (str/concat @l.tl "\n" (default @l.text "")))) "\n\n") "\n")
+                  }))))))
     }
 
     emits {
@@ -122,19 +122,19 @@ orbital CaptionTrackOrbital {
       maxChars : number = 42
         @label "Characters per line"
         @description "The longest a caption line gets; lines break at spaces, a single longer word keeps its own line."
-        @tier "primary"
+        @tier "policy"
       maxLines : number = 2
         @label "Lines per cue"
         @description "The most lines one cue shows; a cue that needs more is split into consecutive cues that share its time by their characters."
-        @tier "primary"
+        @tier "policy"
       minMs : number = 1000
         @label "Shortest cue (ms)"
         @description "A shorter cue is held this long, up to the start of the next cue."
-        @tier "primary"
+        @tier "policy"
       maxMs : number = 7000
         @label "Longest cue (ms)"
         @description "A longer cue is cut to this many milliseconds."
-        @tier "primary"
+        @tier "policy"
     }
   }
 

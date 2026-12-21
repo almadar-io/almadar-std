@@ -1,0 +1,193 @@
+app std-audio-envelope [
+  version: "1.0.0",
+  mem: { "arena:268435456": [create, free] },
+  description: "The set-up every audio analysis shares. AUDIO_ENVELOPE_ANALYZE { data } creates a bump arena, decodes the encoded file to mono PCM in it (audio/decode), borrows the block and reads two signals from it: the RMS envelope (signal/envelope) and the band magnitudes per frame (signal/frames, bands from config), one value per hop. The borrow is released, the block freed and the arena dropped before AUDIO_ENVELOPE_READY carries the signals with the sample rate, frame count, hop and window. Every failure drops the arena and emits AUDIO_ENVELOPE_FAILED with the kernel's kind; a failure while the borrow is held parks the trait in broken until AUDIO_ENVELOPE_RESET drops the arena. The grant caps the arena at 256 MiB, about 22 minutes of mono 48 kHz audio; a call site that needs more grants its own cap. A composer computes its own result from the signals."
+]
+
+orbital AudioEnvelopeOrbital {
+  entity AudioEnvelopeData [runtime] {
+    id : string!
+    arena : Arena?
+    block : Block?
+    borrow : Borrow?
+    pendingData : bytes?
+    sampleRate : int = 0
+    frames : int = 0
+    envelope : [number] = []
+    bands : [[number]] = []
+    errorText : string = ""
+    errorKind : string = ""
+  }
+
+  trait AudioEnvelope -> @rebindable AudioEnvelopeData {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      AUDIO_ENVELOPE_ANALYZE -> opening
+        (set @entity.pendingData @payload.data)
+        (mem/submit [{ "arena-new": { kind: "bump", capacity: @config.arenaBytes } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_STEP_FAILED } })
+    }
+
+    state opening {
+      INIT -> opening
+      AUDIO_ENVELOPE_MEM -> decoding when (and (= @payload.value.failed null) (not (= (object/get @payload.value "results.0.ok.arena") null)))
+        (set @entity.arena (object/get @payload.value "results.0.ok.arena"))
+        (audio/decode (object/get @payload.value "results.0.ok.arena") (default @entity.pendingData (bytes/from-string "")) { mono: true } { emit: { success: AUDIO_ENVELOPE_DECODED, failure: AUDIO_ENVELOPE_STEP_FAILED } })
+        (set @entity.pendingData null)
+      AUDIO_ENVELOPE_MEM -> idle when (not (= @payload.value.failed null))
+        (set @entity.pendingData null)
+        (emit AUDIO_ENVELOPE_FAILED { message: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
+      AUDIO_ENVELOPE_STEP_FAILED -> idle
+        (set @entity.pendingData null)
+        (emit AUDIO_ENVELOPE_FAILED { message: @payload.error, kind: @payload.kind })
+    }
+
+    state decoding {
+      INIT -> decoding
+      AUDIO_ENVELOPE_DECODED -> borrowing
+        (set @entity.block @payload.value.block)
+        (set @entity.sampleRate @payload.value.sampleRate)
+        (set @entity.frames @payload.value.frames)
+        (mem/submit [{ borrow: { block: @payload.value.block, mode: "shared" } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_STEP_FAILED } })
+      AUDIO_ENVELOPE_STEP_FAILED -> failing when (not (= @entity.arena null))
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+    }
+
+    state borrowing {
+      INIT -> borrowing
+      AUDIO_ENVELOPE_MEM -> releasing when (and (= @payload.value.failed null) (not (= (object/get @payload.value "results.0.ok.borrow") null)))
+        (let ((held (object/get @payload.value "results.0.ok.borrow")))
+          (when (not (= @held null))
+            (do
+              (set @entity.borrow @held)
+              (set @entity.envelope (signal/envelope @held { channels: 1, channel: 0, window: @config.window, hop: @config.hop }))
+              (set @entity.bands (signal/frames @held { sampleRate: @entity.sampleRate, channels: 1, channel: 0, window: @config.window, hop: @config.hop, bands: @config.bands }))
+              (mem/submit [{ release: { borrow: @held } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_STEP_FAILED } }))))
+      AUDIO_ENVELOPE_MEM -> failing when (and (not (= @payload.value.failed null)) (not (= @entity.arena null)))
+        (set @entity.errorText (default (object/get @payload.value "results.0.error.message") "the memory call failed"))
+        (set @entity.errorKind (default (object/get @payload.value "results.0.error.kind") "invalid"))
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+      AUDIO_ENVELOPE_STEP_FAILED -> failing when (not (= @entity.arena null))
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+    }
+
+    state releasing {
+      INIT -> releasing
+      AUDIO_ENVELOPE_MEM -> freeing when (and (= @payload.value.failed null) (not (= @entity.block null)))
+        (set @entity.borrow null)
+        (mem/submit [{ free: { block: @entity.block } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_STEP_FAILED } })
+      AUDIO_ENVELOPE_MEM -> broken when (not (= @payload.value.failed null))
+        (set @entity.errorText (default (object/get @payload.value "results.0.error.message") "the memory call failed"))
+        (set @entity.errorKind (default (object/get @payload.value "results.0.error.kind") "invalid"))
+        (emit AUDIO_ENVELOPE_FAILED { message: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
+      AUDIO_ENVELOPE_STEP_FAILED -> broken
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (emit AUDIO_ENVELOPE_FAILED { message: @payload.error, kind: @payload.kind })
+    }
+
+    state freeing {
+      INIT -> freeing
+      AUDIO_ENVELOPE_MEM -> dropping when (and (= @payload.value.failed null) (not (= @entity.arena null)))
+        (set @entity.block null)
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+      AUDIO_ENVELOPE_MEM -> failing when (and (not (= @payload.value.failed null)) (not (= @entity.arena null)))
+        (set @entity.errorText (default (object/get @payload.value "results.0.error.message") "the memory call failed"))
+        (set @entity.errorKind (default (object/get @payload.value "results.0.error.kind") "invalid"))
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+      AUDIO_ENVELOPE_STEP_FAILED -> failing when (not (= @entity.arena null))
+        (set @entity.errorText @payload.error)
+        (set @entity.errorKind @payload.kind)
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+    }
+
+    state dropping {
+      INIT -> dropping
+      AUDIO_ENVELOPE_MEM -> idle when (= @payload.value.failed null)
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit AUDIO_ENVELOPE_READY { envelope: @entity.envelope, bands: @entity.bands, frames: @entity.frames, sampleRate: @entity.sampleRate, hop: @config.hop, window: @config.window })
+      AUDIO_ENVELOPE_MEM -> idle when (not (= @payload.value.failed null))
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit AUDIO_ENVELOPE_FAILED { message: (default (object/get @payload.value "results.0.error.message") "the memory call failed"), kind: (default (object/get @payload.value "results.0.error.kind") "invalid") })
+      AUDIO_ENVELOPE_DROP_FAILED -> idle
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit AUDIO_ENVELOPE_FAILED { message: @payload.error, kind: @payload.kind })
+    }
+
+    state failing {
+      INIT -> failing
+      AUDIO_ENVELOPE_MEM -> idle
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit AUDIO_ENVELOPE_FAILED { message: @entity.errorText, kind: @entity.errorKind })
+      AUDIO_ENVELOPE_DROP_FAILED -> idle
+        (set @entity.arena null)
+        (set @entity.block null)
+        (emit AUDIO_ENVELOPE_FAILED { message: @payload.error, kind: @payload.kind })
+    }
+
+    state broken {
+      INIT -> broken
+      AUDIO_ENVELOPE_RESET -> failing when (not (= @entity.arena null))
+        (mem/submit [{ "arena-drop": { arena: @entity.arena } }] { emit: { success: AUDIO_ENVELOPE_MEM, failure: AUDIO_ENVELOPE_DROP_FAILED } })
+    }
+
+    emits {
+      AUDIO_ENVELOPE_READY -> external { envelope : [number]! bands : [[number]]! frames : int! sampleRate : int! hop : int! window : int! }
+        @description "The signals of the analyzed file: the RMS envelope and the band magnitudes (one row per frame, one column per band of the bands config), one value per hop samples, with the file's frame count and sample rate and the hop and window the frames were read with."
+      AUDIO_ENVELOPE_FAILED -> external { message : string! kind : string! }
+        @description "Decoding or reading the signal failed; kind is the kernel's answer (invalid, closed, unsupported, denied)."
+      AUDIO_ENVELOPE_MEM { value : { results : [{ ok : { arena : Arena? block : Block? borrow : Borrow? }? error : { kind : string! message : string! }? skipped : int? }]! failed : int? }! }
+        @description "Internal: a command list ran; failed names the first failing command, null when all ran."
+        @tier "internal"
+      AUDIO_ENVELOPE_DECODED { value : { block : Block!  sampleRate : int!  channels : int!  frames : int! }! }
+        @description "Internal: the file was decoded into a block."
+        @tier "internal"
+      AUDIO_ENVELOPE_DROP_FAILED { error : string! kind : string! }
+        @description "Internal: dropping the arena failed."
+        @tier "internal"
+      AUDIO_ENVELOPE_STEP_FAILED { error : string! kind : string! }
+        @description "Internal: a memory or decode call failed."
+        @tier "internal"
+    }
+
+    listens {
+      AUDIO_ENVELOPE_ANALYZE { data : bytes! }
+        @description "Read the envelope and band signals of this encoded audio file (wav, flac, mp3, ogg, m4a)."
+        @synonyms "audio envelope, loudness curve, band magnitudes, decode audio"
+      AUDIO_ENVELOPE_RESET {}
+        @description "Drop an arena left by a failure while the borrow was held."
+      AUDIO_ENVELOPE_MEM { value : { results : [{ ok : { arena : Arena? block : Block? borrow : Borrow? }? error : { kind : string! message : string! }? skipped : int? }]! failed : int? }! }
+      AUDIO_ENVELOPE_DECODED { value : { block : Block!  sampleRate : int!  channels : int!  frames : int! }! }
+      AUDIO_ENVELOPE_DROP_FAILED { error : string! kind : string! }
+      AUDIO_ENVELOPE_STEP_FAILED { error : string! kind : string! }
+    }
+
+    config {
+      arenaBytes : int = 268435456
+        @label "Arena size (bytes)"
+        @description "Bytes of kernel memory the decoded PCM may take: 4 bytes per mono sample. Must fit the mem grant."
+        @tier "infra"
+      window : int = 2048
+        @label "Analysis window (samples)"
+        @description "Samples per analysis frame; a power of two."
+        @tier "infra"
+      hop : int = 512
+        @label "Hop (samples)"
+        @description "Samples between frames; one envelope and band value per hop."
+        @tier "infra"
+      bands : [[number]] = [[20, 150], [150, 2000], [2000, 16000]]
+        @label "Frequency bands (Hz)"
+        @description "Each band is [lowHz, highHz]; one column of the band rows per band."
+        @tier "domain"
+    }
+  }
+}

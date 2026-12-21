@@ -1,6 +1,6 @@
 app std-rasm-progress-bar [
   version: "0.1.0",
-  description: "std-rasm-progress-bar — a progress bar on the Rasm canvas painted from a value and a max: linear (a track with a fill that grows from the reading start), circular (a ring with an arc) or stepped (equal segments lit up to the value), with an optional label key above and the rounded percentage as data text. The value comes from config and PROGRESS_BAR_SET for its id. Looks progress-bar/<variant>/track and progress-bar/<variant>/fill (a spring on the fill animates it)."
+  description: "std-rasm-progress-bar — a progress bar on the Rasm canvas painted from a value and a max: linear (a track with a fill that grows from the reading start), circular (a ring with an arc) or stepped (equal segments lit up to the value), with an optional label key above and the rounded percentage as data text. The value comes from config and PROGRESS_BAR_SET for its id. With chapters set (PROGRESS_BAR_CHAPTERS) a linear bar also paints a tick per chapter start and the current chapter's name, cross-fading on a change; looks progress-bar/<variant>/tick and progress-bar/<variant>/name. Looks progress-bar/<variant>/track and progress-bar/<variant>/fill (a spring on the fill animates it)."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -21,6 +21,11 @@ orbital RasmProgressBarOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     value : number @description "The current value." = 0
+    titles : [string] @description "The chapter names of a linear bar with chapter marks, empty for a bar without." = []
+    startsMs : [number] @description "Where each chapter starts, on the same scale as value and max." = []
+    index : number @description "The current chapter, the last whose start is at or before value." = 0
+    prevIndex : number @description "The chapter before the last change, -1 before any change." = -1
+    changeMs : number @description "When the chapter last changed, on the canvas epoch clock." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -42,14 +47,28 @@ orbital RasmProgressBarOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_BAR_PAINT { n: @entity.paints })
-      PROGRESS_BAR_SET -> ready when (= ?id @config.id)
+      PROGRESS_BAR_CHAPTERS -> ready when (= ?id @config.id)
+        (set @entity.titles ?titles)
+        (set @entity.startsMs ?startsMs)
+        (set @entity.index (math/max 0 (- (array/len (array/filter ?startsMs (fn s (<= @s @entity.value)))) 1)))
+        (set @entity.prevIndex (- 0 1))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      PROGRESS_BAR_SET -> ready when (and (= ?id @config.id) (!= (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?value)))) 1)) @entity.index))
+        (set @entity.prevIndex @entity.index)
+        (set @entity.index (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?value)))) 1)))
+        (set @entity.changeMs (time/epoch-ms @now))
+        (set @entity.value ?value)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PROGRESS_BAR_PAINT { n: @entity.paints })
+      PROGRESS_BAR_SET -> ready when (and (= ?id @config.id) (= (math/max 0 (- (array/len (array/filter @entity.startsMs (fn s (<= @s ?value)))) 1)) @entity.index))
         (set @entity.value ?value)
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_BAR_PAINT { n: @entity.paints })
       PROGRESS_BAR_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (lb : MessageKey? @config.label))
           (let ((frac (if (> @config.max 0) (math/clamp (/ @entity.value @config.max) 0 1) 0)) (top (if (!= @lb null) @config.labelGap 0)) (pct (str/concat (math/round (* 100 (if (> @config.max 0) (math/clamp (/ @entity.value @config.max) 0 1) 0))) "%")))
-            (let ((tk (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/track") null) {})) (fl (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/fill") null) {})) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))) (rad (/ (math/min @r.w @r.h) 2)) (bh (- @r.h @top)))
+            (let ((tk (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/track") null) {})) (fl (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/fill") null) {})) (tc (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/tick") null) {})) (nm (default (object/get @entity.looks (str/concat "progress-bar/" @config.variant "/name") null) {})) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))) (rad (/ (math/min @r.w @r.h) 2)) (bh (- @r.h @top)))
               (emit RASM_PAINT {
                 id: @config.id,
                 z: @config.z,
@@ -62,7 +81,10 @@ orbital RasmProgressBarOrbital {
                     (array/map (array/range (math/max 1 @config.steps)) (fn i (let ((sw (/ @r.w (math/max 1 @config.steps))) (on (< @i (math/round (* @frac (math/max 1 @config.steps)))))) { type: draw-shape, id: (str/concat @config.id ":step:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @sw)) (+ @r.x (* @i @sw))), y: (+ @r.y @top), z: @config.z }, width: (math/max 1 (- @sw 2)), height: @bh, fill: (if @on @fl.fill @tk.fill), corners: @tk.corners, hit: false })))
                     (array/concat [{ type: draw-shape, id: (str/concat @config.id ":track"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @top), z: @config.z }, width: @r.w, height: @bh, fill: @tk.fill, corners: @tk.corners, hit: false }]
                       (if (> @frac 0) [{ type: draw-shape, id: (str/concat @config.id ":fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* @r.w @frac)) @r.x), y: (+ @r.y @top), z: (+ @config.z 1) }, width: (* @r.w @frac), height: @bh, fill: @fl.fill, corners: @fl.corners, spring: @fl.spring, hit: false }] [])
-                      (if @config.showPercentage [{ type: draw-text, id: (str/concat @config.id ":percent"), text: @pct, anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ (+ @r.y @top) (/ @bh 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: @tk.textColor, font: @tk.font, hit: false }] []))))
+                      (if @config.showPercentage [{ type: draw-text, id: (str/concat @config.id ":percent"), text: @pct, anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ (+ @r.y @top) (/ @bh 2)), z: (+ @config.z 2) }, align: "center", baseline: "middle", color: @tk.textColor, font: @tk.font, hit: false }] [])
+                      (array/map (array/range 0 (array/len @entity.startsMs)) (fn i (let ((f (if (> @config.max 0) (math/clamp (/ (default (array/nth @entity.startsMs @i) 0) @config.max) 0 1) 0))) { type: draw-shape, id: (str/concat @config.id ":tick:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* @r.w @f)) (+ @r.x (* @r.w @f))), y: (+ @r.y @top), z: (+ @config.z 2) }, width: @config.tickW, height: @bh, fill: @tc.fill, hit: false })))
+                      (if (and (> (array/len @entity.titles) 0) (>= @entity.prevIndex 0) (!= @entity.prevIndex @entity.index)) [{ type: draw-text, id: (str/concat @config.id ":name-out"), text: (default (array/nth @entity.titles @entity.prevIndex) ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @r.w) @r.x), y: (+ (+ (+ @r.y @top) @bh) @config.nameGap), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "top", color: @nm.textColor, font: @nm.font, hit: false, animation: { durationMs: @config.fadeMs, loop: false, startMs: @entity.changeMs, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] } }] [])
+                      (if (> (array/len @entity.titles) 0) [{ type: draw-text, id: (str/concat @config.id ":name"), text: (default (array/nth @entity.titles @entity.index) ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @r.w) @r.x), y: (+ (+ (+ @r.y @top) @bh) @config.nameGap), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "top", color: @nm.textColor, font: @nm.font, hit: false, animation: (if (>= @entity.prevIndex 0) { durationMs: @config.fadeMs, loop: false, startMs: @entity.changeMs, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } { durationMs: 1, loop: false, startMs: 0, keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 1 }] }) }] []))))
               }))))
       PROGRESS_BAR_PAINT -> ready when (= @entity.rect null)
     }
@@ -90,6 +112,8 @@ orbital RasmProgressBarOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      PROGRESS_BAR_CHAPTERS { id : string!  titles : [string]!  startsMs : [number]! }
+        @description "Give this linear bar chapter marks: titles and start positions on the same scale as value and max. The bar paints a tick per start and the current chapter's name under it, and PROGRESS_BAR_SET cross-fades the name when it crosses into another chapter."
       PROGRESS_BAR_SET { id : string!  value : number! }
         @description "Set the value for this control's id and repaint."
     }
@@ -134,6 +158,18 @@ orbital RasmProgressBarOrbital {
       ringWidth : number = 6
         @label "Ring width"
         @description "The stroke width of a circular bar in px."
+        @tier "presentation"
+      tickW : number = 3
+        @label "Tick width"
+        @description "The width of a chapter tick in px."
+        @tier "presentation"
+      nameGap : number = 8
+        @label "Name gap"
+        @description "The room in px between a chaptered bar and its chapter name."
+        @tier "presentation"
+      fadeMs : number = 400
+        @label "Name cross-fade"
+        @description "How long a chapter name takes to fade out and the next to fade in, in ms."
         @tier "presentation"
       labelGap : number = 18
         @label "Label gap"
