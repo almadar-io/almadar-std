@@ -1,0 +1,48 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-fx-presets.lolo",
+ "trait": "RasmFxPresets",
+ "cases": [
+  {
+   "id": "set-stores-the-table-then-a-play-uses-it",
+   "entity": { "id": "fx" },
+   "now": 1700000000000,
+   "steps": [
+    { "event": "FX_PRESETS_SET", "from": "ready", "payload": { "presets": { "zap": { "stages": [ { "burst": 1, "lifetime": 1 } ] } } }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "FX_PLAY", "from": "ready", "payload": { "preset": "zap", "x": 1, "y": 2 }, "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "zap", "x": 1, "y": 2 } ] } } ] } },
+    { "event": "FX_PLAYS", "from": "ready", "payload": { "plays": [ { "preset": "zap", "x": 1, "y": 2 } ] }, "expect": { "state": "ready", "emits": [ { "event": "FX_PAINT", "payload": { "n": 2 } } ] } }
+   ]
+  },
+  {
+   "id": "control-no-set-plays-the-config-table",
+   "entity": { "id": "fx" },
+   "steps": [
+    { "event": "FX_PLAY", "from": "ready", "payload": { "preset": "burst", "x": 1, "y": 2 }, "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "burst", "x": 1, "y": 2 } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-an-unknown-preset-is-still-refused-after-a-set",
+   "entity": { "id": "fx" },
+   "steps": [
+    { "event": "FX_PRESETS_SET", "from": "ready", "payload": { "presets": { "zap": { "stages": [ { "burst": 1, "lifetime": 1 } ] } } }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "FX_PLAY", "from": "ready", "payload": { "preset": "nope", "x": 1, "y": 2 }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "FX_PLAYS", "from": "ready", "payload": { "plays": [ { "preset": "nope", "x": 1, "y": 2 } ] }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "a-second-set-merges-and-the-set-name-wins-over-config",
+   "entity": { "id": "fx", "table": { "zap": { "stages": [ { "burst": 1, "lifetime": 1 } ] } } },
+   "steps": [
+    { "event": "FX_PRESETS_SET", "from": "ready", "payload": { "presets": { "burst": { "stages": [ { "burst": 2, "lifetime": 3 } ] } } }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "FX_PLAY", "from": "ready", "payload": { "preset": "zap", "x": 1, "y": 2 }, "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "zap", "x": 1, "y": 2 } ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-set-name-wins-over-the-config-preset-of-the-same-name",
+   "entity": { "id": "fx", "table": { "burst": { "stages": [ { "burst": 2, "lifetime": 3 } ] } } },
+   "now": 1700000000000,
+   "steps": [
+    { "event": "FX_PLAYS", "from": "ready", "payload": { "plays": [ { "preset": "burst", "x": 1, "y": 2 } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": {"n":1,"id":"fx","z":0,"texts":[],"nodes":[{"type":"draw-group","id":"fx:0","position":{"x":0,"y":0,"z":0},"items":[{"type":"draw-emitter","id":"fx:0:0","position":{"x":1,"y":2,"z":0},"template":[{"type":"draw-shape","id":"fx:0:0:dot","shape":"rect","anchor":"top-left","position":{"x":-3,"y":-3,"z":0},"width":6,"height":6,"fill":"#ffffff","corners":{"radius":[3,3,3,3],"kind":"round"}}],"rate":0,"burst":2,"lifetime":3,"spread":[0,6.2832],"speed":[0,0],"gravity":0,"seed":1,"startMs":1700000000000,"over":{}}]}]} } ] } }
+   ]
+  }
+ ]
+}

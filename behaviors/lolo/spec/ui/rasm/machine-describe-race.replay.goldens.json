@@ -1,0 +1,596 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-machine.lolo",
+ "trait": "RasmMachine",
+ "cases": [
+  {
+   "id": "default-answer-before-any-subject-is-described",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DEFAULT_DESCRIBED",
+     "payload": {
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "MACHINE_DESCRIBED",
+        "payload": {
+         "value": {
+          "machine": {
+           "stateMachine": {
+            "states": [
+             {
+              "name": "a",
+              "isInitial": true
+             }
+            ],
+            "transitions": []
+           }
+          },
+          "source": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-default-answer-after-a-subject-switch-is-dropped",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DEFAULT_DESCRIBED",
+     "payload": {
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-subject-asked-before-the-default-answers-wins-the-race",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_SUBJECT",
+     "payload": {
+      "name": "pack.traits.A"
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "entity": {
+       "shownSubject": "pack.traits.A"
+      },
+      "emits": [
+       {
+        "event": "MACHINE_DESCRIBE",
+        "payload": {
+         "id": "m",
+         "name": "pack.traits.A"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "describing",
+     "event": "MACHINE_DEFAULT_DESCRIBED",
+     "payload": {
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing"
+     }
+    },
+    {
+     "from": "describing",
+     "event": "MACHINE_SUBJECT_DESCRIBED",
+     "payload": {
+      "id": "m",
+      "name": "pack.traits.A",
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "MACHINE_DESCRIBED",
+        "payload": {
+         "value": {
+          "machine": {
+           "stateMachine": {
+            "states": [
+             {
+              "name": "a",
+              "isInitial": true
+             }
+            ],
+            "transitions": []
+           }
+          },
+          "source": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-late-default-answer-in-measuring-is-not-taken",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "measuring",
+     "event": "MACHINE_DEFAULT_DESCRIBED",
+     "payload": {
+      "value": {
+       "machine": {
+        "stateMachine": {
+         "states": [
+          {
+           "name": "a",
+           "isInitial": true
+          }
+         ],
+         "transitions": []
+        }
+       },
+       "source": null
+      }
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": false,
+      "state": "measuring"
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-in-showing-forgets-the-switched-subject",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "showing",
+     "event": "INIT",
+     "payload": {},
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "entity": {
+       "shownSubject": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "init-in-describing-forgets-the-switched-subject",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "INIT",
+     "payload": {},
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A"
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "entity": {
+       "shownSubject": ""
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-switched-subject-being-described-paints-the-loading-text",
+   "config": {
+    "id": "m",
+    "nowLabel": "k",
+    "machineLoading": "k.loading"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A",
+      "looks": {
+       "machine/state/idle": {
+        "textColor": "#eee",
+        "font": "14px sans"
+       }
+      },
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "w": 400,
+       "h": 300
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "texts": [
+          {
+           "id": "m-loading",
+           "key": "k.loading",
+           "x": 200,
+           "y": 150,
+           "z": 3,
+           "align": "center",
+           "baseline": "middle",
+           "color": "#eee",
+           "font": "14px sans"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-without-a-loading-key-the-empty-ring-paints-no-text",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A",
+      "looks": {
+       "machine/state/idle": {
+        "textColor": "#eee",
+        "font": "14px sans"
+       }
+      },
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "w": 400,
+       "h": 300
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-before-any-switch-the-loading-text-is-not-painted",
+   "config": {
+    "id": "m",
+    "nowLabel": "k",
+    "machineLoading": "k.loading"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "",
+      "looks": {
+       "machine/state/idle": {
+        "textColor": "#eee",
+        "font": "14px sans"
+       }
+      },
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "w": 400,
+       "h": 300
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-describe-paints-the-error-not-the-loading-text",
+   "config": {
+    "id": "m",
+    "nowLabel": "k",
+    "machineLoading": "k.loading"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A",
+      "error": "x",
+      "looks": {
+       "machine/state/idle": {
+        "textColor": "#eee",
+        "font": "14px sans"
+       }
+      },
+      "rect": {
+       "x": 0,
+       "y": 0,
+       "w": 400,
+       "h": 300
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "default-failure-before-any-subject-paints-its-error",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DEFAULT_ERRORED",
+     "payload": {
+      "error": "boom"
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "",
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "entity": {
+       "error": "boom"
+      },
+      "emits": [
+       {
+        "event": "MACHINE_PAINT",
+        "payload": {
+         "n": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-default-failure-after-a-subject-switch-is-dropped",
+   "config": {
+    "id": "m",
+    "nowLabel": "k"
+   },
+   "defaults": [
+    "RasmMachineDescriber"
+   ],
+   "steps": [
+    {
+     "from": "describing",
+     "event": "MACHINE_DEFAULT_ERRORED",
+     "payload": {
+      "error": "boom"
+     },
+     "entity": {
+      "id": "m",
+      "shownSubject": "pack.traits.A",
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "describing",
+      "entity": {
+       "error": ""
+      },
+      "emits": []
+     }
+    }
+   ]
+  }
+ ]
+}
