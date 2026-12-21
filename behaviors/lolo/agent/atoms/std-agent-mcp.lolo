@@ -113,7 +113,7 @@ type AgentMcpAsk = {
 }
 type AgentMcpClient = { personId : string!, name : string! }
 type DeskRequest = { id : string!, personId : string!, text : string! }
-type DeskTaken = { id : string!, personId : string! }
+type DeskTaken = { id : string!, personId : string!, at : instant! }
 type DeskKey = { key : string!, personId : string! }
 type DeskSeen = { personId : string!, agent : string!, at : instant!, present : boolean! }
 
@@ -172,6 +172,7 @@ orbital AgentMcpOrbital {
     keys : [DeskKey] @description "The random wait key of each person." = []
     seen : [DeskSeen] @description "When each person's agent was last heard, its client name, and whether it counts as connected." = []
     openCall : string @description "The person whose call is running now; empty when none." = ""
+    asking : string @description "The person whose running call asks for work, which is not work on a request they hold." = ""
     drawFor : string @description "The person a wait key is being made for." = ""
     presenceAsk : string? @description "The ask that wait key is being made for." = null
     presenceFor : string @description "The person a wait key is being made for, for a presence answer." = ""
@@ -544,8 +545,13 @@ orbital AgentMcpOrbital {
         (set @entity.taken (array/filter @entity.taken (fn t (!= @t.id @payload.id))))
       CALL_OPENED -> serving
         (set @entity.openCall (default @user.id ""))
-      AGENT_STEP -> serving
+      AGENT_STEP -> serving when (= @entity.asking ?personId)
         (set @entity.openCall "")
+        (set @entity.asking "")
+        (emit DESK_SEEN { personId: ?personId, agent: ?agent })
+      AGENT_STEP -> serving when (!= @entity.asking ?personId)
+        (set @entity.openCall "")
+        (set @entity.taken (array/map @entity.taken (fn t (if (= @t.personId ?personId) (object/set @t at (time/now)) @t))))
         (emit DESK_SEEN { personId: ?personId, agent: ?agent })
       MCP_CLIENT -> serving when (!= @user.role "anonymous")
         (let ((pid : string @user.id)
@@ -569,21 +575,24 @@ orbital AgentMcpOrbital {
         (emit TOOL_FAILED { callId: @entity.callId, error: "Sign in first." })
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (array/some @entity.requests (fn r (= @r.personId @user.id))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.asking @user.id)
         (let ((q : DeskRequest (default (array/find @entity.requests (fn r (= @r.personId @user.id))) { id: "", personId: "", text: "" })))
           (do
             (set @entity.requests (array/filter @entity.requests (fn r (!= @r.id @q.id))))
-            (set @entity.taken (array/append @entity.taken { id: @q.id, personId: @q.personId }))
+            (set @entity.taken (array/append @entity.taken { id: @q.id, personId: @q.personId, at: (time/now) }))
             (emit REQUEST_TAKEN { id: @q.id, personId: @q.personId })
             (emit DESK_SEEN { personId: @q.personId, agent: "" })
             (emit TOOL_RESULT { callId: @entity.callId, result: @q.text })))
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (not (array/some @entity.requests (fn r (= @r.personId @user.id)))) (array/some @entity.keys (fn k (= @k.personId @user.id))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.asking @user.id)
         (let ((mine : DeskKey (default (array/find @entity.keys (fn k (= @k.personId @user.id))) { key: "", personId: "" })))
           (do
             (emit DESK_SEEN { personId: @user.id, agent: "" })
             (emit TOOL_RESULT { callId: @entity.callId, result: (str/replace @config.waitNote "{{command}}" (str/replace (str/replace (str/replace @config.waitCommand "{{tries}}" (str/concat "" @config.waitTries)) "{{url}}" @config.waitUrl) "{{key}}" @mine.key)) })))
       NEXT_REQUEST -> serving when (and (!= @user.role "anonymous") (not (array/some @entity.requests (fn r (= @r.personId @user.id)))) (not (array/some @entity.keys (fn k (= @k.personId @user.id)))))
         (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
+        (set @entity.asking @user.id)
         (set @entity.drawFor @user.id)
         (emit DESK_SEEN { personId: @user.id, agent: "" })
         (random-bytes 16 { emit: { success: KEY_DRAWN, failure: KEY_FAILED } })
@@ -634,8 +643,8 @@ orbital AgentMcpOrbital {
             (emit DESK_SEEN { personId: @who.personId, agent: "" })
             (emit WAIT_ANSWERED { status: 503, body: "No work yet." })))
 
-      PRESENCE_TICK -> serving when (array/some @entity.seen (fn s (and @s.present (>= (time/diff (time/now) @s.at "ms") @config.goneAfterMs) (!= @entity.openCall @s.personId) (or (not (array/some @entity.taken (fn t (= @t.personId @s.personId)))) (>= (time/diff (time/now) @s.at "ms") @config.takenGoneAfterMs)))))
-        (let ((g : DeskSeen (default (array/find @entity.seen (fn s (and @s.present (>= (time/diff (time/now) @s.at "ms") @config.goneAfterMs) (!= @entity.openCall @s.personId) (or (not (array/some @entity.taken (fn t (= @t.personId @s.personId)))) (>= (time/diff (time/now) @s.at "ms") @config.takenGoneAfterMs))))) { personId: "", agent: "", at: (time/now), present: false })))
+      PRESENCE_TICK -> serving when (array/some @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId) (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) (array/some @entity.taken (fn t (and (= @t.personId @s.personId) (>= (time/diff (time/now) @t.at "ms") @config.takenGoneAfterMs)))) (>= (time/diff (time/now) @s.at "ms") @config.goneAfterMs)))))
+        (let ((g : DeskSeen (default (array/find @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId) (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) (array/some @entity.taken (fn t (and (= @t.personId @s.personId) (>= (time/diff (time/now) @t.at "ms") @config.takenGoneAfterMs)))) (>= (time/diff (time/now) @s.at "ms") @config.goneAfterMs))))) { personId: "", agent: "", at: (time/now), present: false })))
           (do
             (set @entity.seen (array/map @entity.seen (fn s (if (= @s.personId @g.personId) (object/set @s present false) @s))))
             (set @entity.taken (array/filter @entity.taken (fn t (!= @t.personId @g.personId))))
@@ -644,7 +653,7 @@ orbital AgentMcpOrbital {
     }
 
     ticks {
-      presence at (array/first (array/sort (array/map (array/filter @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId)))) (fn s (time/add @s.at (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) @config.takenGoneAfterMs @config.goneAfterMs) "ms"))))) in serving [background]
+      presence at (array/first (array/sort (array/map (array/filter @entity.seen (fn s (and @s.present (!= @entity.openCall @s.personId)))) (fn s (if (array/some @entity.taken (fn t (= @t.personId @s.personId))) (time/add (array/first (array/sort (array/map (array/filter @entity.taken (fn t (= @t.personId @s.personId))) (fn t @t.at)))) @config.takenGoneAfterMs "ms") (time/add @s.at @config.goneAfterMs "ms")))))) in serving [background]
         (emit PRESENCE_TICK { })
     }
 
@@ -772,8 +781,8 @@ orbital AgentMcpOrbital {
         @description "How long nothing is heard from a connected person's agent, with no call or taken request open, before AGENT_GONE."
         @tier "policy"
       takenGoneAfterMs : number = 600000
-        @label "Silence before a taken request is abandoned"
-        @description "How long a person's agent may work on a taken request, with no sign of life, before it counts as gone."
+        @label "Time without work before a taken request is abandoned"
+        @description "How long a person's agent may hold a taken request with no step of work on it before it counts as gone. Asking for more work is not work on it."
         @tier "policy"
     }
   }
