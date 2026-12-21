@@ -1,89 +1,853 @@
 {
-  "atom": "../ui/game/rules/atoms/std-gold.lolo",
-  "trait": "GoldMine",
-  "orbital": "GoldOrbital",
-  "cases": [
-    {
-      "id": "init-sets-resources-and-start-gold",
-      "config": { "startGold": 5, "resources": { "wood": 10 } },
-      "steps": [
-        { "from": "active", "event": "INIT", "expect": { "fired": true, "state": "active", "entity": { "gold": 5, "balances": { "wood": 10, "gold": 5 } } } }
-      ]
-    },
-    {
-      "id": "mine-hit-adds-yield-and-emits-both-events",
-      "config": { "yieldAmount": 25 },
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10, "wood": 3 } },
-      "steps": [
-        { "from": "active", "event": "MINE_HIT", "expect": { "fired": true, "entity": { "gold": 35, "balances": { "gold": 35, "wood": 3 } }, "emits": [ { "event": "GOLD_CHANGED", "payload": { "gold": 35 } }, { "event": "WALLET_CHANGED", "payload": { "balances": { "gold": 35, "wood": 3 } } } ] } }
-      ]
-    },
-    {
-      "id": "control-mine-hit-frozen-when-not-running",
-      "config": { "running": false },
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10 } },
-      "steps": [
-        { "from": "active", "event": "MINE_HIT", "expect": { "fired": false, "entity": { "gold": 10, "balances": { "gold": 10 } } } }
-      ]
-    },
-    {
-      "id": "restart-resets-to-config",
-      "config": { "startGold": 2, "resources": { "wood": 1 } },
-      "entity": { "id": "g", "gold": 90, "balances": { "gold": 90, "wood": 40 } },
-      "steps": [
-        { "from": "active", "event": "RESTART", "expect": { "fired": true, "entity": { "gold": 2, "balances": { "wood": 1, "gold": 2 } }, "emits": [ { "event": "WALLET_CHANGED", "payload": { "balances": { "wood": 1, "gold": 2 } } } ] } }
-      ]
-    },
-    {
-      "id": "income-adds-each-resource",
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10, "wood": 3 } },
-      "steps": [
-        { "from": "active", "event": "WALLET_INCOME", "payload": { "amounts": { "gold": 5, "wood": 2, "stone": 4 } }, "expect": { "fired": true, "entity": { "gold": 15, "balances": { "gold": 15, "wood": 5, "stone": 4 } }, "emits": [ { "event": "WALLET_CHANGED", "payload": { "balances": { "gold": 15, "wood": 5, "stone": 4 } } } ] } }
-      ]
-    },
-    {
-      "id": "control-income-frozen-when-not-running",
-      "config": { "running": false },
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10 } },
-      "steps": [
-        { "from": "active", "event": "WALLET_INCOME", "payload": { "amounts": { "gold": 5 } }, "expect": { "fired": false, "entity": { "gold": 10, "balances": { "gold": 10 } } } }
-      ]
-    },
-    {
-      "id": "gain-adds-even-when-not-running",
-      "config": { "running": false },
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10 } },
-      "steps": [
-        { "from": "active", "event": "GAIN", "payload": { "amounts": { "gold": 7 } }, "expect": { "fired": true, "entity": { "gold": 17, "balances": { "gold": 17 } }, "emits": [ { "event": "WALLET_CHANGED", "payload": { "balances": { "gold": 17 } } } ] } }
-      ]
-    },
-    {
-      "id": "spend-applies-in-full-when-affordable",
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10, "wood": 6 } },
-      "steps": [
-        { "from": "active", "event": "SPEND", "payload": { "cost": { "gold": 4, "wood": 6 }, "tag": "tower" }, "expect": { "fired": true, "entity": { "gold": 6, "balances": { "gold": 6, "wood": 0 } }, "emits": [ { "event": "WALLET_SPENT", "payload": { "tag": "tower", "balances": { "gold": 6, "wood": 0 } } }, { "event": "WALLET_CHANGED", "payload": { "balances": { "gold": 6, "wood": 0 } } } ] } }
-      ]
-    },
-    {
-      "id": "spend-refused-atomically-when-one-resource-is-short",
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10, "wood": 2 } },
-      "steps": [
-        { "from": "active", "event": "SPEND", "payload": { "cost": { "gold": 4, "wood": 5 }, "tag": "tower" }, "expect": { "fired": true, "entity": { "gold": 10, "balances": { "gold": 10, "wood": 2 } }, "emits": [ { "event": "WALLET_REFUSED", "payload": { "tag": "tower", "short": { "wood": 3 } } } ] } }
-      ]
-    },
-    {
-      "id": "can-afford-answers-true",
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10 } },
-      "steps": [
-        { "from": "active", "event": "CAN_AFFORD", "payload": { "cost": { "gold": 10 }, "tag": "q" }, "expect": { "fired": true, "entity": { "balances": { "gold": 10 } }, "emits": [ { "event": "WALLET_AFFORDS", "payload": { "tag": "q", "ok": true } } ] } }
-      ]
-    },
-    {
-      "id": "control-can-afford-answers-false-and-changes-nothing",
-      "entity": { "id": "g", "gold": 10, "balances": { "gold": 10 } },
-      "steps": [
-        { "from": "active", "event": "CAN_AFFORD", "payload": { "cost": { "gold": 11 }, "tag": "q" }, "expect": { "fired": true, "entity": { "balances": { "gold": 10 } }, "emits": [ { "event": "WALLET_AFFORDS", "payload": { "tag": "q", "ok": false } } ] } }
-      ]
+ "atom": "../ui/game/rules/atoms/std-gold.lolo",
+ "trait": "GoldMine",
+ "orbital": "GoldOrbital",
+ "cases": [
+  {
+   "id": "init-sets-resources-and-start-gold",
+   "config": {
+    "startGold": 5,
+    "resources": {
+     "wood": 10
     }
-  ]
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "INIT",
+     "expect": {
+      "fired": true,
+      "state": "active",
+      "entity": {
+       "gold": 5,
+       "balances": {
+        "wood": 10,
+        "gold": 5
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "mine-hit-adds-yield-and-emits-both-events",
+   "config": {
+    "yieldAmount": 25
+   },
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10,
+     "wood": 3
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MINE_HIT",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 35,
+       "balances": {
+        "gold": 35,
+        "wood": 3
+       }
+      },
+      "emits": [
+       {
+        "event": "GOLD_CHANGED",
+        "payload": {
+         "gold": 35
+        }
+       },
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "gold": 35,
+          "wood": 3
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-mine-hit-frozen-when-not-running",
+   "config": {
+    "running": false
+   },
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "MINE_HIT",
+     "expect": {
+      "fired": false,
+      "entity": {
+       "gold": 10,
+       "balances": {
+        "gold": 10
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "restart-resets-to-config",
+   "config": {
+    "startGold": 2,
+    "resources": {
+     "wood": 1
+    }
+   },
+   "entity": {
+    "id": "g",
+    "gold": 90,
+    "balances": {
+     "gold": 90,
+     "wood": 40
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "RESTART",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 2,
+       "balances": {
+        "wood": 1,
+        "gold": 2
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "wood": 1,
+          "gold": 2
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "income-adds-each-resource",
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10,
+     "wood": 3
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_INCOME",
+     "payload": {
+      "amounts": {
+       "gold": 5,
+       "wood": 2,
+       "stone": 4
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 15,
+       "balances": {
+        "gold": 15,
+        "wood": 5,
+        "stone": 4
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "gold": 15,
+          "wood": 5,
+          "stone": 4
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-income-frozen-when-not-running",
+   "config": {
+    "running": false
+   },
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_INCOME",
+     "payload": {
+      "amounts": {
+       "gold": 5
+      }
+     },
+     "expect": {
+      "fired": false,
+      "entity": {
+       "gold": 10,
+       "balances": {
+        "gold": 10
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "gain-adds-even-when-not-running",
+   "config": {
+    "running": false
+   },
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "GAIN",
+     "payload": {
+      "amounts": {
+       "gold": 7
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 17,
+       "balances": {
+        "gold": 17
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "gold": 17
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "spend-applies-in-full-when-affordable",
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10,
+     "wood": 6
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "SPEND",
+     "payload": {
+      "cost": {
+       "gold": 4,
+       "wood": 6
+      },
+      "tag": "tower"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 6,
+       "balances": {
+        "gold": 6,
+        "wood": 0
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_SPENT",
+        "payload": {
+         "tag": "tower",
+         "balances": {
+          "gold": 6,
+          "wood": 0
+         }
+        }
+       },
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "gold": 6,
+          "wood": 0
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "spend-refused-atomically-when-one-resource-is-short",
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10,
+     "wood": 2
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "SPEND",
+     "payload": {
+      "cost": {
+       "gold": 4,
+       "wood": 5
+      },
+      "tag": "tower"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 10,
+       "balances": {
+        "gold": 10,
+        "wood": 2
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_REFUSED",
+        "payload": {
+         "tag": "tower",
+         "short": {
+          "wood": 3
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "can-afford-answers-true",
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CAN_AFFORD",
+     "payload": {
+      "cost": {
+       "gold": 10
+      },
+      "tag": "q"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "gold": 10
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_AFFORDS",
+        "payload": {
+         "tag": "q",
+         "ok": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-can-afford-answers-false-and-changes-nothing",
+   "entity": {
+    "id": "g",
+    "gold": 10,
+    "balances": {
+     "gold": 10
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "CAN_AFFORD",
+     "payload": {
+      "cost": {
+       "gold": 11
+      },
+      "tag": "q"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "gold": 10
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_AFFORDS",
+        "payload": {
+         "tag": "q",
+         "ok": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wallet-cap-stores-the-limit",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {},
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_CAP",
+     "payload": {
+      "resource": "resonance",
+      "max": 12
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "limits": {
+        "resonance": 12
+       }
+      },
+      "emits": []
+     }
+    }
+   ]
+  },
+  {
+   "id": "gain-clamps-to-the-wallet-cap",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "resonance": 11
+    },
+    "limits": {
+     "resonance": 12
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "GAIN",
+     "payload": {
+      "amounts": {
+       "resonance": 2
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "resonance": 12
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "resonance": 12
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-gain-uncapped-resource-is-not-clamped",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "resonance": 11,
+     "wood": 1
+    },
+    "limits": {
+     "resonance": 12
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "GAIN",
+     "payload": {
+      "amounts": {
+       "wood": 50
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "resonance": 11,
+        "wood": 51
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "resonance": 11,
+          "wood": 51
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-gain-with-empty-caps-changes-nothing",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "resonance": 11
+    },
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "GAIN",
+     "payload": {
+      "amounts": {
+       "resonance": 50
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "resonance": 61
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "resonance": 61
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "gain-clamps-to-the-config-cap",
+   "config": {
+    "caps": {
+     "wood": 5
+    }
+   },
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "wood": 4
+    },
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "GAIN",
+     "payload": {
+      "amounts": {
+       "wood": 9
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "wood": 5
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "wood": 5
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "income-clamps-to-the-wallet-cap",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "resonance": 11
+    },
+    "limits": {
+     "resonance": 12
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_INCOME",
+     "payload": {
+      "amounts": {
+       "resonance": 9
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "resonance": 12
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "resonance": 12
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-income-with-empty-caps-changes-nothing",
+   "entity": {
+    "id": "g",
+    "gold": 0,
+    "balances": {
+     "resonance": 11
+    },
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_INCOME",
+     "payload": {
+      "amounts": {
+       "resonance": 9
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "balances": {
+        "resonance": 20
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "resonance": 20
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wallet-load-replaces-balances-wholesale",
+   "entity": {
+    "id": "g",
+    "gold": 7,
+    "balances": {
+     "gold": 7,
+     "wood": 3
+    },
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_LOAD",
+     "payload": {
+      "balances": {
+       "gold": 40,
+       "iron": 2
+      }
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gold": 40,
+       "balances": {
+        "gold": 40,
+        "iron": 2
+       }
+      },
+      "emits": [
+       {
+        "event": "WALLET_CHANGED",
+        "payload": {
+         "balances": {
+          "gold": 40,
+          "iron": 2
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wallet-load-clamps-to-caps-and-limits",
+   "config": {
+    "caps": {
+     "gold": 30
+    }
+   },
+   "entity": {
+    "id": "g",
+    "gold": 7,
+    "balances": {
+     "gold": 7,
+     "wood": 3
+    },
+    "limits": {
+     "iron": 1
+    }
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_LOAD",
+     "payload": {
+      "balances": {
+       "gold": 40,
+       "iron": 5,
+       "wood": 9
+      }
+     },
+     "expect": {
+      "entity": {
+       "gold": 30,
+       "balances": {
+        "gold": 30,
+        "iron": 1,
+        "wood": 9
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-wallet-load-without-gold-zeroes-gold",
+   "entity": {
+    "id": "g",
+    "gold": 7,
+    "balances": {
+     "gold": 7,
+     "wood": 3
+    },
+    "limits": {}
+   },
+   "steps": [
+    {
+     "from": "active",
+     "event": "WALLET_LOAD",
+     "payload": {
+      "balances": {
+       "wood": 1
+      }
+     },
+     "expect": {
+      "entity": {
+       "gold": 0,
+       "balances": {
+        "wood": 1
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
 }

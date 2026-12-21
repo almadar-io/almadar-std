@@ -15,7 +15,7 @@ type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY :
 type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
 type DescribedState = { name : string!, isInitial : boolean }
-type DescribedTransition = { from : string!, to : string!, event : string! }
+type DescribedTransition = { from : string!, to : string!, event : string!, effects : [SExpr] }
 type DescribedStateMachine = { states : [DescribedState]!, transitions : [DescribedTransition]! }
 type DescribedMachine = { stateMachine : DescribedStateMachine! }
 type TransitionLines = { index : number!, start : number!, end : number! }
@@ -49,6 +49,8 @@ orbital RasmSourceOrbital {
     offset : number @description "With window on, how far the lines are scrolled, in px." = 0
     hotFrom : number @description "The first line SOURCE_FOCUS named, 0 for none." = 0
     hotTo : number @description "The last line SOURCE_FOCUS named, 0 for none." = 0
+    hotMs : number @description "When the focused lines last changed, on the canvas epoch clock." = 0
+    walkMs : number @description "With a focus over several lines, the delay between one line lighting and the next, 0 to light them together." = 0
   }
 
   trait RasmSource -> RasmSourceRun [client] {
@@ -71,10 +73,29 @@ orbital RasmSourceOrbital {
       SOURCE_FOCUS -> ready when (= ?id @config.id)
         (set @entity.hotFrom ?from)
         (set @entity.hotTo ?to)
+        (set @entity.hotMs (time/epoch-ms @now))
+        (set @entity.walkMs 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
         (emit SOURCE_SEEK { id: @config.id, offset: (* (math/max 0 (- ?from 2)) (* @config.maxFont @config.lineHeight)) })
       SOURCE_FOCUS -> ready when (!= ?id @config.id)
+      SOURCE_FOCUS_EFFECT -> ready when (!= ?id @config.id)
+      SOURCE_FOCUS_EFFECT -> ready when (= ?id @config.id)
+        (let ((ti (array/find (array/range 0 (array/len @entity.transitions)) (fn i (let ((t (array/nth @entity.transitions @i))) (and (= @t.from ?from) (= @t.event ?event) (= @t.to ?state)))))))
+          (when (!= @ti null)
+            (let ((t (array/nth @entity.transitions @ti)) (rg (array/find @entity.ranges (fn l (= @l.index @ti)))))
+              (when (and (!= @rg null) (= (- @rg.end @rg.start) (array/len (default @t.effects []))))
+                (let ((fxs (default @t.effects [])))
+                  (let ((ks (array/filter (array/range 0 (array/len @fxs)) (fn k (or (= ?kind "any") (= (default (as (array/nth (json/nodes (array/nth @fxs @k)) 1) string) "") ?kind))))))
+                    (let ((one (>= (default ?index (- 0 1)) 0)) (k (default (array/nth @ks (math/max 0 (default ?index 0))) 0)) (kLast (default (array/nth @ks (- (array/len @ks) 1)) 0)) (kFirst (default (array/nth @ks 0) 0)))
+                      (when (if @one (< (default ?index 0) (array/len @ks)) (> (array/len @ks) 0))
+                        (do (set @entity.hotFrom (+ @rg.start 1 (if @one @k @kFirst)))
+                            (set @entity.hotTo (+ @rg.start 1 (if @one @k @kLast)))
+                            (set @entity.hotMs (time/epoch-ms @now))
+                            (set @entity.walkMs (default ?stepMs 0))
+                            (set @entity.paints (+ @entity.paints 1))
+                            (emit SOURCE_PAINT { n: @entity.paints })
+                            (emit SOURCE_SEEK { id: @config.id, offset: (* (math/max 0 (- (+ @rg.start 1 (if @one @k @kFirst)) 2)) (* @config.maxFont @config.lineHeight)) }))))))))))
       SOURCE_SCROLL -> ready when (and (= ?id @config.id) (!= (math/ceil (default (/ ?offset (* @config.maxFont @config.lineHeight)) 0)) (math/ceil (default (/ @entity.offset (* @config.maxFont @config.lineHeight)) 0))))
         (set @entity.offset ?offset)
         (set @entity.paints (+ @entity.paints 1))
@@ -161,7 +182,7 @@ orbital RasmSourceOrbital {
                         (let ((px (math/clamp (math/floor (math/min (default (/ (- @r.w (* 2 @pad)) (* 0.62 @widest)) @config.maxFont) (default (/ (- @r.h (* 2 @pad)) (* @config.lineHeight @n)) @config.maxFont))) @config.minFont @config.maxFont)))
                           (let ((joined (str/join (array/map @rows (fn w @w.text)) "\n"))) (let ((changed (!= @joined @entity.sent))) (let ((live (array/filter (array/map (if @changed [] @entity.tones) (fn t { fromRow: @t.fromRow, fromCol: @t.fromCol, toRow: @t.toRow, toCol: @t.toCol, color: (let ((lk (object/get @entity.looks (str/concat "text/code-" @t.tone "/idle") null))) (if (= @lk null) null @lk.textColor)) })) (fn t (!= @t.color null)))))
 (let ((cols (math/max 8 (math/floor (default (/ (- @r.w (* 2 @pad)) (* 0.62 @px)) 8))))) (let ((visAll (array/flatten (array/map (array/range 0 (array/len @rows)) (fn i (let ((row (array/nth @rows @i))) (if (= @row null) [] (if (<= (str/len @row.text) @cols) [{ kind: @row.kind, text: @row.text, tr: @row.tr, ri: @i, st: 0, en: (str/len @row.text), shift: 0 }] (let ((full (str/len @row.text)) (ind (- (str/len @row.text) (str/len (str/trim @row.text))))) (let ((lead (math/min (+ @ind 2) (math/floor (/ @cols 2))))) (let ((cuts (let ((acc (array/reduce (str/split (str/slice @row.text @ind) " ") { cuts: [0], s: 0, pos: @ind } (fn a w (let ((fin (+ @a.pos (str/len @w)))) (if (and (> (if (= @a.s 0) @fin (+ @lead (- @fin @a.s))) @cols) (> @a.pos (if (= @a.s 0) @ind @a.s))) { cuts: (array/append @a.cuts @a.pos), s: @a.pos, pos: (+ @fin 1) } { cuts: @a.cuts, s: @a.s, pos: (+ @fin 1) })))))) @acc.cuts))) (array/map (array/range 0 (array/len @cuts)) (fn k (let ((st (default (array/nth @cuts @k) 0)) (en (default (array/nth @cuts (+ @k 1)) @full))) (let ((shift (if (= @k 0) 0 (- @lead @st)))) { kind: @row.kind, tr: @row.tr, text: (str/concat (if (= @k 0) "" (str/repeat " " @lead)) (str/slice @row.text @st @en)), ri: @i, st: @st, en: @en, shift: @shift })))))))))))))))
-(let ((vis (array/map (if @config.window (array/slice @visAll (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (+ (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (math/max 1 (math/floor (default (/ (- @r.h (* 2 @pad)) (* @px @config.lineHeight)) 1))))) @visAll) (fn sg (let ((rs (let ((row (array/nth @rows @sg.ri))) (if (= @row null) [] (let ((len (str/len @row.text))) (array/sort (array/reduce (array/filter @live (fn t (and (>= @sg.ri @t.fromRow) (<= @sg.ri @t.toRow)))) [] (fn got t (let ((lo (if (= @sg.ri @t.fromRow) @t.fromCol 0))) (let ((hi (if (= @sg.ri @t.toRow) @t.toCol @len))) (if (or (< @lo 0) (>= @lo @hi) (> @hi @len) (array/some @got (fn g (and (< @lo @g.to) (< @g.from @hi))))) @got (array/append @got { from: @lo, to: @hi, color: @t.color })))))) "from")))))) { kind: @sg.kind, text: @sg.text, tr: @sg.tr, runs: (array/map (array/filter @rs (fn g (and (< @g.from @sg.en) (> @g.to @sg.st)))) (fn g { from: (+ (math/max @g.from @sg.st) @sg.shift), to: (+ (math/min @g.to @sg.en) @sg.shift), color: @g.color })) })))))
+(let ((vis (array/map (if @config.window (array/slice @visAll (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (+ (math/ceil (default (/ @entity.offset (* @px @config.lineHeight)) 0)) (math/max 1 (math/floor (default (/ (- @r.h (* 2 @pad)) (* @px @config.lineHeight)) 1))))) @visAll) (fn sg (let ((rs (let ((row (array/nth @rows @sg.ri))) (if (= @row null) [] (let ((len (str/len @row.text))) (array/sort (array/reduce (array/filter @live (fn t (and (>= @sg.ri @t.fromRow) (<= @sg.ri @t.toRow)))) [] (fn got t (let ((lo (if (= @sg.ri @t.fromRow) @t.fromCol 0))) (let ((hi (if (= @sg.ri @t.toRow) @t.toCol @len))) (if (or (< @lo 0) (>= @lo @hi) (> @hi @len) (array/some @got (fn g (and (< @lo @g.to) (< @g.from @hi))))) @got (array/append @got { from: @lo, to: @hi, color: @t.color })))))) "from")))))) { kind: @sg.kind, text: @sg.text, tr: @sg.tr, ri: @sg.ri, runs: (array/map (array/filter @rs (fn g (and (< @g.from @sg.en) (> @g.to @sg.st)))) (fn g { from: (+ (math/max @g.from @sg.st) @sg.shift), to: (+ (math/min @g.to @sg.en) @sg.shift), color: @g.color })) })))))
 (let ((lh (* @px @config.lineHeight))
                                 (font (str/concat "400 " @px "px " @config.fontFamily))
                                 (capFont (str/concat "600 " (math/max @config.minFont (math/floor (* @px 0.86))) "px " @config.captionFamily))
@@ -172,7 +193,7 @@ orbital RasmSourceOrbital {
                               nodes: (array/concat
                                 (if (= @config.look "") [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-card"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (if (= @card null) "rgba(0,0,0,0)" @card.fill), stroke: (if (= @card null) "rgba(0,0,0,0)" @card.stroke), strokeWidth: (if (= @card null) 0 @card.strokeWidth), corners: (if (= @card null) null @card.corners), shadow: (if (= @card null) null @card.shadow), backdrop: (if (= @card null) null @card.backdrop), material: (if (= @card null) null @card.material), hit: false,
                                   animation: (if @entity.reduced { durationMs: @turnMs, loop: false, startMs: @entity.flipMs, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } { durationMs: @turnMs, loop: false, startMs: @entity.flipMs, keyframes: [{ at: 0, width: 0, position: { x: @cx } }, { at: 1, width: @r.w, position: { x: @r.x } }] }) }])
-                                (array/flatten (array/map (array/range 0 (array/len @vis)) (fn i (let ((row (array/nth @vis @i))) (if (or (= @row null) (!= @row.kind "hot") (= @hot null) (= @hot.fill null)) [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-band-" @i), anchor: "top-left", position: { x: (+ @r.x (* @pad 0.5)), y: (- (+ (+ @r.y @pad) (* @i @lh)) (* @lh 0.12)), z: @config.z }, width: (- @r.w @pad), height: @lh, fill: @hot.fill, material: @hot.material, hit: false, animation: { durationMs: @turnMs, loop: false, startMs: (+ @entity.rowsMs (* @turnMs 0.4)), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } }])))))
+                                (array/flatten (array/map (array/range 0 (array/len @vis)) (fn i (let ((row (array/nth @vis @i))) (if (or (= @row null) (!= @row.kind "hot") (= @hot null) (= @hot.fill null)) [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id "-band-" @i), anchor: "top-left", position: { x: (+ @r.x (* @pad 0.5)), y: (- (+ (+ @r.y @pad) (* @i @lh)) (* @lh 0.12)), z: @config.z }, width: (- @r.w @pad), height: @lh, fill: @hot.fill, material: @hot.material, hit: false, animation: { durationMs: @turnMs, loop: false, startMs: (let ((inFocus (and @whole (>= (+ @row.ri 1) @entity.hotFrom) (<= (+ @row.ri 1) @entity.hotTo) (> @entity.hotMs @entity.rowsMs)))) (if @inFocus (+ @entity.hotMs (* (- (+ @row.ri 1) @entity.hotFrom) @entity.walkMs)) (+ @entity.rowsMs (* @turnMs 0.4)))), keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } }])))))
                                 (if @config.pick (array/flatten (array/map (array/range 0 (array/len @vis)) (fn i (let ((row (array/nth @vis @i))) (if (or (= @row null) (< @row.tr 0)) [] [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":pick:" @row.tr ":" @i), anchor: "top-left", position: { x: (+ @r.x (* @pad 0.5)), y: (- (+ (+ @r.y @pad) (* @i @lh)) (* @lh 0.12)), z: (+ @config.z 2) }, width: (- @r.w @pad), height: @lh, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id "-line-" @i), disabled: false, order: (+ @config.order @i), focused: false } }]))))) [])
                                 (array/map (array/range 0 (array/len @vis)) (fn i (let ((row (array/nth @vis @i))) (if (or (= @row null) (= @row.kind "arrived") (= @row.kind "leaves")) { type: draw-text, id: (str/concat @config.id "-gap-" @i), text: "", position: { x: @r.x, y: @r.y, z: @config.z }, anchor: "top-left", align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @font, hit: false }
                                   (let ((nd { type: draw-text, id: (str/concat @config.id "-line-" @i), text: @row.text, position: { x: (+ @r.x @pad), y: (+ (+ @r.y @pad) (* @i @lh)), z: (+ @config.z 1) }, anchor: "top-left", align: "left", baseline: "top", color: (if (= @row.kind "hot") (if (= @hot null) "#000000" @hot.textColor) (if (= @code null) "#000000" @code.textColor)), font: @font, hit: false,
@@ -268,6 +289,9 @@ orbital RasmSourceOrbital {
       SOURCE_FOCUS { id : string!  from : number!  to : number! }
         @description "With given on: highlight these lines of the text (counted from 1, in the text/code/active look) and ask for them to be scrolled into view (SOURCE_SEEK); 0 and 0 clears the highlight."
         @synonyms "highlight these lines, go to line"
+      SOURCE_FOCUS_EFFECT { id : string!  state : string!  from : string!  event : string!  kind : string!  index : number  stepMs : number }
+        @description "Highlight the line of one effect of a transition, named as SOURCE_AT names it (state is where it lands, from and event how it got there): kind is the effect operator (set, emit, render-ui, or any other) or any for every effect, index which of that kind, counting from 0; without an index every effect of that kind is lit, as one range, each line stepMs after the one before (0 or none lights them together). The line is found from the described transition range and its effect list, never from the text; a transition that does not exist, has no such effect, or whose effects do not each sit on one line leaves the focus unchanged."
+        @synonyms "highlight this effect, focus the set line"
       SOURCE_SCROLL { id : string!  offset : number! }
         @description "With window on: the lines are scrolled this many px; the card paints the lines that start at that offset and fit its height."
       SOURCE_TONES { id : string!  ranges : [SourceTone]! }

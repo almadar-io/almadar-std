@@ -167,7 +167,7 @@ orbital ArtBakeDriverOrbital {
             (set @entity.bTol 0)
             (emit SC_SHOOT {})))
       SC_SHOOT -> scoring
-        (let ((c : PageRect { x: (* @entity.curFacing @config.cellW), y: (* (array/indexOf @config.auditStates @entity.curState) @config.cellH), width: @config.cellW, height: @config.cellH })) (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
+        (let ((c : PageRect { x: (+ (* (default (math/mod (array/indexOf @config.auditStates @entity.curState) @config.wrap) 0) (* (+ @config.auditFacings 1) @config.cellW)) (* @entity.curFacing @config.cellW)), y: (* (math/floor (/ (array/indexOf @config.auditStates @entity.curState) @config.wrap)) @config.cellH), width: @config.cellW, height: @config.cellH })) (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
       PAGE_SCREENSHOT_TAKEN -> scoring
         (emit PNG_DECODE { tag: "cell", png: ?png })
       PNG_DECODED -> scoring
@@ -314,7 +314,7 @@ orbital ArtBakeDriverOrbital {
       PAGE_SCREENSHOT_TAKEN -> auditing when (< @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
         (set @entity.auditShots (array/concat @entity.auditShots [(bytes/to-base64 ?png)]))
         (set @entity.auditAt (+ @entity.auditAt 1))
-        (let ((n : number (+ @config.auditFacings 1)) (j : number (+ @entity.auditAt 0)) (c : PageRect (if (>= @j (* (array/len @config.auditStates) @n)) { x: 0, y: @config.height, width: @config.cellW, height: @config.cellH } { x: (* (- @j (* (math/floor (/ @j @n)) @n)) @config.cellW), y: (* (math/floor (/ @j @n)) @config.cellH), width: @config.cellW, height: @config.cellH })))
+        (let ((n : number (+ @config.auditFacings 1)) (j : number (+ @entity.auditAt 0)) (c : PageRect (if (>= @j (* (array/len @config.auditStates) @n)) { x: 0, y: @config.height, width: @config.cellW, height: @config.cellH } { x: (+ (* (default (math/mod (math/floor (/ @j @n)) @config.wrap) 0) (* @n @config.cellW)) (* (- @j (* (math/floor (/ @j @n)) @n)) @config.cellW)), y: (* (math/floor (/ (math/floor (/ @j @n)) @config.wrap)) @config.cellH), width: @config.cellW, height: @config.cellH })))
           (emit PAGE_SCREENSHOT { key: "bake", fullPage: false, clip: @c }))
       PAGE_SCREENSHOT_TAKEN -> scoring when (>= @entity.auditAt (* (array/len @config.auditStates) (+ @config.auditFacings 1)))
         (let ((n : number (+ @config.auditFacings 1)) (all : [string] (array/concat @entity.auditShots [(bytes/to-base64 ?png)])) (kind : string (if (= @entity.kindName "") (str/slice @entity.label (str/len @config.bakedBase) (str/len @entity.label)) @entity.kindName)))
@@ -556,6 +556,10 @@ orbital ArtBakeDriverOrbital {
       height : number = 768
         @label "Sheet height"
         @description "The viewport height in CSS pixels: the kits' rows times bakeCellH."
+        @tier "infra"
+      wrap : number = 1
+        @label "Sheet wrap"
+        @description "How many state rows the page packs side by side in one image row (the kits' sheet wrap); the audit finds each cell there. width and height are the packed sheet's size."
         @tier "infra"
       quality : number = 90
         @label "WebP quality"

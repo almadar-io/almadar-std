@@ -77,7 +77,7 @@ orbital AppLayoutOrbital {
         (when (!= @config.navCountHref "")
           (fetch @config.navCountEntity {
             limit: @config.navCountMaxRows
-            filter: (and (or (= @config.navCountField "") (= (object/get @entity @config.navCountField) @config.navCountValue)) (or (= @config.navCountOwnerField "") (!= (object/get @entity @config.navCountOwnerField) @user.id)))
+            filter: (and (or (= @config.navCountField null) (= (object/get @entity @config.navCountField) @config.navCountValue)) (or (= @config.navCountOwnerField null) (!= (object/get @entity @config.navCountOwnerField) @user.id)))
             emit: { failure: NavCountFailed, success: NavCountRowsLoaded }
           }))
         (when (and @config.assistantContext (!= @config.currentPath ""))
@@ -739,7 +739,7 @@ orbital AppLayoutOrbital {
         @label "Which records are counted?"
         @description "The entity whose rows the counted nav item adds up."
         @tier "presentation"
-      navCountField : string = ""
+      navCountField : (field (@entity @config.navCountEntity))?
         @label "Which records count: field"
         @description "The field a row's value is checked on; a row counts only when it equals navCountValue. Blank checks nothing."
         @synonyms "count filter field, badge condition"
@@ -748,7 +748,7 @@ orbital AppLayoutOrbital {
         @label "Which records count: value"
         @description "The value navCountField must equal for a row to count (for example the status that means waiting)."
         @tier "presentation"
-      navCountOwnerField : string = ""
+      navCountOwnerField : (field (@entity @config.navCountEntity))?
         @label "Leave out the viewer's own records"
         @description "The field that names who a row belongs to; a row whose field is the signed-in viewer's id does not count. Blank leaves nobody out."
         @synonyms "exclude own, not mine"

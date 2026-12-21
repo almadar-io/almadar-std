@@ -6,10 +6,10 @@ app std-rasm-board-art [
 
 type RasmSheetRow = { state : string!, periodMs : number!, loop : boolean! }
 type RasmFacing = { face : number!, turn : number! }
-type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]? }
+type RasmSheet = { url : string!, frames : number!, cellW : number!, cellH : number!, rows : [RasmSheetRow]!, facings : [RasmFacing]?, wrap : number? }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean!, sheet : RasmSheet? }
 type RasmFacing = { face : number!, turn : number! }
-type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]? }
+type RasmArtKind = { kind : string!, parts : [string]?, shade : string?, sheet : string?, facings : [RasmFacing]?, frames : number?, cellW : number?, cellH : number?, rows : [RasmSheetRow]?, wrap : number? }
 
 orbital RasmBoardArtOrbital {
   entity RasmBoardArtRun [runtime] {
@@ -26,18 +26,18 @@ orbital RasmBoardArtOrbital {
       RASM_BOOT -> ready when @config.active
         (set @entity.sent (+ @entity.sent 1))
         (emit BOARD_ART_SEND { n: @entity.sent, cast: @entity.casts })
-      RASM_BOOT -> ready when (not @config.active)
+      RASM_BOOT -> ready
       RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (= ?terrain @config.terrain))
         (set @entity.sent (+ @entity.sent 1))
         (emit BOARD_ART_SEND { n: @entity.sent, cast: @entity.casts })
-      RASM_BOARD_TERRAIN -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
+      RASM_BOARD_TERRAIN -> ready
       RASM_BOARD_CAST -> ready when (and (= ?id @config.id) (= ?terrain @config.terrain))
         (set @entity.sent (+ @entity.sent 1))
         (set @entity.casts (array/concat (array/filter @entity.casts (fn c (not (array/includes (array/map ?cast (fn n @n.kind)) @c.kind)))) ?cast))
         (emit BOARD_ART_SEND { n: @entity.sent, cast: @entity.casts })
-      RASM_BOARD_CAST -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
+      RASM_BOARD_CAST -> ready
       BOARD_ART_SEND -> ready
-        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (if (!= (default @k.sheet "") "") (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: "fn shade(px: Pixel) -> vec4<f32> { return vec4<f32>(0.0); }", params: [0, 1, 0, 0], live: true, sheet: { url: (default @k.sheet ""), frames: (default @k.frames @config.bakeFrames), cellW: (default @k.cellW @config.bakeCellW), cellH: (default @k.cellH @config.bakeCellH), rows: (default @k.rows @config.bakeRows), facings: @k.facings } }]])) (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter (default @k.parts []) (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (let ((wgsl : string (str/concat (str/join @libs "\n") "\n" @src))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: @wgsl, params: [0, 1, 0, 0], live: true, sheet: (if (= @config.bakedBase "") null (let ((fp (hash/sha 256 (str/concat @wgsl "\n// bake v" @config.bakeVersion " " @config.bakeFrames " " @config.bakeCellW " " @config.bakeCellH " " (str/join (array/map @config.bakeRows (fn r (str/concat @r.state ":" @r.periodMs ":" @r.loop))) ",")) "hex"))) (if (= @fp null) null { url: (str/concat @config.bakedBase "/" @fp ".webp"), frames: @config.bakeFrames, cellW: @config.bakeCellW, cellH: @config.bakeCellH, rows: @config.bakeRows }))) }]])))))))))
+        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce (array/concat @config.kinds (array/concat @config.cast ?cast)) @none (fn acc k (if (!= (default @k.sheet "") "") (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: "fn shade(px: Pixel) -> vec4<f32> { return vec4<f32>(0.0); }", params: [0, 1, 0, 0], live: true, sheet: { url: (default @k.sheet ""), frames: (default @k.frames @config.bakeFrames), cellW: (default @k.cellW @config.bakeCellW), cellH: (default @k.cellH @config.bakeCellH), rows: (default @k.rows @config.bakeRows), facings: @k.facings, wrap: @k.wrap } }]])) (let ((src : string (default @k.shade "")) (libs : [string] (array/map (array/filter (default @k.parts []) (fn p (or (= @config.stylePart "") (= @p @config.stylePart) (not (array/includes @config.styleParts @p))))) (fn p (default (object/get @config.parts @p null) (default (object/get @config.library @p null) "")))))) (let ((wgsl : string (str/concat (str/join @libs "\n") "\n" @src))) (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: @wgsl, params: [0, 1, 0, 0], live: true, sheet: (if (= @config.bakedBase "") null (let ((nr : number (array/len @config.bakeRows)) (k : number (math/floor (default (/ @config.maxTexture @config.bakeCellH) 0))) (w0 : number (if (< @k 1) 0 (math/max 1 (math/ceil (/ @nr @k))))) (wp : number (if (or (= @w0 0) (> (* @w0 (* @config.bakeFrames @config.bakeCellW)) @config.maxTexture)) 0 @w0))) (if (= @wp 0) null (let ((wv : number? (if (> @wp 1) @wp null)) (fp (hash/sha 256 (str/concat @wgsl "\n// bake v" @config.bakeVersion " " @config.bakeFrames " " @config.bakeCellW " " @config.bakeCellH (if (> @wp 1) (str/concat " wrap " @wp) "") " " (str/join (array/map @config.bakeRows (fn r (str/concat @r.state ":" @r.periodMs ":" @r.loop))) ",")) "hex"))) (if (= @fp null) null { url: (str/concat @config.bakedBase "/" @fp ".webp"), frames: @config.bakeFrames, cellW: @config.bakeCellW, cellH: @config.bakeCellH, rows: @config.bakeRows, wrap: @wv }))))) }]])))))))))
           (do (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground, lens: @config.lens })
           (let ((urls : [string] (array/reduce (object/values @art) [] (fn acc m (if (= @m.sheet null) @acc (array/append @acc @m.sheet.url)))))) (when (> (array/len @urls) 0) (emit RASM_PRELOAD { id: @config.preloadId, urls: @urls })))))
     }
@@ -153,6 +153,10 @@ orbital RasmBoardArtOrbital {
       bakeCellH : number = 128
         @label "Baked cell height"
         @description "The pixel height of one baked cell."
+        @tier "presentation"
+      maxTexture : number = 8192
+        @label "Largest texture side"
+        @description "The most pixels a baked sheet may be wide or tall, the limit of the weakest device that draws it. The sheet's rows are packed side by side in the fewest image rows that fit (its `wrap`); a kit no packing fits has no sheet and its kinds draw live."
         @tier "presentation"
       bakeRows : [RasmSheetRow] = [{ state: "idle", periodMs: 2600, loop: true }, { state: "walk", periodMs: 785, loop: true }, { state: "attack", periodMs: 800, loop: true }, { state: "hit", periodMs: 300, loop: false }, { state: "death", periodMs: 2000, loop: false }, { state: "jump", periodMs: 1250, loop: true }, { state: "run", periodMs: 600, loop: true }, { state: "sprint", periodMs: 450, loop: true }, { state: "jump_takeoff", periodMs: 300, loop: false }, { state: "jump_rise", periodMs: 400, loop: false }, { state: "jump_fall", periodMs: 500, loop: true }, { state: "jump_land", periodMs: 350, loop: false }, { state: "attack_light", periodMs: 500, loop: false }, { state: "attack_heavy", periodMs: 900, loop: false }, { state: "block", periodMs: 1200, loop: true }, { state: "dodge", periodMs: 700, loop: false }, { state: "cast", periodMs: 1000, loop: false }, { state: "knockback", periodMs: 500, loop: false }, { state: "idle_look", periodMs: 3000, loop: true }, { state: "idle_stretch", periodMs: 3000, loop: true }, { state: "crouch", periodMs: 2000, loop: true }, { state: "climb", periodMs: 833, loop: true }, { state: "push", periodMs: 1000, loop: true }, { state: "interact", periodMs: 1000, loop: false }, { state: "victory", periodMs: 1800, loop: true }, { state: "get_up", periodMs: 1400, loop: false }, { state: "flap", periodMs: 500, loop: true }, { state: "glide", periodMs: 1000, loop: true }, { state: "hover", periodMs: 250, loop: true }, { state: "dive", periodMs: 792, loop: true }, { state: "wing_strike", periodMs: 583, loop: false }]
         @label "Baked rows"

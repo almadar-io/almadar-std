@@ -23,7 +23,7 @@ orbital RecordStoreOrbital {
     state ready {
       INIT -> ready
       DO_CREATE -> saving
-        (persist create StoredRecord (if (= @config.ownerField "") ?data (object/set ?data @config.ownerField @user.id)) {
+        (persist create StoredRecord (if (= @config.ownerField null) ?data (object/set ?data @config.ownerField @user.id)) {
           emit: { failure: RecordSaveFailed, success: RECORD_CREATED }
         })
       DO_UPDATE -> saving
@@ -106,7 +106,7 @@ orbital RecordStoreOrbital {
     }
 
     config {
-      ownerField : string = ""
+      ownerField : (field @entity)?
         @label "Which field records who created it?"
         @description "Field set to the signed-in user's id when a record is created. Empty means records carry no owner."
         @synonyms "owner, created by, author, holder, belongs to"

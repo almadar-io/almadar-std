@@ -797,7 +797,7 @@ orbital BrowseItemOrbital {
         @label "Viewer's role"
         @description "The signed-in viewer's role that each row action's `roles` is checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only actions with no `roles` show."
         @tier "policy"
-      sortBy : string = ""
+      sortBy : (field @entity)?
         @label "Sort rows by (list look)"
         @description "browseLook = list only: the field the shown rows are ordered by, sorted here in .lolo; blank keeps the loaded order."
         @synonyms "order by, sort field"
@@ -822,7 +822,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       listBodyContent : render-ui = {
         children: [(if (and (= @config.whenEmpty "line") (= (array/len (default ?data [])) 0)) { content: @config.emptyTitle, color: secondary, type: typography, variant: caption } {
-          entity: (if (= @config.sortBy "") ?data (array/sort ?data @config.sortBy @config.sortDirection))
+          entity: (if (= @config.sortBy null) ?data (array/sort ?data @config.sortBy @config.sortDirection))
           fields: @config.fields
           itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
           itemClickEvent: @config.itemClickEvent

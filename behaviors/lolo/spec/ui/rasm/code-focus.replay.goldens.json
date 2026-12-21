@@ -910,6 +910,1151 @@
           }
         }
       ]
+    },
+    {
+      "id": "lines-with-steps-walk-the-ranges-and-hold-on-the-last",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "steps": [
+              {
+                "from": 1,
+                "to": 2
+              },
+              {
+                "from": 3,
+                "to": 4
+              },
+              {
+                "from": 5,
+                "to": 9
+              }
+            ],
+            "stepMs": 1000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [
+                {
+                  "from": 1,
+                  "to": 2
+                },
+                {
+                  "from": 3,
+                  "to": 4
+                },
+                {
+                  "from": 5,
+                  "to": 6
+                }
+              ],
+              "walkMs": 1000,
+              "hiFrom": 5,
+              "hiTo": 6
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-lines-without-steps-keep-no-walk",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 2,
+            "to": 3
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "hiFrom": 2,
+              "hiTo": 3
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-one-step-is-no-walk-and-holds-on-it",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "steps": [
+              {
+                "from": 4,
+                "to": 5
+              }
+            ],
+            "stepMs": 1000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "hiFrom": 4,
+              "hiTo": 5
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "steps-without-stepms-take-the-config-step-time",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "steps": [
+              {
+                "from": 1,
+                "to": 2
+              },
+              {
+                "from": 3,
+                "to": 4
+              },
+              {
+                "from": 5,
+                "to": 9
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walkMs": 2000
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "new-lines-cancels-a-running-walk",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ],
+            "walk": [
+              {
+                "from": 1,
+                "to": 2
+              },
+              {
+                "from": 3,
+                "to": 4
+              }
+            ],
+            "walkMs": 1000,
+            "hiFrom": 3,
+            "hiTo": 4
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 2,
+            "to": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "hiFrom": 2,
+              "hiTo": 2,
+              "prevFrom": 3,
+              "prevTo": 4
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "clear-cancels-a-running-walk",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ],
+            "walk": [
+              {
+                "from": 1,
+                "to": 2
+              },
+              {
+                "from": 3,
+                "to": 4
+              }
+            ],
+            "walkMs": 1000,
+            "hiFrom": 3,
+            "hiTo": 4
+          },
+          "event": "CODE_FOCUS_CLEAR",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "lines": [],
+              "hiFrom": 0
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reduced-motion-jumps-a-walk-to-its-last-range",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ],
+            "reduced": true
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "steps": [
+              {
+                "from": 1,
+                "to": 2
+              },
+              {
+                "from": 3,
+                "to": 4
+              },
+              {
+                "from": 5,
+                "to": 9
+              }
+            ],
+            "stepMs": 1000
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "hiFrom": 5,
+              "hiTo": 6
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "motion-stores-the-reduced-preference",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "a",
+              "b",
+              "c",
+              "d",
+              "e",
+              "f"
+            ]
+          },
+          "event": "RASM_MOTION",
+          "payload": {
+            "reduced": true
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "reduced": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "column-step-lights-a-span-inside-the-line",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "fromCol": 1,
+            "toCol": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "hiFrom": 1,
+              "hiTo": 1,
+              "fromCols": [
+                1
+              ],
+              "toCols": [
+                2
+              ],
+              "walk": []
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-lines-without-columns-light-the-whole-line",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "hiFrom": 1,
+              "fromCols": [
+                -1
+              ],
+              "toCols": [
+                -1
+              ]
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "column-span-clamps-to-the-line",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "fromCol": 3,
+            "toCol": 99
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fromCols": [
+                3
+              ],
+              "toCols": [
+                11
+              ]
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "column-start_without_end-runs-to-the-end-of-the-line",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "fromCol": 3
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fromCols": [
+                3
+              ],
+              "toCols": [
+                11
+              ]
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-end-column-without-a-start-is-ignored",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "toCol": 4
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "fromCols": [
+                -1
+              ],
+              "toCols": [
+                -1
+              ]
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "walk-mixes-line-and-column-steps",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "stepMs": 1000,
+            "steps": [
+              {
+                "from": 2,
+                "to": 2
+              },
+              {
+                "from": 1,
+                "to": 1,
+                "fromCol": 1,
+                "toCol": 2
+              },
+              {
+                "from": 1,
+                "to": 1,
+                "fromCol": 3,
+                "toCol": 10
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [
+                {
+                  "from": 2,
+                  "to": 2
+                },
+                {
+                  "from": 1,
+                  "to": 1
+                },
+                {
+                  "from": 1,
+                  "to": 1
+                }
+              ],
+              "fromCols": [
+                -1,
+                1,
+                3
+              ],
+              "toCols": [
+                -1,
+                2,
+                10
+              ],
+              "hiFrom": 1,
+              "walkMs": 1000
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "reduced-motion-column-walk-shows-the-last-step-at-once",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "reduced": true
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "stepMs": 1000,
+            "steps": [
+              {
+                "from": 2,
+                "to": 2
+              },
+              {
+                "from": 1,
+                "to": 1,
+                "fromCol": 3,
+                "toCol": 10
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "fromCols": [
+                3
+              ],
+              "toCols": [
+                10
+              ],
+              "hiFrom": 1
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-reduced-motion-line-walk-keeps-no-columns",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "reduced": true
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 1,
+            "to": 1,
+            "steps": [
+              {
+                "from": 1,
+                "to": 1
+              },
+              {
+                "from": 2,
+                "to": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "walk": [],
+              "fromCols": [
+                -1
+              ],
+              "toCols": [
+                -1
+              ],
+              "hiFrom": 2
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lines-after-a-measured-span-keep-where-the-band-was",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "hiFrom": 1,
+            "hiTo": 1,
+            "fromCols": [
+              1
+            ],
+            "toCols": [
+              2
+            ],
+            "measured": {
+              "code-focus:m:0:pre:(": 20,
+              "code-focus:m:0:span:>": 20
+            }
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 2,
+            "to": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "prevBandX": 60,
+              "prevBandW": 20,
+              "hiFrom": 2,
+              "fromCols": [
+                -1
+              ]
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-lines-after-a-whole-line-band-keep-the-whole-line",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "hiFrom": 1,
+            "hiTo": 1,
+            "fromCols": [
+              -1
+            ],
+            "toCols": [
+              -1
+            ]
+          },
+          "event": "CODE_FOCUS_LINES",
+          "payload": {
+            "from": 2,
+            "to": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "prevBandX": -1,
+              "prevBandW": -1
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "measured-stores-the-widths-and-repaints",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "RASM_MEASURED",
+          "payload": {
+            "items": [
+              {
+                "id": "code-focus:m:0:pre:(",
+                "width": 20,
+                "height": 50,
+                "lines": 1
+              },
+              {
+                "id": "code-focus:m:0:span:>",
+                "width": 20,
+                "height": 50,
+                "lines": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "measured": {
+                "code-focus:m:0:pre:(": 20,
+                "code-focus:m:0:span:>": 20
+              }
+            },
+            "emits": [
+              {
+                "event": "CODE_FOCUS_PAINT",
+                "payload": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-measured-of-another-id-is-ignored",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ]
+          },
+          "event": "RASM_MEASURED",
+          "payload": {
+            "items": [
+              {
+                "id": "other:m:0:pre:(",
+                "width": 20,
+                "height": 50,
+                "lines": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "measured": {}
+            },
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-measured-with-the-same-widths-does-not-repaint",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "measured": {
+              "code-focus:m:0:pre:(": 20
+            }
+          },
+          "event": "RASM_MEASURED",
+          "payload": {
+            "items": [
+              {
+                "id": "code-focus:m:0:pre:(",
+                "width": 20,
+                "height": 50,
+                "lines": 1
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "measured": {
+                "code-focus:m:0:pre:(": 20
+              }
+            },
+            "emits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "paint-of-a-column-step-asks-the-canvas-to-measure-the-prefix-and-the-span",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1600,
+              "h": 800
+            },
+            "looks": {
+              "text/code/idle": {
+                "textColor": "#cccccc"
+              },
+              "text/code/active": {
+                "textColor": "#ffd166",
+                "fill": "#333333"
+              }
+            },
+            "fromRows": [
+              0,
+              1
+            ],
+            "hiFrom": 1,
+            "hiTo": 1,
+            "fromCols": [
+              1
+            ],
+            "toCols": [
+              2
+            ]
+          },
+          "event": "CODE_FOCUS_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "code-focus",
+                  "z": 8,
+                  "texts": [
+                    {
+                      "id": "code-focus:m:0:pre:(",
+                      "text": "(",
+                      "measure": true,
+                      "x": 40,
+                      "y": 40,
+                      "z": 8,
+                      "align": "left",
+                      "baseline": "top",
+                      "color": "rgba(0,0,0,0)",
+                      "font": "400 34px monospace"
+                    },
+                    {
+                      "id": "code-focus:m:0:span:>",
+                      "text": ">",
+                      "measure": true,
+                      "x": 40,
+                      "y": 40,
+                      "z": 8,
+                      "align": "left",
+                      "baseline": "top",
+                      "color": "rgba(0,0,0,0)",
+                      "font": "400 34px monospace"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-paint-of-a-whole-line-band-measures-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "c",
+            "lines": [
+              "(> score 9)",
+              "b"
+            ],
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "w": 1600,
+              "h": 800
+            },
+            "looks": {
+              "text/code/idle": {
+                "textColor": "#cccccc"
+              },
+              "text/code/active": {
+                "textColor": "#ffd166",
+                "fill": "#333333"
+              }
+            },
+            "fromRows": [
+              0,
+              1
+            ],
+            "hiFrom": 1,
+            "hiTo": 1,
+            "fromCols": [
+              -1
+            ],
+            "toCols": [
+              -1
+            ]
+          },
+          "event": "CODE_FOCUS_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "code-focus",
+                  "z": 8,
+                  "texts": []
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

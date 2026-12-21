@@ -19,6 +19,7 @@ orbital RoomOrbital {
     userId : string @description "The id of the signed-in member whose step is in flight; blank for a visitor with none." = ""
     next : number @description "The seat that holds the turn after the move being saved." = 1
     over : boolean @description "Whether the move being saved ended the room." = false
+    setup : boolean @description "Whether the ask in flight is the host's setup ask, accepted only while the room is open." = false
   }
 
   entity RoomTicket [persistent: room_tickets] {
@@ -130,6 +131,7 @@ orbital RoomOrbital {
         (emit ROOM_FIND { key: ?room, token: ?token })
       ROOM_AUTH_ASK -> working
         (set @entity.purpose "auth")
+        (set @entity.setup (default ?setup false))
         (emit ROOM_FIND { key: ?room, token: ?token })
       ROOM_RULES_DONE -> working when ?ok
         (set @entity.purpose "rules")
@@ -201,6 +203,10 @@ orbital RoomOrbital {
         (persist update Room { id: ?data.id, seats: (array/map ?data.seats (fn s (if (= @s.member @entity.token) (object/merge @s { userId: (if (validate/required @entity.userId) @entity.userId (default @s.userId "")), online: true }) @s))), rev: (+ ?data.rev 1) } { emit: { success: ROOM_SAVED, failure: ROOM_FAILED } })
       ROOM_SAVED -> idle when (= @entity.purpose "resume-save")
         (emit ROOM_JOINED { room: (default ?id ""), seat: @entity.seatNo, token: "", invite: "" })
+      ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") @entity.setup (= ?data.status "open") (= (array/len (array/filter ?data.seats (fn s (and (= @s.member @entity.token) (= @s.seat 1))))) 1))
+        (emit ROOM_AUTHED { room: ?data.id, seat: 1, rev: ?data.rev })
+      ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") @entity.setup)
+        (emit ROOM_DENIED { room: ?data.id, code: "not-setup", message: "setup is the host's while the room is open" })
       ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") (!= ?data.status "playing"))
         (emit ROOM_DENIED { room: ?data.id, code: "not-playing", message: "the room is not taking moves" })
       ROOM_FETCHED -> idle when (and (= @entity.purpose "auth") (= (array/len (array/filter ?data.seats (fn s (and (= @s.member @entity.token) (= @s.seat ?data.turn))))) 1))
@@ -250,7 +256,7 @@ orbital RoomOrbital {
         @description "Seat the next free seat for a holder of the room's invite."
       ROOM_RESUME { room : string! token : string! }
         @description "Seat a returning member again, on the seat the token names."
-      ROOM_AUTH_ASK { room : string! token : string! }
+      ROOM_AUTH_ASK { room : string! token : string! setup : boolean }
         @description "The game asks whether this token's seat holds the turn; wire the game's ask here with per @payload.room."
       ROOM_RULES_DONE { room : string! ok : boolean! next : number! reason : string over : boolean! }
         @description "The game ran its rules once: next is the seat that holds the turn, over ends the room; wire with per @payload.room."

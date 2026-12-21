@@ -7,6 +7,8 @@ type RasmLook = { fill : string, stroke : string, strokeWidth : number, textColo
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
 type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmEntryKey]! }
+type RasmText = { id : string!, text : string?, measure : boolean?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, height : number?, animation : RasmAnimation? }
 type RasmCalloutItem = { id : string!, label : string!, x : number!, y : number!, side : string!, startMs : number!, hiddenMs : number!, hidden : boolean! }
 
 orbital RasmCalloutOrbital {
@@ -61,7 +63,7 @@ orbital RasmCalloutOrbital {
                     (array/concat
                       (if (= @ar null) [] [{ type: draw-group, id: (str/concat @config.id ":arrow:" @c.id), position: { x: @lx, y: @ly }, animation: @grow, items: [{ type: draw-shape, shape: "path", id: (str/concat @config.id ":arrow-line:" @c.id), position: { x: 0, y: 0 }, anchor: "top-left", d: (str/concat "M0 0 L" (- @px @lx) " " (- @py @ly)), stroke: @ar.stroke, strokeWidth: @ar.strokeWidth, hit: false }] }])
                       (if (= @dt null) [] [{ type: draw-shape, shape: "ellipse", id: (str/concat @config.id ":dot:" @c.id), position: { x: @px, y: @py }, anchor: "center", radiusX: @config.dotRadius, radiusY: @config.dotRadius, fill: @dt.fill, animation: @appear, hit: false }])
-                      (if (= @lb null) [] [{ type: draw-text, id: (str/concat @config.id ":label:" @c.id), text: @c.label, x: @lx, y: @ly, z: @config.z, align: (if (= @c.side "left") "end" (if (= @c.side "right") "start" "center")), baseline: (if (= @c.side "top") "bottom" (if (= @c.side "bottom") "top" "middle")), color: @lb.textColor, font: @lb.font, animation: @appear }])))))))) })))
+                      []))))))), texts: (if (= @lb null) [] (array/map (object/values @entity.callouts) (fn c (let ((px (* @c.x @entity.width)) (py (* @c.y @entity.height))) { id: (str/concat @config.id ":label:" @c.id), text: @c.label, x: (+ @px (if (= @c.side "left") (- 0 (+ @config.arm 12)) (if (= @c.side "right") (+ @config.arm 12) 0))), y: (+ @py (if (= @c.side "top") (- 0 (+ @config.arm 10)) (if (= @c.side "bottom") (+ @config.arm 10) 0))), z: (+ @config.z 1), align: (if (= @c.side "left") "right" (if (= @c.side "right") "left" "center")), baseline: (if (= @c.side "top") "bottom" (if (= @c.side "bottom") "top" "middle")), color: @lb.textColor, font: @lb.font, animation: (if @c.hidden { durationMs: @outMs, startMs: @c.hiddenMs, loop: false, keyframes: [{ at: 0, opacity: 1, offsetX: 0, offsetY: 0 }, { at: 1, opacity: 0, offsetX: 0, offsetY: 0 }] } { durationMs: @inMs, startMs: @c.startMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetX: 0, offsetY: 10 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0 }] }) })))) })))
       CALLOUT_PAINT -> ready
     }
 
@@ -76,6 +78,7 @@ orbital RasmCalloutOrbital {
         id : string!
         z : number!
         nodes : [node]!
+        texts : [RasmText]!
         origin : string
       }
         @description "The callouts' arrows, dots and labels at this atom's z; a hidden callout carries its fade-out animation."

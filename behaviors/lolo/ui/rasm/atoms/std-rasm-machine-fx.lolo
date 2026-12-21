@@ -1,0 +1,149 @@
+app std-rasm-machine-fx [
+  version: "0.1.0",
+  description: "std-rasm-machine-fx — particle cues for a drawn state machine, as FX_PLAYS for a composed std-rasm-fx-presets. It keeps the geometry the machine announces (MACHINE_GEOMETRY: node circles and text rects, arcs with 12 sample points and a midpoint, all in surface px). MACHINE_AT { state } scatters motes at that node, again whenever the state changes or the geometry is announced anew. MACHINE_FIRED { event, from, to } sends a comet along the arc's points, one every stepMs, then blooms the target node and sparkles over its text rect; an arc missing from the geometry skips the comet. MACHINE_REFUSED { event } cracks the current node. MACHINE_CRACK { level } leaks level times leakPerLevel particles at the single node, level 0 none. MACHINE_OFFER { events } sparkles slowly at the middle of each offered arc. Colours come from the looks machine-fx/<variant>/<preset> then machine-fx/<preset> (the look's fill); the variant is the one MACHINE_SUBJECT names. The preset table in config is the one to give the composed std-rasm-fx-presets. Reduced motion plays nothing. Subject-agnostic.",
+  locales: [en]
+]
+
+type FxSprite = Map string string
+type FxPlay = { preset : string!, x : number!, y : number!, at : number?, text : string?, textColor : string?, size : number?, lifetime : number?, color : string?, color2 : string?, sprite : FxSprite? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmOverEase = { opacity : string?, scale : string?, rotate : string?, color : string? }
+type RasmAreaDisc = { radius : number! }
+type RasmAreaRect = { w : number!, h : number! }
+type RasmArea = RasmAreaDisc | RasmAreaRect
+type FxStage = { delayMs : number?, burst : number?, rate : number?, lifetime : number?, speed : [number]?, reach : [number]?, spread : [number]?, gravity : number?, fade : [number]?, shrink : [number]?, spin : [number]?, overColor : [string]?, fill : string?, size : number?, shape : string?, glow : number?, blend : string?, area : RasmArea?, ease : string?, overEase : RasmOverEase?, sizeJitter : [number]?, core : boolean?, neutral : boolean?, align : boolean?, stretch : number? }
+type FxPreset = { stages : [FxStage]! }
+type MachinePoint = { x : number!, y : number! }
+type MachineNode = { state : string!, x : number!, y : number!, r : number!, textX : number!, textY : number!, textW : number!, textH : number! }
+type MachineArc = { id : string!, event : string!, from : string!, to : string!, points : [MachinePoint]!, mid : MachinePoint! }
+
+orbital RasmMachineFxOrbital {
+  entity RasmMachineFxRun [runtime] {
+    id : string!
+    nodes : [MachineNode] @description "The node circles and text rects of the last MACHINE_GEOMETRY." = []
+    arcs : [MachineArc] @description "The arcs of the last MACHINE_GEOMETRY, each with its sample points." = []
+    active : string @description "The state of the last MACHINE_AT; empty before the first." = ""
+    variant : string @description "The subject variant MACHINE_SUBJECT named; empty uses the plain machine-fx looks." = ""
+    looks : Map string RasmLook @description "The announced look table." = {}
+    reduced : boolean @description "True when reduced motion was announced." = false
+  }
+
+  trait RasmMachineFx -> @rebindable RasmMachineFxRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_MOTION -> ready
+        (set @entity.reduced ?reduced)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+      MACHINE_SUBJECT -> ready
+        (set @entity.variant (default ?variant ""))
+      MACHINE_GEOMETRY -> ready when (and (= ?id @config.id) (and (not @entity.reduced) (and (!= (object/get @config.presets "machine-active-motes" null) null) (array/some ?nodes (fn n (= @n.state @entity.active))))))
+        (let ((n (array/first (array/filter ?nodes (fn q (= @q.state @entity.active))))))
+          (do (set @entity.nodes ?nodes)
+              (set @entity.arcs ?arcs)
+              (emit FX_PLAYS { plays: [ { preset: "machine-active-motes", x: @n.x, y: @n.y, color: (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-active-motes") null) (object/get @entity.looks "machine-fx/machine-active-motes" null)) {}) "fill" null) } ] })))
+      MACHINE_GEOMETRY -> ready when (= ?id @config.id)
+        (do (set @entity.nodes ?nodes)
+            (set @entity.arcs ?arcs))
+      MACHINE_AT -> ready when (and (not @entity.reduced) (!= (object/get @config.presets "machine-active-motes" null) null) (array/some @entity.nodes (fn n (= @n.state ?state))))
+        (let ((n (array/first (array/filter @entity.nodes (fn q (= @q.state ?state))))))
+          (do (set @entity.active ?state)
+              (emit FX_PLAYS { plays: [ { preset: "machine-active-motes", x: @n.x, y: @n.y, color: (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-active-motes") null) (object/get @entity.looks "machine-fx/machine-active-motes" null)) {}) "fill" null) } ] })))
+      MACHINE_AT -> ready
+        (set @entity.active ?state)
+      MACHINE_FIRED -> ready when (and (not @entity.reduced) (!= (object/get @config.presets "machine-bloom" null) null) (array/some @entity.nodes (fn n (= @n.state ?to))))
+        (let ((t (array/first (array/filter @entity.nodes (fn q (= @q.state ?to)))))
+              (arc (array/first (array/filter @entity.arcs (fn a (and (= @a.event ?event) (and (= @a.from ?from) (= @a.to ?to)))))))
+              (t0 (time/epoch-ms @now))
+              (pts (if (= @arc null) [] @arc.points))
+              (cometColor (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-comet") null) (object/get @entity.looks "machine-fx/machine-comet" null)) {}) "fill" null))
+              (bloomColor (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-bloom") null) (object/get @entity.looks "machine-fx/machine-bloom" null)) {}) "fill" null))
+              (sparkColor (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-text-sparkle") null) (object/get @entity.looks "machine-fx/machine-text-sparkle" null)) {}) "fill" null))
+              (end (+ @t0 (* (array/len @pts) @config.stepMs))))
+          (emit FX_PLAYS { plays: (array/concat
+            (array/map (array/range (array/len @pts)) (fn i { preset: "machine-comet", x: (object/get (array/nth @pts @i) "x" 0), y: (object/get (array/nth @pts @i) "y" 0), at: (+ @t0 (* @i @config.stepMs)), color: @cometColor }))
+            [ { preset: "machine-bloom", x: @t.x, y: @t.y, at: @end, color: @bloomColor },
+              { preset: "machine-text-sparkle", x: (+ @t.textX (/ @t.textW 2)), y: (+ @t.textY (/ @t.textH 2)), at: @end, color: @sparkColor } ]) }))
+      MACHINE_FIRED -> ready
+      MACHINE_REFUSED -> ready when (and (not @entity.reduced) (!= (object/get @config.presets "machine-refuse-crack" null) null) (array/some @entity.nodes (fn n (= @n.state @entity.active))))
+        (let ((n (array/first (array/filter @entity.nodes (fn q (= @q.state @entity.active))))))
+          (emit FX_PLAYS { plays: [ { preset: "machine-refuse-crack", x: @n.x, y: @n.y, color: (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-refuse-crack") null) (object/get @entity.looks "machine-fx/machine-refuse-crack" null)) {}) "fill" null) } ] }))
+      MACHINE_REFUSED -> ready
+      MACHINE_CRACK -> ready when (and (not @entity.reduced) (!= (object/get @config.presets "machine-crack-leak" null) null) (and (> ?level 0) (> (array/len @entity.nodes) 0)))
+        (let ((n (array/first @entity.nodes))
+              (t0 (time/epoch-ms @now))
+              (leakColor (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-crack-leak") null) (object/get @entity.looks "machine-fx/machine-crack-leak" null)) {}) "fill" null)))
+          (emit FX_PLAYS { plays: (array/map (array/range (* ?level @config.leakPerLevel)) (fn i { preset: "machine-crack-leak", x: @n.x, y: @n.y, at: (+ @t0 (* @i @config.leakStepMs)), color: @leakColor })) }))
+      MACHINE_CRACK -> ready
+      MACHINE_OFFER -> ready when (and (not @entity.reduced) (!= (object/get @config.presets "machine-text-sparkle" null) null) (array/some @entity.arcs (fn a (array/some ?events (fn e (= @e @a.event))))))
+        (let ((hits (array/filter @entity.arcs (fn a (array/some ?events (fn e (= @e @a.event))))))
+              (offerColor (object/get (default (default (object/get @entity.looks (str/concat "machine-fx/" @entity.variant "/machine-text-sparkle") null) (object/get @entity.looks "machine-fx/machine-text-sparkle" null)) {}) "fill" null)))
+          (emit FX_PLAYS { plays: (array/map @hits (fn h { preset: "machine-text-sparkle", x: @h.mid.x, y: @h.mid.y, lifetime: @config.offerLife, color: @offerColor })) }))
+      MACHINE_OFFER -> ready
+    }
+
+    emits {
+      FX_PLAYS -> external {
+        plays : [FxPlay]!
+      }
+        @description "Particle cues for a composed std-rasm-fx-presets; each names a machine-* preset of this atom's presets config."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_MOTION { reduced : boolean! }
+        @description "Reduced motion: every cue is skipped."
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Keep the looks the cue colours are read from."
+      MACHINE_SUBJECT { name : string!  variant : string }
+        @description "The subject changed: keep its variant, which picks the machine-fx/<variant>/<preset> looks."
+      MACHINE_GEOMETRY { id : string!  nodes : [MachineNode]!  arcs : [MachineArc]! }
+        @description "The machine's laid-out geometry in surface px; another id is ignored. The current state's motes play again at its new place."
+      MACHINE_AT { state : string!  event : string }
+        @description "The subject moved to this state: motes orbit its node. An unknown state plays nothing."
+      MACHINE_FIRED { event : string!  from : string!  to : string! }
+        @description "A transition fired: a comet along its arc, then a bloom and a text sparkle at the target; an arc not in the geometry skips the comet, an unknown target plays nothing."
+      MACHINE_REFUSED { event : string! }
+        @description "An event was refused: a crack flash at the current node."
+      MACHINE_CRACK { level : number! }
+        @description "The single node's crack level, 0 to 3: leak particles, more with a higher level; 0 plays nothing."
+      MACHINE_OFFER { events : [string]! }
+        @description "These events are offered: a slow sparkle at the middle of each of their arcs."
+    }
+
+    config {
+      id : string = "machine"
+        @label "Id"
+        @description "The machine id whose MACHINE_GEOMETRY this follows."
+        @tier "domain"
+      stepMs : number = 40
+        @label "Step Ms"
+        @description "Milliseconds between one comet point and the next along an arc; the bloom and sparkle come after the last."
+        @tier "domain"
+      leakPerLevel : number = 2
+        @label "Leak Per Level"
+        @description "Leak plays per crack level."
+        @tier "domain"
+      leakStepMs : number = 150
+        @label "Leak Step Ms"
+        @description "Milliseconds between one leak play and the next."
+        @tier "domain"
+      offerLife : number = 1.6
+        @label "Offer Life"
+        @description "Seconds an offered arc's sparkle lives; slow."
+        @tier "presentation"
+      presets : Map string FxPreset = {machine-active-motes: {stages: [{burst: 6, lifetime: 2.4, shape: "glow", core: true, size: 8, speed: [10, 26], spread: [0, 6.2832], fade: [0, 1, 0], shrink: [0.6, 1.1], area: {radius: 38}, sizeJitter: [0.6, 1.3]}]}, machine-comet: {stages: [{burst: 1, lifetime: 0.45, shape: "glow", core: true, size: 20, fade: [1, 0], shrink: [1, 0.3]}, {burst: 2, lifetime: 0.4, shape: "spark", core: true, size: 6, speed: [4, 18], spread: [0, 6.2832], fade: [1, 0], shrink: [1, 0.4]}]}, machine-bloom: {stages: [{burst: 1, lifetime: 0.2, shape: "glow", core: true, size: 60, fade: [1, 0], shrink: [0.6, 1.3]}, {burst: 1, lifetime: 0.6, shape: "ring", core: true, size: 46, glow: 12, fade: [1, 1, 0], shrink: [0.3, 2], overEase: {scale: "out"}}]}, machine-text-sparkle: {stages: [{burst: 12, lifetime: 0.9, shape: "glow", core: true, size: 6, speed: [4, 30], spread: [0, 6.2832], fade: [0, 1, 0], shrink: [0.4, 1.4], area: {w: 80, h: 16}, sizeJitter: [0.5, 1.4]}]}, machine-refuse-crack: {stages: [{burst: 1, lifetime: 0.15, shape: "glow", core: true, size: 56, fade: [1, 0]}, {burst: 10, lifetime: 0.45, shape: "streak", core: true, size: 14, speed: [90, 220], spread: [0, 6.2832], ease: "out", align: true, stretch: 0.004, fade: [1, 1, 0], shrink: [1.1, 0.3], glow: 8}]}, machine-crack-leak: {stages: [{burst: 5, lifetime: 1.2, shape: "glow", core: true, size: 6, speed: [10, 50], spread: [-2.4, -0.74], gravity: -14, fade: [0, 1, 0], shrink: [1, 0.4], area: {radius: 24}, sizeJitter: [0.5, 1.3]}]}}
+        @label "Presets"
+        @description "The six machine-* presets this atom plays; give this table to the composed std-rasm-fx-presets. Their colours are set per play from the looks."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmMachineFxStart -> RasmMachineFx
+}

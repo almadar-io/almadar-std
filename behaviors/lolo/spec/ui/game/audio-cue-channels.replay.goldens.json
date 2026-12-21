@@ -1,0 +1,44 @@
+{
+ "atom": "../ui/game/draw/atoms/std-audio-cue.lolo",
+ "trait": "AudioCue",
+ "cases": [
+  {
+   "id": "volume-sets-the-music-and-sfx-channels-clamped",
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "VOLUME", "payload": { "music": 0.4, "sfx": 2 }, "expect": { "fired": true, "entity": { "musicVolume": 0.4, "sfxVolume": 1 } } },
+    { "from": "active", "event": "VOLUME", "payload": { "music": -1, "sfx": 0.5 }, "expect": { "fired": true, "entity": { "musicVolume": 0, "sfxVolume": 0.5 } } }
+   ]
+  },
+  {
+   "id": "channel-volumes-seed-from-config-and-restart-reseeds",
+   "config": { "initialMusicVolume": 0.3, "initialSfxVolume": 0.6 },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "INIT", "payload": {}, "expect": { "entity": { "musicVolume": 0.3, "sfxVolume": 0.6 } } },
+    { "from": "active", "event": "VOLUME", "payload": { "music": 1, "sfx": 1 }, "expect": { "entity": { "musicVolume": 1, "sfxVolume": 1 } } },
+    { "from": "active", "event": "RESTART", "payload": {}, "expect": { "entity": { "musicVolume": 0.3, "sfxVolume": 0.6 } } }
+   ]
+  },
+  {
+   "id": "music-volume-scales-the-track-and-sfx-volume-scales-the-cue",
+   "config": {
+    "manifest": { "a": { "path": "a.mp3", "volume": 0.5 }, "b": { "path": "b.mp3", "volume": 0.5 } },
+    "initialMusicVolume": 0.5, "initialSfxVolume": 0.2
+   },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "MUSIC", "payload": { "key": "a" }, "expect": { "entity": { "music": "a" } } },
+    { "from": "active", "event": "CUE", "payload": { "key": "b" }, "expect": { "fired": true } }
+   ]
+  },
+  {
+   "id": "control-default-channels-leave-volumes-unchanged",
+   "config": { "manifest": { "a": { "path": "a.mp3", "volume": 0.5 } } },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "MUSIC", "payload": { "key": "a" }, "expect": { "entity": { "musicVolume": 1, "sfxVolume": 1 } } }
+   ]
+  }
+ ]
+}

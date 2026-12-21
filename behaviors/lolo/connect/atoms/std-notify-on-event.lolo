@@ -309,7 +309,7 @@ orbital NotifyOnEventOrbital {
         (set @entity.severity @config.severity)
         (set @entity.current "")
         (set @entity.queue [])
-        (set @entity.onlyList (if (= @config.onlyField "") [] (default (as (object/get (default ?data {}) @config.onlyField) NotifyPeople) [])))
+        (set @entity.onlyList (if (= @config.onlyField null) [] (default (as (object/get (default ?data {}) @config.onlyField) NotifyPeople) [])))
         (if (= @config.audience "subscribers") (fetch PushSubscription { limit: @config.maxSubscriptionRows, emit: { failure: NOTIFY_LOOKUP_FAILED, success: NOTIFY_AUDIENCE_LOADED } }) (do (set @entity.queue (array/filter (if (= (array/len @config.recipients) 0) [(if (not (= @config.fallbackRecipient "")) @config.fallbackRecipient @user.id)] @config.recipients) (fn r (and (not (and @config.excludeActor (= @r @user.id))) (or (= (array/len @entity.onlyList) 0) (array/includes @entity.onlyList @r)))))) (emit NOTIFY_NEXT {})))
       NOTIFY_AUDIENCE_LOADED -> idle when (> ?totalCount (array/len ?data))
         (emit NOTIFY_LOOKUP_FAILED { error: (str/concat "PushSubscription has " ?totalCount " rows, over the maxSubscriptionRows cap of " @config.maxSubscriptionRows) })
@@ -650,7 +650,7 @@ orbital NotifyOnEventOrbital {
         @description "The entity whose row the upstream event carries in `data`; `guardField` names a field of it."
         @synonyms "source entity, event entity, data entity, row of the event"
         @tier "internal"
-      guardField : string = ""
+      guardField : (field (@entity @config.sourceEntity))?
         @label "Guard field (numeric)"
         @description "Field read from the upstream event's `data` payload and compared against `guardValue` when `guardOp` is not `eq` (e.g. 'stockLevel', 'quantity'). Ignored when `guardOp` is `eq`."
         @synonyms "threshold field, numeric field, compare field, watched field, data field"
@@ -714,7 +714,7 @@ orbital NotifyOnEventOrbital {
         @label "Audience"
         @description "Who one event notifies: listed (the `recipients` knob) or subscribers (every user holding a PushSubscription row, read with maxSubscriptionRows)."
         @synonyms "who to notify, everyone subscribed, broadcast"
-      onlyField : string = ""
+      onlyField : (field (@entity @config.sourceEntity))?
         @label "Narrow by a data field"
         @description "A field of the event's data row holding a list of person ids: when it is non-empty, only those people of the audience are notified (a direct message names its other person); an empty list or no field keeps the whole audience."
         @synonyms "only notify, target people, direct recipients"

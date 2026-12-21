@@ -106,7 +106,72 @@
         "m1"
        ],
        "enabled": false
-      }
+      },
+      "exactEmits": [
+       {
+        "event": "COACH_STATE",
+        "payload": {
+         "enabled": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-read-of-an-empty-row-reports-coaching-on",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "loading",
+     "event": "RECORD_READ",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": true,
+      "current": ""
+     },
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [],
+       "enabled": true
+      },
+      "exactEmits": [
+       {
+        "event": "COACH_STATE",
+        "payload": {
+         "enabled": true
+        }
+       }
+      ]
      }
     }
    ]
@@ -156,7 +221,79 @@
       "entity": {
        "seen": [],
        "enabled": true
-      }
+      },
+      "emits": [
+       {
+        "event": "COACH_STORE_FAILED",
+        "payload": {
+         "error": "e"
+        }
+       }
+      ],
+      "exactEmits": [
+       {
+        "event": "COACH_STORE_FAILED",
+        "payload": {
+         "error": "e"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-unread-without-an-error-says-the-default",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "loading",
+     "event": "RECORD_UNREAD",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [
+       "x"
+      ],
+      "enabled": false,
+      "current": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "seen": [],
+       "enabled": true
+      },
+      "emits": [
+       {
+        "event": "COACH_STORE_FAILED",
+        "payload": {
+         "error": "Your progress could not be read."
+        }
+       }
+      ]
      }
     }
    ]
@@ -838,6 +975,95 @@
         "event": "COACH_CLOSE",
         "payload": {
          "id": ""
+        }
+       }
+      ],
+      "exactEmits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": ""
+        }
+       },
+       {
+        "event": "COACH_STATE",
+        "payload": {
+         "enabled": false
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "store-enabled-on-reports-the-switch",
+   "config": {
+    "marks": [
+     {
+      "id": "m1",
+      "target": "btn",
+      "board": "",
+      "text": "c.m1",
+      "waitFor": "CLICKED"
+     },
+     {
+      "id": "m2",
+      "target": "",
+      "board": "b",
+      "cx": 2,
+      "cy": 3,
+      "text": "c.m2",
+      "waitFor": "MOVED"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "CoachStore",
+     "from": "ready",
+     "event": "COACH_ENABLED",
+     "entity": {
+      "id": "u1",
+      "ownerId": "u1",
+      "seen": [],
+      "enabled": false,
+      "current": "m1"
+     },
+     "payload": {
+      "on": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "entity": {
+       "enabled": true,
+       "current": ""
+      },
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "emits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": ""
+        }
+       }
+      ],
+      "exactEmits": [
+       {
+        "event": "COACH_CLOSE",
+        "payload": {
+         "id": ""
+        }
+       },
+       {
+        "event": "COACH_STATE",
+        "payload": {
+         "enabled": true
         }
        }
       ]

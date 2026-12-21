@@ -1,6 +1,6 @@
 app std-rasm-coach-mark [
   version: "0.1.0",
-  description: "std-rasm-coach-mark — just-in-time tutorials: one short highlighted line the first time a member meets something. CoachStore keeps, per signed-in member, the ids of the marks already seen (the std-onboarding record pattern: one persistent row keyed by @user.id) and decides: COACH { id } opens the mark of that id from the `marks` knob unless it was seen, coaching is off, or no mark has that id (then COACH_SKIPPED { id }). CoachMark paints the open mark on the Rasm canvas: a dim cutout around the target (four rects, off when `dim` is empty), a ring on the target and a bubble with the mark's text. The target is a placed node id (RASM_PLACE) or, with cx and cy and the board's id, a board cell the board publishes (RASM_BOARD_CELL_POINT answered by RASM_BOARD_CELL_POINTED). The mark closes and is remembered when COACH_DONE { id } arrives (the composer rebinds the mark's `waitFor` event to it, and COACH_OPENED carries `waitFor` to wire) or when the member presses the bubble (COACH_SKIP). COACH_RESET forgets every seen id so the marks replay, for example from settings; COACH_ENABLED { on } turns coaching on or off and a closed state is kept per member.",
+  description: "std-rasm-coach-mark — just-in-time tutorials: one short highlighted line the first time a member meets something. CoachStore keeps, per signed-in member, the ids of the marks already seen (the std-onboarding record pattern: one persistent row keyed by @user.id) and decides: COACH { id } opens the mark of that id from the `marks` knob unless it was seen, coaching is off, or no mark has that id (then COACH_SKIPPED { id }). CoachMark paints the open mark on the Rasm canvas: a dim cutout around the target (four rects, off when `dim` is empty), a ring on the target and a bubble with the mark's text. The target is a placed node id (RASM_PLACE) or, with cx and cy and the board's id, a board cell the board publishes (RASM_BOARD_CELL_POINT answered by RASM_BOARD_CELL_POINTED). The mark closes and is remembered when COACH_DONE { id } arrives (the composer rebinds the mark's `waitFor` event to it, and COACH_OPENED carries `waitFor` to wire) or when the member presses the bubble (COACH_SKIP). When the member row cannot be read, CoachStore emits COACH_STORE_FAILED { error } and starts with no mark seen and coaching on, so every mark still shows. COACH_RESET forgets every seen id so the marks replay, for example from settings; COACH_ENABLED { on } turns coaching on or off and a closed state is kept per member.",
   locales: [en, ar, sl]
 ]
 ;; @capabilities "coach marks, just-in-time tutorial, first-use hint, highlight a control, show a hint once per member, replay tutorials from settings"
@@ -53,9 +53,11 @@ orbital RasmCoachMarkOrbital {
       RECORD_READ -> ready
         (set @entity.seen (default (object/get (default (array/first ?data) { id: "", seen: [] }) seen) []))
         (set @entity.enabled (object/get (default (array/first ?data) { id: "", enabled: true }) enabled true))
+        (emit COACH_STATE { enabled: @entity.enabled })
       RECORD_UNREAD -> ready
         (set @entity.seen [])
         (set @entity.enabled true)
+        (emit COACH_STORE_FAILED { error: (default ?error @config.unreadText) })
     }
 
     state ready {
@@ -88,6 +90,7 @@ orbital RasmCoachMarkOrbital {
         (set @entity.current "")
         (persist upsert CoachRecord { id: @user.id, ownerId: @user.id, seen: @entity.seen, enabled: @entity.enabled } { emit: { failure: COACH_SAVE_FAILED } })
         (emit COACH_CLOSE { id: "" })
+        (emit COACH_STATE { enabled: @entity.enabled })
       COACH_SAVE_FAILED -> ready
         (emit COACH_FAILED { error: (default ?error @config.saveFailedText) })
     }
@@ -104,6 +107,12 @@ orbital RasmCoachMarkOrbital {
         @tier "domain"
       COACH_SKIPPED -> external { id : string! }
         @description "COACH asked for a mark that was seen, is unknown, or coaching is off."
+        @tier "domain"
+      COACH_STORE_FAILED -> external { error : string! }
+        @description "The member row could not be read: the marks stay unseen and coaching stays on, so every mark still shows."
+        @tier "domain"
+      COACH_STATE -> external { enabled : boolean! }
+        @description "Whether coaching is on for the member: sent once the member's row is read and after every COACH_ENABLED, so a settings toggle starts in the right position."
         @tier "domain"
       COACH_FAILED -> external { error : string! }
         @description "Saving the seen ids failed."
@@ -135,6 +144,10 @@ orbital RasmCoachMarkOrbital {
         @label "Marks"
         @description "The marks by id: target is a placed node id; with cx and cy and board (the std-rasm-board id) the target is that board cell; text is the catalog key of the line; waitFor names the event that finishes the mark."
         @tier "domain"
+      unreadText : string = "Your progress could not be read."
+        @label "Unread text"
+        @description "The error COACH_STORE_FAILED carries when the store gave none."
+        @tier "presentation"
       saveFailedText : string = "Your progress could not be saved."
         @label "Save failed text"
         @description "The error COACH_FAILED carries when the store gave none."

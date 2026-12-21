@@ -1,0 +1,667 @@
+{
+  "atom": "dev/atoms/std-film.lolo",
+  "trait": "FilmCues",
+  "store": "memory",
+  "note": "FilmCues broadcasts a journal as CUE events on the browser-side delay: each step at its request.now offset from the start.",
+  "cases": [
+    {
+      "id": "a journal starts the first wait at its first step time",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_PLAY_STEPS",
+          "payload": {
+            "steps": [
+              {
+                "request": {
+                  "orbital": "FumblingSnake",
+                  "trait": "Scene",
+                  "from": "hidden",
+                  "event": "SCENE_BEAT",
+                  "payload": {
+                    "scene": "snake",
+                    "event": "BEAT",
+                    "n": 1
+                  },
+                  "now": 1500
+                }
+              },
+              {
+                "request": {
+                  "orbital": "FumblingSnake",
+                  "trait": "Scene",
+                  "from": "hidden",
+                  "event": "SCENE_HIDE",
+                  "payload": {
+                    "scene": "snake",
+                    "event": "HIDE"
+                  },
+                  "now": 4000
+                }
+              }
+            ]
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "playing",
+            "emits": [
+              {
+                "event": "FILM_CUE_WAIT",
+                "payload": {
+                  "delayMs": 1500
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_CUES_PLAYED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an empty journal plays nothing",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_PLAY_STEPS",
+          "payload": {
+            "steps": []
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_CUES_PLAYED",
+                "payload": {
+                  "played": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_CUE_WAIT",
+              "CUE_SHOW",
+              "CUE_BEAT",
+              "CUE_HIDE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an elapsed wait sends the head step as a CUE and waits the gap to the next",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUE_ELAPSED",
+          "payload": {
+            "waitedMs": 1500
+          },
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE"
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "playing",
+            "entity": {
+              "played": 1
+            },
+            "emits": [
+              {
+                "event": "CUE_BEAT",
+                "payload": {
+                  "scene": "snake",
+                  "n": 1
+                }
+              },
+              {
+                "event": "FILM_CUE_WAIT",
+                "payload": {
+                  "delayMs": 2500
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_CUES_PLAYED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the last elapsed wait sends the last CUE and ends",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUE_ELAPSED",
+          "payload": {
+            "waitedMs": 2500
+          },
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE"
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 2
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CUE_HIDE",
+                "payload": {
+                  "scene": "snake"
+                }
+              },
+              {
+                "event": "FILM_CUES_PLAYED",
+                "payload": {
+                  "played": 3
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_CUE_WAIT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a wait that elapses with nothing left sends no CUE",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUE_ELAPSED",
+          "payload": {
+            "waitedMs": 10
+          },
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_CUES_PLAYED",
+                "payload": {
+                  "played": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "CUE_SHOW",
+              "CUE_BEAT",
+              "CUE_HIDE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a stop cancels the wait and returns to idle",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUES_STOP",
+          "payload": {},
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_CUE_WAIT_CANCEL",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "CUE_SHOW",
+              "CUE_BEAT",
+              "CUE_HIDE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "NEXT fires the head cue now, cancels the wait and waits the gap to the next",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUE_NEXT",
+          "payload": {},
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE",
+                        "n": 1
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "playing",
+            "entity": {
+              "played": 1
+            },
+            "emits": [
+              {
+                "event": "FILM_CUE_WAIT_CANCEL",
+                "payload": {}
+              },
+              {
+                "event": "CUE_BEAT",
+                "payload": {
+                  "scene": "snake",
+                  "n": 1
+                }
+              },
+              {
+                "event": "FILM_CUE_WAIT",
+                "payload": {
+                  "delayMs": 2500
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_CUES_PLAYED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: NEXT in idle does nothing",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "FILM_CUE_NEXT",
+          "payload": {},
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE",
+                        "n": 1
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "FILM_CUE_WAIT_CANCEL",
+              "FILM_CUE_WAIT",
+              "CUE_BEAT",
+              "CUE_SHOW",
+              "CUE_HIDE",
+              "FILM_CUES_PLAYED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the next key in playing asks for the next cue",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "x",
+            "key": "ArrowRight",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE",
+                        "n": 1
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "playing",
+            "emits": [
+              {
+                "event": "FILM_CUE_NEXT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: another key is ignored",
+      "steps": [
+        {
+          "trait": "FilmCues",
+          "event": "RASM_KEYPRESS",
+          "payload": {
+            "target": "x",
+            "key": "a",
+            "shift": false,
+            "alt": false,
+            "ctrl": false,
+            "meta": false
+          },
+          "from": "playing",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [
+              {
+                "at": 1500,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_BEAT",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "BEAT",
+                        "n": 1
+                      },
+                      "now": 1500
+                    }
+                  }
+                ]
+              },
+              {
+                "at": 4000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "FumblingSnake",
+                      "trait": "Scene",
+                      "from": "hidden",
+                      "event": "SCENE_HIDE",
+                      "payload": {
+                        "scene": "snake",
+                        "event": "HIDE",
+                        "n": 1
+                      },
+                      "now": 4000
+                    }
+                  }
+                ]
+              }
+            ],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "playing",
+            "entity": {
+              "played": 0
+            },
+            "neverEmits": [
+              "FILM_CUE_NEXT",
+              "FILM_CUE_WAIT_CANCEL",
+              "CUE_BEAT"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

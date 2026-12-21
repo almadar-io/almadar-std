@@ -1507,6 +1507,449 @@
      }
     }
    ]
+  },
+  {
+   "id": "the host seat sets the room up while it is open",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1",
+      "setup": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 1,
+       "status": "open"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_AUTHED",
+        "payload": {
+         "room": "r1",
+         "seat": 1,
+         "rev": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a setup ask from a token that holds no seat is denied while open",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t2",
+      "setup": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t2"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h2",
+      "row": {
+       "id": "h2",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 1,
+       "status": "open"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-setup",
+         "message": "setup is the host's while the room is open"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a joiner's setup ask is denied once the room is full",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t2",
+      "setup": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t2"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h2",
+      "row": {
+       "id": "h2",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        },
+        {
+         "seat": 2,
+         "name": "Bo",
+         "member": "h2"
+        }
+       ],
+       "turn": 1,
+       "rev": 1,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-setup",
+         "message": "setup is the host's while the room is open"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the host's setup ask after the room is full is denied",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1",
+      "setup": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        },
+        {
+         "seat": 2,
+         "name": "Bo",
+         "member": "h2"
+        }
+       ],
+       "turn": 1,
+       "rev": 1,
+       "status": "playing"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-setup",
+         "message": "setup is the host's while the room is open"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a setup ask with a bad ticket is refused",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "bad",
+      "setup": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "bad"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_REFUSED",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "code": "unknown",
+      "message": "no such token"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "unknown",
+         "message": "no such token"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an ask without setup is still denied while the room is open",
+   "steps": [
+    {
+     "event": "ROOM_AUTH_ASK",
+     "payload": {
+      "room": "r1",
+      "token": "t1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "working",
+      "emits": [
+       {
+        "event": "ROOM_FIND",
+        "payload": {
+         "key": "r1",
+         "token": "t1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "TICKET_FOUND",
+     "from": "working",
+     "payload": {
+      "key": "r1",
+      "id": "h1",
+      "row": {
+       "id": "h1",
+       "room": "r1",
+       "kind": "member"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "working"
+     }
+    },
+    {
+     "event": "ROOM_FETCHED",
+     "from": "working",
+     "payload": {
+      "data": {
+       "id": "r1",
+       "seatCount": 2,
+       "seats": [
+        {
+         "seat": 1,
+         "name": "Ann",
+         "member": "h1"
+        }
+       ],
+       "turn": 1,
+       "rev": 1,
+       "status": "open"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "ROOM_DENIED",
+        "payload": {
+         "room": "r1",
+         "code": "not-playing",
+         "message": "the room is not taking moves"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

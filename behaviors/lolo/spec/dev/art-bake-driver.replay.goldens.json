@@ -1,1379 +1,1974 @@
 {
- "atom": "dev/atoms/std-art-bake-driver.lolo",
- "trait": "ArtBakeDriver",
- "cases": [
-  {
-   "id": "init-lists-the-stored-sheets-from-the-first-page",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
+  "atom": "dev/atoms/std-art-bake-driver.lolo",
+  "trait": "ArtBakeDriver",
+  "cases": [
     {
-     "from": "idle",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "state": "listing",
-      "emits": [
-       {
-        "event": "STORAGE_LIST",
-        "payload": {
-         "prefix": "assets/g/art",
-         "maxKeys": 1000,
-         "continuationToken": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-truncated-list-asks-the-next-page-and-keeps-the-keys",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
-    {
-     "from": "listing",
-     "event": "STORAGE_LISTED",
-     "payload": {
-      "keys": [
-       {
-        "key": "assets/g/art/a.webp",
-        "size": 1,
-        "lastModified": 1
-       }
-      ],
-      "truncated": true,
-      "nextToken": "t2"
-     },
-     "expect": {
-      "state": "listing",
-      "entity": {
-       "stored": [
-        "assets/g/art/a.webp"
-       ]
+      "id": "init-lists-the-stored-sheets-from-the-first-page",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
       },
-      "emits": [
-       {
-        "event": "STORAGE_LIST",
-        "payload": {
-         "prefix": "assets/g/art",
-         "maxKeys": 1000,
-         "continuationToken": "t2"
-        }
-       }
-      ],
-      "neverEmits": [
-       "CHROME_START"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-last-page-starts-chrome",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ]
-   },
-   "steps": [
-    {
-     "from": "listing",
-     "event": "STORAGE_LISTED",
-     "payload": {
-      "keys": [
-       {
-        "key": "assets/g/art/b.webp",
-        "size": 1,
-        "lastModified": 1
-       }
-      ],
-      "truncated": false
-     },
-     "expect": {
-      "state": "starting",
       "entity": {
-       "stored": [
-        "assets/g/art/a.webp",
-        "assets/g/art/b.webp"
-       ]
+        "id": "r"
       },
-      "emits": [
-       {
-        "event": "CHROME_START",
-        "payload": {}
-       }
-      ],
-      "neverEmits": [
-       "STORAGE_LIST"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "chrome-ready-sizes-the-page-to-one-sheet-at-scale-1",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
-    {
-     "from": "starting",
-     "event": "CHROME_READY",
-     "payload": {
-      "browser": "Chrome/1",
-      "targetId": "t"
-     },
-     "expect": {
-      "state": "sizing",
-      "emits": [
-       {
-        "event": "PAGE_VIEWPORT",
-        "payload": {
-         "key": "bake",
-         "width": 20,
-         "height": 20,
-         "deviceScaleFactor": 1,
-         "mobile": false,
-         "textZoom": 1
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "listing",
+            "emits": [
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "prefix": "assets/g/art",
+                  "maxKeys": 1000,
+                  "continuationToken": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
     },
     {
-     "from": "sizing",
-     "event": "PAGE_VIEWPORT_SET",
-     "payload": {
-      "key": "bake"
-     },
-     "expect": {
-      "state": "loading",
-      "emits": [
-       {
-        "event": "PAGE_NAVIGATE",
-        "payload": {
-         "key": "bake",
-         "url": "http://game.test/bake/1"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "loading",
-     "event": "PAGE_LOADED",
-     "payload": {
-      "key": "bake",
-      "url": "u",
-      "title": "t"
-     },
-     "expect": {
-      "state": "settling",
-      "emits": [
-       {
-        "event": "BAKE_TIMER_ARM",
-        "payload": {
-         "key": "settle",
-         "delayMs": 100
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "settling",
-     "event": "BAKE_TIMER_DUE",
-     "payload": {
-      "key": "settle"
-     },
-     "expect": {
-      "state": "reading",
-      "emits": [
-       {
-        "event": "PAGE_AX_TREE",
-        "payload": {
-         "key": "bake"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sheet-not-stored-is-shot-as-webp-and-uploaded-public-under-its-key",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/c.webp",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "shooting",
-      "entity": {
-       "label": "https://cdn.test/art/c.webp"
+      "id": "a-truncated-list-asks-the-next-page-and-keeps-the-keys",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
       },
-      "emits": [
-       {
-        "event": "PAGE_ELEMENT_SHOT",
-        "payload": {
-         "key": "bake",
-         "selector": "canvas",
-         "margin": 0,
-         "format": "webp",
-         "quality": 90
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "shooting",
-     "event": "PAGE_ELEMENT_SHOT_TAKEN",
-     "payload": {
-      "key": "bake",
-      "image": "AQID",
-      "format": "webp",
-      "clip": {
-       "x": 0,
-       "y": 0,
-       "width": 20,
-       "height": 20
+      "entity": {
+        "id": "r"
       },
-      "box": {
-       "x": 0,
-       "y": 0,
-       "width": 20,
-       "height": 20
-      }
-     },
-     "expect": {
-      "state": "uploading",
-      "emits": [
-       {
-        "event": "STORAGE_UPLOAD",
-        "payload": {
-         "key": "assets/g/art/c.webp",
-         "content": "data:image/webp;base64,AQID",
-         "contentType": "image/webp",
-         "acl": "public"
+      "steps": [
+        {
+          "from": "listing",
+          "event": "STORAGE_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "assets/g/art/a.webp",
+                "size": 1,
+                "lastModified": 1
+              }
+            ],
+            "truncated": true,
+            "nextToken": "t2"
+          },
+          "expect": {
+            "state": "listing",
+            "entity": {
+              "stored": [
+                "assets/g/art/a.webp"
+              ]
+            },
+            "emits": [
+              {
+                "event": "STORAGE_LIST",
+                "payload": {
+                  "prefix": "assets/g/art",
+                  "maxKeys": 1000,
+                  "continuationToken": "t2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CHROME_START"
+            ]
+          }
         }
-       }
       ]
-     }
     },
     {
-     "from": "uploading",
-     "event": "STORAGE_UPLOADED",
-     "payload": {
-      "key": "assets/g/art/c.webp",
-      "bucket": "b",
-      "size": 3,
-      "etag": "e",
-      "id": "i",
-      "url": "u"
-     },
-     "expect": {
-      "state": "tapping",
-      "entity": {
-       "baked": 1,
-       "stored": [
-        "assets/g/art/a.webp",
-        "assets/g/art/c.webp"
-       ]
+      "id": "control-the-last-page-starts-chrome",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
       },
-      "emits": [
-       {
-        "event": "PAGE_CLICK",
-        "payload": {
-         "key": "bake",
-         "selector": "canvas",
-         "at": {
-          "x": 0.5,
-          "y": 0.5
-         }
-        }
-       }
-      ]
-     }
-    },
-    {
-     "from": "tapping",
-     "event": "PAGE_CLICKED",
-     "payload": {
-      "key": "bake",
-      "url": "u",
-      "navigated": false
-     },
-     "expect": {
-      "state": "settling",
-      "emits": [
-       {
-        "event": "BAKE_TIMER_ARM",
-        "payload": {
-         "key": "settle",
-         "delayMs": 100
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-stored-sheet-is-skipped-with-a-tap-and-no-shot",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ]
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/a.webp",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "tapping",
       "entity": {
-       "skipped": 1
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ]
       },
-      "emits": [
-       {
-        "event": "PAGE_CLICK",
-        "payload": {
-         "key": "bake",
-         "selector": "canvas",
-         "at": {
-          "x": 0.5,
-          "y": 0.5
-         }
+      "steps": [
+        {
+          "from": "listing",
+          "event": "STORAGE_LISTED",
+          "payload": {
+            "keys": [
+              {
+                "key": "assets/g/art/b.webp",
+                "size": 1,
+                "lastModified": 1
+              }
+            ],
+            "truncated": false
+          },
+          "expect": {
+            "state": "starting",
+            "entity": {
+              "stored": [
+                "assets/g/art/a.webp",
+                "assets/g/art/b.webp"
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHROME_START",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "STORAGE_LIST"
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "PAGE_ELEMENT_SHOT",
-       "STORAGE_UPLOAD"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-page-with-no-sheet-yet-is-read-again-after-the-settle",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "waits": 0
-   },
-   "steps": [
+    },
     {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "settling",
-      "entity": {
-       "waits": 1
+      "id": "chrome-ready-sizes-the-page-to-one-sheet-at-scale-1",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
       },
-      "emits": [
-       {
-        "event": "BAKE_TIMER_ARM",
-        "payload": {
-         "key": "settle",
-         "delayMs": 100
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-waits-run-out-and-the-bake-fails-naming-the-page",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "waits": 2
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
       "entity": {
-       "step": "page",
-       "error": "the bake page showed no sheet label"
-      }
-     }
-    },
-    {
-     "from": "reporting",
-     "event": "BAKE_WRITTEN",
-     "payload": {},
-     "expect": {
-      "state": "stopping",
-      "emits": [
-       {
-        "event": "BAKE_FAILED",
-        "payload": {
-         "step": "page",
-         "message": "the bake page showed no sheet label"
-        }
-       },
-       {
-        "event": "CHROME_STOP",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-done-label-writes-the-report-then-answers-the-counts-and-stops-chrome",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "baked": 3,
-    "skipped": 2
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "bake:done",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "fired": true
-     }
-    },
-    {
-     "from": "reporting",
-     "event": "BAKE_WRITTEN",
-     "payload": {},
-     "expect": {
-      "state": "stopping",
-      "emits": [
-       {
-        "event": "BAKE_DONE",
-        "payload": {
-         "baked": 3,
-         "skipped": 2
-        }
-       },
-       {
-        "event": "CHROME_STOP",
-        "payload": {}
-       }
-      ]
-     }
-    },
-    {
-     "from": "stopping",
-     "event": "CHROME_STOPPED",
-     "payload": {},
-     "expect": {
-      "state": "idle"
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-upload-failure-fails-the-bake-naming-the-upload",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "label": "https://cdn.test/art/c.webp"
-   },
-   "steps": [
-    {
-     "from": "uploading",
-     "event": "STORAGE_FAILED",
-     "payload": {
-      "message": "denied"
-     },
-     "expect": {
-      "fired": true,
-      "entity": {
-       "step": "upload",
-       "error": "denied"
-      }
-     }
-    },
-    {
-     "from": "reporting",
-     "event": "BAKE_WRITTEN",
-     "payload": {},
-     "expect": {
-      "state": "stopping",
-      "emits": [
-       {
-        "event": "BAKE_FAILED",
-        "payload": {
-         "step": "upload",
-         "message": "denied"
-        }
-       },
-       {
-        "event": "CHROME_STOP",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-report-that-cannot-be-written-still-stops-chrome",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
-    {
-     "from": "reporting",
-     "event": "BAKE_WRITE_FAILED",
-     "payload": {
-      "error": "disk full"
-     },
-     "expect": {
-      "state": "stopping",
-      "emits": [
-       {
-        "event": "BAKE_FAILED",
-        "payload": {
-         "step": "report",
-         "message": "disk full"
-        }
-       },
-       {
-        "event": "CHROME_STOP",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-page-still-showing-the-tapped-count-is-read-again-after-the-settle",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ],
-    "tappedAt": "3",
-    "waits": 0,
-    "skipped": 0
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/a.webp",
-        "ignored": false
-       },
-       {
-        "id": "1",
-        "role": "status",
-        "name": "3",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "settling",
-      "entity": {
-       "waits": 1,
-       "skipped": 0
+        "id": "r"
       },
-      "emits": [
-       {
-        "event": "BAKE_TIMER_ARM",
-        "payload": {
-         "key": "settle",
-         "delayMs": 100
+      "steps": [
+        {
+          "from": "starting",
+          "event": "CHROME_READY",
+          "payload": {
+            "browser": "Chrome/1",
+            "targetId": "t"
+          },
+          "expect": {
+            "state": "sizing",
+            "emits": [
+              {
+                "event": "PAGE_VIEWPORT",
+                "payload": {
+                  "key": "bake",
+                  "width": 20,
+                  "height": 20,
+                  "deviceScaleFactor": 1,
+                  "mobile": false,
+                  "textZoom": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "sizing",
+          "event": "PAGE_VIEWPORT_SET",
+          "payload": {
+            "key": "bake"
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "PAGE_NAVIGATE",
+                "payload": {
+                  "key": "bake",
+                  "url": "http://game.test/bake/1"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "loading",
+          "event": "PAGE_LOADED",
+          "payload": {
+            "key": "bake",
+            "url": "u",
+            "title": "t"
+          },
+          "expect": {
+            "state": "settling",
+            "emits": [
+              {
+                "event": "BAKE_TIMER_ARM",
+                "payload": {
+                  "key": "settle",
+                  "delayMs": 100
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "settling",
+          "event": "BAKE_TIMER_DUE",
+          "payload": {
+            "key": "settle"
+          },
+          "expect": {
+            "state": "reading",
+            "emits": [
+              {
+                "event": "PAGE_AX_TREE",
+                "payload": {
+                  "key": "bake"
+                }
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "PAGE_CLICK",
-       "PAGE_ELEMENT_SHOT"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-page-showing-a-new-count-is-tapped-and-the-count-kept",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ],
-    "tappedAt": "3",
-    "waits": 1
-   },
-   "steps": [
+    },
     {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/a.webp",
-        "ignored": false
-       },
-       {
-        "id": "1",
-        "role": "status",
-        "name": "4",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "tapping",
-      "entity": {
-       "waits": 0,
-       "skipped": 1,
-       "tappedAt": "4"
+      "id": "a-sheet-not-stored-is-shot-as-webp-and-uploaded-public-under-its-key",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
       },
-      "emits": [
-       {
-        "event": "PAGE_CLICK",
-        "payload": {
-         "key": "bake",
-         "selector": "canvas",
-         "at": {
-          "x": 0.5,
-          "y": 0.5
-         }
+      "entity": {
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ]
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/c.webp",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "shooting",
+            "entity": {
+              "label": "https://cdn.test/art/c.webp"
+            },
+            "emits": [
+              {
+                "event": "PAGE_ELEMENT_SHOT",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "margin": 0,
+                  "format": "webp",
+                  "quality": 90
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "shooting",
+          "event": "PAGE_ELEMENT_SHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "image": "AQID",
+            "format": "webp",
+            "clip": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            },
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            }
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "STORAGE_UPLOAD",
+                "payload": {
+                  "key": "assets/g/art/c.webp",
+                  "content": "data:image/webp;base64,AQID",
+                  "contentType": "image/webp",
+                  "acl": "public"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "tapping",
+            "entity": {
+              "baked": 1,
+              "stored": [
+                "assets/g/art/a.webp",
+                "assets/g/art/c.webp"
+              ]
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "tapping",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "bake",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "state": "settling",
+            "emits": [
+              {
+                "event": "BAKE_TIMER_ARM",
+                "payload": {
+                  "key": "settle",
+                  "delayMs": 100
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-new-sheet-keeps-the-count-it-was-shot-at",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [],
-    "tappedAt": "3"
-   },
-   "steps": [
+    },
     {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/c.webp",
-        "ignored": false
-       },
-       {
-        "id": "1",
-        "role": "status",
-        "name": "4",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "state": "shooting",
+      "id": "control-a-stored-sheet-is-skipped-with-a-tap-and-no-shot",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
       "entity": {
-       "tappedAt": "4",
-       "label": "https://cdn.test/art/c.webp"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-page-that-never-moves-fails-naming-the-tap",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": {
-    "id": "r",
-    "stored": [
-     "assets/g/art/a.webp"
-    ],
-    "tappedAt": "3",
-    "waits": 2
-   },
-   "steps": [
-    {
-     "from": "reading",
-     "event": "PAGE_AX_TREE_READ",
-     "payload": {
-      "key": "bake",
-      "nodes": [
-       {
-        "id": "0",
-        "role": "image",
-        "name": "https://cdn.test/art/a.webp",
-        "ignored": false
-       },
-       {
-        "id": "1",
-        "role": "status",
-        "name": "3",
-        "ignored": false
-       },
-       {
-        "id": "root",
-        "role": "RootWebArea",
-        "name": "",
-        "ignored": false
-       }
-      ]
-     },
-     "expect": {
-      "fired": true,
-      "entity": {
-       "step": "tap",
-       "error": "the bake page did not move after a tap"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-last-page-with-references-prepares-them-before-chrome",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
-    {
-     "from": "listing",
-     "event": "STORAGE_LISTED",
-     "payload": {
-      "keys": [],
-      "truncated": false
-     },
-     "expect": {
-      "state": "referencing",
-      "neverEmits": [
-       "CHROME_START"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-reference-with-bytes-and-no-palette-asks-the-palette",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r",
-    "refAt": 0,
-    "pRgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-   },
-   "steps": [
-    {
-     "from": "referencing",
-     "event": "REF_HAVE",
-     "payload": {},
-     "expect": {
-      "state": "referencing",
-      "emits": [
-       {
-        "event": "SHAPE_PALETTE",
-        "payload": {
-         "tag": "ref0",
-         "rgba": "AAAAAAAAAAAAAAAAAAAAAA==",
-         "width": 2,
-         "height": 2,
-         "outW": 2,
-         "outH": 2,
-         "k": 12,
-         "seed": 7
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ]
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/a.webp",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "tapping",
+            "entity": {
+              "skipped": 1
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_ELEMENT_SHOT",
+              "STORAGE_UPLOAD"
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-every-reference-prepared-starts-chrome",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r",
-    "refAt": 1
-   },
-   "steps": [
+    },
     {
-     "from": "referencing",
-     "event": "REF_STEP",
-     "payload": {},
-     "expect": {
-      "state": "starting",
-      "emits": [
-       {
-        "event": "CHROME_START",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sheet-with-no-reference-is-not-compared-and-the-page-is-tapped",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r",
-    "label": "https://cdn.test/art/b.webp"
-   },
-   "steps": [
-    {
-     "from": "scoring",
-     "event": "SC_BEGIN",
-     "payload": {},
-     "expect": {
-      "state": "tapping",
-      "emits": [
-       {
-        "event": "PAGE_CLICK",
-        "payload": {
-         "key": "bake",
-         "selector": "canvas",
-         "at": {
-          "x": 0.5,
-          "y": 0.5
-         }
+      "id": "a-page-with-no-sheet-yet-is-read-again-after-the-settle",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "waits": 0
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "settling",
+            "entity": {
+              "waits": 1
+            },
+            "emits": [
+              {
+                "event": "BAKE_TIMER_ARM",
+                "payload": {
+                  "key": "settle",
+                  "delayMs": 100
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-palette-fails-the-bake-naming-the-palette",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r"
-   },
-   "steps": [
+    },
     {
-     "from": "referencing",
-     "event": "SHAPE_PALETTE_FAILED",
-     "payload": {
-      "tag": "ref0",
-      "message": "no foreground"
-     },
-     "expect": {
-      "state": "reporting",
+      "id": "control-the-waits-run-out-and-the-bake-fails-naming-the-page",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
       "entity": {
-       "step": "palette",
-       "error": "no foreground"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-refused-cell-png-fails-the-bake-naming-the-reason",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2,
-    "references": [
-     {
-      "kind": "/a.webp",
-      "state": "idle",
-      "facing": 0,
-      "mirror": false,
-      "width": 2,
-      "height": 2,
-      "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
-     }
-    ]
-   },
-   "entity": {
-    "id": "r",
-    "curKind": "/a.webp",
-    "curState": "idle",
-    "curFacing": 0
-   },
-   "steps": [
+        "id": "r",
+        "waits": 2
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "step": "page",
+              "error": "the bake page showed no sheet label"
+            }
+          }
+        },
+        {
+          "from": "reporting",
+          "event": "BAKE_WRITTEN",
+          "payload": {},
+          "expect": {
+            "state": "stopping",
+            "emits": [
+              {
+                "event": "BAKE_FAILED",
+                "payload": {
+                  "step": "page",
+                  "message": "the bake page showed no sheet label"
+                }
+              },
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "scoring",
-     "event": "PNG_REFUSED",
-     "payload": {
-      "tag": "cell",
-      "reason": "interlaced"
-     },
-     "expect": {
-      "state": "reporting",
+      "id": "the-done-label-writes-the-report-then-answers-the-counts-and-stops-chrome",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
       "entity": {
-       "step": "audit",
-       "error": "cell /a.webp idle facing 0: the png was refused: interlaced"
-      }
-     }
+        "id": "r",
+        "baked": 3,
+        "skipped": 2
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "bake:done",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "reporting",
+          "event": "BAKE_WRITTEN",
+          "payload": {},
+          "expect": {
+            "state": "stopping",
+            "emits": [
+              {
+                "event": "BAKE_DONE",
+                "payload": {
+                  "baked": 3,
+                  "skipped": 2
+                }
+              },
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "stopping",
+          "event": "CHROME_STOPPED",
+          "payload": {},
+          "expect": {
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-upload-failure-fails-the-bake-naming-the-upload",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "label": "https://cdn.test/art/c.webp"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "STORAGE_FAILED",
+          "payload": {
+            "message": "denied"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "step": "upload",
+              "error": "denied"
+            }
+          }
+        },
+        {
+          "from": "reporting",
+          "event": "BAKE_WRITTEN",
+          "payload": {},
+          "expect": {
+            "state": "stopping",
+            "emits": [
+              {
+                "event": "BAKE_FAILED",
+                "payload": {
+                  "step": "upload",
+                  "message": "denied"
+                }
+              },
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-report-that-cannot-be-written-still-stops-chrome",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "reporting",
+          "event": "BAKE_WRITE_FAILED",
+          "payload": {
+            "error": "disk full"
+          },
+          "expect": {
+            "state": "stopping",
+            "emits": [
+              {
+                "event": "BAKE_FAILED",
+                "payload": {
+                  "step": "report",
+                  "message": "disk full"
+                }
+              },
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-page-still-showing-the-tapped-count-is-read-again-after-the-settle",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ],
+        "tappedAt": "3",
+        "waits": 0,
+        "skipped": 0
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/a.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "3",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "settling",
+            "entity": {
+              "waits": 1,
+              "skipped": 0
+            },
+            "emits": [
+              {
+                "event": "BAKE_TIMER_ARM",
+                "payload": {
+                  "key": "settle",
+                  "delayMs": 100
+                }
+              }
+            ],
+            "neverEmits": [
+              "PAGE_CLICK",
+              "PAGE_ELEMENT_SHOT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-page-showing-a-new-count-is-tapped-and-the-count-kept",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ],
+        "tappedAt": "3",
+        "waits": 1
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/a.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "4",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "tapping",
+            "entity": {
+              "waits": 0,
+              "skipped": 1,
+              "tappedAt": "4"
+            },
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-new-sheet-keeps-the-count-it-was-shot-at",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "stored": [],
+        "tappedAt": "3"
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/c.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "4",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "shooting",
+            "entity": {
+              "tappedAt": "4",
+              "label": "https://cdn.test/art/c.webp"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-page-that-never-moves-fails-naming-the-tap",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r",
+        "stored": [
+          "assets/g/art/a.webp"
+        ],
+        "tappedAt": "3",
+        "waits": 2
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/a.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "3",
+                "ignored": false
+              },
+              {
+                "id": "root",
+                "role": "RootWebArea",
+                "name": "",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "step": "tap",
+              "error": "the bake page did not move after a tap"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-last-page-with-references-prepares-them-before-chrome",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "STORAGE_LISTED",
+          "payload": {
+            "keys": [],
+            "truncated": false
+          },
+          "expect": {
+            "state": "referencing",
+            "neverEmits": [
+              "CHROME_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-reference-with-bytes-and-no-palette-asks-the-palette",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "refAt": 0,
+        "pRgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+      },
+      "steps": [
+        {
+          "from": "referencing",
+          "event": "REF_HAVE",
+          "payload": {},
+          "expect": {
+            "state": "referencing",
+            "emits": [
+              {
+                "event": "SHAPE_PALETTE",
+                "payload": {
+                  "tag": "ref0",
+                  "rgba": "AAAAAAAAAAAAAAAAAAAAAA==",
+                  "width": 2,
+                  "height": 2,
+                  "outW": 2,
+                  "outH": 2,
+                  "k": 12,
+                  "seed": 7
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-every-reference-prepared-starts-chrome",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "refAt": 1
+      },
+      "steps": [
+        {
+          "from": "referencing",
+          "event": "REF_STEP",
+          "payload": {},
+          "expect": {
+            "state": "starting",
+            "emits": [
+              {
+                "event": "CHROME_START",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-sheet-with-no-reference-is-not-compared-and-the-page-is-tapped",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "label": "https://cdn.test/art/b.webp"
+      },
+      "steps": [
+        {
+          "from": "scoring",
+          "event": "SC_BEGIN",
+          "payload": {},
+          "expect": {
+            "state": "tapping",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-palette-fails-the-bake-naming-the-palette",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "referencing",
+          "event": "SHAPE_PALETTE_FAILED",
+          "payload": {
+            "tag": "ref0",
+            "message": "no foreground"
+          },
+          "expect": {
+            "state": "reporting",
+            "entity": {
+              "step": "palette",
+              "error": "no foreground"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-refused-cell-png-fails-the-bake-naming-the-reason",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "references": [
+          {
+            "kind": "/a.webp",
+            "state": "idle",
+            "facing": 0,
+            "mirror": false,
+            "width": 2,
+            "height": 2,
+            "rgba": "AAAAAAAAAAAAAAAAAAAAAA=="
+          }
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "curKind": "/a.webp",
+        "curState": "idle",
+        "curFacing": 0
+      },
+      "steps": [
+        {
+          "from": "scoring",
+          "event": "PNG_REFUSED",
+          "payload": {
+            "tag": "cell",
+            "reason": "interlaced"
+          },
+          "expect": {
+            "state": "reporting",
+            "entity": {
+              "step": "audit",
+              "error": "cell /a.webp idle facing 0: the png was refused: interlaced"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-runs-two-sheets-and-answers-the-audit",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "cellW": 10,
+        "cellH": 10,
+        "audit": true,
+        "auditFail": false,
+        "auditFacings": 1,
+        "auditStates": [
+          "idle"
+        ],
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/c.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "1",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "shooting"
+          }
+        },
+        {
+          "from": "shooting",
+          "event": "PAGE_ELEMENT_SHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "image": "AQID",
+            "format": "webp",
+            "clip": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            },
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            }
+          },
+          "expect": {
+            "state": "uploading"
+          }
+        },
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 10,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "BAUG"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 20,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "BwgJ"
+          },
+          "expect": {
+            "state": "scoring",
+            "entity": {
+              "auditRows": [
+                {
+                  "kind": "/c.webp",
+                  "state": "idle",
+                  "distinct": 2,
+                  "empty": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "scoring",
+          "event": "SC_BEGIN",
+          "payload": {},
+          "expect": {
+            "state": "tapping",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "tapping",
+          "event": "PAGE_CLICKED",
+          "payload": {
+            "key": "bake",
+            "url": "u",
+            "navigated": false
+          },
+          "expect": {
+            "state": "settling"
+          }
+        },
+        {
+          "from": "settling",
+          "event": "BAKE_TIMER_DUE",
+          "payload": {
+            "key": "settle"
+          },
+          "expect": {
+            "state": "reading"
+          }
+        },
+        {
+          "from": "reading",
+          "event": "PAGE_AX_TREE_READ",
+          "payload": {
+            "key": "bake",
+            "nodes": [
+              {
+                "id": "0",
+                "role": "image",
+                "name": "https://cdn.test/art/d.webp",
+                "ignored": false
+              },
+              {
+                "id": "1",
+                "role": "status",
+                "name": "2",
+                "ignored": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "shooting",
+            "entity": {
+              "label": "https://cdn.test/art/d.webp"
+            }
+          }
+        },
+        {
+          "from": "shooting",
+          "event": "PAGE_ELEMENT_SHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "image": "AQID",
+            "format": "webp",
+            "clip": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            },
+            "box": {
+              "x": 0,
+              "y": 0,
+              "width": 20,
+              "height": 20
+            }
+          },
+          "expect": {
+            "state": "uploading"
+          }
+        },
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/d.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "auditing",
+            "entity": {
+              "baked": 2
+            }
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing"
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "BAUG"
+          },
+          "expect": {
+            "state": "auditing"
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "BwgJ"
+          },
+          "expect": {
+            "state": "scoring",
+            "entity": {
+              "auditRows": [
+                {
+                  "kind": "/c.webp",
+                  "state": "idle",
+                  "distinct": 2,
+                  "empty": false
+                },
+                {
+                  "kind": "/d.webp",
+                  "state": "idle",
+                  "distinct": 2,
+                  "empty": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "reporting",
+          "event": "BAKE_WRITTEN",
+          "payload": {},
+          "expect": {
+            "state": "stopping",
+            "emits": [
+              {
+                "event": "ART_BAKE_AUDIT"
+              },
+              {
+                "event": "BAKE_DONE",
+                "payload": {
+                  "baked": 2,
+                  "skipped": 0
+                }
+              },
+              {
+                "event": "CHROME_STOP",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-audit-off-uploads-then-taps-and-emits-no-screenshot",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "tapping",
+            "emits": [
+              {
+                "event": "PAGE_CLICK",
+                "payload": {
+                  "key": "bake",
+                  "selector": "canvas",
+                  "at": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-kinds-skips-the-audit-of-a-sheet-it-does-not-name",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "cellW": 10,
+        "cellH": 10,
+        "audit": true,
+        "auditFail": false,
+        "auditFacings": 1,
+        "auditStates": [
+          "idle"
+        ],
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "auditKinds": [
+          "boss"
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "label": "https://cdn.test/art/c.webp",
+        "kindName": "hero"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "tapping",
+            "neverEmits": [
+              "PAGE_SCREENSHOT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-audit-kinds-names-the-sheet-and-it-is-audited",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 20,
+        "height": 20,
+        "cellW": 10,
+        "cellH": 10,
+        "audit": true,
+        "auditFail": false,
+        "auditFacings": 1,
+        "auditStates": [
+          "idle"
+        ],
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "auditKinds": [
+          "hero"
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "label": "https://cdn.test/art/c.webp",
+        "kindName": "hero"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrap-two-finds-each-audited-cell-in-the-packed-sheet",
+      "config": {
+        "pageUrl": "http://game.test/bake/1",
+        "bakedBase": "https://cdn.test/art",
+        "keyPrefix": "assets/g/art",
+        "width": 40,
+        "height": 10,
+        "cellW": 10,
+        "cellH": 10,
+        "audit": true,
+        "auditFail": false,
+        "auditFacings": 1,
+        "auditStates": [
+          "idle",
+          "walk"
+        ],
+        "quality": 90,
+        "settleMs": 100,
+        "maxWaits": 2,
+        "wrap": 2
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "STORAGE_UPLOADED",
+          "payload": {
+            "key": "assets/g/art/c.webp",
+            "bucket": "b",
+            "size": 3,
+            "etag": "e",
+            "id": "i",
+            "url": "u"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 10,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 20,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 30,
+                    "y": 0,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "AQID"
+          },
+          "expect": {
+            "state": "auditing",
+            "emits": [
+              {
+                "event": "PAGE_SCREENSHOT",
+                "payload": {
+                  "key": "bake",
+                  "fullPage": false,
+                  "clip": {
+                    "x": 0,
+                    "y": 10,
+                    "width": 10,
+                    "height": 10
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "auditing",
+          "event": "PAGE_SCREENSHOT_TAKEN",
+          "payload": {
+            "key": "bake",
+            "png": "BwgJ"
+          },
+          "expect": {
+            "state": "scoring"
+          }
+        }
+      ]
     }
-   ]
-  }
-  ,
-  {
-   "id": "audit-runs-two-sheets-and-answers-the-audit",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "cellW": 10,
-    "cellH": 10,
-    "audit": true,
-    "auditFail": false,
-    "auditFacings": 1,
-    "auditStates": ["idle"],
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": { "id": "r" },
-   "steps": [
-    { "from": "reading", "event": "PAGE_AX_TREE_READ",
-      "payload": { "key": "bake", "nodes": [
-        { "id": "0", "role": "image", "name": "https://cdn.test/art/c.webp", "ignored": false },
-        { "id": "1", "role": "status", "name": "1", "ignored": false } ] },
-      "expect": { "state": "shooting" } },
-    { "from": "shooting", "event": "PAGE_ELEMENT_SHOT_TAKEN",
-      "payload": { "key": "bake", "image": "AQID", "format": "webp", "clip": { "x": 0, "y": 0, "width": 20, "height": 20 }, "box": { "x": 0, "y": 0, "width": 20, "height": 20 } },
-      "expect": { "state": "uploading" } },
-    { "from": "uploading", "event": "STORAGE_UPLOADED",
-      "payload": { "key": "assets/g/art/c.webp", "bucket": "b", "size": 3, "etag": "e", "id": "i", "url": "u" },
-      "expect": { "state": "auditing", "emits": [ { "event": "PAGE_SCREENSHOT", "payload": { "key": "bake", "fullPage": false, "clip": { "x": 0, "y": 0, "width": 10, "height": 10 } } } ] } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "AQID" },
-      "expect": { "state": "auditing", "emits": [ { "event": "PAGE_SCREENSHOT", "payload": { "key": "bake", "fullPage": false, "clip": { "x": 10, "y": 0, "width": 10, "height": 10 } } } ] } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "BAUG" },
-      "expect": { "state": "auditing", "emits": [ { "event": "PAGE_SCREENSHOT", "payload": { "key": "bake", "fullPage": false, "clip": { "x": 0, "y": 20, "width": 10, "height": 10 } } } ] } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "BwgJ" },
-      "expect": { "state": "scoring", "entity": { "auditRows": [ { "kind": "/c.webp", "state": "idle", "distinct": 2, "empty": false } ] } } },
-    { "from": "scoring", "event": "SC_BEGIN", "payload": {},
-      "expect": { "state": "tapping", "emits": [ { "event": "PAGE_CLICK", "payload": { "key": "bake", "selector": "canvas", "at": { "x": 0.5, "y": 0.5 } } } ] } },
-    { "from": "tapping", "event": "PAGE_CLICKED", "payload": { "key": "bake", "url": "u", "navigated": false },
-      "expect": { "state": "settling" } },
-    { "from": "settling", "event": "BAKE_TIMER_DUE", "payload": { "key": "settle" },
-      "expect": { "state": "reading" } },
-    { "from": "reading", "event": "PAGE_AX_TREE_READ",
-      "payload": { "key": "bake", "nodes": [
-        { "id": "0", "role": "image", "name": "https://cdn.test/art/d.webp", "ignored": false },
-        { "id": "1", "role": "status", "name": "2", "ignored": false } ] },
-      "expect": { "state": "shooting", "entity": { "label": "https://cdn.test/art/d.webp" } } },
-    { "from": "shooting", "event": "PAGE_ELEMENT_SHOT_TAKEN",
-      "payload": { "key": "bake", "image": "AQID", "format": "webp", "clip": { "x": 0, "y": 0, "width": 20, "height": 20 }, "box": { "x": 0, "y": 0, "width": 20, "height": 20 } },
-      "expect": { "state": "uploading" } },
-    { "from": "uploading", "event": "STORAGE_UPLOADED",
-      "payload": { "key": "assets/g/art/d.webp", "bucket": "b", "size": 3, "etag": "e", "id": "i", "url": "u" },
-      "expect": { "state": "auditing", "entity": { "baked": 2 } } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "AQID" }, "expect": { "state": "auditing" } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "BAUG" }, "expect": { "state": "auditing" } },
-    { "from": "auditing", "event": "PAGE_SCREENSHOT_TAKEN", "payload": { "key": "bake", "png": "BwgJ" },
-      "expect": { "state": "scoring", "entity": { "auditRows": [ { "kind": "/c.webp", "state": "idle", "distinct": 2, "empty": false }, { "kind": "/d.webp", "state": "idle", "distinct": 2, "empty": false } ] } } },
-    { "from": "reporting", "event": "BAKE_WRITTEN", "payload": {},
-      "expect": { "state": "stopping", "emits": [ { "event": "ART_BAKE_AUDIT" }, { "event": "BAKE_DONE", "payload": { "baked": 2, "skipped": 0 } }, { "event": "CHROME_STOP", "payload": {} } ] } }
-   ]
-  },
-  {
-   "id": "control-audit-off-uploads-then-taps-and-emits-no-screenshot",
-   "config": {
-    "pageUrl": "http://game.test/bake/1",
-    "bakedBase": "https://cdn.test/art",
-    "keyPrefix": "assets/g/art",
-    "width": 20,
-    "height": 20,
-    "quality": 90,
-    "settleMs": 100,
-    "maxWaits": 2
-   },
-   "entity": { "id": "r" },
-   "steps": [
-    { "from": "uploading", "event": "STORAGE_UPLOADED",
-      "payload": { "key": "assets/g/art/c.webp", "bucket": "b", "size": 3, "etag": "e", "id": "i", "url": "u" },
-      "expect": { "state": "tapping", "emits": [ { "event": "PAGE_CLICK", "payload": { "key": "bake", "selector": "canvas", "at": { "x": 0.5, "y": 0.5 } } } ] } }
-   ]
-  }
-  ,
-  {"id":"audit-kinds-skips-the-audit-of-a-sheet-it-does-not-name","config":{"pageUrl":"http://game.test/bake/1","bakedBase":"https://cdn.test/art","keyPrefix":"assets/g/art","width":20,"height":20,"cellW":10,"cellH":10,"audit":true,"auditFail":false,"auditFacings":1,"auditStates":["idle"],"quality":90,"settleMs":100,"maxWaits":2,"auditKinds":["boss"]},"entity":{"id":"r","label":"https://cdn.test/art/c.webp","kindName":"hero"},"steps":[{"from":"uploading","event":"STORAGE_UPLOADED","payload":{"key":"assets/g/art/c.webp","bucket":"b","size":3,"etag":"e","id":"i","url":"u"},"expect":{"state":"tapping","neverEmits":["PAGE_SCREENSHOT"]}}]}
-  ,
-  {"id":"control-audit-kinds-names-the-sheet-and-it-is-audited","config":{"pageUrl":"http://game.test/bake/1","bakedBase":"https://cdn.test/art","keyPrefix":"assets/g/art","width":20,"height":20,"cellW":10,"cellH":10,"audit":true,"auditFail":false,"auditFacings":1,"auditStates":["idle"],"quality":90,"settleMs":100,"maxWaits":2,"auditKinds":["hero"]},"entity":{"id":"r","label":"https://cdn.test/art/c.webp","kindName":"hero"},"steps":[{"from":"uploading","event":"STORAGE_UPLOADED","payload":{"key":"assets/g/art/c.webp","bucket":"b","size":3,"etag":"e","id":"i","url":"u"},"expect":{"state":"auditing","emits":[{"event":"PAGE_SCREENSHOT"}]}}]}
- ],
- "note": "host answers (os/mkdir, os/write-file) are played as the next step's event; a step that fires an os effect asserts only that it fired and the entity"
+  ],
+  "note": "host answers (os/mkdir, os/write-file) are played as the next step's event; a step that fires an os effect asserts only that it fired and the entity"
 }

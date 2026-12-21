@@ -14,6 +14,15 @@ orbital BuildTreeOrbital {
     effects : [string]!
   }
 
+  type BuildTableRow = {
+    id : string!
+    level : number!
+    max : number!
+    nextCost : Map string number!
+    nextEffects : [string]!
+    prereqs : [BuildRequirement]!
+  }
+
   type BuildingSpec = {
     id : string!
     levels : [BuildLevel]!
@@ -31,6 +40,9 @@ orbital BuildTreeOrbital {
     initial: active
 
     state active {
+      INIT -> active
+        (emit BUILD_TABLE_PUSH { })
+
       BUILD -> active when (= @entity.payId "")
         (let ((spec (array/find @config.buildings (fn b (= @b.id @payload.id))))
               (lv (default (object/get @entity.levels @payload.id) 0)))
@@ -53,7 +65,8 @@ orbital BuildTreeOrbital {
           (set @entity.builtToday (+ @entity.builtToday 1))
           (emit BUILT { id: @payload.id, level: @entity.payLevel, effects: (default @lvl.effects []) })
           (set @entity.payId "")
-          (set @entity.payLevel 0)))
+          (set @entity.payLevel 0)
+          (emit BUILD_TABLE_PUSH { })))
 
       BUILD_UNPAID -> active when (and (!= @entity.payId "") (= @entity.payId @payload.id))
         (set @entity.payId "")
@@ -61,12 +74,25 @@ orbital BuildTreeOrbital {
         (emit BUILD_REFUSED { id: @payload.id, reason: "unpaid" })
 
       DAY_END -> active
-        (set @entity.builtToday 0)
+        (do
+          (set @entity.builtToday 0)
+          (emit BUILD_TABLE_PUSH { }))
 
       BUILD_LOAD -> active
-        (set @entity.levels @payload.levels)
-        (set @entity.payId "")
-        (set @entity.payLevel 0)
+        (do
+          (set @entity.levels @payload.levels)
+          (set @entity.payId "")
+          (set @entity.payLevel 0)
+          (emit BUILD_TABLE_PUSH { }))
+
+      BUILD_TABLE_PUSH -> active
+        (emit BUILD_TABLE {
+          buildings: (array/map @config.buildings (fn b
+            (let ((lv (default (object/get @entity.levels @b.id) 0))
+                  (nx (array/nth @b.levels @lv)))
+              { id: @b.id, level: @lv, max: (array/len @b.levels), nextCost: (default @nx.cost {}), nextEffects: (default @nx.effects []), prereqs: (default @nx.requires []) }))),
+          perDay: @config.buildsPerDay,
+          builtToday: @entity.builtToday })
     }
 
     emits {
@@ -90,14 +116,28 @@ orbital BuildTreeOrbital {
       }
         @description "A build did not happen; reason is requires, max-level, daily-limit or unpaid."
         @tier "domain"
+      BUILD_TABLE -> external {
+        buildings : [BuildTableRow]!
+        perDay : number!
+        builtToday : number!
+      }
+        @description "The build table: each building's level, maximum level, next level cost, effects and prerequisites, the builds allowed per day and the builds used today. Sent at start and after every build, load and day change."
+        @tier "domain"
+      BUILD_TABLE_PUSH -> internal { }
+        @description "The build table changed: send it again."
+        @tier "domain"
     }
 
     listens {
+      INIT { id : string }
+        @description "Start: send the build table."
       BUILD { id : string! }
       BUILD_PAID { id : string! }
       BUILD_UNPAID { id : string! }
       DAY_END { id : string }
       BUILD_LOAD { levels : Map string number! }
+      BUILD_TABLE_PUSH { }
+        @description "The build table changed: send it again."
     }
 
     config {

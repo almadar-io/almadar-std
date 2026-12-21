@@ -283,7 +283,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: OK5.
   Evidence: finding.
   Validate-preventable: no.
-- **G-STD-775** [mechanical] — std-transcribe drops word and segment timing. It asks for `verbose_json` but sends no `timestamp_granularities[]`, and `TranscribeReply` keeps only `text`, `language` and `duration`. So no caller can cut or time graphics to a spoken word. A Whisper SRT that stands in is too coarse: on the Fumbling recording (2026-12-21), cue starts sit a median 0.7 s (p90 2.4 s) from the nearest measured pause. Owner: almadar-std (`connect/atoms/std-transcribe.lolo`; P-096 1.3 adds a `granularity` knob and an OpenRouter audio vendor). Reproduce: TRANSCRIBE any clip and read TRANSCRIBED: no `words`. Prevention rung: (3) the verifiers (a transcribe golden with word timing).
+- **G-STD-775** [mechanical] — std-transcribe drops word and segment timing. It asks for `verbose_json` but sends no `timestamp_granularities[]`, and `TranscribeReply` keeps only `text`, `language` and `duration`. So no caller can cut or time graphics to a spoken word. A Whisper SRT that stands in is too coarse: on the Fumbling recording (2026-12-21), cue starts sit a median 0.7 s (p90 2.4 s) from the nearest measured pause. Owner: almadar-std (`connect/atoms/std-transcribe.lolo`; P-096 1.3 adds a `granularity` knob and an OpenRouter audio vendor). Reproduce: TRANSCRIBE any clip and read TRANSCRIBED: no `words`. Prevention rung: (3) the verifiers (a transcribe golden with word timing). Occurrence 2026-12-21: the Fumbling cut's re-timed captions keep a partly cut cue's full text (std-caption-track cannot trim a cue's words without word timing), so a caption can show words the cut removed.
   Severity: medium.
   Root cause: OK5.
   Evidence: observed.
@@ -293,13 +293,20 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: OK5.
   Evidence: finding.
   Validate-preventable: no.
-- **G-STD-777** [mechanical] — DIAGRAM_HIDE fades out only the `levels` and `hubs` forms; every other std-rasm-diagram form disappears at once when the exit ends, so hiding a pipeline or nest diagram cuts instead of fading. Owner: almadar-std (`ui/rasm/atoms/std-rasm-diagram.lolo`). Reproduce: send DIAGRAM_GRAPH with form `flow`, then DIAGRAM_HIDE; the paint has no exit animation. Prevention rung: verifiers (an overlay hide with no exit animation in one form).
-  Severity: low.
+- **G-STD-778** [mechanical] — A game row bound as std-save-slots `slotEntity` must restate the owner-only access policy (`@read/@update/@delete` owner), and nothing checks that it does; a row bound without it saves for every viewer to read (found 2026-12-21, Trait Wars). Owner: packages/almadar-std std-save-slots plus a std lint atom. Reproduce: bind a game row with no owner policy as `slotEntity`; `orb validate` passes. Prevention rung: (2) `orb validate` rule, queued in docs/Almadar_Plans.md A3 ("From G-STD-778"). Severity: medium.
   Root cause: one-off.
-  Evidence: finding.
+  Evidence: latent.
+  Validate-preventable: yes (orb validate rule).
+- **G-STD-779** [architectural] — std-rasm-machine's `[client]` trait cannot describe a config lookup: only a bare `@config.subject` counts as static, so a looked-up subject is not describable client side and the `RasmMachineDescriber` server sibling exists to do it (found 2026-12-21, Trait Wars). Owner: packages/almadar-std `ui/rasm/atoms/std-rasm-machine.lolo`. Reproduce: describe a machine whose subject is `(config/get ...)` in the client trait. Prevention rung: none of the language rungs (a second trait that validates). Severity: low.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+- **G-STD-781** [architectural] — Another session's uncommitted edits to shared std atoms broke `orb validate` twice (std-rasm-trend, std-rasm-diagram) for every composer, and nothing guards a shared std edit made mid-session (found 2026-12-21). Owner: packages/almadar-std workflow and tooling. Reproduce: leave a half-edited std atom in the live tree and validate any program that composes it. Prevention rung: none of the language rungs (a process gap: a validate of the touched atom before it is saved to the live packages). Severity: medium.
+  Root cause: periphery.
+  Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-778`
+Next code: `G-STD-784`
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

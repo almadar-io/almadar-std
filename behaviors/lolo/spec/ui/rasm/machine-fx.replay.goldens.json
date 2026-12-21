@@ -1,0 +1,177 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-machine-fx.lolo",
+ "trait": "RasmMachineFx",
+ "cases": [
+  {
+   "id": "init-stays-ready",
+   "entity": { "id": "m" },
+   "steps": [ { "event": "INIT", "from": "ready", "payload": {}, "expect": { "state": "ready", "emits": [] } } ]
+  },
+  {
+   "id": "state-at-scatters-motes-in-the-variant-colour",
+   "entity": { "id": "m", "variant": "gold", "looks": { "machine-fx/gold/machine-active-motes": { "fill": "#ffd700" }, "machine-fx/machine-active-motes": { "fill": "#111111" } }, "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 }, { "state": "B", "x": 300, "y": 100, "r": 30, "textX": 280, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "B", "event": "GO" },
+      "expect": { "fired": true, "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-active-motes", "x": 300, "y": 100, "color": "#ffd700" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "the-plain-look-is-the-fallback",
+   "entity": { "id": "m", "variant": "other", "looks": { "machine-fx/machine-active-motes": { "fill": "#111111" } }, "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "A", "event": "GO" },
+      "expect": { "fired": true, "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-active-motes", "x": 100, "y": 100, "color": "#111111" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-reduced-motion-plays-nothing",
+   "entity": { "id": "m", "reduced": true, "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "A", "event": "GO" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "control-an-unknown-state-plays-nothing",
+   "entity": { "id": "m", "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "Z", "event": "GO" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "reduced-motion-is-taken-from-the-surface",
+   "entity": { "id": "m", "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "RASM_MOTION", "from": "ready", "payload": { "reduced": true }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "A", "event": "GO" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "the-subject-names-the-variant-and-the-theme-the-looks",
+   "entity": { "id": "m", "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_SUBJECT", "from": "ready", "payload": { "name": "s", "variant": "gold" }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "RASM_THEME", "from": "ready", "payload": { "name": "t", "looks": { "machine-fx/gold/machine-active-motes": { "fill": "#ffd700" } } }, "expect": { "state": "ready", "emits": [] } },
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "A", "event": "GO" },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-active-motes", "x": 100, "y": 100, "color": "#ffd700" } ] } } ] } },
+    { "event": "MACHINE_SUBJECT", "from": "ready", "payload": { "name": "s" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "geometry-is-kept-and-replaces-the-motes",
+   "config": { "id": "m" },
+   "entity": { "id": "m", "active": "A", "looks": { "machine-fx/machine-active-motes": { "fill": "#111111" } } },
+   "steps": [
+    { "event": "MACHINE_GEOMETRY", "from": "ready", "payload": { "id": "m", "nodes": [ { "state": "A", "x": 10, "y": 20, "r": 30, "textX": 0, "textY": 50, "textW": 40, "textH": 10 } ], "arcs": [] },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-active-motes", "x": 10, "y": 20, "color": "#111111" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "geometry-with-no-current-state-is-only_kept",
+   "config": { "id": "m" },
+   "entity": { "id": "m" },
+   "steps": [
+    { "event": "MACHINE_GEOMETRY", "from": "ready", "payload": { "id": "m", "nodes": [ { "state": "A", "x": 10, "y": 20, "r": 30, "textX": 0, "textY": 50, "textW": 40, "textH": 10 } ], "arcs": [] }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "control-another-machines-geometry-is-ignored",
+   "config": { "id": "m" },
+   "entity": { "id": "m", "active": "A" },
+   "steps": [
+    { "event": "MACHINE_GEOMETRY", "from": "ready", "payload": { "id": "other", "nodes": [ { "state": "A", "x": 10, "y": 20, "r": 30, "textX": 0, "textY": 50, "textW": 40, "textH": 10 } ], "arcs": [] }, "expect": { "fired": false, "state": "ready" } }
+   ]
+  },
+  {
+   "id": "fired-runs-a-comet-then-blooms-and-sparkles",
+   "now": 1000,
+   "config": { "stepMs": 50 },
+   "entity": { "id": "m", "looks": { "machine-fx/machine-comet": { "fill": "#aaaaaa" }, "machine-fx/machine-bloom": { "fill": "#bbbbbb" }, "machine-fx/machine-text-sparkle": { "fill": "#cccccc" } },
+     "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 }, { "state": "B", "x": 300, "y": 100, "r": 30, "textX": 280, "textY": 140, "textW": 40, "textH": 10 } ],
+     "arcs": [ { "id": "a1", "event": "GO", "from": "A", "to": "B", "points": [ { "x": 110, "y": 100 }, { "x": 200, "y": 80 } ], "mid": { "x": 200, "y": 80 } } ] },
+   "steps": [
+    { "event": "MACHINE_FIRED", "from": "ready", "payload": { "event": "GO", "from": "A", "to": "B" },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [
+        { "preset": "machine-comet", "x": 110, "y": 100, "at": 1000, "color": "#aaaaaa" },
+        { "preset": "machine-comet", "x": 200, "y": 80, "at": 1050, "color": "#aaaaaa" },
+        { "preset": "machine-bloom", "x": 300, "y": 100, "at": 1100, "color": "#bbbbbb" },
+        { "preset": "machine-text-sparkle", "x": 300, "y": 145, "at": 1100, "color": "#cccccc" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-an-arc-not-in-the-geometry-skips-the-comet",
+   "now": 1000,
+   "entity": { "id": "m", "nodes": [ { "state": "B", "x": 300, "y": 100, "r": 30, "textX": 280, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_FIRED", "from": "ready", "payload": { "event": "NOPE", "from": "A", "to": "B" },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [
+        { "preset": "machine-bloom", "x": 300, "y": 100, "at": 1000, "color": null },
+        { "preset": "machine-text-sparkle", "x": 300, "y": 145, "at": 1000, "color": null } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-fired-at-an-unknown-target-or-reduced-plays-nothing",
+   "entity": { "id": "m", "nodes": [ { "state": "B", "x": 300, "y": 100, "r": 30, "textX": 280, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_FIRED", "from": "ready", "payload": { "event": "GO", "from": "A", "to": "Z" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "refused-cracks-the-current-node",
+   "entity": { "id": "m", "active": "A", "looks": { "machine-fx/machine-refuse-crack": { "fill": "#ff0000" } }, "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_REFUSED", "from": "ready", "payload": { "event": "GO" },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-refuse-crack", "x": 100, "y": 100, "color": "#ff0000" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-refused-with-no-current-node-plays-nothing",
+   "entity": { "id": "m", "active": "Z" },
+   "steps": [
+    { "event": "MACHINE_REFUSED", "from": "ready", "payload": { "event": "GO" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "crack-level-two-leaks-twice-per-level",
+   "now": 1000,
+   "config": { "leakPerLevel": 1, "leakStepMs": 100 },
+   "entity": { "id": "m", "looks": { "machine-fx/machine-crack-leak": { "fill": "#00ffcc" } }, "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_CRACK", "from": "ready", "payload": { "level": 2 },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [
+        { "preset": "machine-crack-leak", "x": 100, "y": 100, "at": 1000, "color": "#00ffcc" },
+        { "preset": "machine-crack-leak", "x": 100, "y": 100, "at": 1100, "color": "#00ffcc" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-crack-level-zero-plays-nothing",
+   "entity": { "id": "m", "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_CRACK", "from": "ready", "payload": { "level": 0 }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "offer-sparkles-the-middle-of-each-offered-arc",
+   "entity": { "id": "m", "looks": { "machine-fx/machine-text-sparkle": { "fill": "#cccccc" } },
+     "arcs": [ { "id": "a1", "event": "GO", "from": "A", "to": "B", "points": [ { "x": 110, "y": 100 } ], "mid": { "x": 200, "y": 80 } }, { "id": "a2", "event": "BACK", "from": "B", "to": "A", "points": [ { "x": 110, "y": 100 } ], "mid": { "x": 200, "y": 120 } } ] },
+   "steps": [
+    { "event": "MACHINE_OFFER", "from": "ready", "payload": { "events": [ "GO" ] },
+      "expect": { "state": "ready", "emits": [ { "event": "FX_PLAYS", "payload": { "plays": [ { "preset": "machine-text-sparkle", "x": 200, "y": 80, "lifetime": 1.6, "color": "#cccccc" } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-an-offer-matching-no-arc-plays-nothing",
+   "entity": { "id": "m", "arcs": [] },
+   "steps": [
+    { "event": "MACHINE_OFFER", "from": "ready", "payload": { "events": [ "GO" ] }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  },
+  {
+   "id": "control-a-preset-removed-from-config-disables-its-cue",
+   "config": { "presets": { "machine-bloom": { "stages": [] } } },
+   "entity": { "id": "m", "active": "A", "nodes": [ { "state": "A", "x": 100, "y": 100, "r": 30, "textX": 80, "textY": 140, "textW": 40, "textH": 10 } ] },
+   "steps": [
+    { "event": "MACHINE_AT", "from": "ready", "payload": { "state": "A", "event": "GO" }, "expect": { "state": "ready", "emits": [] } }
+   ]
+  }
+ ]
+}

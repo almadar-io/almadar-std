@@ -988,6 +988,598 @@
      }
     }
    ]
+  },
+  {
+   "id": "a snap cue in a removed region is not dropped by the cut",
+   "config": {},
+   "entity": {
+    "id": "t",
+    "durationMs": 10000,
+    "anchors": [
+     {
+      "id": "a1",
+      "start": 1000,
+      "end": 3000
+     }
+    ],
+    "cues": [
+     {
+      "id": "z",
+      "atMs": 5000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "HIDE",
+        "payload": {
+         "n": 1
+        }
+       }
+      }
+     },
+     {
+      "id": "c1",
+      "anchor": "a1",
+      "offsetMs": 500,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SHOW",
+        "payload": {
+         "n": 2
+        }
+       }
+      }
+     },
+     {
+      "id": "c4",
+      "atMs": 1500,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "NEXT",
+        "payload": {
+         "n": 3
+        }
+       }
+      }
+     },
+     {
+      "id": "c3",
+      "atMs": 8000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "END",
+        "payload": {
+         "n": 4
+        }
+       }
+      },
+      "whenCut": "snap"
+     }
+    ],
+    "keep": [
+     {
+      "in": 0,
+      "out": 10000
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TIMELINE_APPLY_CUTS",
+     "payload": {
+      "keep": [
+       {
+        "in": 0,
+        "out": 2000
+       },
+       {
+        "in": 4500,
+        "out": 7000
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TIMELINE_CUT",
+        "payload": {
+         "cutMs": 4500,
+         "dropped": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a cue with whenCut drop in a removed region is still dropped",
+   "config": {},
+   "entity": {
+    "id": "t",
+    "durationMs": 10000,
+    "anchors": [
+     {
+      "id": "a1",
+      "start": 1000,
+      "end": 3000
+     }
+    ],
+    "cues": [
+     {
+      "id": "z",
+      "atMs": 5000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "HIDE",
+        "payload": {
+         "n": 1
+        }
+       }
+      }
+     },
+     {
+      "id": "c1",
+      "anchor": "a1",
+      "offsetMs": 500,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SHOW",
+        "payload": {
+         "n": 2
+        }
+       }
+      }
+     },
+     {
+      "id": "c4",
+      "atMs": 1500,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "NEXT",
+        "payload": {
+         "n": 3
+        }
+       }
+      }
+     },
+     {
+      "id": "c3",
+      "atMs": 8000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "END",
+        "payload": {
+         "n": 4
+        }
+       }
+      },
+      "whenCut": "drop"
+     }
+    ],
+    "keep": [
+     {
+      "in": 0,
+      "out": 10000
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TIMELINE_APPLY_CUTS",
+     "payload": {
+      "keep": [
+       {
+        "in": 0,
+        "out": 2000
+       },
+       {
+        "in": 4500,
+        "out": 7000
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TIMELINE_CUT",
+        "payload": {
+         "cutMs": 4500,
+         "dropped": [
+          "c3"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the journal moves a snap cue from a removed region to the next kept moment",
+   "config": {},
+   "entity": {
+    "id": "t",
+    "durationMs": 10000,
+    "anchors": [
+     {
+      "id": "a1",
+      "start": 1000,
+      "end": 3000
+     }
+    ],
+    "cues": [
+     {
+      "id": "z",
+      "atMs": 5000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "HIDE",
+        "payload": {
+         "n": 1
+        }
+       }
+      }
+     },
+     {
+      "id": "c1",
+      "anchor": "a1",
+      "offsetMs": 500,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SHOW",
+        "payload": {
+         "n": 2
+        }
+       }
+      }
+     },
+     {
+      "id": "c4",
+      "atMs": 1500,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "NEXT",
+        "payload": {
+         "n": 3
+        }
+       }
+      }
+     },
+     {
+      "id": "c3",
+      "atMs": 8000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "END",
+        "payload": {
+         "n": 4
+        }
+       }
+      },
+      "whenCut": "snap"
+     },
+     {
+      "id": "s",
+      "atMs": 3000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SNAP",
+        "payload": {
+         "n": 5
+        }
+       }
+      },
+      "whenCut": "snap"
+     }
+    ],
+    "keep": [
+     {
+      "in": 0,
+      "out": 2000
+     },
+     {
+      "in": 4500,
+      "out": 7000
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TIMELINE_JOURNAL",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TIMELINE_JOURNAL_READY",
+        "payload": {
+         "steps": [
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "SHOW",
+            "payload": {
+             "n": 2
+            },
+            "now": 1500
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "NEXT",
+            "payload": {
+             "n": 3
+            },
+            "now": 1500
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "SNAP",
+            "payload": {
+             "n": 5
+            },
+            "now": 2000
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "HIDE",
+            "payload": {
+             "n": 1
+            },
+            "now": 2500
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "END",
+            "payload": {
+             "n": 4
+            },
+            "now": 4500
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: without whenCut the journal still drops the cue in the removed region",
+   "config": {},
+   "entity": {
+    "id": "t",
+    "durationMs": 10000,
+    "anchors": [
+     {
+      "id": "a1",
+      "start": 1000,
+      "end": 3000
+     }
+    ],
+    "cues": [
+     {
+      "id": "z",
+      "atMs": 5000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "HIDE",
+        "payload": {
+         "n": 1
+        }
+       }
+      }
+     },
+     {
+      "id": "c1",
+      "anchor": "a1",
+      "offsetMs": 500,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SHOW",
+        "payload": {
+         "n": 2
+        }
+       }
+      }
+     },
+     {
+      "id": "c4",
+      "atMs": 1500,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "NEXT",
+        "payload": {
+         "n": 3
+        }
+       }
+      }
+     },
+     {
+      "id": "c3",
+      "atMs": 8000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "END",
+        "payload": {
+         "n": 4
+        }
+       }
+      }
+     },
+     {
+      "id": "s",
+      "atMs": 3000,
+      "offsetMs": 0,
+      "step": {
+       "request": {
+        "orbital": "Stage",
+        "trait": "Deck",
+        "from": "ready",
+        "event": "SNAP",
+        "payload": {
+         "n": 5
+        }
+       }
+      }
+     }
+    ],
+    "keep": [
+     {
+      "in": 0,
+      "out": 2000
+     },
+     {
+      "in": 4500,
+      "out": 7000
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TIMELINE_JOURNAL",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "TIMELINE_JOURNAL_READY",
+        "payload": {
+         "steps": [
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "SHOW",
+            "payload": {
+             "n": 2
+            },
+            "now": 1500
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "NEXT",
+            "payload": {
+             "n": 3
+            },
+            "now": 1500
+           }
+          },
+          {
+           "request": {
+            "orbital": "Stage",
+            "trait": "Deck",
+            "from": "ready",
+            "event": "HIDE",
+            "payload": {
+             "n": 1
+            },
+            "now": 2500
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

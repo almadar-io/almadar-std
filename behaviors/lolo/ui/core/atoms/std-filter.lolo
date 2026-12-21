@@ -48,8 +48,8 @@ orbital FilterTargetOrbital {
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded3 } }))
-        (when (and (> (array/len @config.countFields) 0) (= @config.countMatchField "") (= @config.countExcludeOwnField "")) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded } }))
-        (when (and (> (array/len @config.countFields) 0) (or (!= @config.countMatchField "") (!= @config.countExcludeOwnField ""))) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded }, filter: (and (or (= @config.countMatchField "") (= (object/get @entity @config.countMatchField) @config.countMatchValue)) (or (= @config.countExcludeOwnField "") (!= (object/get @entity @config.countExcludeOwnField) @user.id))) }))
+        (when (and (> (array/len @config.countFields) 0) (= @config.countMatchField null) (= @config.countExcludeOwnField null)) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded } }))
+        (when (and (> (array/len @config.countFields) 0) (or (!= @config.countMatchField null) (!= @config.countExcludeOwnField null))) (fetch @config.countEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterCountsLoaded }, filter: (and (or (= @config.countMatchField null) (= (object/get @entity @config.countMatchField) @config.countMatchValue)) (or (= @config.countExcludeOwnField null) (!= (object/get @entity @config.countExcludeOwnField) @user.id))) }))
         (emit FILTER_SCENE { scene: { filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionCounts (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o)))))))) @d))), allCount: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (array/len @entity.countRows)) ""), selections: @entity.selections, entity: @config.filteredEntity } })
       FilterOptionsLoaded1 -> idle when (> ?totalCount (array/len ?data))
         (emit FilterTargetLoadFailed { error: (str/concat (object/get (default (array/nth @config.optionSources 0) { field: "", valueField: "", labelField: "" }) field) " options have " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "FILTER_OPTIONS_OVER_CAP" })
@@ -231,12 +231,12 @@ orbital FilterTargetOrbital {
         @description "The entity whose rows give each option of a counted facet its number: the option shows as `label · n`, n being the rows whose field equals the option. Read once per INIT, so a composer that changes those rows re-sends INIT to refresh the numbers."
         @synonyms "count entity, facet counts, chip counts, rows per option"
         @tier "domain"
-      countFields : [string] = []
+      countFields : [(field (@entity @config.countEntity))] = []
         @label "Facets that show a count per option"
         @description "Fields of `filters` entries whose options show a row count of `countEntity`. Empty = no counts, the options are drawn as written."
         @synonyms "count chips, badge counts, facet counts, show counts"
         @tier "presentation"
-      countMatchField : string = ""
+      countMatchField : (field (@entity @config.countEntity))?
         @label "Field the counted rows must match"
         @description "Name the field of `countEntity` a fixed equality applies to, paired with countMatchValue, so the counts take only rows the list beside the bar shows (the same field the list's matchField names). Blank = every row is counted."
         @synonyms "count only rows where, counts follow list filter, count match"
@@ -245,7 +245,7 @@ orbital FilterTargetOrbital {
         @label "Value the count match field must equal"
         @description "The value countMatchField must equal. Ignored while countMatchField is blank."
         @tier "policy"
-      countExcludeOwnField : string = ""
+      countExcludeOwnField : (field (@entity @config.countEntity))?
         @label "Field naming the owner whose rows are not counted"
         @description "Name the field of `countEntity` that holds the viewer's id; rows whose field equals the signed-in user are not counted, matching a list that leaves them out (excludeOwnField). Blank = none left out."
         @synonyms "count excludes mine, counts skip own rows"

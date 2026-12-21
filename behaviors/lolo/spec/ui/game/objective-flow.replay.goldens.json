@@ -3,35 +3,909 @@
   "trait": "ObjectiveFlow",
   "orbital": "ObjectiveFlowOrbital",
   "cases": [
-    { "id": "init-clears-result", "entity": { "id": "g", "result": "won", "day": 0, "holdlessSince": -1 }, "steps": [ { "from": "active", "event": "INIT", "expect": { "fired": true, "entity": { "result": "none" } } } ] },
-    { "id": "progress-won", "steps": [ { "from": "active", "event": "PROGRESS", "payload": { "objectivesLeft": 0, "movesLeft": 3 }, "expect": { "fired": true, "entity": { "result": "won" }, "emits": [ { "event": "GAME_END", "payload": { "result": "won" } } ] } } ] },
-    { "id": "progress-lost", "steps": [ { "from": "active", "event": "PROGRESS", "payload": { "objectivesLeft": 2, "movesLeft": 0 }, "expect": { "fired": true, "entity": { "result": "lost" }, "emits": [ { "event": "GAME_END", "payload": { "result": "lost" } } ] } } ] },
-    { "id": "progress-continues", "steps": [ { "from": "active", "event": "PROGRESS", "payload": { "objectivesLeft": 2, "movesLeft": 4 }, "expect": { "fired": true, "entity": { "result": "none" } } } ] },
-    { "id": "control-progress-frozen", "config": { "running": false }, "steps": [ { "from": "active", "event": "PROGRESS", "payload": { "objectivesLeft": 0, "movesLeft": 3 }, "expect": { "fired": false, "entity": { "result": "none" } } } ] },
-    { "id": "restart-resets", "entity": { "id": "g", "result": "lost", "day": 9, "holdlessSince": 4 }, "steps": [ { "from": "active", "event": "RESTART", "expect": { "fired": true, "entity": { "result": "none", "day": 0, "holdlessSince": -1 } } } ] },
-
-    { "id": "conquest-wins", "config": { "conditions": [ { "kind": "conquest" } ] }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 2, "enemy": 0 }, "expect": { "fired": true, "entity": { "result": "won" }, "emits": [ { "event": "GAME_END", "payload": { "result": "won", "reason": "conquest" } } ] } } ] },
-    { "id": "control-conquest-not-opted-in", "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 2, "enemy": 0 }, "expect": { "fired": true, "entity": { "result": "none", "holdlessSince": -1 } } } ] },
-    { "id": "control-conquest-enemy-holds-remain", "config": { "conditions": [ { "kind": "conquest" } ] }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 2, "enemy": 1 }, "expect": { "fired": true, "entity": { "result": "none", "holdlessSince": -1 } } } ] },
-
-    { "id": "holds-none-records-holdless-day", "entity": { "id": "g", "result": "none", "day": 3, "holdlessSince": -1 }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 0, "enemy": 1 }, "expect": { "fired": true, "entity": { "holdlessSince": 3 } } } ] },
-    { "id": "control-holdless-day-kept-once-set", "entity": { "id": "g", "result": "none", "day": 5, "holdlessSince": 3 }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 0, "enemy": 1 }, "expect": { "fired": true, "entity": { "holdlessSince": 3 } } } ] },
-    { "id": "control-holdless-ignored-after-round-ended", "entity": { "id": "g", "result": "won", "day": 3, "holdlessSince": -1 }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 0, "enemy": 1 }, "expect": { "fired": false, "entity": { "holdlessSince": -1 } } } ] },
-    { "id": "regaining-a-hold-clears-holdless", "entity": { "id": "g", "result": "none", "day": 5, "holdlessSince": 3 }, "steps": [ { "from": "active", "event": "HOLDS_CHANGED", "payload": { "mine": 1, "enemy": 1 }, "expect": { "fired": true, "entity": { "holdlessSince": -1 } } } ] },
-
-    { "id": "boss-down-wins", "config": { "conditions": [ { "kind": "boss", "unit": "ogre" } ] }, "steps": [ { "from": "active", "event": "UNIT_DOWN", "payload": { "unitId": "ogre" }, "expect": { "fired": true, "entity": { "result": "won" }, "emits": [ { "event": "GAME_END", "payload": { "result": "won", "reason": "boss" } } ] } } ] },
-    { "id": "control-boss-other-unit", "config": { "conditions": [ { "kind": "boss", "unit": "ogre" } ] }, "steps": [ { "from": "active", "event": "UNIT_DOWN", "payload": { "unitId": "imp" }, "expect": { "fired": false, "entity": { "result": "none" } } } ] },
-    { "id": "hero-falls-loses", "config": { "conditions": [ { "kind": "heroFalls", "unit": "hero" } ] }, "steps": [ { "from": "active", "event": "UNIT_DOWN", "payload": { "unitId": "hero" }, "expect": { "fired": true, "entity": { "result": "lost" }, "emits": [ { "event": "GAME_END", "payload": { "result": "lost", "reason": "heroFalls" } } ] } } ] },
-    { "id": "control-hero-falls-not-opted-in", "config": { "conditions": [ { "kind": "boss", "unit": "ogre" } ] }, "steps": [ { "from": "active", "event": "UNIT_DOWN", "payload": { "unitId": "hero" }, "expect": { "fired": false, "entity": { "result": "none" } } } ] },
-
-    { "id": "day-limit-loses", "config": { "conditions": [ { "kind": "dayLimit", "days": 10 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 10 }, "expect": { "fired": true, "entity": { "result": "lost", "day": 10 }, "emits": [ { "event": "GAME_END", "payload": { "result": "lost", "reason": "dayLimit" } } ] } } ] },
-    { "id": "control-day-before-limit", "config": { "conditions": [ { "kind": "dayLimit", "days": 10 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 9 }, "expect": { "fired": true, "entity": { "result": "none", "day": 9 } } } ] },
-    { "id": "survive-wins", "config": { "conditions": [ { "kind": "survive", "days": 7 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 7 }, "expect": { "fired": true, "entity": { "result": "won", "day": 7 }, "emits": [ { "event": "GAME_END", "payload": { "result": "won", "reason": "survive" } } ] } } ] },
-    { "id": "control-survive-too-early", "config": { "conditions": [ { "kind": "survive", "days": 7 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 6 }, "expect": { "fired": true, "entity": { "result": "none", "day": 6 } } } ] },
-    { "id": "castleless-loses-after-n-days", "entity": { "id": "g", "result": "none", "day": 4, "holdlessSince": 4 }, "config": { "conditions": [ { "kind": "castleless", "days": 3 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 7 }, "expect": { "fired": true, "entity": { "result": "lost", "day": 7 }, "emits": [ { "event": "GAME_END", "payload": { "result": "lost", "reason": "castleless" } } ] } } ] },
-    { "id": "control-castleless-too-soon", "entity": { "id": "g", "result": "none", "day": 4, "holdlessSince": 4 }, "config": { "conditions": [ { "kind": "castleless", "days": 3 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 6 }, "expect": { "fired": true, "entity": { "result": "none", "day": 6 } } } ] },
-    { "id": "control-castleless-with-a-hold", "entity": { "id": "g", "result": "none", "day": 4, "holdlessSince": -1 }, "config": { "conditions": [ { "kind": "castleless", "days": 3 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 20 }, "expect": { "fired": true, "entity": { "result": "none", "day": 20 } } } ] },
-    { "id": "control-no-conditions-day-only-advances", "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 99 }, "expect": { "fired": true, "entity": { "result": "none", "day": 99 } } } ] },
-    { "id": "control-ended-round-ignores-more-signals", "entity": { "id": "g", "result": "won", "day": 1, "holdlessSince": -1 }, "config": { "conditions": [ { "kind": "dayLimit", "days": 2 } ] }, "steps": [ { "from": "active", "event": "CALENDAR_DAY", "payload": { "day": 5 }, "expect": { "fired": true, "entity": { "result": "won", "day": 5 } } } ] }
+    {
+      "id": "init-clears-result",
+      "entity": {
+        "id": "g",
+        "result": "won",
+        "day": 0,
+        "holdlessSince": -1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "progress-won",
+      "steps": [
+        {
+          "from": "active",
+          "event": "PROGRESS",
+          "payload": {
+            "objectivesLeft": 0,
+            "movesLeft": 3
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "won"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "progress-lost",
+      "steps": [
+        {
+          "from": "active",
+          "event": "PROGRESS",
+          "payload": {
+            "objectivesLeft": 2,
+            "movesLeft": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "lost"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "lost"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "progress-continues",
+      "steps": [
+        {
+          "from": "active",
+          "event": "PROGRESS",
+          "payload": {
+            "objectivesLeft": 2,
+            "movesLeft": 4
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-progress-frozen",
+      "config": {
+        "running": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "PROGRESS",
+          "payload": {
+            "objectivesLeft": 0,
+            "movesLeft": 3
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-resets",
+      "entity": {
+        "id": "g",
+        "result": "lost",
+        "day": 9,
+        "holdlessSince": 4
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "RESTART",
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 0,
+              "holdlessSince": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "conquest-wins",
+      "config": {
+        "conditions": [
+          {
+            "kind": "conquest"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 2,
+            "enemy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "won",
+                  "reason": "conquest"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-conquest-not-opted-in",
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 2,
+            "enemy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "holdlessSince": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-conquest-enemy-holds-remain",
+      "config": {
+        "conditions": [
+          {
+            "kind": "conquest"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 2,
+            "enemy": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "holdlessSince": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "holds-none-records-holdless-day",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 3,
+        "holdlessSince": -1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 0,
+            "enemy": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "holdlessSince": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-holdless-day-kept-once-set",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 5,
+        "holdlessSince": 3
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 0,
+            "enemy": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "holdlessSince": 3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-holdless-ignored-after-round-ended",
+      "entity": {
+        "id": "g",
+        "result": "won",
+        "day": 3,
+        "holdlessSince": -1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 0,
+            "enemy": 1
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "holdlessSince": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "regaining-a-hold-clears-holdless",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 5,
+        "holdlessSince": 3
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 1,
+            "enemy": 1
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "holdlessSince": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "boss-down-wins",
+      "config": {
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "ogre"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "won",
+                  "reason": "boss"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-boss-other-unit",
+      "config": {
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "imp"
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "hero-falls-loses",
+      "config": {
+        "conditions": [
+          {
+            "kind": "heroFalls",
+            "unit": "hero"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "hero"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "lost"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "lost",
+                  "reason": "heroFalls"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-hero-falls-not-opted-in",
+      "config": {
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "hero"
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "day-limit-loses",
+      "config": {
+        "conditions": [
+          {
+            "kind": "dayLimit",
+            "days": 10
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 10
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "lost",
+              "day": 10
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "lost",
+                  "reason": "dayLimit"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-day-before-limit",
+      "config": {
+        "conditions": [
+          {
+            "kind": "dayLimit",
+            "days": 10
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 9
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 9
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "survive-wins",
+      "config": {
+        "conditions": [
+          {
+            "kind": "survive",
+            "days": 7
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 7
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won",
+              "day": 7
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "won",
+                  "reason": "survive"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-survive-too-early",
+      "config": {
+        "conditions": [
+          {
+            "kind": "survive",
+            "days": 7
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 6
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "castleless-loses-after-n-days",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 4,
+        "holdlessSince": 4
+      },
+      "config": {
+        "conditions": [
+          {
+            "kind": "castleless",
+            "days": 3
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 7
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "lost",
+              "day": 7
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "lost",
+                  "reason": "castleless"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-castleless-too-soon",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 4,
+        "holdlessSince": 4
+      },
+      "config": {
+        "conditions": [
+          {
+            "kind": "castleless",
+            "days": 3
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 6
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-castleless-with-a-hold",
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 4,
+        "holdlessSince": -1
+      },
+      "config": {
+        "conditions": [
+          {
+            "kind": "castleless",
+            "days": 3
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 20
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 20
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-conditions-day-only-advances",
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 99
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 99
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-ended-round-ignores-more-signals",
+      "entity": {
+        "id": "g",
+        "result": "won",
+        "day": 1,
+        "holdlessSince": -1
+      },
+      "config": {
+        "conditions": [
+          {
+            "kind": "dayLimit",
+            "days": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "CALENDAR_DAY",
+          "payload": {
+            "day": 5
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won",
+              "day": 5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "objectives-set-installs-conditions-and-resets",
+      "entity": {
+        "id": "g",
+        "result": "lost",
+        "day": 9,
+        "holdlessSince": 4,
+        "conditions": [],
+        "custom": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "OBJECTIVES_SET",
+          "payload": {
+            "conditions": [
+              {
+                "kind": "boss",
+                "unit": "ogre",
+                "days": 0
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none",
+              "day": 0,
+              "holdlessSince": -1,
+              "custom": true,
+              "conditions": [
+                {
+                  "kind": "boss",
+                  "unit": "ogre",
+                  "days": 0
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "objectives-set-replaces-config-conditions",
+      "config": {
+        "conditions": [
+          {
+            "kind": "conquest",
+            "unit": "",
+            "days": 0
+          }
+        ]
+      },
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 0,
+        "holdlessSince": -1,
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre",
+            "days": 0
+          }
+        ],
+        "custom": true
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "ogre"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "won"
+            },
+            "emits": [
+              {
+                "event": "GAME_END",
+                "payload": {
+                  "result": "won",
+                  "reason": "boss"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-objectives-set-drops-config-conquest",
+      "config": {
+        "conditions": [
+          {
+            "kind": "conquest",
+            "unit": "",
+            "days": 0
+          }
+        ]
+      },
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 0,
+        "holdlessSince": -1,
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre",
+            "days": 0
+          }
+        ],
+        "custom": true
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "HOLDS_CHANGED",
+          "payload": {
+            "mine": 2,
+            "enemy": 0
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-config-conditions-read-before-any-objectives-set",
+      "config": {
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "imp",
+            "days": 0
+          }
+        ]
+      },
+      "entity": {
+        "id": "g",
+        "result": "none",
+        "day": 0,
+        "holdlessSince": -1,
+        "conditions": [
+          {
+            "kind": "boss",
+            "unit": "ogre",
+            "days": 0
+          }
+        ],
+        "custom": false
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "UNIT_DOWN",
+          "payload": {
+            "unitId": "ogre"
+          },
+          "expect": {
+            "fired": false,
+            "entity": {
+              "result": "none"
+            }
+          }
+        }
+      ]
+    }
   ]
 }

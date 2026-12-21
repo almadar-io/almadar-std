@@ -1140,6 +1140,499 @@
           }
         ]
       }
+    },
+    {
+      "id": "init-sends-the-build-table-again",
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "INIT",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILD_TABLE_PUSH",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "the-table-lists-each-building-next-level",
+      "entity": {
+        "id": "b",
+        "levels": {
+          "farm": 1
+        },
+        "builtToday": 1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BUILD_TABLE_PUSH",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILD_TABLE",
+                "payload": {
+                  "perDay": 1,
+                  "builtToday": 1,
+                  "buildings": [
+                    {
+                      "id": "farm",
+                      "level": 1,
+                      "max": 2,
+                      "nextCost": {
+                        "gold": 20,
+                        "wood": 5
+                      },
+                      "nextEffects": [
+                        "food2"
+                      ],
+                      "prereqs": [
+                        {
+                          "id": "mill",
+                          "level": 1
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mill",
+                      "level": 0,
+                      "max": 1,
+                      "nextCost": {
+                        "wood": 8
+                      },
+                      "nextEffects": [
+                        "grind"
+                      ],
+                      "prereqs": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "control-a-fully-built-building-has-an-empty-next-level",
+      "entity": {
+        "id": "b",
+        "levels": {
+          "farm": 2,
+          "mill": 1
+        }
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BUILD_TABLE_PUSH",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILD_TABLE",
+                "payload": {
+                  "perDay": 1,
+                  "builtToday": 0,
+                  "buildings": [
+                    {
+                      "id": "farm",
+                      "level": 2,
+                      "max": 2,
+                      "nextCost": {},
+                      "nextEffects": [],
+                      "prereqs": []
+                    },
+                    {
+                      "id": "mill",
+                      "level": 1,
+                      "max": 1,
+                      "nextCost": {},
+                      "nextEffects": [],
+                      "prereqs": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "payment-sends-the-table-after-the-build",
+      "entity": {
+        "id": "b",
+        "payId": "mill",
+        "payLevel": 1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BUILD_PAID",
+          "payload": {
+            "id": "mill"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILT",
+                "payload": {
+                  "id": "mill",
+                  "level": 1,
+                  "effects": [
+                    "grind"
+                  ]
+                }
+              },
+              {
+                "event": "BUILD_TABLE_PUSH",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "day-end-sends-the-table",
+      "entity": {
+        "id": "b",
+        "builtToday": 1
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "DAY_END",
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILD_TABLE_PUSH",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "load-sends-the-table",
+      "entity": {
+        "id": "b"
+      },
+      "steps": [
+        {
+          "from": "active",
+          "event": "BUILD_LOAD",
+          "payload": {
+            "levels": {
+              "mill": 1
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "BUILD_TABLE_PUSH",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "buildings": [
+          {
+            "id": "farm",
+            "levels": [
+              {
+                "cost": {
+                  "gold": 10
+                },
+                "requires": [],
+                "effects": [
+                  "food"
+                ]
+              },
+              {
+                "cost": {
+                  "gold": 20,
+                  "wood": 5
+                },
+                "requires": [
+                  {
+                    "id": "mill",
+                    "level": 1
+                  }
+                ],
+                "effects": [
+                  "food2"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "mill",
+            "levels": [
+              {
+                "cost": {
+                  "wood": 8
+                },
+                "requires": [],
+                "effects": [
+                  "grind"
+                ]
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

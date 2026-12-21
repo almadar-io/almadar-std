@@ -20,6 +20,8 @@ orbital AudioCueOrbital {
     music : string = ""
     muted : boolean = false
     volume : number = 1
+    musicVolume : number = 1
+    sfxVolume : number = 1
   }
 
   trait AudioCue -> @rebindable AudioState [client] {
@@ -32,10 +34,12 @@ orbital AudioCueOrbital {
         (set @entity.music @config.initialMusic)
         (set @entity.muted @config.initialMuted)
         (set @entity.volume (math/clamp @config.initialVolume 0 1))
+        (set @entity.musicVolume (math/clamp @config.initialMusicVolume 0 1))
+        (set @entity.sfxVolume (math/clamp @config.initialSfxVolume 0 1))
         (render-ui @config.slot {
           cueSeq: @entity.cueSeq
-          cuePlay: (if (object/has @config.manifest @entity.cue) (let ((e (object/get @config.manifest @entity.cue))) { key: @entity.cue, source: (str/concat @config.baseUrl @e.path), volume: (default @e.volume 1), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }) { key: "", source: "", volume: 0, loop: false, poolSize: 1, fadeMs: 0 })
-          musicPlay: (if (object/has @config.manifest @entity.music) (let ((e (object/get @config.manifest @entity.music))) { key: @entity.music, source: (str/concat @config.baseUrl @e.path), volume: (default @e.volume 1), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }) { key: "", source: "", volume: 0, loop: true, poolSize: 1, fadeMs: @config.stopFadeMs })
+          cuePlay: (if (object/has @config.manifest @entity.cue) (let ((e (object/get @config.manifest @entity.cue))) { key: @entity.cue, source: (str/concat @config.baseUrl @e.path), volume: (* (default @e.volume 1) @entity.sfxVolume), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }) { key: "", source: "", volume: 0, loop: false, poolSize: 1, fadeMs: 0 })
+          musicPlay: (if (object/has @config.manifest @entity.music) (let ((e (object/get @config.manifest @entity.music))) { key: @entity.music, source: (str/concat @config.baseUrl @e.path), volume: (* (default @e.volume 1) @entity.musicVolume), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }) { key: "", source: "", volume: 0, loop: true, poolSize: 1, fadeMs: @config.stopFadeMs })
           autostart: (array/map (array/filter (object/keys @config.manifest) (fn k (default (object/get (object/get @config.manifest @k) "autostart") false))) (fn k (let ((e (object/get @config.manifest @k))) { key: @k, source: (str/concat @config.baseUrl @e.path), volume: (default @e.volume 1), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 })))
           muted: @entity.muted
           volume: @entity.volume
@@ -73,12 +77,18 @@ orbital AudioCueOrbital {
       SET_VOLUME -> active
         (set @entity.volume (math/clamp ?volume 0 1))
 
+      VOLUME -> active
+        (set @entity.musicVolume (math/clamp ?music 0 1))
+        (set @entity.sfxVolume (math/clamp ?sfx 0 1))
+
       RESTART -> active
         (set @entity.cue "")
         (set @entity.cueSeq 0)
         (set @entity.music @config.initialMusic)
         (set @entity.muted @config.initialMuted)
         (set @entity.volume (math/clamp @config.initialVolume 0 1))
+        (set @entity.musicVolume (math/clamp @config.initialMusicVolume 0 1))
+        (set @entity.sfxVolume (math/clamp @config.initialSfxVolume 0 1))
     }
 
     emits {
@@ -115,6 +125,9 @@ orbital AudioCueOrbital {
       SET_VOLUME { volume : number! }
         @description "Set master volume 0-1."
         @tier "domain"
+      VOLUME { music : number!  sfx : number! }
+        @description "Set the music and SFX channel volumes 0-1, each scaling its own sounds under the master volume."
+        @tier "domain"
       RESTART
         @description "Reseed cue/music/muted/volume from config."
         @tier "domain"
@@ -140,6 +153,14 @@ orbital AudioCueOrbital {
       initialVolume : number = 1
         @label "Initial Volume"
         @description "Master volume 0-1 seeded on INIT/RESTART."
+        @tier "presentation"
+      initialMusicVolume : number = 1
+        @label "Initial Music Volume"
+        @description "Music channel volume 0-1 seeded on INIT/RESTART."
+        @tier "presentation"
+      initialSfxVolume : number = 1
+        @label "Initial Sfx Volume"
+        @description "SFX channel volume 0-1 seeded on INIT/RESTART."
         @tier "presentation"
       stopFadeMs : number = 1000
         @label "Stop Fade Ms"

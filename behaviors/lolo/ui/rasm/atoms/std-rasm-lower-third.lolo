@@ -1,6 +1,6 @@
 app std-rasm-lower-third [
   version: "0.1.0",
-  description: "std-rasm-lower-third — a broadcast overlay for educational video. LOWER_THIRD_SHOW puts it on screen and LOWER_THIRD_HIDE takes it off, both driven by a timeline cue: hidden, entering, shown, leaving, hidden. It paints in the title-safe area (RASM_TREND layout safe.title, else the `safe` knob), in the looks lowerthird/*/idle, and its enter and exit take the RASM_TREND motion durations enter and exit, else the `enterMs` and `exitMs` knobs. LOWER_THIRD_SHOW { name, role, place, align, enter } also chooses the layout: place lower (default, the bottom of the title-safe area), top (6% down) or bottom (7% up); align start (default, a left bar) or center (a centred bar 72% wide whose text wraps); enter none, fade, rise (default), scale or slide, each built from the first key of the RASM_TREND motion keyframes, else the knobs. A show while it is up replaces the content; a hide while it is hidden does nothing."
+  description: "std-rasm-lower-third — a broadcast overlay for educational video. LOWER_THIRD_SHOW puts it on screen and LOWER_THIRD_HIDE takes it off, both driven by a timeline cue: hidden, entering, shown, leaving, hidden. It paints in the title-safe area (RASM_TREND layout safe.title, else the `safe` knob), in the looks lowerthird/*/idle, and its enter and exit take the RASM_TREND motion durations enter and exit, else the `enterMs` and `exitMs` knobs. LOWER_THIRD_SHOW { name, role, place, align, enter, lines, lineMs } also chooses the layout: place lower (default, the bottom of the title-safe area), top (6% down) or bottom (7% up); align start (default, a left bar) or center (a centred bar 72% wide whose text wraps); enter none, fade, rise (default), scale or slide, each built from the first key of the RASM_TREND motion keyframes, else the knobs. With lines (a list of strings) the role area reveals them one after another, each lineMs apart (the lineMs knob when absent), stacked below the title and growing the bar, and reduced motion shows them at once; absent lines keep the single role line. A show while it is up replaces the content; a hide while it is hidden does nothing."
 ]
 
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -34,7 +34,12 @@ orbital RasmLowerThirdOrbital {
     layout : RasmLayout? @description "The announced style's layout, null before a style." = null
     width : number @description "The canvas width from RASM_RESIZE." = 0
     height : number @description "The canvas height from RASM_RESIZE." = 0
+    lines : [string] @description "The role lines revealed one after another, empty for the single role line." = []
+    lineMs : number @description "Milliseconds between the start of one line's reveal and the next." = 0
+    linesAt : number @description "The epoch-ms instant of the latest show: the first line's reveal starts here." = 0
+    reduced : boolean @description "The viewer's reduced-motion preference: the lines show at once." = false
     titleH : number @description "The measured height of the centred title, 0 until measured or when it is not measured." = 0
+    roleH : number @description "The measured height of the wrapped role line, 0 until measured." = 0
     elapsed : number @description "Milliseconds the enter or exit has run." = 0
     sinceMs : number @description "The epoch-ms instant the enter or exit began: the texts' animation starts here." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
@@ -59,15 +64,23 @@ orbital RasmLowerThirdOrbital {
         (set @entity.layout ?layout)
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
+      RASM_MOTION -> hidden
+        (set @entity.reduced ?reduced)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_SHOW -> entering
         (let ((t (time/epoch-ms @now)))
           (do
             (set @entity.title ?name)
         (set @entity.titleH 0)
+        (set @entity.roleH 0)
         (set @entity.sub (default ?role ""))
         (set @entity.place (default ?place "lower"))
         (set @entity.align (default ?align "start"))
         (set @entity.enter (default ?enter "rise"))
+        (set @entity.lines (default ?lines []))
+        (set @entity.lineMs (default ?lineMs @config.lineMs))
+        (set @entity.linesAt (time/epoch-ms @now))
             (set @entity.elapsed 0)
             (set @entity.sinceMs @t)))
         (set @entity.paints (+ @entity.paints 1))
@@ -96,13 +109,21 @@ orbital RasmLowerThirdOrbital {
         (set @entity.layout ?layout)
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
+      RASM_MOTION -> entering
+        (set @entity.reduced ?reduced)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_SHOW -> entering
         (set @entity.title ?name)
         (set @entity.titleH 0)
+        (set @entity.roleH 0)
         (set @entity.sub (default ?role ""))
         (set @entity.place (default ?place "lower"))
         (set @entity.align (default ?align "start"))
         (set @entity.enter (default ?enter "rise"))
+        (set @entity.lines (default ?lines []))
+        (set @entity.lineMs (default ?lineMs @config.lineMs))
+        (set @entity.linesAt (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_HIDE -> leaving
@@ -119,22 +140,23 @@ orbital RasmLowerThirdOrbital {
         (emit LOWER_THIRD_SHOWN { })
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
-      RASM_MEASURED -> entering when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name")))))) (and (!= @b null) (!= @b.height @entity.titleH)))
-        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))))
-          (set @entity.titleH @b.height))
+      RASM_MEASURED -> entering when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role")))))) (or (and (!= @b null) (!= @b.height @entity.titleH)) (and (!= @r null) (!= @r.height @entity.roleH))))
+        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role"))))))
+          (do (set @entity.titleH (if (= @b null) @entity.titleH @b.height))
+              (set @entity.roleH (if (= @r null) @entity.roleH @r.height))))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_PAINT -> entering
-        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) 34))) (W @entity.width) (H @entity.height))
+        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (+ (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) (+ 10 (math/max 24 @entity.roleH)))) (* @config.lineH (math/max 0 (- (array/len @entity.lines) 1))))) (W @entity.width) (H @entity.height))
           (let ((bwf (if @cen @config.centerW @config.barW)))
             (let ((bw (* @W @bwf)) (bx (if @cen (/ (- @W (* @W @bwf)) 2) (/ (* @W (- 1 @s)) 2))) (y0 (if (= @entity.place "top") (math/max (/ (* @H (- 1 @s)) 2) (* @H @config.topAt)) (- (if (= @entity.place "bottom") (math/min (/ (* @H (+ 1 @s)) 2) (* @H (- 1 @config.bottomAt))) (/ (* @H (+ 1 @s)) 2)) @bh))))
               (let ((f (default (let ((mo @entity.motion)) (if (= @mo null) null (array/first (default @mo.keyframes [])))) { at: 0, opacity: 0, offsetX: 0, offsetY: @config.rise, scale: 1, rotate: 0 })) (ek @entity.enter))
-                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: @cen }, { id: (str/concat @config.id ":role"), text: @entity.sub, look: "lowerthird/role/idle", ms: false, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
+                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: true }, { id: (str/concat @config.id ":role"), text: (if (> (array/len @entity.lines) 0) "" @entity.sub), look: "lowerthird/role/idle", ms: true, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
                   (emit RASM_PAINT {
                     id: @config.id,
                     z: @config.z,
-                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: @cen, measure: @t.ms, height: @t.h, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }) }))),
-                    nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }) }]
+                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: true, measure: @t.ms, height: @t.h, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }) }))),
+                    nodes: (let ((ba (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }))) (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: @ba }] (array/map (array/range (array/len @entity.lines)) (fn k (let ((lk (default (object/get @entity.looks "lowerthird/role/idle" null) {})) (tx (array/nth @entity.lines @k))) { type: draw-text, id: (str/concat @config.id (str/concat ":line" @k)), text: @tx, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ (+ @y0 (+ 20 (math/max 30 @entity.titleH))) (* @k @config.lineH)), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, reveal: (if (or @entity.reduced (<= @entity.lineMs 0)) null { startMs: (+ @entity.linesAt (* @k @entity.lineMs)), perGlyphMs: (/ @entity.lineMs (math/max 1 (str/len @tx))), durationMs: @entity.lineMs, offsetY: 0 }), animation: @ba })))))
                   }))))))
     }
 
@@ -157,13 +179,21 @@ orbital RasmLowerThirdOrbital {
         (set @entity.layout ?layout)
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
+      RASM_MOTION -> shown
+        (set @entity.reduced ?reduced)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_SHOW -> shown
         (set @entity.title ?name)
         (set @entity.titleH 0)
+        (set @entity.roleH 0)
         (set @entity.sub (default ?role ""))
         (set @entity.place (default ?place "lower"))
         (set @entity.align (default ?align "start"))
         (set @entity.enter (default ?enter "rise"))
+        (set @entity.lines (default ?lines []))
+        (set @entity.lineMs (default ?lineMs @config.lineMs))
+        (set @entity.linesAt (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_HIDE -> leaving
@@ -173,22 +203,23 @@ orbital RasmLowerThirdOrbital {
             (set @entity.sinceMs @t)))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
-      RASM_MEASURED -> shown when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name")))))) (and (!= @b null) (!= @b.height @entity.titleH)))
-        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))))
-          (set @entity.titleH @b.height))
+      RASM_MEASURED -> shown when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role")))))) (or (and (!= @b null) (!= @b.height @entity.titleH)) (and (!= @r null) (!= @r.height @entity.roleH))))
+        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role"))))))
+          (do (set @entity.titleH (if (= @b null) @entity.titleH @b.height))
+              (set @entity.roleH (if (= @r null) @entity.roleH @r.height))))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_PAINT -> shown
-        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) 34))) (W @entity.width) (H @entity.height))
+        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (+ (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) (+ 10 (math/max 24 @entity.roleH)))) (* @config.lineH (math/max 0 (- (array/len @entity.lines) 1))))) (W @entity.width) (H @entity.height))
           (let ((bwf (if @cen @config.centerW @config.barW)))
             (let ((bw (* @W @bwf)) (bx (if @cen (/ (- @W (* @W @bwf)) 2) (/ (* @W (- 1 @s)) 2))) (y0 (if (= @entity.place "top") (math/max (/ (* @H (- 1 @s)) 2) (* @H @config.topAt)) (- (if (= @entity.place "bottom") (math/min (/ (* @H (+ 1 @s)) 2) (* @H (- 1 @config.bottomAt))) (/ (* @H (+ 1 @s)) 2)) @bh))))
               (let ((f (default (let ((mo @entity.motion)) (if (= @mo null) null (array/first (default @mo.keyframes [])))) { at: 0, opacity: 0, offsetX: 0, offsetY: @config.rise, scale: 1, rotate: 0 })) (ek @entity.enter))
-                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: @cen }, { id: (str/concat @config.id ":role"), text: @entity.sub, look: "lowerthird/role/idle", ms: false, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
+                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: true }, { id: (str/concat @config.id ":role"), text: (if (> (array/len @entity.lines) 0) "" @entity.sub), look: "lowerthird/role/idle", ms: true, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
                   (emit RASM_PAINT {
                     id: @config.id,
                     z: @config.z,
-                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: @cen, measure: @t.ms, height: @t.h, animation: null }))),
-                    nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }) }]
+                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: true, measure: @t.ms, height: @t.h, animation: null }))),
+                    nodes: (let ((ba (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.enterMs (default (object/get (default @m.durations {}) "enter" null) @config.enterMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@pose, @rest] }))) (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: @ba }] (array/map (array/range (array/len @entity.lines)) (fn k (let ((lk (default (object/get @entity.looks "lowerthird/role/idle" null) {})) (tx (array/nth @entity.lines @k))) { type: draw-text, id: (str/concat @config.id (str/concat ":line" @k)), text: @tx, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ (+ @y0 (+ 20 (math/max 30 @entity.titleH))) (* @k @config.lineH)), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, reveal: (if (or @entity.reduced (<= @entity.lineMs 0)) null { startMs: (+ @entity.linesAt (* @k @entity.lineMs)), perGlyphMs: (/ @entity.lineMs (math/max 1 (str/len @tx))), durationMs: @entity.lineMs, offsetY: 0 }), animation: @ba })))))
                   }))))))
     }
 
@@ -211,15 +242,23 @@ orbital RasmLowerThirdOrbital {
         (set @entity.layout ?layout)
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
+      RASM_MOTION -> leaving
+        (set @entity.reduced ?reduced)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_SHOW -> entering
         (let ((t (time/epoch-ms @now)))
           (do
             (set @entity.title ?name)
         (set @entity.titleH 0)
+        (set @entity.roleH 0)
         (set @entity.sub (default ?role ""))
         (set @entity.place (default ?place "lower"))
         (set @entity.align (default ?align "start"))
         (set @entity.enter (default ?enter "rise"))
+        (set @entity.lines (default ?lines []))
+        (set @entity.lineMs (default ?lineMs @config.lineMs))
+        (set @entity.linesAt (time/epoch-ms @now))
             (set @entity.elapsed 0)
             (set @entity.sinceMs @t)))
         (set @entity.paints (+ @entity.paints 1))
@@ -232,22 +271,23 @@ orbital RasmLowerThirdOrbital {
         (emit LOWER_THIRD_HIDDEN { })
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
-      RASM_MEASURED -> leaving when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name")))))) (and (!= @b null) (!= @b.height @entity.titleH)))
-        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))))
-          (set @entity.titleH @b.height))
+      RASM_MEASURED -> leaving when (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role")))))) (or (and (!= @b null) (!= @b.height @entity.titleH)) (and (!= @r null) (!= @r.height @entity.roleH))))
+        (let ((b (array/find ?items (fn it (= @it.id (str/concat @config.id ":name"))))) (r (array/find ?items (fn it (= @it.id (str/concat @config.id ":role"))))))
+          (do (set @entity.titleH (if (= @b null) @entity.titleH @b.height))
+              (set @entity.roleH (if (= @r null) @entity.roleH @r.height))))
         (set @entity.paints (+ @entity.paints 1))
         (emit LOWER_THIRD_PAINT { n: @entity.paints })
       LOWER_THIRD_PAINT -> leaving
-        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) 34))) (W @entity.width) (H @entity.height))
+        (let ((s (let ((l @entity.layout)) (if (= @l null) @config.safe (let ((sf @l.safe)) (if (= @sf null) @config.safe @sf.title))))) (look (default (object/get @entity.looks "lowerthird/bar/idle" null) {})) (cen (= @entity.align "center")) (bh (+ (math/max @config.barH (+ (+ 20 (math/max 30 @entity.titleH)) (+ 10 (math/max 24 @entity.roleH)))) (* @config.lineH (math/max 0 (- (array/len @entity.lines) 1))))) (W @entity.width) (H @entity.height))
           (let ((bwf (if @cen @config.centerW @config.barW)))
             (let ((bw (* @W @bwf)) (bx (if @cen (/ (- @W (* @W @bwf)) 2) (/ (* @W (- 1 @s)) 2))) (y0 (if (= @entity.place "top") (math/max (/ (* @H (- 1 @s)) 2) (* @H @config.topAt)) (- (if (= @entity.place "bottom") (math/min (/ (* @H (+ 1 @s)) 2) (* @H (- 1 @config.bottomAt))) (/ (* @H (+ 1 @s)) 2)) @bh))))
               (let ((f (default (let ((mo @entity.motion)) (if (= @mo null) null (array/first (default @mo.keyframes [])))) { at: 0, opacity: 0, offsetX: 0, offsetY: @config.rise, scale: 1, rotate: 0 })) (ek @entity.enter))
-                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: @cen }, { id: (str/concat @config.id ":role"), text: @entity.sub, look: "lowerthird/role/idle", ms: false, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
+                (let ((pose { at: 0, opacity: @f.opacity, offsetX: (if (= @ek "slide") (if (= @f.offsetX 0) @config.slide @f.offsetX) 0), offsetY: (if (= @ek "rise") (if (= @f.offsetY 0) @config.rise @f.offsetY) 0), scale: (if (= @ek "scale") (if (< (default @f.scale 1) 1) @f.scale @config.scaleFrom) 1), rotate: 0 }) (rest { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }) (specs [{ id: (str/concat @config.id ":name"), text: @entity.title, look: "lowerthird/name/idle", dy: 14, h: 30, ms: true }, { id: (str/concat @config.id ":role"), text: (if (> (array/len @entity.lines) 0) "" @entity.sub), look: "lowerthird/role/idle", ms: true, dy: (+ 20 (math/max 30 @entity.titleH)), h: 24 }]))
                   (emit RASM_PAINT {
                     id: @config.id,
                     z: @config.z,
-                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: @cen, measure: @t.ms, height: @t.h, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@rest, @pose] }) }))),
-                    nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@rest, @pose] }) }]
+                    texts: (array/map (array/filter @specs (fn t (!= @t.text ""))) (fn t (let ((lk (default (object/get @entity.looks @t.look null) {}))) { id: @t.id, text: @t.text, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ @y0 @t.dy), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, width: (- @bw (* 2 @config.padX)), wrap: true, measure: @t.ms, height: @t.h, animation: (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@rest, @pose] }) }))),
+                    nodes: (let ((ba (if (= @entity.enter "none") null { durationMs: (let ((m @entity.motion)) (if (= @m null) @config.exitMs (default (object/get (default @m.durations {}) "exit" null) @config.exitMs))), startMs: @entity.sinceMs, loop: false, keyframes: [@rest, @pose] }))) (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @bx, y: @y0, z: @config.z }, width: @bw, height: @bh, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, hit: false, animation: @ba }] (array/map (array/range (array/len @entity.lines)) (fn k (let ((lk (default (object/get @entity.looks "lowerthird/role/idle" null) {})) (tx (array/nth @entity.lines @k))) { type: draw-text, id: (str/concat @config.id (str/concat ":line" @k)), text: @tx, x: (if @cen (+ @bx (/ @bw 2)) (+ @bx @config.padX)), y: (+ (+ @y0 (+ 20 (math/max 30 @entity.titleH))) (* @k @config.lineH)), z: (+ @config.z 1), align: (if @cen "center" "left"), baseline: "top", color: @lk.textColor, font: @lk.font, reveal: (if (or @entity.reduced (<= @entity.lineMs 0)) null { startMs: (+ @entity.linesAt (* @k @entity.lineMs)), perGlyphMs: (/ @entity.lineMs (math/max 1 (str/len @tx))), durationMs: @entity.lineMs, offsetY: 0 }), animation: @ba })))))
                   }))))))
     }
 
@@ -259,7 +299,7 @@ orbital RasmLowerThirdOrbital {
     }
 
     listens {
-      LOWER_THIRD_SHOW { name : string!  role : string?  place : "top" | "bottom" | "lower"  align : "start" | "center"  enter : "none" | "fade" | "rise" | "scale" | "slide" }
+      LOWER_THIRD_SHOW { name : string!  role : string?  place : "top" | "bottom" | "lower"  align : "start" | "center"  enter : "none" | "fade" | "rise" | "scale" | "slide"  lines : [string]?  lineMs : number? }
         @description "A timeline cue puts the overlay on screen, or replaces what it shows while it is up."
       LOWER_THIRD_HIDE { }
         @description "A timeline cue takes the overlay off screen."
@@ -269,6 +309,8 @@ orbital RasmLowerThirdOrbital {
         @description "Take the style's enter and exit durations and its title-safe fraction."
       RASM_MEASURED { items : [RasmMeasureItem]! }
         @description "The measured height of the wrapped centred title: the role line sits below it and the bar grows to fit both."
+      RASM_MOTION { reduced : boolean! }
+        @description "Take the viewer's reduced-motion preference: the role lines show at once."
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the canvas size the overlay is placed in."
     }
@@ -354,6 +396,14 @@ orbital RasmLowerThirdOrbital {
       scaleFrom : number = 0.9
         @label "Scale from"
         @description "The scale a scale enter grows from when the style's motion does not shrink its first key."
+        @tier "presentation"
+      lineMs : number = 0
+        @label "Line reveal"
+        @description "Milliseconds between one role line's reveal and the next when a show carries lines without lineMs; 0 shows them at once."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "Pixels each role line after the first adds to the overlay's height and its spacing."
         @tier "presentation"
       rise : number = 12
         @label "Rise"

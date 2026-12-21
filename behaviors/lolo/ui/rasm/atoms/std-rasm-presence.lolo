@@ -1,6 +1,6 @@
 app std-rasm-presence [
-  version: "1.1.0",
-  description: "std-rasm-presence — the Rasm entry choreography. On INIT it emits RASM_ENTER { order, staggerMs }: every control whose id is in the order paints with an entry animation staggered by its index. RASM_PRESENCE_PLAY { order } plays the choreography again for the ids it names, for a page that swaps one set of content for another. On a std-rasm-surface with pageScroll on, each `onView` group plays once, the first time its anchor's top crosses the `viewAt` line of the view as the page scrolls (or at once when it is already in view), so content arrives as the reader reaches it."
+  version: "1.2.0",
+  description: "std-rasm-presence — the Rasm entry choreography. On INIT it emits RASM_ENTER { order, staggerMs }: every control whose id is in the order paints with an entry animation staggered by its index. RASM_PRESENCE_PLAY { order } plays the choreography again for the ids it names, for a page that swaps one set of content for another. On a std-rasm-surface with pageScroll on, each `onView` group plays once, the first time its anchor's top crosses the `viewAt` line of the view as the page scrolls (or at once when it is already in view), so content arrives as the reader reaches it. RASM_PRESENCE_PLAY takes an optional `drift { ms, dx, dy, scale }` (config `drift` is its default, absent is none): after the entry each named id moves slowly from rest by dx, dy px and to scale over ms as keyframes (none under reduced motion), until a new RASM_PRESENCE_PLAY for the id replaces it."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -14,6 +14,7 @@ type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "pos
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmEntryItem = { id : string!, durationMs : number!, keyframes : [RasmEntryKey]! }
+type RasmDrift = { ms : number!, dx : number?, dy : number?, scale : number? }
 
 orbital RasmPresenceOrbital {
   entity RasmPresenceItem [runtime] {
@@ -25,6 +26,7 @@ orbital RasmPresenceOrbital {
     offset : number @description "The page scroll from RASM_PAGE_SCROLLED." = 0
     played : [string] @description "The onView anchors whose group has entered." = []
     checks : number @description "Counts checks, so each check in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    reduced : boolean @description "The viewer's reduced-motion preference from RASM_MOTION: when set no drift is emitted and the id rests." = false
     motion : RasmMotion? @description "The announced style's motion, null before a style." = null
   }
 
@@ -37,7 +39,7 @@ orbital RasmPresenceOrbital {
       RASM_BOOT -> ready
         (emit PRESENCE_GO { order: @config.order })
       RASM_PRESENCE_PLAY -> ready
-        (emit PRESENCE_GO { order: ?order })
+        (emit PRESENCE_GO { order: ?order, drift: ?drift })
       RASM_PLACE -> ready when (array/some (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (array/some @config.onView (fn v (= @v.anchor @p.id)))))
         (set @entity.heard (array/reduce ?placed @entity.heard (fn acc p (object/set @acc @p.id @p))))
         (set @entity.anchors (array/reduce (array/filter (array/map ?placed (fn p (let ((o (object/get @entity.pageOrigins (default @p.origin "") { x: 0, y: 0 }))) { id: @p.id, rect: { x: (+ @p.rect.x @o.x), y: (+ @p.rect.y @o.y), w: @p.rect.w, h: @p.rect.h }, rotate: (default @p.rotate 0), origin: "" }))) (fn p (array/some @config.onView (fn v (= @v.anchor @p.id))))) @entity.anchors (fn acc p (object/set @acc @p.id @p.rect))))
@@ -67,19 +69,23 @@ orbital RasmPresenceOrbital {
               (set @entity.played (array/concat @entity.played (array/map @due (fn v @v.anchor))))
               (emit PRESENCE_GO { order: (array/flatten (array/map @due (fn v @v.order))) }))))
       PRESENCE_CHECK -> ready when (<= @entity.viewH 0)
+      RASM_MOTION -> ready
+        (set @entity.reduced ?reduced)
       RASM_TREND -> ready
         (set @entity.motion ?motion)
       PRESENCE_GO -> ready
-        (let ((m (default @config.motion @entity.motion))) (emit RASM_ENTER { order: ?order, staggerMs: (if (= @m null) @config.staggerMs @m.stagger), entries: (let ((mo @m)) (if (or (= @mo null) (= @mo.keyframes null)) [] (let ((ks (default @mo.keyframes [])) (ms (default @mo.enterMs 520))) (array/map (array/range 0 (array/len ?order)) (fn i (let ((delay (* @i @mo.stagger))) (let ((dur (+ @ms @delay))) (let ((d (default (/ @delay @dur) 0)) (first (default (array/first @ks) { at: 0, opacity: 1, offsetX: 0, offsetY: 0 }))) { id: (default (array/nth ?order @i) ""), durationMs: @dur, keyframes: (array/concat [{ at: 0, opacity: @first.opacity, offsetX: @first.offsetX, offsetY: @first.offsetY, scale: (default @first.scale 1), rotate: (default @first.rotate 0) }] (array/map @ks (fn k { at: (+ @d (* @k.at (- 1 @d))), opacity: @k.opacity, offsetX: @k.offsetX, offsetY: @k.offsetY, scale: (default @k.scale 1), rotate: (default @k.rotate 0) }))) })))))))) }))
+        (let ((m (default @config.motion @entity.motion))) (emit RASM_ENTER { order: ?order, staggerMs: (if (= @m null) @config.staggerMs @m.stagger), entries: (let ((dr (if @entity.reduced null (default ?drift @config.drift)))) (if (= @dr null) (let ((mo @m)) (if (or (= @mo null) (= @mo.keyframes null)) [] (let ((ks (default @mo.keyframes [])) (ms (default @mo.enterMs 520))) (array/map (array/range 0 (array/len ?order)) (fn i (let ((delay (* @i @mo.stagger))) (let ((dur (+ @ms @delay))) (let ((d (default (/ @delay @dur) 0)) (first (default (array/first @ks) { at: 0, opacity: 1, offsetX: 0, offsetY: 0 }))) { id: (default (array/nth ?order @i) ""), durationMs: @dur, keyframes: (array/concat [{ at: 0, opacity: @first.opacity, offsetX: @first.offsetX, offsetY: @first.offsetY, scale: (default @first.scale 1), rotate: (default @first.rotate 0) }] (array/map @ks (fn k { at: (+ @d (* @k.at (- 1 @d))), opacity: @k.opacity, offsetX: @k.offsetX, offsetY: @k.offsetY, scale: (default @k.scale 1), rotate: (default @k.rotate 0) }))) })))))))) (let ((ks (if (or (= @m null) (= @m.keyframes null)) [] (default @m.keyframes []))) (en (if (= @m null) 0 (default @m.enterMs 520))) (st (if (= @m null) 0 @m.stagger))) (array/map (array/range 0 (array/len ?order)) (fn i (let ((delay (* @i @st))) (let ((e (+ @en @delay))) (let ((tot (+ @e @dr.ms))) (let ((f (default (/ @e @tot) 0)) (d (default (/ @delay @e) 0))) { id: (default (array/nth ?order @i) ""), durationMs: @tot, keyframes: (array/concat (array/concat (if (= (array/len @ks) 0) [{ at: 0, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] (array/concat [(let ((fk (default (array/first @ks) { at: 0, opacity: 1, offsetX: 0, offsetY: 0 }))) { at: 0, opacity: @fk.opacity, offsetX: @fk.offsetX, offsetY: @fk.offsetY, scale: (default @fk.scale 1), rotate: (default @fk.rotate 0) })] (array/map @ks (fn k { at: (* (+ @d (* @k.at (- 1 @d))) @f), opacity: @k.opacity, offsetX: @k.offsetX, offsetY: @k.offsetY, scale: (default @k.scale 1), rotate: (default @k.rotate 0) })))) (if (> @e 0) [{ at: @f, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] [])) [{ at: 1, opacity: 1, offsetX: (default @dr.dx 0), offsetY: (default @dr.dy 0), scale: (default @dr.scale 1), rotate: 0 }]) }))))))))) }))
     }
 
     listens {
       RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
         @description "Every origin's page offset: the placements this presence read are read again at the page."
+      RASM_MOTION { reduced : boolean! }
+        @description "Take the viewer's reduced-motion preference: a drift is not emitted, the id rests."
       RASM_BOOT { }
         @description "The surface mounted: start the entry choreography."
-      RASM_PRESENCE_PLAY { order : [string]! }
-        @description "Play the entry choreography again for these control ids, in this order; controls outside it rest in place."
+      RASM_PRESENCE_PLAY { order : [string]!  drift : RasmDrift? }
+        @description "Play the entry choreography again for these control ids, in this order; controls outside it rest in place. A drift moves each id slowly from rest by dx, dy px and to scale over ms after its entry, until a new RASM_PRESENCE_PLAY for the id replaces it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the onView anchors' rects as they are placed."
       RASM_RESIZE { width : number!  height : number! }
@@ -93,6 +99,7 @@ orbital RasmPresenceOrbital {
     emits {
       PRESENCE_GO -> internal {
         order : [string]!
+        drift : RasmDrift?
       }
         @description "Play the entry choreography for these ids, in this order."
         @tier "internal"
@@ -111,6 +118,10 @@ orbital RasmPresenceOrbital {
     }
 
     config {
+      drift : RasmDrift? = null
+        @label "Drift"
+        @description "The hold drift every entry gets when its RASM_PRESENCE_PLAY names none: ms, dx, dy, scale; absent is no drift."
+        @tier "presentation"
       order : [string] = []
         @label "Order"
         @description "Control ids in entry order."

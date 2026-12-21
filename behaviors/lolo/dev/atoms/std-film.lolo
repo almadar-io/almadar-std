@@ -567,6 +567,120 @@ orbital FilmOrbital {
     }
   }
 
+  ;; FilmCues broadcasts a journal: each step goes out as one CUE at its request.now offset from the start, waited on the browser-side delay
+  trait FilmCues -> @rebindable FilmPlay [client] {
+    config {
+      nextKey : string = "ArrowRight"
+        @label "Next key"
+        @description "The key that fires the next cue now and waits for the one after it from that moment."
+        @synonyms "step key, advance key"
+        @tier "presentation"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FILM_CUE_NEXT -> idle
+      RASM_KEYPRESS -> idle
+      FILM_PLAY_STEPS -> idle when (= (array/len ?steps) 0)
+        (emit FILM_CUES_PLAYED { played: 0 })
+      FILM_PLAY_STEPS -> playing when (> (array/len ?steps) 0)
+        (set @entity.cues (array/map ?steps (fn s { at: (default (object/get (object/get @s "request") "now") 0), steps: [@s] })))
+        (set @entity.played 0)
+        (emit FILM_CUE_WAIT { delayMs: (default (object/get (object/get (array/first ?steps) "request") "now") 0) })
+    }
+
+    state playing {
+      INIT -> playing
+      FILM_PLAY_STEPS -> playing
+      FILM_CUE_NEXT -> playing
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (emit FILM_CUE_ELAPSED { waitedMs: 0 })
+      RASM_KEYPRESS -> playing when (= ?key @config.nextKey)
+        (emit FILM_CUE_NEXT {})
+      RASM_KEYPRESS -> playing when (!= ?key @config.nextKey)
+      FILM_CUE_ELAPSED -> playing when (> (array/len @entity.cues) 1)
+        (let ((p (object/get (default (array/first (object/get (array/first @entity.cues) "steps")) { request: { orbital: "", trait: "", from: "", event: "", payload: {} } }) "request")) (pl (default (object/get @p "payload") {})))
+          (do (when (= (object/get @pl "event") "SHOW") (emit CUE_SHOW { scene: (default (as (object/get @pl "scene") string) "") }))
+              (when (= (object/get @pl "event") "BEAT") (emit CUE_BEAT { scene: (default (as (object/get @pl "scene") string) ""), n: (default (as (object/get @pl "n") number) 0) }))
+              (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") }))))
+        (emit FILM_CUE_WAIT { delayMs: (math/max 0 (- (object/get (default (array/nth @entity.cues 1) { at: 0, steps: [] }) "at") (object/get (array/first @entity.cues) "at"))) })
+        (set @entity.played (+ @entity.played 1))
+        (set @entity.cues (array/drop @entity.cues 1))
+      FILM_CUE_ELAPSED -> idle when (<= (array/len @entity.cues) 1)
+        (let ((p (object/get (default (array/first (object/get (default (array/first @entity.cues) { at: 0, steps: [] }) "steps")) { request: { orbital: "", trait: "", from: "", event: "", payload: {} } }) "request")) (pl (default (object/get @p "payload") {})))
+          (when (> (array/len @entity.cues) 0)
+                (do (when (= (object/get @pl "event") "SHOW") (emit CUE_SHOW { scene: (default (as (object/get @pl "scene") string) "") }))
+                    (when (= (object/get @pl "event") "BEAT") (emit CUE_BEAT { scene: (default (as (object/get @pl "scene") string) ""), n: (default (as (object/get @pl "n") number) 0) }))
+                    (when (= (object/get @pl "event") "HIDE") (emit CUE_HIDE { scene: (default (as (object/get @pl "scene") string) "") })))))
+        (emit FILM_CUES_PLAYED { played: (+ @entity.played (array/len @entity.cues)) })
+        (set @entity.cues [])
+      FILM_CUES_STOP -> idle
+        (emit FILM_CUE_WAIT_CANCEL {})
+        (set @entity.cues [])
+    }
+
+    emits {
+      CUE_SHOW -> external {
+        scene : string!
+      }
+        @description "A journal step for a scene to enter reached its time."
+        @tier "domain"
+      CUE_BEAT -> external {
+        scene : string!
+        n : number!
+      }
+        @description "A journal step for a scene beat reached its time."
+        @tier "domain"
+      CUE_HIDE -> external {
+        scene : string!
+      }
+        @description "A journal step for a scene to leave reached its time."
+        @tier "domain"
+        @tier "domain"
+      FILM_CUES_PLAYED -> external {
+        played : number!
+      }
+        @description "The last step of the journal was sent."
+        @tier "domain"
+      FILM_CUE_WAIT -> internal {
+        delayMs : number!
+      }
+        @tier "internal"
+      FILM_CUE_WAIT_CANCEL -> internal { }
+        @tier "internal"
+      FILM_CUE_NEXT -> internal { }
+        @tier "internal"
+      FILM_CUE_ELAPSED -> internal {
+        waitedMs : number!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      FILM_PLAY_STEPS -> input {
+        steps : [FilmStep]!
+      }
+        @description "Broadcast the journal: each step is sent as CUE_SHOW { scene }, CUE_BEAT { scene, n } or CUE_HIDE { scene }, by the event its payload names, at its request.now milliseconds after this starts."
+        @synonyms "play a journal, broadcast cues"
+      FILM_CUES_STOP
+        @description "Stop the journal."
+      *.FILM_PLAY_STEPS -> FILM_PLAY_STEPS
+      *.FILM_CUES_STOP -> FILM_CUES_STOP
+      FilmCuesDelay.ELAPSED -> FILM_CUE_ELAPSED
+      FilmRasmSurface.RASM_KEYPRESS -> RASM_KEYPRESS
+      FILM_CUE_NEXT -> input { }
+        @description "Fire the next cue now, cancel the pending wait, and wait for the cue after it from this moment."
+        @synonyms "next cue, step forward"
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "The next key fires the next cue."
+      FILM_CUE_ELAPSED {
+        waitedMs : number!
+      }
+        @tier "internal"
+    }
+  }
+
   trait FilmStage -> FilmPlay [client] {
     initial: idle
 
@@ -621,8 +735,8 @@ orbital FilmOrbital {
                 (when (or @even (= @k "")) (emit FILM_CARD_B_HIDE {}))
                 (when (!= @k "keyword") (emit FILM_KEYWORD_HIDE {}))
                 (when (!= @k "diagram") (emit FILM_DIAGRAM_HIDE {}))
-                (when @even (emit FILM_CARD_A_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false) }))
-                (when (not @even) (emit FILM_CARD_B_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false) }))
+                (when @even (emit FILM_CARD_A_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false), align: "center", numbered: false }))
+                (when (not @even) (emit FILM_CARD_B_SHOW { index: ?cardNo, title: (if @plain (default @c.title "") ""), body: (if @plain @c.body null), image: (if @plain @c.image null), logo: (if @plain @c.logo null), enter: @c.enter, holdMs: @hold, stay: (default ?final false), align: "center", numbered: false }))
                 (when (= @k "keyword") (emit FILM_KEYWORD_SHOW { text: (default @c.title ""), sub: @c.body, scatter: @c.scatter }))
                 (when (and (= @k "diagram") (!= @c.levels null))
                   (let ((lv (default @c.levels [])) (head (math/min (* (str/len (default @c.title "")) 40) (* @hold 0.25))))
@@ -670,6 +784,8 @@ orbital FilmOrbital {
         enter : "none" | "fade" | "rise" | "scale" | "slide"?
         holdMs : number?
         stay : boolean?
+        align : "start" | "center"?
+        numbered : boolean?
       }
         @description "Show the first of the two alternating chapter cards."
         @tier "internal"
@@ -682,6 +798,8 @@ orbital FilmOrbital {
         enter : "none" | "fade" | "rise" | "scale" | "slide"?
         holdMs : number?
         stay : boolean?
+        align : "start" | "center"?
+        numbered : boolean?
       }
         @description "Show the second of the two alternating chapter cards."
         @tier "internal"
@@ -752,8 +870,7 @@ orbital FilmOrbital {
   trait FilmRasmTheme = ThemeAtom.traits.RasmTheme {
     config {
       looks: {
-        "chaptercard/ground/idle": { fill: "#070914" },
-        "chaptercard/number/idle": { textColor: "#00000000", font: "800 40px display" },
+        "chaptercard/ground/idle": { fill: "#070914", gradient: { kind: "radial", center: { x: 640, y: 252 }, radius: 900, stops: [{ offset: 0, color: "#1a2050" }, { offset: 0.62, color: "#070914" }, { offset: 1, color: "#04050b" }] }, shadow: { color: "primary", blur: 60 } },
         "chaptercard/eyebrow/idle": { textColor: "#f4f5ff", font: "600 20px body" },
         "chaptercard/title/idle": { textColor: "#f4f5ff", font: "800 64px display" },
         "chaptercard/body/idle": { textColor: "primary", font: "700 36px display" },
@@ -989,6 +1106,13 @@ orbital FilmOrbital {
     }
   }
 
+  trait FilmCuesDelay = Delay.traits.Delay {
+    listens {
+      FilmCues.FILM_CUE_WAIT -> START
+      FilmCues.FILM_CUE_WAIT_CANCEL -> CANCEL
+    }
+  }
+
   trait FilmDelay = Delay.traits.Delay {
     listens {
       FilmPlayer.FILM_WAIT -> START
@@ -1022,5 +1146,6 @@ orbital FilmOrbital {
   }
 
   page "/film" as FilmPage -> FilmPlayer, FilmReader, FilmSelf, FilmStepper, FilmStage, FilmScenes, FilmRasmTheme, FilmRasmTrend, FilmRasmSurface, FilmRasmLayer, FilmCardA, FilmCardB, FilmCardAImage, FilmCardALogo, FilmCardBImage, FilmCardBLogo, FilmKeyword, FilmDiagram, FilmCaptionTop, FilmCaptionBottom, FilmDelay, FilmGuestOpener, FilmGuestSession, FilmGuestPersonas
+  page boot as FilmCuesBoot -> FilmCues, FilmCuesDelay
   page boot as FilmGuestPlanBoot -> FilmGuestPlan, FilmGuestPlanStream
 }

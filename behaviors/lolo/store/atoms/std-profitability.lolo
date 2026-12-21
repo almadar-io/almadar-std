@@ -95,10 +95,10 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The revenue read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
       ProfitRevenueRead -> labor
         (set @entity.rows (array/map
-          (array/sort (array/unique (array/map (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (if (= @config.revenueGroupField "") "" (str/concat "" (default (object/get @r @config.revenueGroupField) "")))))))
+          (array/sort (array/unique (array/map (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (if (= @config.revenueGroupField null) "" (str/concat "" (default (object/get @r @config.revenueGroupField) "")))))))
           (fn g {
             group: @g
-            revenue: (array/reduce (array/filter (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (=(if (= @config.revenueGroupField "") "" (str/concat "" (default (object/get @r @config.revenueGroupField) ""))) @g))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.revenueAmountField) 0))))
+            revenue: (array/reduce (array/filter (array/filter ?data (fn r (or (= (array/len @config.revenueStatusValues) 0) (array/includes @config.revenueStatusValues (object/get @r @config.revenueStatusField))))) (fn r (=(if (= @config.revenueGroupField null) "" (str/concat "" (default (object/get @r @config.revenueGroupField) ""))) @g))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.revenueAmountField) 0))))
             laborCost: 0
             otherCost: 0
             profit: 0
@@ -126,8 +126,8 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The labour read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
       ProfitLaborRead -> closing
         (set @entity.rows (array/map
-            (array/sort (array/unique (array/concat (array/map @entity.rows (fn x @x.group)) (array/map ?data (fn r (if (= @config.laborGroupField "") "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))))))))
-            (fn g (let ((mine (array/filter ?data (fn r (= (if (= @config.laborGroupField "") "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))) @g))))
+            (array/sort (array/unique (array/concat (array/map @entity.rows (fn x @x.group)) (array/map ?data (fn r (if (= @config.laborGroupField null) "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))))))))
+            (fn g (let ((mine (array/filter ?data (fn r (= (if (= @config.laborGroupField null) "" (str/concat "" (default (object/get @r @config.laborGroupField) ""))) @g))))
                         (prior (array/find @entity.rows (fn x (= @x.group @g)))))
               {
                 group: @g
@@ -137,8 +137,8 @@ orbital ProfitabilityOrbital {
                 profit: 0
                 marginPercent: 0
                 workedHours: (array/reduce @mine 0 (fn (acc r) (+ @acc (default (object/get @r @config.laborHoursField) 0))))
-                billableHours: (array/reduce (array/filter @mine (fn r (if (= @config.laborBillableField "") true (= (object/get @r @config.laborBillableField) true)))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.laborHoursField) 0))))
-                standardValue: (if (= @config.laborBillRateField "") 0 (array/reduce (array/filter @mine (fn r (if (= @config.laborBillableField "") true (= (object/get @r @config.laborBillableField) true)))) 0 (fn (acc r) (+ @acc (* (default (object/get @r @config.laborHoursField) 0) (default (object/get @r @config.laborBillRateField) 0))))))
+                billableHours: (array/reduce (array/filter @mine (fn r (if (= @config.laborBillableField null) true (= (object/get @r @config.laborBillableField) true)))) 0 (fn (acc r) (+ @acc (default (object/get @r @config.laborHoursField) 0))))
+                standardValue: (if (= @config.laborBillRateField null) 0 (array/reduce (array/filter @mine (fn r (if (= @config.laborBillableField null) true (= (object/get @r @config.laborBillableField) true)))) 0 (fn (acc r) (+ @acc (* (default (object/get @r @config.laborHoursField) 0) (default (object/get @r @config.laborBillRateField) 0))))))
                 realizationRate: 0
                 utilization: 0
               }))))
@@ -306,10 +306,10 @@ orbital ProfitabilityOrbital {
         @label "Revenue records"
         @description "The entity whose rows are revenue (invoices, payments)."
         @tier "internal"
-      revenueAmountField : string = amount
+      revenueAmountField : field (@entity @config.revenueEntity) = amount
         @label "Revenue amount field"
         @tier "internal"
-      revenueStatusField : string = status
+      revenueStatusField : field (@entity @config.revenueEntity) = status
         @label "Revenue status field"
         @description "Field that says whether the revenue counts; blank = every row counts."
         @tier "internal"
@@ -323,42 +323,42 @@ orbital ProfitabilityOrbital {
         @description "The status values a revenue row may hold to count, e.g. sent, paid, overdue; empty = only the counted status above."
         @synonyms "issued, billed, invoiced statuses"
         @tier "policy"
-      revenueGroupField : string = ""
+      revenueGroupField : (field (@entity @config.revenueEntity))?
         @label "Revenue group field"
         @description "Field revenue is grouped by; blank = one total group."
         @tier "internal"
-      revenueScopeField : string = scope
+      revenueScopeField : field (@entity @config.revenueEntity) = scope
         @label "Revenue scope field"
         @description "Field compared with the request's scope."
         @tier "internal"
-      revenueDateField : string = date
+      revenueDateField : field (@entity @config.revenueEntity) = date
         @label "Revenue date field"
         @tier "internal"
       laborEntity : entity = ProfitLaborRecord
         @label "Labour records"
         @description "The entity whose rows are hours worked (time entries)."
         @tier "internal"
-      laborHoursField : string = hours
+      laborHoursField : field (@entity @config.laborEntity) = hours
         @label "Hours field"
         @tier "internal"
-      laborCostRateField : string = costRate
+      laborCostRateField : field (@entity @config.laborEntity) = costRate
         @label "Cost rate field"
         @tier "internal"
-      laborBillRateField : string = ""
+      laborBillRateField : (field (@entity @config.laborEntity))?
         @label "Bill rate field"
         @description "Field holding the bill rate; blank = no standard value or realization."
         @tier "internal"
-      laborBillableField : string = ""
+      laborBillableField : (field (@entity @config.laborEntity))?
         @label "Billable field"
         @description "Boolean field marking billable hours; blank = every hour is billable."
         @tier "internal"
-      laborGroupField : string = ""
+      laborGroupField : (field (@entity @config.laborEntity))?
         @label "Labour group field"
         @tier "internal"
-      laborScopeField : string = scope
+      laborScopeField : field (@entity @config.laborEntity) = scope
         @label "Labour scope field"
         @tier "internal"
-      laborDateField : string = date
+      laborDateField : field (@entity @config.laborEntity) = date
         @label "Labour date field"
         @tier "internal"
       includeOtherCosts : boolean = false
@@ -407,14 +407,14 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The other-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
         (emit COSTS_NEXT {})
       ProfitCostRead -> readingExtra when @config.includeExtraCosts
-        (set @entity.held (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })))
+        (set @entity.held (array/map ?data (fn r { group: (if (= @config.costGroupField null) "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })))
         (fetch @config.extraCostEntity {
           filter: (and (or (= @entity.scope "") (= (object/get @entity @config.extraCostScopeField) @entity.scope)) (or (= @entity.periodStart "") (and (validate/required (object/get @entity @config.extraCostDateField)) (>= (object/get @entity @config.extraCostDateField) @entity.periodStart))) (or (= @entity.periodEnd "") (and (validate/required (object/get @entity @config.extraCostDateField)) (<= (object/get @entity @config.extraCostDateField) @entity.periodEndBound))))
           limit: @config.maxRows
           emit: { failure: ProfitExtraCostReadFailed, success: ProfitExtraCostRead }
         })
       ProfitCostRead -> idle
-        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField "") "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })) })
+        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/map ?data (fn r { group: (if (= @config.costGroupField null) "" (str/concat "" (default (object/get @r @config.costGroupField) ""))), amount: (default (object/get @r @config.costAmountField) 0) })) })
         (emit COSTS_NEXT {})
       ProfitCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
@@ -429,7 +429,7 @@ orbital ProfitabilityOrbital {
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "over-cap", error: (str/concat "The extra-cost read has " ?totalCount " rows, over the read cap of " @config.maxRows) })
         (emit COSTS_NEXT {})
       ProfitExtraCostRead -> idle
-        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/concat @entity.held (array/map ?data (fn r { group: (if (= @config.extraCostGroupField "") "" (str/concat "" (default (object/get @r @config.extraCostGroupField) ""))), amount: (default (object/get @r @config.extraCostAmountField) 0) }))) })
+        (emit PROFITABILITY_COSTS_READ { key: @entity.key, groups: (array/concat @entity.held (array/map ?data (fn r { group: (if (= @config.extraCostGroupField null) "" (str/concat "" (default (object/get @r @config.extraCostGroupField) ""))), amount: (default (object/get @r @config.extraCostAmountField) 0) }))) })
         (emit COSTS_NEXT {})
       ProfitExtraCostReadFailed -> idle
         (emit PROFITABILITY_COSTS_FAILED { key: @entity.key, code: "read", error: (default ?error "") })
@@ -517,16 +517,16 @@ orbital ProfitabilityOrbital {
       costEntity : entity = ProfitCostRecord
         @label "Other-cost records"
         @tier "internal"
-      costAmountField : string = amount
+      costAmountField : field (@entity @config.costEntity) = amount
         @label "Cost amount field"
         @tier "internal"
-      costGroupField : string = ""
+      costGroupField : (field (@entity @config.costEntity))?
         @label "Cost group field"
         @tier "internal"
-      costScopeField : string = scope
+      costScopeField : field (@entity @config.costEntity) = scope
         @label "Cost scope field"
         @tier "internal"
-      costDateField : string = date
+      costDateField : field (@entity @config.costEntity) = date
         @label "Cost date field"
         @tier "internal"
       includeExtraCosts : boolean = false
@@ -536,16 +536,16 @@ orbital ProfitabilityOrbital {
       extraCostEntity : entity = ProfitCostRecord
         @label "Second cost records"
         @tier "internal"
-      extraCostAmountField : string = amount
+      extraCostAmountField : field (@entity @config.extraCostEntity) = amount
         @label "Second cost amount field"
         @tier "internal"
-      extraCostGroupField : string = ""
+      extraCostGroupField : (field (@entity @config.extraCostEntity))?
         @label "Second cost group field"
         @tier "internal"
-      extraCostScopeField : string = scope
+      extraCostScopeField : field (@entity @config.extraCostEntity) = scope
         @label "Second cost scope field"
         @tier "internal"
-      extraCostDateField : string = date
+      extraCostDateField : field (@entity @config.extraCostEntity) = date
         @label "Second cost date field"
         @tier "internal"
       maxRows : number = 5000

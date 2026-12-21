@@ -1,11 +1,11 @@
 app std-film-export [
   version: "1.0.0",
-  exec: [env ORB_CHROME],
+  exec: [env ORB_CHROME, "ffmpeg"],
   stdio: [out],
   sys: [self-signal],
   net: { "127.0.0.1:9334": [tcp] },
-  fs: { env HOME: ".almadar/film/chrome/**": [read, write, create, remove], env HOME: ".almadar/film/chrome": [create], env HOME: ".almadar/film": [create], env HOME: ".almadar": [create], "~/.almadar/film/out/**": [read, write, create], "~/.almadar": [create], "~/.almadar/film": [create], "~/.almadar/film/out": [create] },
-  description: "std-film-export — writes a film page to a QuickTime movie, in .lolo, as the page plays in real time. It launches headless Chrome (std-chrome) on the profile folder ~/.almadar/film/chrome/profile, so a page that needs a person signed in is filmed as whoever signed in to that profile, sets the viewport to the width and height knobs, attaches std-cdp-screencast to the tab, opens the movie with std-mp4's Mp4JpegWriter (name knob, in ~/.almadar/film/out/), loads the url knob and films it: every painted frame goes into the movie stamped with its paint time, and the next frame is asked for only once that one is on disk, so no frame is lost. After durationMs from the page's load event it stops the screencast, finishes the movie (the last frame lasts lastMs), stops Chrome and prints `film written <name> frames <n> ms <ms>`; any failure prints `film failed <stage> <message>` and leaves the movie unfinished (a movie failure stops Chrome; a Chrome, page or screencast failure leaves it running, since stopping it there could fail again, and the next run closes it: closeReused). Either way the run then ends its own process (os/pid, os/kill TERM). Run it with `orb run` and ORB_CHROME naming the Chrome binary."
+  fs: { env HOME: ".almadar/film/chrome/**": [read, write, create, remove], env HOME: ".almadar/film/chrome": [create], env HOME: ".almadar/film": [create], env HOME: ".almadar": [create], "~/.almadar/film/out/**": [read, write, create], "~/.almadar": [create], "~/.almadar/film": [create], "~/.almadar/film/out": [create], "~/.almadar/film/work": [read, create] },
+  description: "std-film-export — writes a film page to a QuickTime movie, in .lolo, as the page plays in real time. It launches headless Chrome (std-chrome) on the profile folder ~/.almadar/film/chrome/profile, so a page that needs a person signed in is filmed as whoever signed in to that profile, sets the viewport to the width and height knobs, attaches std-cdp-screencast to the tab, opens the movie with std-mp4's Mp4JpegWriter (name knob, in ~/.almadar/film/out/), loads the url knob and films it: every painted frame goes into the movie stamped with its paint time, and the next frame is asked for only once that one is on disk, so no frame is lost. After durationMs from the page's load event it stops the screencast, finishes the movie (the last frame lasts lastMs), stops Chrome and prints `film written <name> frames <n> ms <ms>`; any failure prints `film failed <stage> <message>` and leaves the movie unfinished (a movie failure stops Chrome; a Chrome, page or screencast failure leaves it running, since stopping it there could fail again, and the next run closes it: closeReused). Either way the run then ends its own process (os/pid, os/kill TERM). With the fps knob above 0 it films frame-exact instead: the page's virtual time is paused and advanced one frame (1000/fps ms) at a time (std-cdp-screencast), every frame is written as a PNG to outDir/frame-%06d.png and acknowledged only once it is on disk, so none is dropped, it stops after round(durationMs*fps/1000) frames, and the frames with the audio knob's file are muxed into the name knob's video by std-video-render (needs the ffmpeg exec grant). Run it with `orb run` and ORB_CHROME naming the Chrome binary."
 ]
 ;; @capabilities "record a web page to a movie file frame by frame, headless"
 
@@ -13,6 +13,10 @@ uses ChromeA from "std/behaviors/std-chrome"
 uses Cast from "std/behaviors/std-cdp-screencast"
 uses Mp4 from "std/behaviors/std-mp4"
 uses Delay from "std/behaviors/std-delay"
+uses Render from "std/behaviors/std-video-render"
+
+type RenderSpan = { in : number!, out : number! }
+type RenderPlan = { source : string!, keep : [RenderSpan]!, frames : string?, fps : number?, out : string!, preset : "proxy" | "final"! }
 
 orbital FilmExportOrbital {
   entity FilmExportRun [runtime] {
@@ -58,6 +62,18 @@ orbital FilmExportOrbital {
         @label "Start"
         @description "How long after the first frame the movie begins: earlier frames are acknowledged and not written, so the page's own loading is left out."
         @tier "presentation"
+      fps : number = 0
+        @label "Frame rate"
+        @description "0 films in real time into a movie. Above 0 films frame-exact: virtual time advances 1000/fps ms per frame, each frame is written as a PNG in outDir and the frames are muxed with the audio knob's file."
+        @tier "domain"
+      outDir : string = "~/.almadar/film/out/frames/"
+        @label "Frames folder"
+        @description "Frame-exact mode: the folder the frame-%06d.png files are written into, ending in /."
+        @tier "domain"
+      audio : string = ""
+        @label "Audio"
+        @description "Frame-exact mode: the audio file muxed with the frames, cut from 0 to durationMs."
+        @tier "domain"
     }
     initial: launching
 
@@ -69,14 +85,23 @@ orbital FilmExportOrbital {
         (emit EXPORT_VIEWPORT { key: "export-viewport", width: @config.width, height: @config.height, deviceScaleFactor: 1, mobile: false, textZoom: 1 })
       EXPORT_VIEWPORT_SET -> launching
         (emit EXPORT_CAST_CONNECT { targetId: @entity.targetId })
-      EXPORT_CAST_READY -> launching
+      EXPORT_CAST_READY -> launching when (= @config.fps 0)
         (emit EXPORT_MOVIE_OPEN { name: @config.name, width: @config.width, height: @config.height })
+      EXPORT_CAST_READY -> launching when (> @config.fps 0)
+        (os/mkdir @config.outDir true { emit: { success: EXPORT_DIR_MADE, failure: EXPORT_DIR_FAILED } })
+      EXPORT_DIR_MADE -> launching
+        (emit EXPORT_NAVIGATE { key: "export-page", url: @config.url })
+      EXPORT_DIR_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed frames " ?kind " " ?error "\n")))
+        (emit EXPORT_CHROME_STOP { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
       EXPORT_MOVIE_OPENED -> launching
         (emit EXPORT_NAVIGATE { key: "export-page", url: @config.url })
       EXPORT_PAGE_LOADED -> launching
-        (emit EXPORT_CAST_START { maxWidth: @config.width, maxHeight: @config.height })
-      EXPORT_CAST_STARTED -> filming
+        (emit EXPORT_CAST_START { maxWidth: @config.width, maxHeight: @config.height, fps: @config.fps })
+      EXPORT_CAST_STARTED -> filming when (= @config.fps 0)
         (emit EXPORT_WAIT { delayMs: @config.durationMs })
+      EXPORT_CAST_STARTED -> filming when (> @config.fps 0)
       EXPORT_CHROME_FAILED -> failed
         (os/stdout-write (bytes/from-string (str/concat "film failed chrome " ?message "\n")))
         (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
@@ -120,9 +145,23 @@ orbital FilmExportOrbital {
       EXPORT_ELAPSED -> filming
         (set @entity.stopping true)
         (emit EXPORT_CAST_STOP { })
-      EXPORT_CAST_STOPPED -> filming when (not @entity.pending)
+      EXPORT_CAST_STOPPED -> filming when (and (= @config.fps 0) (not @entity.pending))
         (emit EXPORT_MOVIE_CLOSE { lastMs: @config.lastMs })
-      EXPORT_CAST_STOPPED -> filming when @entity.pending
+      EXPORT_CAST_STOPPED -> filming when (and (= @config.fps 0) @entity.pending)
+      EXPORT_STEP_FRAME -> filming when (> @config.fps 0)
+        (set @entity.ack ?ack)
+        (set @entity.lastAt ?atMs)
+        (os/write-file (str/concat @config.outDir "frame-" (str/padStart (str/concat ?n) 6 "0") ".png") ?png { emit: { success: EXPORT_STEP_WRITTEN, failure: EXPORT_STEP_FAILED } })
+      EXPORT_STEP_WRITTEN -> filming when (< @entity.ack (math/round (/ (* @config.durationMs @config.fps) 1000)))
+        (emit EXPORT_CAST_ACK { ack: @entity.ack })
+      EXPORT_STEP_WRITTEN -> filming when (>= @entity.ack (math/round (/ (* @config.durationMs @config.fps) 1000)))
+        (emit EXPORT_CAST_STOP { })
+      EXPORT_STEP_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed frames " ?kind " " ?error "\n")))
+        (emit EXPORT_CHROME_STOP { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_CAST_STOPPED -> rendering when (> @config.fps 0)
+        (emit EXPORT_RENDER { plan: { source: @config.audio, keep: [{ in: 0, out: @config.durationMs }], frames: (str/concat @config.outDir "frame-%06d.png"), fps: @config.fps, out: @config.name, preset: "final" } })
       EXPORT_MOVIE_WRITTEN -> done
         (os/stdout-write (bytes/from-string (str/concat "film written " ?name " frames " ?frames " ms " ?durationMs "\n")))
         (emit EXPORT_CHROME_STOP { })
@@ -138,6 +177,20 @@ orbital FilmExportOrbital {
       EXPORT_CHROME_FAILED -> failed
         (os/stdout-write (bytes/from-string (str/concat "film failed chrome " ?message "\n")))
         (emit EXPORT_WAIT_CANCEL { })
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+    }
+
+    state rendering {
+      INIT -> rendering
+      EXPORT_RENDERED -> done
+        (emit EXPORT_CHROME_STOP { })
+        (os/stdout-write (bytes/from-string (str/concat "film written " ?out " frames " @entity.ack " ms " ?durationMs "\n")))
+      EXPORT_RENDER_FAILED -> failed
+        (emit EXPORT_CHROME_STOP { })
+        (os/stdout-write (bytes/from-string (str/concat "film failed render " ?stage " " ?message "\n")))
+        (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
+      EXPORT_CHROME_FAILED -> failed
+        (os/stdout-write (bytes/from-string (str/concat "film failed chrome " ?message "\n")))
         (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
     }
 
@@ -168,7 +221,7 @@ orbital FilmExportOrbital {
       EXPORT_VIEWPORT -> internal { key : string!, width : number!, height : number!, deviceScaleFactor : number!, mobile : boolean!, textZoom : number! }
       EXPORT_NAVIGATE -> internal { key : string!, url : string! }
       EXPORT_CAST_CONNECT -> internal { targetId : string! }
-      EXPORT_CAST_START -> internal { maxWidth : number!, maxHeight : number! }
+      EXPORT_CAST_START -> internal { maxWidth : number!, maxHeight : number!, fps : number! }
       EXPORT_CAST_ACK -> internal { ack : number! }
       EXPORT_CAST_STOP -> internal { }
       EXPORT_MOVIE_OPEN -> internal { name : string!, width : number!, height : number! }
@@ -176,6 +229,7 @@ orbital FilmExportOrbital {
       EXPORT_MOVIE_CLOSE -> internal { lastMs : number! }
       EXPORT_WAIT -> internal { delayMs : number! }
       EXPORT_WAIT_CANCEL -> internal { }
+      EXPORT_RENDER -> internal { plan : RenderPlan! }
     }
 
     listens {
@@ -207,6 +261,16 @@ orbital FilmExportOrbital {
       EXPORT_MOVIE_WRITTEN { name : string!, frames : number!, durationMs : number! }
       ExportMovie.Mp4JpegWriter.MP4_WRITE_FAILED -> EXPORT_MOVIE_FAILED
       EXPORT_MOVIE_FAILED { name : string!, code : string!, message : string! }
+      ExportCast.CdpScreencast.SCREENCAST_STEP_FRAME -> EXPORT_STEP_FRAME
+      EXPORT_STEP_FRAME { png : bytes!, atMs : number!, n : number!, ack : number! }
+      EXPORT_STEP_WRITTEN { value : { bytes : number! }! }
+      EXPORT_STEP_FAILED { error : string!, kind : string! }
+      EXPORT_DIR_MADE { }
+      EXPORT_DIR_FAILED { error : string!, kind : string! }
+      ExportRender.VideoRender.VIDEO_RENDERED -> EXPORT_RENDERED
+      EXPORT_RENDERED { out : string!, durationMs : number! }
+      ExportRender.VideoRender.VIDEO_RENDER_FAILED -> EXPORT_RENDER_FAILED
+      EXPORT_RENDER_FAILED { stage : string!, message : string! }
       ExportDelay.ELAPSED -> EXPORT_ELAPSED
       EXPORT_ELAPSED { waitedMs : number! }
       ExportChrome.Chrome.CHROME_STOPPED -> EXPORT_CHROME_STOPPED
@@ -288,5 +352,11 @@ orbital ExportMovie = Mp4.orbitals.Mp4Orbital {
     FilmExportOrbital.FilmExport.EXPORT_MOVIE_OPEN -> Mp4JpegWriter.MP4_WRITE_OPEN
     FilmExportOrbital.FilmExport.EXPORT_MOVIE_FRAME -> Mp4JpegWriter.MP4_WRITE_FRAME
     FilmExportOrbital.FilmExport.EXPORT_MOVIE_CLOSE -> Mp4JpegWriter.MP4_WRITE_CLOSE
+  }
+}
+
+orbital ExportRender = Render.orbitals.VideoRenderOrbital {
+  listens {
+    FilmExportOrbital.FilmExport.EXPORT_RENDER -> VideoRender.VIDEO_RENDER
   }
 }

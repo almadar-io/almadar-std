@@ -31,6 +31,7 @@ orbital XpOrbital {
         (let ((u (array/find @config.unlocks (fn x (== @x.level 1))))) (if (!= @u null) (emit XP_UNLOCKED { level: 1, tag: @u.tag }) null))
       UNITS_CHANGED -> active when @config.running
         (let ((alive (default @payload.enemiesAlive @entity.xpBaseline))) (let ((xp1 (if (< @alive @entity.xpBaseline) (+ @entity.xp (* (- @entity.xpBaseline @alive) @config.xpPerKill)) @entity.xp))) (let ((up (>= @xp1 @entity.xpToNext)) (lv (+ @entity.level 1))) (do
+          (if (and @config.emitGains (> @xp1 @entity.xp)) (emit XP_GAINED { xp: @xp1, level: (if @up @lv @entity.level), amount: (- @xp1 @entity.xp), source: "kill" }) null)
           (set @entity.xp @xp1)
           (set @entity.xpBaseline @alive)
           (if @up (do (emit HEAL { team: @config.healTeam, amount: @config.levelUpHeal }) (emit XP_LEVELED { level: @lv }) (let ((u (array/find @config.unlocks (fn x (== @x.level @lv))))) (if (!= @u null) (emit XP_UNLOCKED { level: @lv, tag: @u.tag }) null))) null)
@@ -38,6 +39,7 @@ orbital XpOrbital {
           (set @entity.xpToNext (if @up (default (array/nth @config.levelTable (- @lv 1)) (+ @entity.xpToNext @config.xpToNextIncrement)) @entity.xpToNext))))))
       XP_GAIN -> active when (and @config.running @config.directGrants (> @payload.amount 0))
         (let ((xp1 (+ @entity.xp @payload.amount))) (let ((up (>= @xp1 @entity.xpToNext)) (lv (+ @entity.level 1))) (do
+          (if @config.emitGains (emit XP_GAINED { xp: @xp1, level: (if @up @lv @entity.level), amount: @payload.amount, source: (default @payload.source "direct") }) null)
           (set @entity.xp @xp1)
           (if @up (do (emit HEAL { team: @config.healTeam, amount: @config.levelUpHeal }) (emit XP_LEVELED { level: @lv }) (let ((u (array/find @config.unlocks (fn x (== @x.level @lv))))) (if (!= @u null) (emit XP_UNLOCKED { level: @lv, tag: @u.tag }) null))) null)
           (set @entity.level (if @up @lv @entity.level))
@@ -50,6 +52,14 @@ orbital XpOrbital {
         amount : number!
       }
         @description "Level-up heal reward applied by the grid-tactics authority (the sole units writer)"
+        @tier "domain"
+      XP_GAINED -> external {
+        xp : number!
+        level : number!
+        amount : number!
+        source : string!
+      }
+        @description "Running xp total and current level after an accepted gain, with the amount and its source (kill or the XP_GAIN source); emitted only when emitGains is on"
         @tier "domain"
       XP_LEVELED -> external {
         level : number!
@@ -76,6 +86,10 @@ orbital XpOrbital {
       running : boolean = true
         @label "Running"
         @description "When true, enemy-count drops and direct grants earn xp and trigger level-ups; toggle to freeze."
+        @tier "domain"
+      emitGains : boolean = false
+        @label "Emit Gains"
+        @description "When true, every accepted xp gain emits XP_GAINED with the running total and level."
         @tier "domain"
       directGrants : boolean = false
         @label "Direct Grants"

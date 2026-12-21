@@ -735,10 +735,13 @@ orbital ChromeOrbital {
           (when (!= @e null) (do (set @entity.dlGuid @e.params.guid) (set @entity.dlName @e.params.suggestedFilename) (set @entity.dlUrl @e.params.url))))
       CHROME_EVENT -> busy when (and (= @payload.method "Browser.downloadProgress") (= @entity.op "download"))
         (let ((e (json/parse @payload.frame DownloadProgressEvent)))
-          (when (!= @e null) (emit CHROME_DL_PROGRESS { guid: @e.params.guid state: @e.params.state received: @e.params.receivedBytes filePath: (default @e.params.filePath "") })))
-      CHROME_DL_PROGRESS -> ready when (and (= @entity.op "download") (= @payload.guid @entity.dlGuid) (= @payload.state "completed"))
+          (when (!= @e null) (emit CHROME_DL_PROGRESS { guid: @e.params.guid state: @e.params.state received: @e.params.receivedBytes filePath: @e.params.filePath })))
+      CHROME_DL_PROGRESS -> ready when (and (= @entity.op "download") (= @payload.guid @entity.dlGuid) (= @payload.state "completed") (!= @payload.filePath null))
         (emit CHROME_TIMER_CANCEL { key: "op" })
-        (emit PAGE_DOWNLOADED { key: @entity.callerKey path: (if (!= @payload.filePath "") @payload.filePath (os/path-join @entity.downloadPath @entity.dlName)) url: @entity.dlUrl size: @payload.received })
+        (emit PAGE_DOWNLOADED { key: @entity.callerKey path: @payload.filePath url: @entity.dlUrl size: @payload.received })
+      CHROME_DL_PROGRESS -> ready when (and (= @entity.op "download") (= @payload.guid @entity.dlGuid) (= @payload.state "completed") (= @payload.filePath null))
+        (emit CHROME_TIMER_CANCEL { key: "op" })
+        (emit PAGE_DOWNLOADED { key: @entity.callerKey path: (os/path-join @entity.downloadPath @entity.dlName) url: @entity.dlUrl size: @payload.received })
       CHROME_DL_PROGRESS -> ready when (and (= @entity.op "download") (= @payload.guid @entity.dlGuid) (= @payload.state "canceled"))
         (emit CHROME_TIMER_CANCEL { key: "op" })
         (emit PAGE_FAILED { key: @entity.callerKey error: "Chrome canceled the download" code: "download-canceled" })
@@ -1166,7 +1169,7 @@ orbital ChromeOrbital {
         guid : string!
         state : string!
         received : number!
-        filePath : string
+        filePath : string?
       }
         @description "Internal: a parsed Browser.downloadProgress event."
         @tier "internal"

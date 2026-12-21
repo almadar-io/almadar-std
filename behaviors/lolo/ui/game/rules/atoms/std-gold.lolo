@@ -7,6 +7,7 @@ orbital GoldOrbital {
     id : string!
     gold : number = 0
     balances : Map string number = {}
+    limits : Map string number @description "Per-resource ceilings set by WALLET_CAP; GAIN and WALLET_INCOME clamp to them." = {}
   }
 
   trait GoldMine -> @rebindable GoldData [client] {
@@ -29,12 +30,17 @@ orbital GoldOrbital {
         (emit WALLET_CHANGED { balances: @entity.balances })
 
       WALLET_INCOME -> active when @config.running
-        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e [(array/nth @e 0) (+ (default (object/get @entity.balances (array/nth @e 0)) 0) (array/nth @e 1))])))))
+        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e (let ((k (array/nth @e 0))) (let ((sum (+ (default (object/get @entity.balances @k) 0) (array/nth @e 1)))) (let ((cap (default (object/get @entity.limits @k) (object/get @config.caps @k)))) [@k (if (!= @cap null) (math/min @sum @cap) @sum)]))))))))
         (set @entity.gold (default (object/get @entity.balances "gold") 0))
         (emit WALLET_CHANGED { balances: @entity.balances })
 
       GAIN -> active
-        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e [(array/nth @e 0) (+ (default (object/get @entity.balances (array/nth @e 0)) 0) (array/nth @e 1))])))))
+        (set @entity.balances (object/merge @entity.balances (object/fromEntries (array/map (object/entries @payload.amounts) (fn e (let ((k (array/nth @e 0))) (let ((sum (+ (default (object/get @entity.balances @k) 0) (array/nth @e 1)))) (let ((cap (default (object/get @entity.limits @k) (object/get @config.caps @k)))) [@k (if (!= @cap null) (math/min @sum @cap) @sum)]))))))))
+        (set @entity.gold (default (object/get @entity.balances "gold") 0))
+        (emit WALLET_CHANGED { balances: @entity.balances })
+
+      WALLET_LOAD -> active
+        (set @entity.balances (object/fromEntries (array/map (object/entries @payload.balances) (fn e (let ((k (array/nth @e 0))) (let ((cap (default (object/get @entity.limits @k) (object/get @config.caps @k)))) [@k (if (!= @cap null) (math/min (array/nth @e 1) @cap) (array/nth @e 1))]))))))
         (set @entity.gold (default (object/get @entity.balances "gold") 0))
         (emit WALLET_CHANGED { balances: @entity.balances })
 
@@ -46,6 +52,9 @@ orbital GoldOrbital {
 
       SPEND -> active
         (emit WALLET_REFUSED { tag: @payload.tag, short: (object/filter (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (array/nth @e 1) (default (object/get @entity.balances (array/nth @e 0)) 0))]))) (fn k v (> @v 0))) })
+
+      WALLET_CAP -> active
+        (set @entity.limits (object/set @entity.limits @payload.resource @payload.max))
 
       CAN_AFFORD -> active
         (emit WALLET_AFFORDS { tag: @payload.tag, ok: (== (array/len (object/keys (object/filter (object/fromEntries (array/map (object/entries @payload.cost) (fn e [(array/nth @e 0) (- (array/nth @e 1) (default (object/get @entity.balances (array/nth @e 0)) 0))]))) (fn k v (> @v 0))))) 0) })
@@ -88,6 +97,10 @@ orbital GoldOrbital {
       WALLET_INCOME { amounts : Map string number! }
       GAIN { amounts : Map string number! }
       SPEND { cost : Map string number!, tag : string! }
+      WALLET_LOAD { balances : Map string number! }
+        @description "Restore a saved wallet: replaces every balance wholesale, clamped to caps and limits, then emits WALLET_CHANGED."
+      WALLET_CAP { resource : string!, max : number! }
+        @description "Set a resource's ceiling; later GAIN and WALLET_INCOME clamp to it."
       CAN_AFFORD { cost : Map string number!, tag : string! }
     }
 
@@ -103,6 +116,10 @@ orbital GoldOrbital {
       yieldAmount : number = 25
         @label "Yield Amount"
         @description "Gold added per mine-hit signal"
+        @tier "domain"
+      caps : Map string number = {}
+        @label "Caps"
+        @description "Per-resource ceilings that GAIN and WALLET_INCOME clamp to; empty means no ceiling. WALLET_CAP overrides at run time."
         @tier "domain"
       resources : Map string number = {}
         @label "Resources"

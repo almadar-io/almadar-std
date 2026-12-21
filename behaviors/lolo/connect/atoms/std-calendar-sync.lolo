@@ -165,11 +165,11 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                 (emit CALENDAR_CREATE_EVENT {
                   calendarId: @config.calendarId
                   summary: (object/get @row @config.titleField "")
-                  description: (if (= @config.descriptionField "") "" (object/get @row @config.descriptionField ""))
-                  location: (if (= @config.locationField "") "" (object/get @row @config.locationField ""))
+                  description: (if (= @config.descriptionField null) "" (object/get @row @config.descriptionField ""))
+                  location: (if (= @config.locationField null) "" (object/get @row @config.locationField ""))
                   start: (str/concat (object/get @row @config.startField))
-                  end: (if (= @config.endField "") "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
-                  durationMinutes: (if (= @config.durationField "") @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
+                  end: (if (= @config.endField null) "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
+                  durationMinutes: (if (= @config.durationField null) @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
       PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
         (emit CALENDAR_LIST_EVENTS {
@@ -223,11 +223,11 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
                 (emit CALENDAR_CREATE_EVENT {
                   calendarId: @config.calendarId
                   summary: (object/get @row @config.titleField "")
-                  description: (if (= @config.descriptionField "") "" (object/get @row @config.descriptionField ""))
-                  location: (if (= @config.locationField "") "" (object/get @row @config.locationField ""))
+                  description: (if (= @config.descriptionField null) "" (object/get @row @config.descriptionField ""))
+                  location: (if (= @config.locationField null) "" (object/get @row @config.locationField ""))
                   start: (str/concat (object/get @row @config.startField))
-                  end: (if (= @config.endField "") "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
-                  durationMinutes: (if (= @config.durationField "") @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
+                  end: (if (= @config.endField null) "" (let ((e (object/get @row @config.endField))) (if (= @e null) "" (str/concat @e))))
+                  durationMinutes: (if (= @config.durationField null) @config.durationMinutes (object/get @row @config.durationField @config.durationMinutes))
                 })))))
       PUSH_ROWS_LOADED -> idle when (and (not @entity.paused) (not @entity.pullPaused) (= (array/len ?data) 0))
         (emit CALENDAR_LIST_EVENTS {
@@ -443,17 +443,17 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
         @description "Google calendar to sync with; blank = the service's default (GOOGLE_CALENDAR_ID env, else primary)."
         @synonyms "google calendar id, target calendar"
         @tier "infra"
-      titleField : string = title
+      titleField : field (@entity @config.targetEntity) = title
         @label "Title field"
         @description "Target-entity field holding the event title."
         @synonyms "summary field, name field"
         @tier "internal"
-      startField : string = startsAt
+      startField : field (@entity @config.targetEntity) = startsAt
         @label "Start field"
         @description "Target-entity field holding the ISO start (dateTime, or YYYY-MM-DD for all-day)."
         @synonyms "start date field, begins field, scheduledAt field"
         @tier "internal"
-      endField : string = endsAt
+      endField : (field (@entity @config.targetEntity))?
         @label "End field"
         @description "Target-entity field holding the ISO end. Blank = derive the end from `durationMinutes` instead (the corpus carries all four event shapes)."
         @synonyms "end date field, finishes field"
@@ -463,17 +463,17 @@ orbital CalendarSyncOrbital [ net: { "www.googleapis.com:443": [tcp] } ] {
         @description "Fixed event length used when both `endField` and `durationField` are blank; the calendar service computes the timezone-correct end."
         @synonyms "length, event duration, minutes"
         @tier "internal"
-      durationField : string = ""
+      durationField : (field (@entity @config.targetEntity))?
         @label "Duration field"
         @description "Target-entity field holding the per-row duration in minutes (e.g. ClassSession.durationMinutes). Takes precedence over the fixed `durationMinutes` when set; ignored when `endField` is set. Field precedence: endField > durationField > durationMinutes — the corpus carries all these event shapes."
         @synonyms "minutes field, length field, per-row duration"
         @tier "internal"
-      locationField : string = ""
+      locationField : (field (@entity @config.targetEntity))?
         @label "Location field"
         @description "Target-entity field holding the location; blank = none."
         @synonyms "place field, venue field"
         @tier "internal"
-      descriptionField : string = ""
+      descriptionField : (field (@entity @config.targetEntity))?
         @label "Description field"
         @description "Target-entity field holding the description/notes; blank = none."
         @synonyms "notes field, details field"

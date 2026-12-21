@@ -312,6 +312,427 @@
      }
     }
    ]
+  },
+  {
+   "id": "stepped-start-pauses-virtual-time-once",
+   "steps": [
+    {
+     "event": "SCREENCAST_START",
+     "payload": {
+      "maxWidth": 1280,
+      "maxHeight": 720,
+      "fps": 60
+     },
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 0,
+      "height": 0
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "fps": 60,
+       "frames": 0,
+       "width": 1280,
+       "height": 720
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_STARTED"
+       },
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-pause",
+         "method": "Emulation.setVirtualTimePolicy",
+         "sessionId": "S1",
+         "paramsJson": "{\"policy\":\"pause\"}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-start-without-fps-takes-a-real-time-shot-and-never-pauses",
+   "steps": [
+    {
+     "event": "SCREENCAST_START",
+     "payload": {
+      "maxWidth": 1280,
+      "maxHeight": 720
+     },
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 0,
+      "height": 0
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "fps": 0
+      },
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-shot",
+         "method": "Page.captureScreenshot"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_STEP_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-pause-reply-advances-one-frame-of-virtual-time",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-pause",
+      "method": "Emulation.setVirtualTimePolicy",
+      "frame": "{\"id\":3,\"result\":{\"virtualTimeTicksBase\":1}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-advance",
+         "method": "Emulation.setVirtualTimePolicy",
+         "sessionId": "S1",
+         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668}"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_STEP_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-budget-expired-captures-a-png",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_EVENT",
+     "payload": {
+      "method": "Emulation.virtualTimeBudgetExpired",
+      "sessionId": "S1",
+      "frame": "{\"method\":\"Emulation.virtualTimeBudgetExpired\",\"params\":{},\"sessionId\":\"S1\"}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-shot",
+         "method": "Page.captureScreenshot",
+         "sessionId": "S1",
+         "paramsJson": "{\"format\":\"png\",\"clip\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":720,\"scale\":1}}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-another-page-event-takes-nothing",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_EVENT",
+     "payload": {
+      "method": "Page.frameNavigated",
+      "sessionId": "S1",
+      "frame": "{\"method\":\"Page.frameNavigated\"}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "neverEmits": [
+       "CDP_COMMAND",
+       "SCREENCAST_STEP_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-budget-expired-without-fps-takes-nothing",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_EVENT",
+     "payload": {
+      "method": "Emulation.virtualTimeBudgetExpired",
+      "sessionId": "S1",
+      "frame": "{}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 0
+     },
+     "expect": {
+      "state": "casting",
+      "neverEmits": [
+       "CDP_COMMAND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-frame-0-is-stamped-from-the-counter-not-the-clock",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\": 7, \"result\": {\"data\": \"iVBORw0KGgo=\"}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "frames": 1
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_STEP_FRAME",
+        "payload": {
+         "png": "iVBORw0KGgo=",
+         "atMs": 0,
+         "n": 0,
+         "ack": 1
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-frame-1-is-stamped-from-the-counter-not-the-clock",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\": 7, \"result\": {\"data\": \"iVBORw0KGgo=\"}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 1,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "frames": 2
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_STEP_FRAME",
+        "payload": {
+         "png": "iVBORw0KGgo=",
+         "atMs": 16.666666666666668,
+         "n": 1,
+         "ack": 2
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-frame-2-is-stamped-from-the-counter-not-the-clock",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\": 7, \"result\": {\"data\": \"iVBORw0KGgo=\"}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 2,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "frames": 3
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_STEP_FRAME",
+        "payload": {
+         "png": "iVBORw0KGgo=",
+         "atMs": 33.333333333333336,
+         "n": 2,
+         "ack": 3
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-shot-without-data-fails-bad-frame",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\":7,\"result\":{}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "SCREENCAST_FAILED",
+        "payload": {
+         "code": "bad-frame"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_STEP_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stepped-ack-advances-the-next-frame-and-takes-no-shot",
+   "steps": [
+    {
+     "event": "SCREENCAST_ACK",
+     "payload": {
+      "ack": 1
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 1,
+      "width": 1280,
+      "height": 720,
+      "fps": 60
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-advance",
+         "method": "Emulation.setVirtualTimePolicy",
+         "sessionId": "S1",
+         "paramsJson": "{\"policy\":\"advance\",\"budget\":16.666666666666668}"
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }
