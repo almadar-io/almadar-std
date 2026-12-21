@@ -1,6 +1,6 @@
 app std-audio-timeline [
   version: "1.0.0",
-  description: "A timeline of audio clips played on the host's audio clock. A clip is a source URL placed at a timeline time (seconds), read from an offset into the source for a duration (seconds of the source, so the clip lasts duration / rate on the timeline), at a playback rate and gain, with a linear fade in and fade out (seconds; 0 is none); a clip with gainEnd and no fade out instead ramps from gain to gainEnd between the end of its fade in and its end. TIMELINE_PLAY { clips } reads the host clock (audio/clock), puts timeline zero leadSeconds after it and hands every clip to the host as one audio/schedule ask (start, then the fade ramps). TIMELINE_APPEND { clips } schedules more clips on the running timeline, and TIMELINE_REPLACE { after, clips } stops every scheduled clip that starts at or after `after` and schedules the given ones instead, so a planner can rewrite what comes next while the rest plays. A clip that starts sooner than leadSeconds after the playhead is refused with TIMELINE_ERROR (kind late) and nothing of that ask is scheduled. While playing, the playhead is read from the host clock every 100 ms and reported as TIMELINE_POSITION { position, audio, wall } (wall is the epoch milliseconds read with it, so a renderer can extrapolate between reports). TIMELINE_STOP stops every clip at once. While the timeline is still reading the host clock after TIMELINE_PLAY, an append or a replace is applied to the clips waiting to be scheduled, and a stop cancels the start: the clock answer that arrives afterwards schedules nothing. Every host refusal emits TIMELINE_ERROR with the host's kind (invalid, unavailable). The host plays exactly the declared clips and picks nothing."
+  description: "A timeline of audio clips played on the host's audio clock. A clip is a source URL placed at a timeline time (seconds), read from an offset into the source for a duration (seconds of the source, so the clip lasts duration / rate on the timeline), at a playback rate and gain, with a linear fade in and fade out (seconds; 0 is none); a clip with gainEnd and no fade out instead ramps from gain to gainEnd between the end of its fade in and its end. TIMELINE_PLAY { clips } reads the host clock (audio/clock), puts timeline zero leadSeconds after it and hands every clip to the host as one audio/schedule ask (start, then the fade ramps). TIMELINE_APPEND { clips } schedules more clips on the running timeline, and TIMELINE_REPLACE { after, clips } stops every scheduled clip that starts at or after `after` and schedules the given ones instead, so a planner can rewrite what comes next while the rest plays. A clip that starts sooner than leadSeconds after the playhead is refused with TIMELINE_ERROR (kind late) and nothing of that ask is scheduled. While playing, the playhead is read from the host clock every 100 ms and reported as TIMELINE_POSITION { position, audio, wall } (wall is the epoch milliseconds read with it, so a renderer can extrapolate between reports). TIMELINE_STOP stops every clip at once. While the timeline is still reading the host clock after TIMELINE_PLAY, an append or a replace is applied to the clips waiting to be scheduled, and a stop cancels the start: the clock answer that arrives afterwards schedules nothing. The timeline keeps one audio/schedule ask in flight and sends the next from the previous ask's success route (clips appended or replaced meanwhile, and a stop, wait and go out as one ask), and it only ever stops or ramps a key it started. A host failure emits TIMELINE_ERROR with the host's kind (unavailable). The host plays exactly the declared clips and picks nothing."
 ]
 
 orbital AudioTimelineOrbital {
@@ -25,6 +25,8 @@ orbital AudioTimelineOrbital {
     position : number = 0
     wall : number = 0
     playing : boolean = false
+    inflight : boolean = false
+    queuedStops : [string] = []
   }
 
   trait AudioTimelinePlayback -> @rebindable AudioTimeline [client] {
@@ -36,20 +38,37 @@ orbital AudioTimelineOrbital {
         (set @entity.pending ?clips)
         (audio/clock { emit: { success: TIMELINE_CLOCK_STARTED, failure: TIMELINE_FAILED } })
       TIMELINE_STOP -> idle
+      TIMELINE_SCHEDULED -> idle when (= (array/count @entity.queuedStops) 0)
+        (set @entity.inflight false)
+      TIMELINE_SCHEDULED -> idle when (not (= (array/count @entity.queuedStops) 0))
+        (audio/schedule (array/map @entity.queuedStops (fn k { stop: { key: @k, at: 0 } })) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.queuedStops [])
+      TIMELINE_SCHEDULE_FAILED -> idle
+        (set @entity.inflight false)
+        (set @entity.queuedStops [])
+        (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
       TIMELINE_FAILED -> idle
         (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
     }
 
     state starting {
       INIT -> starting
-      TIMELINE_CLOCK_STARTED -> playing
+      TIMELINE_CLOCK_STARTED -> playing when (not @entity.inflight)
         (set @entity.origin (+ @payload.audio @config.leadSeconds))
         (set @entity.position (- 0 @config.leadSeconds))
         (set @entity.wall @payload.wall)
         (set @entity.clips @entity.pending)
         (set @entity.playing true)
-        (audio/schedule (array/flatten (array/map @entity.pending (fn c [{ start: { key: @c.key, source: @c.source, at: (+ (+ @payload.audio @config.leadSeconds) @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ (+ @payload.audio @config.leadSeconds) @c.at), endAt: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }]))) { emit: { failure: TIMELINE_FAILED } })
+        (audio/schedule (array/flatten (array/map @entity.pending (fn c [{ start: { key: @c.key, source: @c.source, at: (+ (+ @payload.audio @config.leadSeconds) @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ (+ @payload.audio @config.leadSeconds) @c.at), endAt: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ (+ @payload.audio @config.leadSeconds) @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }]))) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.inflight true)
         (set @entity.pending [])
+        (emit TIMELINE_STARTED { origin: @entity.origin })
+      TIMELINE_CLOCK_STARTED -> playing when @entity.inflight
+        (set @entity.origin (+ @payload.audio @config.leadSeconds))
+        (set @entity.position (- 0 @config.leadSeconds))
+        (set @entity.wall @payload.wall)
+        (set @entity.clips @entity.pending)
+        (set @entity.playing true)
         (emit TIMELINE_STARTED { origin: @entity.origin })
       TIMELINE_APPEND -> starting
         (set @entity.pending (array/concat @entity.pending ?clips))
@@ -59,6 +78,15 @@ orbital AudioTimelineOrbital {
         (set @entity.pending [])
         (set @entity.playing false)
         (emit TIMELINE_STOPPED {})
+      TIMELINE_SCHEDULED -> starting when (= (array/count @entity.queuedStops) 0)
+        (set @entity.inflight false)
+      TIMELINE_SCHEDULED -> starting when (not (= (array/count @entity.queuedStops) 0))
+        (audio/schedule (array/map @entity.queuedStops (fn k { stop: { key: @k, at: 0 } })) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.queuedStops [])
+      TIMELINE_SCHEDULE_FAILED -> starting
+        (set @entity.inflight false)
+        (set @entity.queuedStops [])
+        (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
       TIMELINE_FAILED -> idle
         (set @entity.pending [])
         (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
@@ -66,13 +94,22 @@ orbital AudioTimelineOrbital {
 
     state playing {
       INIT -> playing
-      TIMELINE_APPEND -> playing when (array/every ?clips (fn c (>= @c.at (+ @entity.position @config.leadSeconds))))
+      TIMELINE_APPEND -> playing when (and (array/every ?clips (fn c (>= @c.at (+ @entity.position @config.leadSeconds)))) (not @entity.inflight))
         (set @entity.clips (array/concat @entity.clips ?clips))
-        (audio/schedule (array/flatten (array/map ?clips (fn c [{ start: { key: @c.key, source: @c.source, at: (+ @entity.origin @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ @entity.origin @c.at), endAt: (+ (+ @entity.origin @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ @entity.origin @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ @entity.origin @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }]))) { emit: { failure: TIMELINE_FAILED } })
+        (audio/schedule (array/flatten (array/map ?clips (fn c [{ start: { key: @c.key, source: @c.source, at: (+ @entity.origin @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ @entity.origin @c.at), endAt: (+ (+ @entity.origin @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ @entity.origin @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ @entity.origin @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }]))) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.inflight true)
+      TIMELINE_APPEND -> playing when (and (array/every ?clips (fn c (>= @c.at (+ @entity.position @config.leadSeconds)))) @entity.inflight)
+        (set @entity.clips (array/concat @entity.clips ?clips))
+        (set @entity.pending (array/concat @entity.pending ?clips))
       TIMELINE_APPEND -> playing when (not (array/every ?clips (fn c (>= @c.at (+ @entity.position @config.leadSeconds)))))
         (emit TIMELINE_ERROR { error: "a clip starts sooner than leadSeconds after the playhead", kind: "late" })
-      TIMELINE_REPLACE -> playing when (and (>= ?after (+ @entity.position @config.leadSeconds)) (array/every ?clips (fn c (>= @c.at ?after))))
-        (audio/schedule (array/concat (array/map (array/filter @entity.clips (fn c (>= @c.at ?after))) (fn c { stop: { key: @c.key, at: 0 } })) (array/flatten (array/map ?clips (fn c [{ start: { key: @c.key, source: @c.source, at: (+ @entity.origin @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ @entity.origin @c.at), endAt: (+ (+ @entity.origin @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ @entity.origin @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ @entity.origin @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }])))) { emit: { failure: TIMELINE_FAILED } })
+      TIMELINE_REPLACE -> playing when (and (and (>= ?after (+ @entity.position @config.leadSeconds)) (array/every ?clips (fn c (>= @c.at ?after)))) (not @entity.inflight))
+        (audio/schedule (array/concat (array/map (array/filter @entity.clips (fn c (>= @c.at ?after))) (fn c { stop: { key: @c.key, at: 0 } })) (array/flatten (array/map ?clips (fn c [{ start: { key: @c.key, source: @c.source, at: (+ @entity.origin @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ @entity.origin @c.at), endAt: (+ (+ @entity.origin @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ @entity.origin @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ @entity.origin @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }])))) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.inflight true)
+        (set @entity.clips (array/concat (array/filter @entity.clips (fn c (< @c.at ?after))) ?clips))
+      TIMELINE_REPLACE -> playing when (and (and (>= ?after (+ @entity.position @config.leadSeconds)) (array/every ?clips (fn c (>= @c.at ?after)))) @entity.inflight)
+        (set @entity.queuedStops (array/concat @entity.queuedStops (array/map (array/filter (array/filter @entity.clips (fn c (not (array/some @entity.pending (fn p (= @p.key @c.key)))))) (fn c (>= @c.at ?after))) (fn c @c.key))))
+        (set @entity.pending (array/concat (array/filter @entity.pending (fn c (< @c.at ?after))) ?clips))
         (set @entity.clips (array/concat (array/filter @entity.clips (fn c (< @c.at ?after))) ?clips))
       TIMELINE_REPLACE -> playing when (not (and (>= ?after (+ @entity.position @config.leadSeconds)) (array/every ?clips (fn c (>= @c.at ?after)))))
         (emit TIMELINE_ERROR { error: "the replaced span starts sooner than leadSeconds after the playhead, or a clip starts before it", kind: "late" })
@@ -80,11 +117,30 @@ orbital AudioTimelineOrbital {
         (set @entity.position (- @payload.audio @entity.origin))
         (set @entity.wall @payload.wall)
         (emit TIMELINE_POSITION { position: (- @payload.audio @entity.origin), audio: @payload.audio, wall: @payload.wall })
-      TIMELINE_STOP -> idle
-        (audio/schedule (array/map @entity.clips (fn c { stop: { key: @c.key, at: 0 } })) { emit: { failure: TIMELINE_FAILED } })
+      TIMELINE_STOP -> idle when (not @entity.inflight)
+        (audio/schedule (array/map @entity.clips (fn c { stop: { key: @c.key, at: 0 } })) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.inflight true)
         (set @entity.clips [])
         (set @entity.playing false)
         (emit TIMELINE_STOPPED {})
+      TIMELINE_STOP -> idle when @entity.inflight
+        (set @entity.queuedStops (array/concat @entity.queuedStops (array/map (array/filter @entity.clips (fn c (not (array/some @entity.pending (fn p (= @p.key @c.key)))))) (fn c @c.key))))
+        (set @entity.pending [])
+        (set @entity.clips [])
+        (set @entity.playing false)
+        (emit TIMELINE_STOPPED {})
+      TIMELINE_SCHEDULED -> playing when (and (= (array/count @entity.queuedStops) 0) (= (array/count @entity.pending) 0))
+        (set @entity.inflight false)
+      TIMELINE_SCHEDULED -> playing when (not (and (= (array/count @entity.queuedStops) 0) (= (array/count @entity.pending) 0)))
+        (audio/schedule (array/concat (array/map @entity.queuedStops (fn k { stop: { key: @k, at: 0 } })) (array/flatten (array/map @entity.pending (fn c [{ start: { key: @c.key, source: @c.source, at: (+ @entity.origin @c.at), offset: @c.offset, duration: @c.duration, rate: @c.rate, gain: (if (> @c.fadeIn 0) 0 @c.gain) } }, { ramp: { key: @c.key, param: "gain", value: @c.gain, at: (+ @entity.origin @c.at), endAt: (+ (+ @entity.origin @c.at) @c.fadeIn), curve: "linear" } }, { ramp: { key: @c.key, param: "gain", value: (if (> @c.fadeOut 0) 0 (default @c.gainEnd @c.gain)), at: (+ (+ @entity.origin @c.at) (if (> @c.fadeOut 0) (- (default (/ @c.duration @c.rate) @c.duration) @c.fadeOut) (if (= @c.gainEnd null) (default (/ @c.duration @c.rate) @c.duration) @c.fadeIn))), endAt: (+ (+ @entity.origin @c.at) (default (/ @c.duration @c.rate) @c.duration)), curve: "linear" } }])))) { emit: { success: TIMELINE_SCHEDULED, failure: TIMELINE_SCHEDULE_FAILED } })
+        (set @entity.queuedStops [])
+        (set @entity.pending [])
+      TIMELINE_SCHEDULE_FAILED -> playing
+        (set @entity.clips (array/filter @entity.clips (fn c (not (array/some @entity.pending (fn p (= @p.key @c.key)))))))
+        (set @entity.pending [])
+        (set @entity.queuedStops [])
+        (set @entity.inflight false)
+        (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
       TIMELINE_FAILED -> playing
         (emit TIMELINE_ERROR { error: @payload.error, kind: @payload.kind })
     }
@@ -103,7 +159,7 @@ orbital AudioTimelineOrbital {
       TIMELINE_STOPPED -> external {}
         @description "Every clip was stopped."
       TIMELINE_ERROR -> external { error : string! kind : string? }
-        @description "A clip was refused (late) or the host refused an ask (invalid, unavailable)."
+        @description "A clip was refused (late) or the host failed an ask (unavailable)."
       TIMELINE_CLOCK_STARTED { audio : number! wall : number! }
         @description "Internal: the host clock read that places timeline zero."
         @tier "internal"
@@ -111,7 +167,13 @@ orbital AudioTimelineOrbital {
         @description "Internal: a playhead clock read."
         @tier "internal"
       TIMELINE_FAILED { error : string! kind : string }
-        @description "Internal: a host audio ask failed."
+        @description "Internal: a host clock read failed."
+        @tier "internal"
+      TIMELINE_SCHEDULED {}
+        @description "Internal: the host accepted an audio/schedule ask; the timeline sends the next one from here, so the asks reach the host in the order they were issued."
+        @tier "internal"
+      TIMELINE_SCHEDULE_FAILED { error : string! kind : string }
+        @description "Internal: a host audio/schedule ask failed."
         @tier "internal"
     }
 
@@ -130,6 +192,8 @@ orbital AudioTimelineOrbital {
       TIMELINE_CLOCK_STARTED { audio : number! wall : number! }
       TIMELINE_CLOCK { audio : number! wall : number! }
       TIMELINE_FAILED { error : string! kind : string }
+      TIMELINE_SCHEDULED {}
+      TIMELINE_SCHEDULE_FAILED { error : string! kind : string }
     }
 
     config {
