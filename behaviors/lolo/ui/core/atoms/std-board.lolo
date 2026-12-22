@@ -1,10 +1,12 @@
 app std-board [
   version: "1.3.0",
   locales: [en, ar, sl],
-  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list. The board is split into BoardItemBoardModel (the mechanism, no drawing, announces BOARD_SCENE), BoardItemBoard (the web view, draws the scene and forwards the person's events to the model under the same names) and BoardItemBoardRasm (the Rasm view, one grouped list, a state block and an Add button on its own runtime entity), all mounted on one page."
+  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list. The board is split into BoardItemBoardModel (the mechanism, no drawing, announces BOARD_SCENE), BoardItemBoard (the web view, draws the scene and forwards the person's events to the model under the same names) and BoardItemBoardRasm (the Rasm view, one grouped list, or with `lanes` a std-rasm-cards lane board, a state block and an Add button on its own runtime entity), all mounted on one page. A column may carry `labelKey`, the message heading its Rasm lane."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
-type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", statuses : [string], pinField : string, pinStatuses : [string] }
+type BoardAffix = { prefix : string, suffix : string }
+type BoardLaneSummary = { key : string!, label : string!, labelKey : MessageKey?, count : number!, total : number! }
+type BoardColumnSpec = { key : string!, label : string!, labelKey : MessageKey, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", statuses : [string], pinField : string, pinStatuses : [string] }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
@@ -25,7 +27,7 @@ orbital BoardOrbital {
 
     type BoardItem = { id : string!, title : string, description : string, stage : string, notes : string, position : number }
 
-    type BoardColumn = { key : string!, label : string!, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", count : number, items : [BoardItem] }
+    type BoardColumn = { key : string!, label : string!, labelKey : MessageKey?, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", count : number, items : [BoardItem] }
 
     type IncludeRows = Event { rows : [@entity]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
 
@@ -97,6 +99,7 @@ orbital BoardOrbital {
     id : string!
     phase : string = "loading"
     boards : [BoardColumn] = []
+    laneRefs : [BoardLaneRef] = []
   }
 
   trait BoardItemBoardModel -> @rebindable BoardView {
@@ -151,6 +154,7 @@ orbital BoardOrbital {
           items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
+          labelKey: (object/get @col labelKey)
           variant: (object/get @col variant default)
         })))
         (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (and (validate/required @config.childRowsField) (!= (object/get @entity @config.childRowsField) "")), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
@@ -315,6 +319,7 @@ orbital BoardOrbital {
           items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
+          labelKey: (object/get @col labelKey)
           variant: (object/get @col variant default)
         })))
         (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
@@ -347,6 +352,7 @@ orbital BoardOrbital {
           items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
+          labelKey: (object/get @col labelKey)
           variant: (object/get @col variant default)
         })))
       BoardItemsSaveFailed -> viewing_board
@@ -595,6 +601,7 @@ orbital BoardOrbital {
       BoardItemBoard.BOARD_FILTERS_PRESSED -> APPLY_FILTERS
       BoardItemBoardRasm.CARD_OPENED -> OPEN_CARD with { id: ?id, row: { id: ?id } }
       BoardItemBoardRasm.ADD_CARD -> ADD_CARD
+      BoardItemBoardRasm.MOVE_CARD -> MOVE_CARD
       BoardItemLanesRasm.CARD_OPENED -> OPEN_CARD with { id: ?id, row: { id: ?id } }
       BoardItemLanesRasm.ADD_CARD -> ADD_CARD
       BoardItemLanesRasm.MOVE_CARD -> MOVE_CARD
@@ -2027,7 +2034,7 @@ orbital BoardOrbital {
   }
 
   trait BoardItemBoardRasm -> BoardItemBoardRasmView [client] {
-    @description "The Rasm view of std-board: draws the scene BoardItemBoardModel announces as one grouped list (a caption row per column carrying its label and count, then its cards), a state block for loading, error and an empty board, and an Add button that is disabled while the board is not showing; a pressed card row opens the card and the Add button adds a card. The open card and the add form are drawn by std-modal ModalRecordRasm instances the page composes: BOARD_CARD_SCENE feeds a read-only one with the card's fields as text, BOARD_ADD_SCENE one with formFields. The Rasm kit has no side-by-side lanes and no drag, so those, the card's move-to-stage picker and its action buttons stay on the web view."
+    @description "The Rasm view of std-board: draws the scene BoardItemBoardModel announces as one grouped list (a caption row per column carrying its label and count, then its cards), a state block for loading, error and an empty board, and an Add button that is disabled while the board is not showing; a pressed card row opens the card and the Add button adds a card. The open card and the add form are drawn by std-modal ModalRecordRasm instances the page composes: BOARD_CARD_SCENE feeds a read-only one with the card's fields as text, BOARD_ADD_SCENE one with formFields. The Rasm kit has no side-by-side lanes and no drag, so those, the card's move-to-stage picker and its action buttons stay on the web view. With `lanes` on it drives a std-rasm-cards lane board instead of the list (cards grouped by column key, lane labels from the columns' labelKey, card move asked and picked, BOARD_LANES_SUMMARY per lane), as BoardItemLanesRasm does."
     initial: shown
 
     state shown {
@@ -2035,8 +2042,16 @@ orbital BoardOrbital {
       BOARD_SCENE -> shown
         (set @entity.phase ?phase)
         (set @entity.boards ?boards)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/concat [{ id: (str/concat "col|" @c.key), title: (str/concat @c.label " (" (default @c.count 0) ")"), subtitle: "", mark: "", trailing: "", selected: false }] (array/map (object/get @c items []) (fn i { id: (str/concat "card|" @i.id), title: (default @i.title ""), subtitle: (default @i.description ""), mark: (default @c.variant ""), trailing: "", selected: false })))))) []) })
+        (when (or (not @config.lanes) (and (!= ?phase "card") (!= ?phase "adding")))
+          (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" }))
+        (when (not @config.lanes)
+          (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/concat [{ id: (str/concat "col|" @c.key), title: (str/concat @c.label " (" (default @c.count 0) ")"), subtitle: "", mark: "", trailing: "", selected: false }] (array/map (object/get @c items []) (fn i { id: (str/concat "card|" @i.id), title: (default @i.title ""), subtitle: (default @i.description ""), mark: (default @c.variant ""), trailing: "", selected: false })))))) []) }))
+        (when (and @config.lanes (!= ?phase "card") (!= ?phase "adding"))
+          (do
+            (set @entity.laneRefs (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { id: @i.id, column: @c.key }))))) []))
+            (emit RASM_CARDS { id: @config.cardsId, laneLabels: (array/reduce ?boards {} (fn m c (let ((k (object/get @c labelKey null))) (if (= @k null) @m (object/set @m @c.key @k))))), cards: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { title: (default @i.title ""), body: (if (= @config.subtitleField "") "" (default (as (object/get @i @config.subtitleField "") string) "")), badge: @c.label, group: @c.key, meta: (if (= @config.metaField "") "" (default (as (object/get @i @config.metaField "") string) "")), value: (if (and @config.amountShown (!= @config.amountField "") (!= (object/get @i @config.amountField null) null)) (str/concat (default @config.amountFormat.prefix "") (default (as (object/get @i @config.amountField 0) number) 0) (default @config.amountFormat.suffix "")) (if (= @config.valueField "") "" (default (as (object/get @i @config.valueField "") string) ""))), avatar: (if (= @config.avatarField "") "" (default (as (object/get @i @config.avatarField "") string) "")), tone: (if (= @config.toneField "") "" (default (as (object/get @i @config.toneField "") string) "")), amount: (if (= @config.amountField "") 0 (default (as (object/get @i @config.amountField 0) number) 0)) }))))) []) })
+            (when (= ?phase "board")
+              (emit BOARD_LANES_SUMMARY { lanes: (array/map ?boards (fn c { key: @c.key, label: @c.label, labelKey: (object/get @c labelKey null), count: (array/len (object/get @c items [])), total: (if (= @config.amountField "") 0 (array/reduce (object/get @c items []) 0 (fn a i (+ @a (default (as (object/get @i @config.amountField 0) number) 0))))) })) }))))
         (if (= @config.addShown true) (emit RASM_PRESS_SET { id: @config.addId, disabled: (!= ?phase "board") }) null)
         (emit BOARD_CARD_SCENE { open: (= ?phase "card"), rowText: (if (= ?phase "card") (let ((it (array/find (array/flatten (array/map ?boards (fn c (object/get @c items [])))) (fn i (= @i.id ?currentId))))) (if (= @it null) { id: ?currentId } (array/reduce (object/keys @it) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @it)))))) {}), error: "", mode: "edit" })
         (emit BOARD_ADD_SCENE { open: (= ?phase "adding"), rowText: {}, error: "", mode: "create" })
@@ -2044,6 +2059,12 @@ orbital BoardOrbital {
         (emit CARD_OPENED { id: (str/replace ?id "card|" "") })
       BOARD_ADD_PRESSED -> shown when (= @entity.phase "board")
         (emit ADD_CARD {})
+      LANE_CARD_PICKED -> shown when (< ?index (array/len @entity.laneRefs))
+        (emit CARD_OPENED { id: (let ((r (array/nth @entity.laneRefs ?index))) @r.id) })
+      LANE_CARD_ACTION -> shown when (and (= @entity.phase "board") (= ?action "move") (< ?index (array/len @entity.laneRefs)))
+        (emit BOARD_MOVE_ASKED { id: (let ((r (array/nth @entity.laneRefs ?index))) @r.id), from: (let ((r (array/nth @entity.laneRefs ?index))) @r.column) })
+      BOARD_MOVE_PICKED -> shown when (= @entity.phase "board")
+        (emit MOVE_CARD { id: ?id, targetGroup: ?to })
     }
 
     listens {
@@ -2067,9 +2088,50 @@ orbital BoardOrbital {
       }
         @description "The Add button was pressed; the page routes the pressable's action here."
         @tier "presentation"
+      LANE_CARD_PICKED {
+        index : number!
+      }
+        @description "With lanes: a card was pressed; the page routes the cards atom's action here."
+        @tier "presentation"
+      LANE_CARD_ACTION {
+        index : number!
+        action : string!
+      }
+        @description "With lanes: a card action button was pressed; only the action \"move\" is handled."
+        @tier "presentation"
+      BOARD_MOVE_PICKED {
+        id : string!
+        to : string!
+      }
+        @description "With lanes: the column picked for a card (to is a column key)."
+        @tier "presentation"
     }
 
     emits {
+      RASM_CARDS -> external {
+        id : string!
+        cards : [BoardLaneCard]!
+        laneLabels : Map string MessageKey
+      }
+        @description "With lanes: the board's items as cards in column order, group holding the column key."
+        @tier "presentation"
+      BOARD_LANES_SUMMARY -> external {
+        lanes : [BoardLaneSummary]!
+      }
+        @description "With lanes: each column's key, label, card count and amountField total, each time the board is showing."
+        @tier "presentation"
+      BOARD_MOVE_ASKED -> external {
+        id : string!
+        from : string!
+      }
+        @description "With lanes: the person asked to move a card; the page answers with BOARD_MOVE_PICKED."
+        @tier "presentation"
+      MOVE_CARD -> external {
+        id : string!
+        targetGroup : string!
+      }
+        @description "With lanes: the card moves to the picked column; BoardItemBoardModel saves it."
+        @tier "presentation"
       RASM_STATE_SET -> external {
         id : string!
         kind : "loading" | "empty" | "error" | "notice" | "hidden"
@@ -2135,6 +2197,46 @@ orbital BoardOrbital {
         @label "Add button shown"
         @description "Whether the page places an Add pressable for this board; false sends it nothing, for a page that cannot create on Rasm."
         @tier "presentation"
+      lanes : boolean = false
+        @label "Lanes"
+        @description "Drive a std-rasm-cards lane board (cardsId) instead of the grouped list; the cards atom's groups are the column keys."
+        @tier "presentation"
+      cardsId : string = "boardCards"
+        @label "Board cards id"
+        @description "With lanes, the id of the std-rasm-cards the cards are sent to."
+        @tier "presentation"
+      subtitleField : string = "description"
+        @label "Body field"
+        @description "With lanes, the item field shown as the card body; empty shows none."
+        @tier "presentation"
+      metaField : string = ""
+        @label "Meta field"
+        @description "With lanes, the item field shown as the card's meta line; empty shows none."
+        @tier "presentation"
+      valueField : string = ""
+        @label "Value field"
+        @description "With lanes, the item text field shown as the card's value; empty shows none."
+        @tier "presentation"
+      avatarField : string = ""
+        @label "Avatar field"
+        @description "With lanes, the item field holding the name shown as initials; empty shows none."
+        @tier "presentation"
+      toneField : string = ""
+        @label "Tone field"
+        @description "With lanes, the item field naming the card's tone; empty sets none."
+        @tier "presentation"
+      amountField : string = ""
+        @label "Amount field"
+        @description "With lanes, the numeric item field summed per lane (cards laneTotalField \"amount\" and BOARD_LANES_SUMMARY); empty sends 0."
+        @tier "presentation"
+      amountShown : boolean = false
+        @label "Show card amount"
+        @description "With lanes, each card shows its amountField between amountFormat's prefix and suffix as its value, in place of valueField."
+        @tier "presentation"
+      amountFormat : BoardAffix = {}
+        @label "Card amount format"
+        @description "Text set before and after each card's amount."
+        @tier "presentation"
     }
   }
 
@@ -2145,7 +2247,7 @@ orbital BoardOrbital {
   }
 
   trait BoardItemLanesRasm -> BoardItemLanesRasmView [client] {
-    @description "The lane-board Rasm view of std-board: hands the scene BoardItemBoardModel announces to a std-rasm-cards as one card per item (badge is the column label, so the cards atom groups by badge), drives a std-rasm-state block, opens a pressed card, adds from a lane's add control, asks where to move a card on its move action and hands the picked column to the model. It feeds the same BOARD_CARD_SCENE and BOARD_ADD_SCENE modals as BoardItemBoardRasm."
+    @description "The lane-board Rasm view of std-board: hands the scene BoardItemBoardModel announces to a std-rasm-cards as one card per item (badge is the column label, so the cards atom groups by badge), drives a std-rasm-state block, opens a pressed card, adds from a lane's add control, asks where to move a card on its move action and hands the picked column to the model. It feeds the same BOARD_CARD_SCENE and BOARD_ADD_SCENE modals as BoardItemBoardRasm. With `groupByKey` cards group by column key and the columns' labelKey head the lanes; `amountShown` shows each card's amount; BOARD_LANES_SUMMARY carries each lane's count and total."
     initial: shown
 
     state shown {
@@ -2156,7 +2258,9 @@ orbital BoardOrbital {
           (do
             (set @entity.laneRefs (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { id: @i.id, column: @c.key }))))) []))
             (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" })
-            (emit RASM_CARDS { id: @config.cardsId, cards: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { title: (default @i.title ""), body: (if (= @config.subtitleField "") "" (default (as (object/get @i @config.subtitleField "") string) "")), badge: @c.label, group: @c.label, meta: (if (= @config.metaField "") "" (default (as (object/get @i @config.metaField "") string) "")), value: (if (= @config.valueField "") "" (default (as (object/get @i @config.valueField "") string) "")), avatar: (if (= @config.avatarField "") "" (default (as (object/get @i @config.avatarField "") string) "")), tone: (if (= @config.toneField "") "" (default (as (object/get @i @config.toneField "") string) "")), amount: (if (= @config.amountField "") 0 (default (as (object/get @i @config.amountField 0) number) 0)) }))))) []) })))
+            (emit RASM_CARDS { id: @config.cardsId, laneLabels: (array/reduce ?boards {} (fn m c (let ((k (object/get @c labelKey null))) (if (= @k null) @m (object/set @m @c.key @k))))), cards: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { title: (default @i.title ""), body: (if (= @config.subtitleField "") "" (default (as (object/get @i @config.subtitleField "") string) "")), badge: @c.label, group: (if @config.groupByKey @c.key @c.label), meta: (if (= @config.metaField "") "" (default (as (object/get @i @config.metaField "") string) "")), value: (if (and @config.amountShown (!= @config.amountField "") (!= (object/get @i @config.amountField null) null)) (str/concat (default @config.amountFormat.prefix "") (default (as (object/get @i @config.amountField 0) number) 0) (default @config.amountFormat.suffix "")) (if (= @config.valueField "") "" (default (as (object/get @i @config.valueField "") string) ""))), avatar: (if (= @config.avatarField "") "" (default (as (object/get @i @config.avatarField "") string) "")), tone: (if (= @config.toneField "") "" (default (as (object/get @i @config.toneField "") string) "")), amount: (if (= @config.amountField "") 0 (default (as (object/get @i @config.amountField 0) number) 0)) }))))) []) })
+            (when (= ?phase "board")
+              (emit BOARD_LANES_SUMMARY { lanes: (array/map ?boards (fn c { key: @c.key, label: @c.label, labelKey: (object/get @c labelKey null), count: (array/len (object/get @c items [])), total: (if (= @config.amountField "") 0 (array/reduce (object/get @c items []) 0 (fn a i (+ @a (default (as (object/get @i @config.amountField 0) number) 0))))) })) }))))
         (emit BOARD_CARD_SCENE { open: (= ?phase "card"), rowText: (if (= ?phase "card") (let ((it (array/find (array/flatten (array/map ?boards (fn c (object/get @c items [])))) (fn i (= @i.id ?currentId))))) (if (= @it null) { id: ?currentId } (array/reduce (object/keys @it) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @it)))))) {}), error: "", mode: "edit" })
         (emit BOARD_ADD_SCENE { open: (= ?phase "adding"), rowText: {}, error: "", mode: "create" })
       LANE_CARD_PICKED -> shown when (< ?index (array/len @entity.laneRefs))
@@ -2217,8 +2321,14 @@ orbital BoardOrbital {
       RASM_CARDS -> external {
         id : string!
         cards : [BoardLaneCard]!
+        laneLabels : Map string MessageKey
       }
-        @description "The board's items as cards in column order, badge holding the column label; none while the board is not showing."
+        @description "The board's items as cards in column order, badge holding the column label and group the label (the key with groupByKey); none while the board is not showing."
+        @tier "presentation"
+      BOARD_LANES_SUMMARY -> external {
+        lanes : [BoardLaneSummary]!
+      }
+        @description "Each column's key, label, card count and amountField total, each time the board is showing."
         @tier "presentation"
       BOARD_CARD_SCENE -> external {
         open : boolean!
@@ -2291,6 +2401,18 @@ orbital BoardOrbital {
       amountField : string = ""
         @label "Amount field"
         @description "Numeric item field summed in lane headers (cards laneTotalField \"amount\"); empty sends 0."
+        @tier "presentation"
+      groupByKey : boolean = false
+        @label "Group by key"
+        @description "Each card's group is its column key, so the cards atom's groups are keys and labels never decide the lane; off, the group is the column label."
+        @tier "presentation"
+      amountShown : boolean = false
+        @label "Show card amount"
+        @description "Each card shows its amountField between amountFormat's prefix and suffix as its value, in place of valueField."
+        @tier "presentation"
+      amountFormat : BoardAffix = {}
+        @label "Card amount format"
+        @description "Text set before and after each card's amount."
         @tier "presentation"
     }
   }

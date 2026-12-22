@@ -93,6 +93,40 @@
    ]
   },
   {
+   "id": "a browsing scene also feeds the timeline when one is named",
+   "config": { "timelineId": "history" },
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    { "from": "shown", "event": "REVISION_SCENE",
+      "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "r2", "documentId": "d", "documentType": "page", "versionNumber": 2, "authorId": "u", "authorName": "Maja", "summary": "Tightened", "createdAt": "2026-12-01T10:00:00.000Z" }], "totalCount": 1, "totalPages": 1, "page": 1 } },
+      "expect": { "fired": true, "emits": [{ "event": "RASM_TIMELINE_SET", "payload": { "id": "history", "items": [{ "id": "r2", "text": "Tightened", "meta": "v2 · Maja", "time": "2026-12-01 10:00" }] } }] } }
+   ]
+  },
+  {
+   "id": "a loading scene puts the named timeline in loading",
+   "config": { "timelineId": "history" },
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    { "from": "shown", "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } },
+      "expect": { "fired": true, "emits": [{ "event": "RASM_TIMELINE_LOADING", "payload": { "id": "history", "loading": true } }] } }
+   ]
+  },
+  {
+   "id": "control: without a timeline id nothing is fed to a timeline",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    { "from": "shown", "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } },
+      "expect": { "neverEmits": ["RASM_TIMELINE_LOADING", "RASM_TIMELINE_SET"] } }
+   ]
+  },
+  {
+   "id": "a pressed timeline line opens its revision",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    { "from": "shown", "event": "REVISION_TIMELINE_PICKED", "payload": { "id": "r2" }, "expect": { "fired": true, "exactEmits": [{ "event": "OPEN_PRESSED", "payload": { "id": "r2" } }] } }
+   ]
+  },
+  {
    "id": "control: a rollback of a revision not listed asks nothing",
    "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "", "rasmOpenedId": "gone", "revisions": [] },
    "steps": [

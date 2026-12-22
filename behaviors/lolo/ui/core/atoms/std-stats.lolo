@@ -525,7 +525,7 @@ orbital StatsItemOrbital {
   }
 
   trait StatsItemRasm -> StatsItemRasmView [client] {
-    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a figure band (a wrapping grid by default, or a hero or rail layout; an optional title, then per card its label, value, trend and caption in the stats looks, with optional tones, icons, trend mark, staggered entry and press), mirrored for rtl."
+    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a figure band (a wrapping grid by default, or a hero or rail layout; an optional title, then per card its label, value, trend and caption in the stats looks, with optional tones, icons, trend mark, staggered entry and press), mirrored for rtl. metricLabelKeys paints a card's label from the catalog."
     initial: ready
 
     state ready {
@@ -694,12 +694,19 @@ orbital StatsItemOrbital {
                                         (labelW (if (= @icon "") @innerW (- @innerW (+ @config.iconSize 8))))
                                       )
                                       (let (
+                                          (labelKeys : Map string MessageKey @config.metricLabelKeys)
+                                          (literalLabel : RasmText { id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" })
+                                        )
+                                      (let (
+                                          (labelEntry : RasmText (if (object/has @labelKeys @c.label) (object/merge @literalLabel { key: (object/get @labelKeys @c.label), text: null }) @literalLabel))
+                                        )
+                                      (let (
                                           (entries : [RasmText] (array/concat
-                                            [{ id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" }, { id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }]
+                                            [@labelEntry,{ id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }]
                                             (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: (if @rtl (- @tx @shift) (+ @tx @shift)), y: (+ @s.y (+ @pad (+ @config.lineH @vh))), z: @config.z, align: @sa, baseline: "top", width: (- @innerW @shift), wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
                                             (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @s.y (+ @pad (+ (* 2 @config.lineH) @vh))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])))
                                         )
-                                        (if (= @anim null) @entries (array/map @entries (fn e (object/merge @e { animation: @anim })))))))))))
+                                        (if (= @anim null) @entries (array/map @entries (fn e (object/merge @e { animation: @anim })))))))))))))
                               )
                               (let (
                                   (nodes : [node] (array/flatten @nodeGroups))
@@ -780,6 +787,10 @@ orbital StatsItemOrbital {
       metricLabels : [string] = []
         @label "Metric labels"
         @description "In metric order: the label shown on each card, in place of the model's label. Empty uses the card labels."
+        @tier "presentation"
+      metricLabelKeys : Map string MessageKey = {}
+        @label "Metric label keys"
+        @description "By metric label: a catalog key painted as that card's label in the viewer's language; a metric not named paints its literal label."
         @tier "presentation"
       minCardW : number = 220
         @label "Narrowest card (px)"

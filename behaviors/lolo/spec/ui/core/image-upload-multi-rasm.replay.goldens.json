@@ -1,0 +1,39 @@
+{
+ "atom": "../ui/core/atoms/std-image-upload-multi.lolo",
+ "trait": "UploadedImageRasm",
+ "cases": [
+  {
+   "id": "a-press-on-the-choose-button-asks-for-the-picker",
+   "config": { "id": "g", "pickable": true },
+   "entity": { "id": "v", "phase": "browsing", "live": ["g:choose"] },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "g:choose" }, "expect": { "state": "ready", "emits": [{ "event": "CHOOSE_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "picked-images-are-handed-to-the-model",
+   "config": { "id": "g", "pickable": true },
+   "entity": { "id": "v", "phase": "browsing" },
+   "steps": [
+    { "from": "ready", "event": "IMAGES_PICKED", "payload": { "result": { "files": [{ "name": "a.png", "size": 3, "type": "image/png", "content": "data:image/png;base64,AAAA" }] } }, "expect": { "state": "ready", "emits": [{ "event": "UPLOAD_PRESSED", "payload": { "files": [{ "name": "a.png", "size": 3, "type": "image/png", "content": "data:image/png;base64,AAAA" }] } }] } }
+   ]
+  },
+  {
+   "id": "control-a-closed-picker-uploads-nothing",
+   "config": { "id": "g", "pickable": true },
+   "entity": { "id": "v", "phase": "browsing" },
+   "steps": [
+    { "from": "ready", "event": "IMAGES_PICK_FAILED", "payload": { "error": "the file picker was closed", "kind": "cancelled" }, "expect": { "state": "ready", "neverEmits": ["UPLOAD_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control-a-scene-without-pickable-offers-no-choose-button",
+   "config": { "id": "g" },
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "IMAGES_SCENE", "payload": { "phase": "browsing", "data": [], "totalCount": 0, "totalPages": 1, "page": 1, "error": "" }, "expect": { "state": "ready", "entity": { "live": [] } } },
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "g:choose" }, "expect": { "state": "ready", "neverEmits": ["CHOOSE_PRESSED"] } }
+   ]
+  }
+ ]
+}

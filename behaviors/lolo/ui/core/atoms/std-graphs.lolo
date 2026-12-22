@@ -1,7 +1,7 @@
 app std-graphs [
   locales: [en, ar, sl],
   version: "2.1.0",
-  description: "std-graphs — embeddable chart atom, split into a model and a view. GraphItemModel holds the rows and the chart's shape: ITEMS_LOADED keeps the rows whose @config.filterField equals @config.filterValue (blank = all), groups them by @config.categoryField, or (timeAxis=true) by the @config.period bucket of @config.timeField (ISO text, or epoch milliseconds when @config.dateEncoding is epochMs) — rows without a time value (or, by category, without a category value) are left out unless @config.nullCategoryLabel names a bucket for them — and aggregates per bucket. Multi-series rendering via @config.series (preformatted ChartSeries shape). Histograms via chartType=histogram pass pre-binned @payload.data through unchanged. Stacked / 100% stacked bars via @config.stack. Post-process sort + limit. The model announces every change as GRAPH_SCENE { scene } (whether rows arrived, the chart type and look, the points, the series, stacking, time axis, height, legend and values). GraphItemGraph draws the scene as the web chart (a skeleton before any rows when there is nothing to plot) with the texts it owns: title, subtitle, the category display labels and the empty-state title, description and icon; clicking a data point emits UI:@config.drillEvent with { label, value, seriesLabel? }. Drop into a dashboard alongside std-stats / std-browse."
+  description: "std-graphs — embeddable chart atom, split into a model and a view. GraphItemModel holds the rows and the chart's shape: ITEMS_LOADED keeps the rows whose @config.filterField equals @config.filterValue (blank = all), groups them by @config.categoryField, or (timeAxis=true) by the @config.period bucket of @config.timeField (ISO text, or epoch milliseconds when @config.dateEncoding is epochMs) — rows without a time value (or, by category, without a category value) are left out unless @config.nullCategoryLabel names a bucket for them — and aggregates per bucket. Multi-series rendering via @config.series (preformatted ChartSeries shape). Histograms via chartType=histogram pass pre-binned @payload.data through unchanged. Stacked / 100% stacked bars via @config.stack. Post-process sort + limit. @config.seriesFields draws several numeric fields as series and @config.splitBy splits the measure by a field's values; @config.period adds hour; @config.bands groups by age in days of the time field; aggregation=ratio gives sum(valueField)/sum(@config.denominatorField) as a percent and @config.singleValue one point for a gauge; chartType=scatter with @config.xField and @config.yField gives x and y series per row. Rows come from a browse model (BROWSE_SCENE when loaded -> ITEMS_LOADED { data }); the model never reads, so a re-read is that browse model's INIT. GraphItemRasm's @config.timeLabels=short writes time buckets as short dates, months, quarters, years or HH:00. The model announces every change as GRAPH_SCENE { scene } (whether rows arrived, the chart type and look, the points, the series, stacking, time axis, height, legend and values). GraphItemGraph draws the scene as the web chart (a skeleton before any rows when there is nothing to plot) with the texts it owns: title, subtitle, the category display labels and the empty-state title, description and icon; clicking a data point emits UI:@config.drillEvent with { label, value, seriesLabel? }. Drop into a dashboard alongside std-stats / std-browse."
 ]
 orbital GraphItemOrbital {
     type GraphNumber = number
@@ -10,8 +10,11 @@ orbital GraphItemOrbital {
     type GraphLook = "bar-vertical" | "bar-horizontal" | "line" | "area" | "pie" | "donut" | "scatter" | "histogram"
     type GraphChartType = "bar" | "line" | "pie" | "area" | "donut" | "histogram" | "scatter"
     type GraphStack = "none" | "stack" | "normalize"
-    type GraphPeriod = "day" | "week" | "month" | "quarter" | "year"
+    type GraphPeriod = "hour" | "day" | "week" | "month" | "quarter" | "year"
+    type GraphWebPeriod = "day" | "week" | "month" | "quarter" | "year"
     type ChartPoint = { label : string!, value : number! }
+    type GraphSeriesField = { field : string!, labelKey : MessageKey! }
+    type GraphBand = { labelKey : MessageKey!, maxDays : number }
 
     type SeriesSpec = { name : string!, data : [ChartPoint]!, color : string, dashed : boolean }
     type GraphSeriesList = [SeriesSpec]
@@ -30,7 +33,7 @@ orbital GraphItemOrbital {
     series : [SeriesSpec]!
     stack : "none" | "stack" | "normalize"!
     timeAxis : boolean!
-    period : "day" | "week" | "month" | "quarter" | "year"!
+    period : "hour" | "day" | "week" | "month" | "quarter" | "year"!
     height : number!
     showLegend : boolean!
     showValues : boolean!
@@ -63,30 +66,50 @@ orbital GraphItemOrbital {
       ITEMS_LOADED -> idle
         (let (
             (rows (if (= @config.filterField "") ?data (array/filter ?data (fn row (= (object/get @row @config.filterField) @config.filterValue)))))
+            (hist (= @config.chartType histogram))
+            (banded (> (array/len @config.bands) 0))
+            (scattered (and (= @config.chartType scatter) (!= @config.xField "") (!= @config.yField "")))
+            (entries (object/entries (if @config.timeAxis (array/groupBy (array/reduce (array/filter @rows (fn row (validate/required (if (= @config.timeField null) null (object/get @row @config.timeField))))) [] (fn acc row (let ((raw (if (= @config.timeField null) null (object/get @row @config.timeField)))) (let ((ts (if (= @raw null) null (if (= @config.dateEncoding "epochMs") (let ((n (as @raw GraphNumber))) (if (= @n null) null (time/add @config.epoch @n "ms"))) (time/parse @raw))))) (if (= @ts null) @acc (array/append @acc (object/set @row "periodStart" (time/startOf @ts @config.period)))))))) "periodStart") (array/groupBy (array/map (if (= @config.nullCategoryLabel "") (array/filter @rows (fn row (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))))) (array/map @rows (fn row (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) @row (object/set @row @config.categoryField @config.nullCategoryLabel))))) (fn row { key: (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) (let ((cv (if (= @config.categoryField null) null (object/get @row @config.categoryField)))) (let ((cs (as @cv GraphText))) (if (= @cs null) (let ((cn (as @cv GraphNumber))) (if (= @cn null) (str/concat "" (default (as @cv GraphFlag) false)) (str/concat "" (default @cn 0)))) @cs))) ""), row: @row })) "key"))))
+            (aged (if (and @banded (!= @config.timeField null)) (array/flatten (array/map @rows (fn r (let ((stamp (object/get @r @config.timeField))) (let ((ts (if (= @stamp null) null (if (= @config.dateEncoding "epochMs") (let ((n (as @stamp GraphNumber))) (if (= @n null) null (time/add @config.epoch @n "ms"))) (time/parse @stamp))))) (if (= @ts null) [] [{ age: (time/diff (time/now) @ts "day"), row: @r }])))))) []))
+            (pairs (if @scattered (array/reduce @rows [] (fn acc r (let ((x (as (object/get @r @config.xField) GraphNumber)) (y (as (object/get @r @config.yField) GraphNumber))) (if (or (= @x null) (= @y null)) @acc (array/append @acc { label: (str/concat "" (default (object/get @r "id") "")), x: @x, y: @y }))))) []))
+            (buckets (if (or @hist @scattered) []
+              (if @banded
+                (array/map @config.bands (fn b { label: (str/concat "" @b.labelKey), members: (array/map (array/filter @aged (fn a (= (object/get (array/find @config.bands (fn c (<= @a.age (default @c.maxDays @a.age)))) "labelKey") @b.labelKey))) (fn a @a.row)) }))
+                (if @config.singleValue
+                  [{ label: @config.singleValueLabel, members: @rows }]
+                  (array/map @entries (fn entry { label: (object/get @entry "0"), members: (if @config.timeAxis (object/get @entry "1") (array/map (object/get @entry "1") (fn m @m.row))) }))))))
+            (plotted (if @hist
+              (array/map @rows (fn p { label: (object/get @p label), value: (object/get @p value) }))
+              (if @scattered
+                (array/map @pairs (fn q { label: @q.label, value: @q.y }))
+                (array/flatten (array/map @buckets (fn b (let ((members @b.members)) (let ((v (if (= @config.aggregation sum) (array/sum @members @config.valueField) (if (= @config.aggregation avg) (array/avg @members @config.valueField) (if (= @config.aggregation min) (array/min @members @config.valueField) (if (= @config.aggregation max) (array/max @members @config.valueField) (if (= @config.aggregation "ratio") (let ((den (array/sum @members @config.denominatorField))) (if (= @den 0) null (* (default (/ (array/sum @members @config.valueField) @den) 0) 100))) (array/len @members)))))))) (if (= @v null) [] [{ label: @b.label, value: @v }])))))))))
+            (timed (and @config.timeAxis (not @banded) (not @config.singleValue) (not @scattered)))
+            (ordered (if @timed (array/sort @plotted label asc) @plotted))
+            (sorted (if (!= @config.sortField none) (array/sort @ordered @config.sortField @config.sortDir) @ordered))
+            (points (if (> @config.limit 0) (array/take @sorted @config.limit) @sorted))
+            (plottedSeries (if @scattered
+              [{ name: @config.xField, data: (array/map @points (fn p { label: @p.label, value: (default (array/nth (array/map (array/filter @pairs (fn q (= @q.label @p.label))) (fn q @q.x)) 0) 0) })) }, { name: @config.yField, data: @points }]
+              (if (and (not @hist) (> (array/len @config.seriesFields) 0))
+                (array/map @config.seriesFields (fn f { name: (str/concat "" @f.labelKey), data: (array/map @points (fn p (let ((members (array/flatten (array/map (array/filter @buckets (fn b (= @b.label @p.label))) (fn b @b.members))))) { label: @p.label, value: (default (if (= @config.aggregation avg) (array/avg @members @f.field) (if (= @config.aggregation min) (array/min @members @f.field) (if (= @config.aggregation max) (array/max @members @f.field) (array/sum @members @f.field)))) 0) }))) }))
+                (if (and (not @hist) (!= @config.splitBy null))
+                  (array/map (object/keys (array/groupBy (array/filter @rows (fn r (validate/required (object/get @r @config.splitBy)))) @config.splitBy)) (fn s { name: @s, data: (array/map @points (fn p (let ((members (array/flatten (array/map (array/filter @buckets (fn b (= @b.label @p.label))) (fn b @b.members))))) (let ((mine (default (object/get (array/groupBy (array/filter @members (fn m (validate/required (object/get @m @config.splitBy)))) @config.splitBy) @s) []))) { label: @p.label, value: (default (if (= @config.aggregation sum) (array/sum @mine @config.valueField) (if (= @config.aggregation avg) (array/avg @mine @config.valueField) (if (= @config.aggregation min) (array/min @mine @config.valueField) (if (= @config.aggregation max) (array/max @mine @config.valueField) (if (= @config.aggregation "ratio") (let ((den (array/sum @mine @config.denominatorField))) (if (= @den 0) null (* (default (/ (array/sum @mine @config.valueField) @den) 0) 100))) (array/len @mine)))))) 0) })))) }))
+                  (default (as @config.series GraphSeriesList) [])))))
           )
-          (set @entity.chartData (if (= @config.chartType histogram) (array/map @rows (fn p {
-          label: (object/get @p label)
-          value: (object/get @p value)
-        })) (array/flatten (array/map (object/entries (if @config.timeAxis (array/groupBy (array/reduce (array/filter @rows (fn row (validate/required (if (= @config.timeField null) null (object/get @row @config.timeField))))) [] (fn acc row (let ((raw (if (= @config.timeField null) null (object/get @row @config.timeField)))) (let ((ts (if (= @raw null) null (if (= @config.dateEncoding "epochMs") (let ((n (as @raw GraphNumber))) (if (= @n null) null (time/add @config.epoch @n "ms"))) (time/parse @raw))))) (if (= @ts null) @acc (array/append @acc (object/set @row "periodStart" (time/startOf @ts @config.period)))))))) "periodStart") (array/groupBy (array/map (if (= @config.nullCategoryLabel "") (array/filter @rows (fn row (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))))) (array/map @rows (fn row (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) @row (object/set @row @config.categoryField @config.nullCategoryLabel))))) (fn row { key: (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) (let ((cv (if (= @config.categoryField null) null (object/get @row @config.categoryField)))) (let ((cs (as @cv GraphText))) (if (= @cs null) (let ((cn (as @cv GraphNumber))) (if (= @cn null) (str/concat "" (default (as @cv GraphFlag) false)) (str/concat "" (default @cn 0)))) @cs))) ""), row: @row })) "key"))) (fn entry (let ((members (if @config.timeAxis (object/get @entry "1") (array/map (object/get @entry "1") (fn m @m.row))))) (let ((v (if (= @config.aggregation sum) (array/sum @members @config.valueField) (if (= @config.aggregation avg) (array/avg @members @config.valueField) (if (= @config.aggregation min) (array/min @members @config.valueField) (if (= @config.aggregation max) (array/max @members @config.valueField) (array/len @members))))))) (if (= @v null) [] [{
-          label: (object/get @entry "0")
-          value: @v
-        }])))))))))
-        (set @entity.chartData (if @config.timeAxis (array/sort @entity.chartData label asc) @entity.chartData))
-        (set @entity.chartData (if (!= @config.sortField none) (array/sort @entity.chartData @config.sortField @config.sortDir) @entity.chartData))
-        (set @entity.chartData (if (> @config.limit 0) (array/take @entity.chartData @config.limit) @entity.chartData))
-        (emit GRAPH_SCENE { scene: {
-          loaded: true
-          chartType: (default (as @config.chartType GraphChartType) "bar")
-          look: (default (as @config.look GraphLook) (default (as (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))) GraphLook) "histogram"))
-          points: @entity.chartData
-          series: (default (as @config.series GraphSeriesList) [])
-          stack: (default (as @config.stack GraphStack) "none")
-          timeAxis: @config.timeAxis
-          period: (default (as @config.period GraphPeriod) "month")
-          height: @config.height
-          showLegend: @config.showLegend
-          showValues: @config.showValues
-        } })
+          (do
+            (set @entity.chartData @points)
+            (emit GRAPH_SCENE { scene: {
+              loaded: true
+              chartType: (default (as @config.chartType GraphChartType) "bar")
+              look: (default (as @config.look GraphLook) (default (as (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))) GraphLook) "histogram"))
+              points: @points
+              series: @plottedSeries
+              stack: (default (as @config.stack GraphStack) "none")
+              timeAxis: @timed
+              period: (default (as @config.period GraphPeriod) "month")
+              height: @config.height
+              showLegend: @config.showLegend
+              showValues: @config.showValues
+            } })))
     }
 
     emits {
@@ -102,7 +125,7 @@ orbital GraphItemOrbital {
         data : [@entity @config.rowEntity]!
         totalCount : number
       }
-        @description "Data has been retrieved and processed for display."
+        @description "Data has been retrieved and processed for display. A browse model feeds it with BROWSE_SCENE -> ITEMS_LOADED with { data: ?data } when (= ?phase \"loaded\"), or its BrowseItemLoaded event. To re-read after a create, update or delete, route the persistor's event to that browse model's INIT."
         @synonyms "data ready, update, refresh, loaded"
         @tier "domain"
     }
@@ -147,9 +170,9 @@ orbital GraphItemOrbital {
         @label "Epoch"
         @description "The instant an epochMs date field counts milliseconds from."
         @tier "infra"
-      period : "day" | "week" | "month" | "quarter" | "year" = month
-        @label "Group by month / quarter / week / day / year"
-        @description "Group by month, quarter, week, day, or year — the calendar bucket the chart groups data into. Set ALONGSIDE timeAxis=true whenever the user says 'group by <time-unit>' or 'by <time-unit>' or 'rebucket to <time-unit>' or 'instead of <other-time-unit>'."
+      period : "hour" | "day" | "week" | "month" | "quarter" | "year" = month
+        @label "Group by month / quarter / week / day / year / hour"
+        @description "Group by month, quarter, week, day, hour, or year — the calendar bucket the chart groups data into. Set ALONGSIDE timeAxis=true whenever the user says 'group by <time-unit>' or 'by <time-unit>' or 'rebucket to <time-unit>' or 'instead of <other-time-unit>'."
         @synonyms "regroup / rebucket / change bucket / group differently. user phrases: 'group by month' / 'by month' / 'monthly' / 'monthly buckets' / 'switch to monthly' / 'instead of quarter' -> month; 'group by quarter' / 'by quarter' / 'quarterly' -> quarter; 'group by week' / 'by week' / 'weekly' / 'weekly buckets' -> week; 'group by day' / 'by day' / 'daily' / 'daily buckets' -> day; 'group by year' / 'by year' / 'yearly' / 'annually' -> year. Whenever the user voices 'group by <time-unit>' BOTH period AND timeAxis=true should be set."
         @tier "presentation"
       filterField : string = ""
@@ -171,9 +194,45 @@ orbital GraphItemOrbital {
         @label "No-category label"
         @description "Bucket name for rows whose categoryField is absent or blank; blank leaves such rows out of the chart"
         @tier "presentation"
-      aggregation : "count" | "sum" | "avg" | "min" | "max" = count
+      seriesFields : [GraphSeriesField] = []
+        @label "Series from fields"
+        @description "One series per listed numeric field of the same rows, named by its labelKey, over the chart's buckets; each aggregates its field by aggregation (count and ratio sum it). Points, sorting and limit still follow valueField and aggregation."
+        @synonyms "compare two columns, several measures, on hand versus reorder point"
+        @tier "presentation"
+      splitBy : (field (@entity @config.rowEntity))?
+        @label "Split into series by"
+        @description "Splits the measure into one series per value of this field over the chart's buckets; rows without a value are left out of the series. seriesFields wins when both are set."
+        @synonyms "stacked by status, one line per type, break down each bucket by"
+        @tier "presentation"
+      bands : [GraphBand] = []
+        @label "Age bands"
+        @description "Groups rows by the age in whole days of timeField relative to now, in band order: a row lands in the first band whose maxDays is at least its age; a band without maxDays takes the rest. Replaces category and time grouping."
+        @synonyms "aging, 0-30 days, overdue buckets"
+        @tier "presentation"
+      denominatorField : string = ""
+        @label "Ratio denominator field"
+        @description "With aggregation ratio each bucket is sum(valueField) / sum(denominatorField) as a percent; a bucket whose denominator sums to 0 is left out."
+        @tier "presentation"
+      singleValue : boolean = false
+        @label "Single value"
+        @description "Puts every kept row into one point, the input of a gauge."
+        @synonyms "one number, gauge, overall rate"
+        @tier "presentation"
+      singleValueLabel : string = "total"
+        @label "Single value label"
+        @description "The label (a catalog key or name) of the singleValue point."
+        @tier "presentation"
+      xField : string = ""
+        @label "Scatter x field"
+        @description "With chartType scatter and yField set, each row is one point (labelled by its id) and the scene carries two series, x then y; rows missing either number are left out."
+        @tier "presentation"
+      yField : string = ""
+        @label "Scatter y field"
+        @description "The numeric field drawn upwards in a scatter; read with xField."
+        @tier "presentation"
+      aggregation : "count" | "sum" | "avg" | "min" | "max" | "ratio" = count
         @label "Aggregation"
-        @description "How values within a bucket combine into one number"
+        @description "How values within a bucket combine into one number; ratio is a percent of sum(valueField) over sum(denominatorField)"
         @synonyms "user phrases: 'count' / 'how many' -> count; 'total' / 'sum of' -> sum; 'average' / 'mean' -> avg; 'minimum' / 'lowest' -> min; 'maximum' / 'highest' -> max"
         @tier "presentation"
       series : [SeriesSpec] = []
@@ -230,16 +289,16 @@ orbital GraphItemOrbital {
         (render-ui main {
           chartType: @entity.scene.chartType
           look: @entity.scene.look
-          data: (array/map @entity.scene.points (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
+          data: (array/map @entity.scene.points (fn p { label: (let ((at (if (and @entity.scene.timeAxis (= @entity.scene.period "hour")) (time/parse @p.label) null))) (if (= @at null) (object/get @config.categoryLabels @p.label @p.label) (time/format @at "HH:00"))), value: @p.value }))
           drillEvent: @config.drillEvent
           height: @entity.scene.height
-          series: @entity.scene.series
+          series: (array/map @entity.scene.series (fn s (object/set (object/set @s "name" (object/get @config.categoryLabels @s.name @s.name)) "data" (array/map @s.data (fn d (let ((at (if (and @entity.scene.timeAxis (= @entity.scene.period "hour")) (time/parse @d.label) null))) (if (= @at null) @d (object/set @d "label" (time/format @at "HH:00")))))))))
           showLegend: @entity.scene.showLegend
           showValues: @entity.scene.showValues
           stack: @entity.scene.stack
           subtitle: @config.subtitle
-          timeAxis: @entity.scene.timeAxis
-          period: @entity.scene.period
+          timeAxis: (and @entity.scene.timeAxis (!= @entity.scene.period "hour"))
+          period: (default (as (if (= @entity.scene.period "week") "week" (if (= @entity.scene.period "month") "month" (if (= @entity.scene.period "quarter") "quarter" (if (= @entity.scene.period "year") "year" "day")))) GraphWebPeriod) "day")
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
           emptyIcon: @config.emptyIcon
@@ -254,16 +313,16 @@ orbital GraphItemOrbital {
         (render-ui main {
           chartType: @entity.scene.chartType
           look: @entity.scene.look
-          data: (array/map @entity.scene.points (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
+          data: (array/map @entity.scene.points (fn p { label: (let ((at (if (and @entity.scene.timeAxis (= @entity.scene.period "hour")) (time/parse @p.label) null))) (if (= @at null) (object/get @config.categoryLabels @p.label @p.label) (time/format @at "HH:00"))), value: @p.value }))
           drillEvent: @config.drillEvent
           height: @entity.scene.height
-          series: @entity.scene.series
+          series: (array/map @entity.scene.series (fn s (object/set (object/set @s "name" (object/get @config.categoryLabels @s.name @s.name)) "data" (array/map @s.data (fn d (let ((at (if (and @entity.scene.timeAxis (= @entity.scene.period "hour")) (time/parse @d.label) null))) (if (= @at null) @d (object/set @d "label" (time/format @at "HH:00")))))))))
           showLegend: @entity.scene.showLegend
           showValues: @entity.scene.showValues
           stack: @entity.scene.stack
           subtitle: @config.subtitle
-          timeAxis: @entity.scene.timeAxis
-          period: @entity.scene.period
+          timeAxis: (and @entity.scene.timeAxis (!= @entity.scene.period "hour"))
+          period: (default (as (if (= @entity.scene.period "week") "week" (if (= @entity.scene.period "month") "month" (if (= @entity.scene.period "quarter") "quarter" (if (= @entity.scene.period "year") "year" "day")))) GraphWebPeriod) "day")
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
           emptyIcon: @config.emptyIcon
@@ -343,8 +402,8 @@ orbital GraphItemOrbital {
           (emit RASM_CHART_SET {
             id: @config.chartId,
             chartType: (let ((t : GraphRasmType (if (= @config.chartType "") (if (or (= ?scene.chartType "bar") (= ?scene.chartType "histogram")) "bar" (if (or (= ?scene.chartType "line") (= ?scene.chartType "scatter")) "line" (if (= ?scene.chartType "area") "area" (if (= ?scene.chartType "pie") "pie" "donut")))) (default (as @config.chartType GraphRasmType) "bar")))) @t),
-            categories: (array/map @pts (fn p (let ((kk (as { k: (object/get @config.categoryLabels @p.label @p.label) } GraphRasmKey))) @kk.k))),
-            series: (let ((out : [GraphRasmSeries] (if @multi (array/map ?scene.series (fn s { id: @s.name, label: (let ((kk (as { k: @s.name } GraphRasmKey))) @kk.k), values: (array/map @s.data (fn p @p.value)) })) [{ id: "values", values: (array/map ?scene.points (fn p @p.value)) }]))) (if (and (= @config.chartType "scatter") (< (array/len @out) 2)) (array/concat [{ id: "x", values: (array/range (array/len @pts)) }] @out) @out))
+            categories: (array/map @pts (fn p (let ((at (if (and (= @config.timeLabels "short") ?scene.timeAxis) (time/parse @p.label) null))) (let ((kk (as { k: (if (= @at null) (object/get @config.categoryLabels @p.label @p.label) (if (= ?scene.period "hour") (time/format @at "HH:00") (if (or (= ?scene.period "day") (= ?scene.period "week")) (time/format-locale @at "day-month") (if (= ?scene.period "month") (time/format-locale @at "month") (if (= ?scene.period "quarter") (str/concat "Q" (math/ceil (default (/ (time/month @at) 3) 1)) " " (time/format @at "YYYY")) (time/format @at "YYYY")))))) } GraphRasmKey))) @kk.k)))),
+            series: (let ((out : [GraphRasmSeries] (if @multi (array/map ?scene.series (fn s { id: @s.name, label: (let ((kk (as { k: (object/get @config.categoryLabels @s.name @s.name) } GraphRasmKey))) @kk.k),values: (array/map @s.data (fn p @p.value)) })) [{ id: "values", values: (array/map ?scene.points (fn p @p.value)) }]))) (if (and (= @config.chartType "scatter") (< (array/len @out) 2)) (array/concat [{ id: "x", values: (array/range (array/len @pts)) }] @out) @out))
           }))
     }
 
@@ -379,7 +438,11 @@ orbital GraphItemOrbital {
         @tier "presentation"
       categoryLabels : Map string string = {}
         @label "Category labels"
-        @description "Catalog key or display name for each category key (such as a stage key to its translated name); a key without an entry shows as itself."
+        @description "Catalog key or display name for each category key or series name (such as a stage key to its translated name); a key without an entry shows as itself."
+        @tier "presentation"
+      timeLabels : "iso" | "short" = iso
+        @label "Time bucket labels"
+        @description "iso sends a time bucket's start instant; short writes hour as HH:00, day and week as the viewer's short date of the bucket start, month as month and year, quarter as Qn year, year as the year."
         @tier "presentation"
     }
   }

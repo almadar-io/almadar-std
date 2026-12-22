@@ -138,6 +138,34 @@
    ]
   },
   {
+   "id": "lanes-sends-cards-grouped-by-column-key-and-a-summary-instead-of-list-rows",
+   "config": { "lanes": true },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }] }] },
+      "expect": { "state": "shown", "neverEmits": ["RASM_LIST_ROWS"], "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Card a", "body": "First", "badge": "To Do", "group": "todo", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 }] } },
+        { "event": "BOARD_LANES_SUMMARY", "payload": { "lanes": [{ "key": "todo", "label": "To Do", "count": 1, "total": 0 }] } }] } },
+    { "from": "shown", "event": "LANE_CARD_ACTION", "payload": { "index": 0, "action": "move" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "BOARD_MOVE_ASKED", "payload": { "id": "a", "from": "todo" } }] } }
+   ]
+  },
+  {
+   "id": "control-without-lanes-no-cards-are-sent-and-no-card-index-opens",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a" }] }] },
+      "expect": { "state": "shown", "neverEmits": ["RASM_CARDS", "BOARD_LANES_SUMMARY"] } },
+    { "from": "shown", "event": "LANE_CARD_PICKED", "payload": { "index": 0 },
+      "expect": { "fired": false, "neverEmits": ["CARD_OPENED"] } }
+   ]
+  },
+  {
    "id": "control-add-shown-true-disables-the-add-button-while-loading",
    "config": { "addShown": true },
    "entity": { "id": "r" },

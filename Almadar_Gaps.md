@@ -379,7 +379,13 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-802`
+Next code: `G-STD-803`
+
+- **G-STD-802** [architectural] — `orb tailwind-content` reads and lowers every std and behaviors program on each run, so every erlang install (`make install-erlang`, and any `build-web-client.mjs --workspace`) waits on it although no behavior changed. Observed 2026-12-22 installing a one-file kernel fix: over 12 min and over 10 min of CPU in this step alone, 1.1 GB, not finished when written, on a Mac at load 46 from other sessions' runs; the same morning the whole web client step took under 4 min. Owner: `cli/atoms/std-orb-tailwind-content.lolo`. In the atom: `TAILWIND_NEXT` asks `behavior/source` for one behavior at a time and waits for each; every node of each program is tested against every class prop; `acc` keeps every repeated token until one `array/unique` at the end; nothing is kept between runs. A 3 s sample of the process was mostly in the registry index and its freshness hashing (`behavior_packages::indexed_registry`, `read_set::recorded_state`, `content_hash`), so the index may be checked again on each `behavior/source` call; not confirmed, and if so that half belongs to orbital-core. Next, in order: time a run on an idle Mac with `orb profile` and split it between index, lowering and token walk; keep each behavior's tokens under its content hash and read only the changed ones; collect tokens as a set. The list must stay identical (`spec/cli/orb-tailwind-content.replay.goldens.json`, `--check`). Prevention rung: none today; a time budget for this command in the release check would have caught it.
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
 
 - **G-STD-800** [mechanical] — std-browser-e2e's `check errors` step does not see a canvas render error. Found 2026-12-22 (erlang): a Rasm page's first cold visit showed "Error: `width`: must be a number above zero" on the canvas over smeared glyphs, and the scenario still passed. The render error itself is fixed at the surface, the one place every atom's texts pass through: std-rasm-surface keeps no text painted with a width of 0 or less (golden `spec/ui/rasm/surface` case "a-text-painted-with-no-room-is-not-kept-for-the-canvas", red then green; a cold-profile visit then painted correctly). What is left is the check: `check errors` must fail a scenario when the canvas reports a render error. Owner: std `dev/atoms/std-browser-e2e`.
   Severity: medium.

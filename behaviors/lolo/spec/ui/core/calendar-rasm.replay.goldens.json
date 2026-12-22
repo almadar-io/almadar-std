@@ -44,6 +44,74 @@
    ]
   },
   {
+   "id": "the-agenda-lists-the-next-upcoming-events-up-to-the-limit",
+   "config": { "agendaId": "agenda", "agendaLimit": 1 },
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "rasmDay": "", "rasmRows": [{ "id": "3", "name": "Later", "status": "active", "date": "2099-12-06T09:00:00.000Z" }, { "id": "1", "name": "Past", "status": "active", "date": "2000-01-01T09:00:00.000Z" }, { "id": "2", "name": "Next", "status": "active", "date": "2099-12-05T09:30:00.000Z" }] },
+     "event": "CALENDAR_AGENDA_PAINT",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "agenda", "rows": [{ "id": "2", "title": "Next", "subtitle": "05.12 09:30", "mark": "", "trailing": "", "selected": false }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "the-agenda-of-a-pressed-day-lists-only-that-day",
+   "config": { "agendaId": "agenda" },
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "rasmDay": "2000-01-01", "rasmRows": [{ "id": "1", "name": "Past", "status": "active", "date": "2000-01-01T09:00:00.000Z" }, { "id": "2", "name": "Next", "status": "active", "date": "2099-12-05T09:30:00.000Z" }] },
+     "event": "CALENDAR_AGENDA_PAINT",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "agenda", "rows": [{ "id": "1", "title": "Past", "subtitle": "09:00", "mark": "", "trailing": "", "selected": false }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "a-pressed-day-repaints-the-agenda",
+   "config": { "agendaId": "agenda" },
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "rasmDay": "" },
+     "event": "CALENDAR_RASM_DAY_PRESSED",
+     "payload": { "day": "2026-12-05" },
+     "expect": { "fired": true, "emits": [{ "event": "CALENDAR_AGENDA_PAINT", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "control-without-an-agenda-id-a-pressed-day-feeds-nothing",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n" },
+     "event": "CALENDAR_RASM_DAY_PRESSED",
+     "payload": { "day": "2026-12-05" },
+     "expect": { "neverEmits": ["CALENDAR_AGENDA_PAINT", "RASM_LIST_ROWS"] }
+    }
+   ]
+  },
+  {
+   "id": "a-pressed-agenda-row-opens-its-event",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "rasmRows": [{ "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" }] },
+     "event": "CALENDAR_RASM_AGENDA_PICKED",
+     "payload": { "index": 0, "id": "1" },
+     "expect": { "fired": true, "emits": [{ "event": "CALENDAR_EVENT_OPENED", "payload": { "event": { "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" }, "id": "1", "row": { "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" } } }] }
+    }
+   ]
+  },
+  {
    "id": "control-month-mode-moves-only-the-kit",
    "steps": [
     {

@@ -443,6 +443,56 @@
       ]
     },
     {
+      "id": "series-fields-draw-one-series-per-field",
+      "config": { "aggregation": "sum", "valueField": "onHand", "seriesFields": [{ "field": "onHand", "labelKey": "a.onHand" }, { "field": "reorderPoint", "labelKey": "a.reorderPoint" }] },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "onHand": 5, "reorderPoint": 2 }, { "id": "b", "status": "open", "onHand": 3, "reorderPoint": 1 }, { "id": "c", "status": "won", "onHand": 4, "reorderPoint": 6 }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 8 }, { "label": "won", "value": 4 }], "series": [{ "name": "a.onHand", "data": [{ "label": "open", "value": 8 }, { "label": "won", "value": 4 }] }, { "name": "a.reorderPoint", "data": [{ "label": "open", "value": 3 }, { "label": "won", "value": 6 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "split-by-draws-one-series-per-value-of-the-field",
+      "config": { "splitBy": "kind" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "kind": "x" }, { "id": "b", "status": "open", "kind": "y" }, { "id": "c", "status": "won", "kind": "x" }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 2 }, { "label": "won", "value": 1 }], "series": [{ "name": "x", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 1 }] }, { "name": "y", "data": [{ "label": "open", "value": 1 }, { "label": "won", "value": 0 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "hour-period-buckets-by-the-hour",
+      "config": { "timeAxis": true, "timeField": "date", "period": "hour" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "date": "2026-11-03T01:10:00Z" }, { "id": "b", "date": "2026-11-03T01:50:00Z" }, { "id": "c", "date": "2026-11-03T02:00:00Z" }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "2026-11-03T01:00:00.000Z", "value": 2 }, { "label": "2026-11-03T02:00:00.000Z", "value": 1 }], "series": [], "stack": "none", "timeAxis": true, "period": "hour", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "bands-group-rows-by-age-in-days",
+      "note": "a future date is in the first band and a long-past one in the open band, whatever today is",
+      "config": { "timeField": "date", "bands": [{ "labelKey": "age.recent", "maxDays": 30 }, { "labelKey": "age.old" }] },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "date": "2999-01-01T00:00:00Z" }, { "id": "b", "date": "2000-01-01T00:00:00Z" }, { "id": "c", "date": "2001-01-01T00:00:00Z" }, { "id": "d" }], "totalCount": 4 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "age.recent", "value": 1 }, { "label": "age.old", "value": 2 }], "series": [], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "ratio-is-a-percent-and-a-zero-denominator-bucket-is-left-out",
+      "config": { "aggregation": "ratio", "valueField": "done", "denominatorField": "planned" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "done": 1, "planned": 4 }, { "id": "b", "status": "open", "done": 2, "planned": 4 }, { "id": "c", "status": "won", "done": 0, "planned": 0 }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "open", "value": 37.5 }], "series": [], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "single-value-puts-every-row-into-one-point",
+      "config": { "aggregation": "ratio", "valueField": "done", "denominatorField": "planned", "singleValue": true },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "status": "open", "done": 1, "planned": 4 }, { "id": "b", "status": "won", "done": 2, "planned": 4 }], "totalCount": 2 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "bar", "look": "bar-vertical", "points": [{ "label": "total", "value": 37.5 }], "series": [], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
+      "id": "scatter-with-two-fields-gives-x-and-y-series",
+      "config": { "chartType": "scatter", "xField": "w", "yField": "h" },
+      "steps": [{ "from": "idle", "entity": { "id": "g", "status": "" }, "event": "ITEMS_LOADED",
+        "payload": { "data": [{ "id": "a", "w": 1, "h": 2 }, { "id": "b", "w": 3, "h": 4 }, { "id": "c", "w": 5 }], "totalCount": 3 },
+        "expect": { "fired": true, "state": "idle", "emits": [{ "event": "GRAPH_SCENE", "payload": { "scene": { "loaded": true, "chartType": "scatter", "look": "scatter", "points": [{ "label": "a", "value": 2 }, { "label": "b", "value": 4 }], "series": [{ "name": "w", "data": [{ "label": "a", "value": 1 }, { "label": "b", "value": 3 }] }, { "name": "h", "data": [{ "label": "a", "value": 2 }, { "label": "b", "value": 4 }] }], "stack": "none", "timeAxis": false, "period": "month", "height": 280, "showLegend": true, "showValues": false } } }] } }]
+    },
+    {
       "id": "mount-announces-a-not-yet-loaded-scene",
       "entity": {
         "id": "g"

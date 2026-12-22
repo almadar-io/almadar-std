@@ -1,6 +1,7 @@
 app std-image-upload-multi [
   version: "1.0.0",
-  description: "std-image-upload-multi — multi-image upload with drop zone, gallery preview, and per-batch progress.",
+  locales: [en, ar, sl],
+  description: "std-image-upload-multi — multi-image upload with drop zone, gallery preview, and per-batch progress. The Rasm view picks files with a button when `pickable` is on.",
   env: ["STORAGE_S3_HOST", "STORAGE_S3_REGION", "STORAGE_ACCESS_KEY_ID"],
   net: { env STORAGE_S3_HOST, 443: [tcp] }
 ]
@@ -28,6 +29,8 @@ orbital UploadedImageOrbital {
   uses Skeleton from "std/behaviors/ui-skeleton"
   uses Typography from "std/behaviors/ui-typography"
     type UploadBatchFile = { name : string!, size : number, type : string, content : string }
+
+    type PickedUploadBatch = { files : [UploadBatchFile]! }
 
     type StoredImageItem = { id : string!, key : string, url : string!, name : string, sizeBytes : number, mimeType : string }
 
@@ -269,6 +272,7 @@ orbital UploadedImageOrbital {
         @tier "domain"
       UploadedImageUpload.UPLOAD_PRESSED -> UPLOAD
       UploadedImageUpload.PAGE_PRESSED -> REFETCH_PAGE
+      UploadedImageRasm.UPLOAD_PRESSED -> UPLOAD
       UploadedImageRasm.PAGE_PRESSED -> REFETCH_PAGE
       UploadedImageRasm.DELETE_PRESSED -> DELETE
       REFETCH_PAGE {
@@ -540,7 +544,7 @@ orbital UploadedImageOrbital {
   }
 
   trait UploadedImageRasm -> UploadedImageRasmView [client] {
-    @description "The Rasm view of std-image-upload-multi: paints the scene UploadedImageModel announces on the Rasm canvas: the title, a grid of image tiles (the row's picture, its name and a Remove button each) and Previous and Next buttons when the images fill more than one page; a loading, uploading, completed or failed scene paints one caption. A Remove press is handed back as DELETE_PRESSED and a pager press as PAGE_PRESSED. The Rasm kit has no file picker, so a batch can only be dropped on the web view. Looks (prefix `lookSet`, default gallery): gallery/tile/idle, gallery/caption/idle and gallery/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
+    @description "The Rasm view of std-image-upload-multi: paints the scene UploadedImageModel announces on the Rasm canvas: the title, a grid of image tiles (the row's picture, its name and a Remove button each) and Previous and Next buttons when the images fill more than one page; a loading, uploading, completed or failed scene paints one caption. A Remove press is handed back as DELETE_PRESSED and a pager press as PAGE_PRESSED. With `pickable` on, a browsing gallery also paints a choose button (label key `chooseLabel`) that opens the host file picker for `accept` and hands the batch back as UPLOAD_PRESSED; dropping files stays on the web view. removeLabelKey, prevLabelKey and nextLabelKey, when set, replace the literal button labels with catalog keys. Looks (prefix `lookSet`, default gallery): gallery/tile/idle, gallery/caption/idle and gallery/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
     initial: ready
 
     state ready {
@@ -566,7 +570,7 @@ orbital UploadedImageOrbital {
         (set @entity.page ?page)
         (set @entity.error ?error)
         (set @entity.pressed "")
-        (set @entity.live (if (= ?phase "browsing") (array/concat (array/map ?data (fn d (str/concat @config.id ":remove:" @d.id))) (array/concat (if (> ?page 1) [(str/concat @config.id ":prev")] []) (if (< ?page ?totalPages) [(str/concat @config.id ":next")] []))) []))
+        (set @entity.live (if (= ?phase "browsing") (array/concat (array/map ?data (fn d (str/concat @config.id ":remove:" @d.id))) (array/concat (if (> ?page 1) [(str/concat @config.id ":prev")] []) (array/concat (if (< ?page ?totalPages) [(str/concat @config.id ":next")] []) (if @config.pickable [(str/concat @config.id ":choose")] [])))) []))
         (set @entity.paints (+ @entity.paints 1))
         (emit IMAGES_PAINT { n: @entity.paints })
       RASM_FOCUS -> ready
@@ -593,7 +597,8 @@ orbital UploadedImageOrbital {
             (emit IMAGES_PAINT { n: @entity.paints })
             (if (= @hit (str/concat @config.id ":prev")) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
             (if (= @hit (str/concat @config.id ":next")) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
-            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)))
+            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)
+            (if (= @hit (str/concat @config.id ":choose")) (emit CHOOSE_PRESSED { n: @entity.paints }) null)))
       RASM_POINTER -> ready when (and (= ?kind "up") (and (!= @entity.pressed "") (!= ?id @entity.pressed)))
         (set @entity.pressed "")
         (set @entity.paints (+ @entity.paints 1))
@@ -603,8 +608,17 @@ orbital UploadedImageOrbital {
           (do
             (if (= @hit (str/concat @config.id ":prev")) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
             (if (= @hit (str/concat @config.id ":next")) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
-            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)))
+            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)
+            (if (= @hit (str/concat @config.id ":choose")) (emit CHOOSE_PRESSED { n: @entity.paints }) null)))
       RASM_ACTIVATE -> ready when (not (array/includes @entity.live ?id))
+      CHOOSE_PRESSED -> ready when @config.pickable
+        (browser/open-file-picker { multiple: true, accept: @config.accept }
+          { emit: { success: IMAGES_PICKED, failure: IMAGES_PICK_FAILED } })
+      IMAGES_PICKED -> ready when (> (array/len ?result.files) 0)
+        (emit UPLOAD_PRESSED { files: ?result.files })
+      IMAGES_PICK_FAILED -> ready when (!= (default ?kind "") "cancelled")
+        (notify error ?error)
+      IMAGES_PICK_FAILED -> ready when (= (default ?kind "") "cancelled")
 
       IMAGES_PAINT -> ready
         (let (
@@ -627,7 +641,12 @@ orbital UploadedImageOrbital {
                 (tw @config.tileW)
                 (cols (math/max 1 (math/floor (/ (+ @r.w @gap) (+ @tw @gap)))))
                 (cellH (+ @tw (+ @config.capH (+ @config.btnH (+ 8 @gap)))))
-                (y0 (+ @r.y (+ @config.titleH @gap)))
+                (picking (and @config.pickable (= @ph "browsing")))
+                (y0 (+ @r.y (+ @config.titleH (+ @gap (if @picking (+ @config.btnH @gap) 0)))))
+                (pickId (str/concat @config.id ":choose"))
+                (pickX (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
+                (pickY (+ @r.y (+ @config.titleH @gap)))
+                (lkPick (if (= @entity.pressed @pickId) @bPress (if (or (= @entity.hover @pickId) (= @entity.focus @pickId)) @bHov @bIdle)))
                 (data @entity.data)
                 (n (array/len @data))
                 (browsing (= @ph "browsing"))
@@ -659,6 +678,8 @@ orbital UploadedImageOrbital {
                      { type: draw-sprite, id: (str/concat @config.id ":tile:" @img.id ":pic"), asset: { url: @img.url }, fit: "cover", anchor: "top-left", position: { x: @tx, y: @ty, z: @config.z }, width: @tw, height: @tw },
                      { type: draw-shape, id: @rid, shape: rect, anchor: "top-left", position: { x: @tx, y: (+ @ty (+ @tw (+ @config.capH 8))), z: @config.z }, width: @tw, height: @config.btnH, fill: (default @lk.fill null), stroke: (default @lk.stroke null), strokeWidth: (default @lk.strokeWidth 0), corners: (default @lk.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lk.shadow, spring: @lk.spring, backdrop: @lk.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @rid ":label"), disabled: false, order: (+ @config.order @i), focused: (= @entity.focus @rid) } }])))) []))
                   (pagerNodes : [node] (if @paged [{ type: draw-shape, id: @prevId, shape: rect, anchor: "top-left", position: { x: @prevX, y: @pagerY, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkPrev.fill null), stroke: (default @lkPrev.stroke null), strokeWidth: (default @lkPrev.strokeWidth 0), corners: (default @lkPrev.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkPrev.shadow, spring: @lkPrev.spring, backdrop: @lkPrev.backdrop, hit: @prevOn, semantic: { role: "button", labelledBy: (str/concat @prevId ":label"), disabled: (not @prevOn), order: (+ @config.order @n), focused: (= @entity.focus @prevId) } }, { type: draw-shape, id: @nextId, shape: rect, anchor: "top-left", position: { x: @nextX, y: @pagerY, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkNext.fill null), stroke: (default @lkNext.stroke null), strokeWidth: (default @lkNext.strokeWidth 0), corners: (default @lkNext.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkNext.shadow, spring: @lkNext.spring, backdrop: @lkNext.backdrop, hit: @nextOn, semantic: { role: "button", labelledBy: (str/concat @nextId ":label"), disabled: (not @nextOn), order: (+ @config.order (+ @n 1)), focused: (= @entity.focus @nextId) } }] []))
+                  (pickNodes : [node] (if @picking [{ type: draw-shape, id: @pickId, shape: rect, anchor: "top-left", position: { x: @pickX, y: @pickY, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkPick.fill null), stroke: (default @lkPick.stroke null), strokeWidth: (default @lkPick.strokeWidth 0), corners: (default @lkPick.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkPick.shadow, spring: @lkPick.spring, backdrop: @lkPick.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @pickId ":label"), disabled: false, order: @config.order, focused: (= @entity.focus @pickId) } }] []))
+                  (pickTexts : [RasmText] (if @picking [{ id: (str/concat @pickId ":label"), key: @config.chooseLabel, x: (+ @pickX (/ @config.btnW 2)), y: (+ @pickY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkPick.textColor, font: @lkPick.font, spring: @lkPick.spring, role: "text" }] []))
                   (tileTexts : [RasmText] (if @browsing (array/flatten (array/map (array/range @n) (fn i (let (
                       (img (array/nth @data @i))
                       (col (math/mod @i @cols))
@@ -669,12 +690,12 @@ orbital UploadedImageOrbital {
                       (lk (if (= @entity.pressed @rid) @bPress (if (or (= @entity.hover @rid) (= @entity.focus @rid)) @bHov @bIdle)))
                     )
                     [{ id: (str/concat @config.id ":tile:" @img.id ":name"), text: (default @img.name ""), x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw 4)), z: @config.z, align: "center", baseline: "top", width: @tw, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" },
-                     { id: (str/concat @rid ":label"), text: @config.removeLabel, x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw (+ @config.capH (+ 8 (/ @config.btnH 2))))), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }])))) []))
-                  (pagerTexts : [RasmText] (if @paged [{ id: (str/concat @prevId ":label"), text: @config.prevLabel, x: (+ @prevX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkPrev.textColor, font: @lkPrev.font, spring: @lkPrev.spring, role: "text" }, { id: (str/concat @nextId ":label"), text: @config.nextLabel, x: (+ @nextX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkNext.textColor, font: @lkNext.font, spring: @lkNext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat "" @entity.page " / " @entity.totalPages), x: @indX, y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))
-                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }] (array/concat (if @browsing [] [{ id: (str/concat @config.id ":status"), text: @status, x: (if @rtl (+ @r.x @r.w) @r.x), y: @y0, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (array/concat @tileTexts @pagerTexts))))
+                     { id: (str/concat @rid ":label"), key: @config.removeLabelKey, text: (if (= @config.removeLabelKey null) @config.removeLabel null), x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw (+ @config.capH (+ 8 (/ @config.btnH 2))))), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }])))) []))
+                  (pagerTexts : [RasmText] (if @paged [{ id: (str/concat @prevId ":label"), key: @config.prevLabelKey, text: (if (= @config.prevLabelKey null) @config.prevLabel null), x: (+ @prevX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkPrev.textColor, font: @lkPrev.font, spring: @lkPrev.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextLabelKey, text: (if (= @config.nextLabelKey null) @config.nextLabel null), x: (+ @nextX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkNext.textColor, font: @lkNext.font, spring: @lkNext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat "" @entity.page " / " @entity.totalPages), x: @indX, y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))
+                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }] (array/concat (if @browsing [] [{ id: (str/concat @config.id ":status"), text: @status, x: (if @rtl (+ @r.x @r.w) @r.x), y: @y0, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (array/concat @pickTexts (array/concat @tileTexts @pagerTexts)))))
                 )
                 (do
-                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @tileNodes @pagerNodes), texts: @texts })
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @pickNodes (array/concat @tileNodes @pagerNodes)), texts: @texts })
                   (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (if @browsing (+ @pagerY (if @paged @config.btnH 0)) (+ @y0 @config.capH)) @r.y) }))))))
     }
 
@@ -727,6 +748,27 @@ orbital UploadedImageOrbital {
       }
         @description "The total height of the laid-out gallery after each layout; a parent stack sizes this atom by it."
         @tier "primary"
+      CHOOSE_PRESSED -> internal {
+        n : number!
+      }
+        @description "The choose button was pressed."
+        @tier "internal"
+      IMAGES_PICKED {
+        result : PickedUploadBatch!
+      }
+        @description "The host file picker answered the chosen images."
+        @tier "internal"
+      IMAGES_PICK_FAILED {
+        error : string!
+        kind : string
+      }
+        @description "The file picker was closed or could not open."
+        @tier "internal"
+      UPLOAD_PRESSED -> external {
+        files : [UploadBatchFile]!
+      }
+        @description "Images were chosen with the picker; UploadedImageModel answers UPLOAD."
+        @tier "presentation"
       DELETE_PRESSED -> external {
         id : string!
       }
@@ -776,6 +818,30 @@ orbital UploadedImageOrbital {
         @tier "presentation"
       uploadedLabel : string = "Upload complete"
         @label "Uploaded caption"
+        @tier "presentation"
+      pickable : boolean = false
+        @label "Pickable"
+        @description "On, a browsing gallery paints a button that opens the host file picker and uploads the chosen images."
+        @tier "domain"
+      accept : string = "image/*"
+        @label "Accept"
+        @description "The file types the picker offers."
+        @tier "domain"
+      chooseLabel : MessageKey = "images.choose"
+        @label "Choose label"
+        @description "The catalog key of the choose button."
+        @tier "presentation"
+      removeLabelKey : MessageKey? = null
+        @label "Remove label key"
+        @description "A catalog key that replaces removeLabel."
+        @tier "presentation"
+      prevLabelKey : MessageKey? = null
+        @label "Previous label key"
+        @description "A catalog key that replaces prevLabel."
+        @tier "presentation"
+      nextLabelKey : MessageKey? = null
+        @label "Next label key"
+        @description "A catalog key that replaces nextLabel."
         @tier "presentation"
       tileW : number = 140
         @label "Tile width"

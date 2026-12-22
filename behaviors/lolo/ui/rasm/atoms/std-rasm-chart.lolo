@@ -1,6 +1,6 @@
 app std-rasm-chart [
   version: "0.1.0",
-  description: "std-rasm-chart — a chart painted on the orbital canvas: bar (grouped or stacked), stacked, hbar, line, area, pie, donut, funnel, gauge, heatmap or scatter over `series` of values per category, with a title, subtitle, y-axis ticks, category labels, an optional legend, value labels and a centre label. Releasing a bar emits drillEvent with { series, index }; releasing any mark emits markEvent with { id, category, series }. With legendId set, each data set emits RASM_CHART_LEGEND_SET for a std-rasm-chart-legend. With enterMs (or motionFrom system) bars grow, lines draw and arcs fade in, unless the viewer prefers reduced motion. Covers the chart pattern (chartType, title, subtitle, series, categories as the data, showLegend, showValues, stack, drillEvent, emptyTitle as the empty state); `data` row shapes, `timeAxis` and `period`, `look`, `actions`, the empty-state icon and action are not realised (gap: the owner maps rows to series and categories)."
+  description: "std-rasm-chart — a chart painted on the orbital canvas: bar (grouped or stacked), stacked, hbar, line, area, pie, donut, funnel, gauge, heatmap, scatter or waterfall over `series` of values per category, with optional reference lines and threshold bands on the vertical cartesian forms, per-cell heatmap marks, a raw-value label map and a loading state (RASM_CHART_LOADING, loadingTitle) apart from the empty one, with a title, subtitle, y-axis ticks, category labels, an optional legend, value labels and a centre label. Releasing a bar emits drillEvent with { series, index }; releasing any mark emits markEvent with { id, category, series }. With legendId set, each data set emits RASM_CHART_LEGEND_SET for a std-rasm-chart-legend. With enterMs (or motionFrom system) bars grow, lines draw and arcs fade in, unless the viewer prefers reduced motion. Covers the chart pattern (chartType, title, subtitle, series, categories as the data, showLegend, showValues, stack, drillEvent, emptyTitle as the empty state); `data` row shapes, `timeAxis` and `period`, `look`, `actions`, the empty-state icon and action are not realised (gap: the owner maps rows to series and categories)."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -14,7 +14,11 @@ type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmK
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
-type ChartSeries = { id : string!, label : MessageKey, values : [number]! }
+type ChartSeries = { id : string!, label : MessageKey, values : [number]!, totals : [number]? }
+type ChartLine = { value : number!, labelKey : MessageKey?, tone : string? }
+type ChartBand = { low : number!, high : number!, labelKey : MessageKey?, tone : string? }
+type ChartCellMark = { series : string!, index : number!, shape : "outline" | "dot"?, tone : string? }
+type RasmChartStep = { v : number!, lo : number!, hi : number!, look : string! }
 type RasmLegendItem = { label : MessageKey!, tone : string! }
 type RasmChartShape = { height : number, pad : number, ticks : number, legend : "bottom" | "top" | "none" }
 type RasmChartValue = { id : string!, v : number!, x : number!, y : number!, align : string!, baseline : string!, width : number! }
@@ -31,9 +35,13 @@ orbital RasmChartOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     live : boolean @description "True once RASM_CHART_SET gave the chart its data; the data knobs are then not read." = false
-    kind : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" @description "The live chart type." = "bar"
+    kind : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" | "waterfall" @description "The live chart type." = "bar"
     cats : [MessageKey] @description "The live category labels." = []
     series : [ChartSeries] @description "The live series." = []
+    lines : [ChartLine]? @description "Reference lines the last RASM_CHART_SET carried; null reads the `lines` knob." = null
+    bands : [ChartBand]? @description "Threshold bands the last RASM_CHART_SET carried; null reads the `bands` knob." = null
+    cellMarks : [ChartCellMark]? @description "Heatmap cell marks the last RASM_CHART_SET carried; null reads the `cellMarks` knob." = null
+    loading : boolean @description "RASM_CHART_LOADING set the chart loading: no data is painted until it is cleared or data arrives." = false
     variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
     motion : RasmMotion? @description "The style's motion, when announced." = null
     reduced : boolean @description "The viewer's reduced-motion preference." = false
@@ -55,8 +63,8 @@ orbital RasmChartOrbital {
         (when (and (!= @config.legendId "") (> (array/len (if @entity.live @entity.series @config.series)) 0))
           (let ((ss (if @entity.live @entity.series @config.series)) (cs (if @entity.live @entity.cats @config.categories)) (k (if @entity.live @entity.kind @config.chartType)))
             (emit RASM_CHART_LEGEND_SET { id: @config.legendId, items: (let ((out : [RasmLegendItem] (if (or (= @k "pie") (= @k "donut") (= @k "funnel"))
-              (array/map (array/range (array/len @cs)) (fn i { label: (let ((kk (as { k: (array/nth @cs @i) } RasmKey))) @kk.k), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }))
-              (array/flatten (array/map (array/range (array/len @ss)) (fn i (let ((s (array/nth @ss @i))) (if (validate/required @s.label) [{ label: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }] [])))))))) @out) })))
+              (array/map (array/range (array/len @cs)) (fn i { label: (let ((kk (as { k: (array/nth @cs @i) } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }))
+              (array/flatten (array/map (array/range (array/len @ss)) (fn i (let ((s (array/nth @ss @i))) (if (validate/required @s.label) [{ label: (let ((kk (as { k: @s.label } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }] [])))))))) @out) })))
         (emit CHART_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
@@ -73,14 +81,23 @@ orbital RasmChartOrbital {
         (set @entity.kind ?chartType)
         (set @entity.cats ?categories)
         (set @entity.series ?series)
+        (set @entity.lines ?lines)
+        (set @entity.bands ?bands)
+        (set @entity.cellMarks ?cellMarks)
+        (set @entity.loading false)
         (set @entity.animMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (when (!= @config.legendId "")
           (emit RASM_CHART_LEGEND_SET { id: @config.legendId, items: (let ((out : [RasmLegendItem] (if (or (= ?chartType "pie") (= ?chartType "donut") (= ?chartType "funnel"))
-            (array/map (array/range (array/len ?categories)) (fn i { label: (let ((kk (as { k: (array/nth ?categories @i) } RasmKey))) @kk.k), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }))
-            (array/flatten (array/map (array/range (array/len ?series)) (fn i (let ((s (array/nth ?series @i))) (if (validate/required @s.label) [{ label: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }] [])))))))) @out) }))
+            (array/map (array/range (array/len ?categories)) (fn i { label: (let ((kk (as { k: (array/nth ?categories @i) } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }))
+            (array/flatten (array/map (array/range (array/len ?series)) (fn i (let ((s (array/nth ?series @i))) (if (validate/required @s.label) [{ label: (let ((kk (as { k: @s.label } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), tone: (default (array/nth @config.seriesLooks (default (math/mod @i (math/max 1 (array/len @config.seriesLooks))) 0)) "") }] [])))))))) @out) }))
         (emit CHART_PAINT { n: @entity.paints })
       RASM_CHART_SET -> ready when (!= ?id @config.id)
+      RASM_CHART_LOADING -> ready when (= ?id @config.id)
+        (set @entity.loading ?loading)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CHART_PAINT { n: @entity.paints })
+      RASM_CHART_LOADING -> ready when (!= ?id @config.id)
       RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":bar:")))
         (let ((rest (str/split (str/slice ?id (str/len (str/concat @config.id ":bar:"))) ":")))
           (let ((si (default (str/to-int (default (array/nth @rest 0) "0")) 0)) (ci (default (str/to-int (default (array/nth @rest 1) "0")) 0)))
@@ -98,8 +115,11 @@ orbital RasmChartOrbital {
             (rtl (= @entity.dir "rtl"))
             (sh (object/get @config.variants @entity.variant null))
             (kind (if @entity.live @entity.kind @config.chartType))
-            (ser (if @entity.live @entity.series @config.series))
-            (cats (if @entity.live @entity.cats @config.categories))
+            (ser (if @entity.loading [] (if @entity.live @entity.series @config.series)))
+            (cats (let ((out : [MessageKey] (array/map (if @entity.live @entity.cats @config.categories) (fn c (default (object/get @config.labels (as @c string) null) @c))))) @out))
+            (refLines (default @entity.lines @config.lines))
+            (refBands (default @entity.bands @config.bands))
+            (marks (default @entity.cellMarks @config.cellMarks))
             (looks @entity.looks)
           )
           (let (
@@ -111,7 +131,8 @@ orbital RasmChartOrbital {
               (vbar (or (= @kind "bar") (= @kind "stacked")))
               (stacked (or (= @kind "stacked") (= @config.stack "stacked")))
               (lined (or (= @kind "line") (= @kind "area")))
-              (cartesian (or (= @kind "bar") (= @kind "stacked") (= @kind "line") (= @kind "area") (= @kind "scatter")))
+              (wf (= @kind "waterfall"))
+              (cartesian (or (= @kind "bar") (= @kind "stacked") (= @kind "line") (= @kind "area") (= @kind "scatter") (= @kind "waterfall")))
               (ns (array/len @ser))
               (nc (math/max 1 (array/len @cats)))
               (first (default (array/nth @ser 0) { id: "", values: [] }))
@@ -128,7 +149,7 @@ orbital RasmChartOrbital {
             )
             (let (
                 (th (if (or (validate/required @config.title) (validate/required @config.subtitle)) (math/max @config.titleHeight (+ @p (+ @titleLine @subtitleBlock))) 0))
-                (legendOn (and @config.showLegend (!= @legendPos "none") (not (or (= @kind "funnel") (= @kind "gauge") (= @kind "heatmap") (= @kind "scatter")))))
+                (legendOn (and @config.showLegend (!= @legendPos "none") (not (or (= @kind "funnel") (= @kind "gauge") (= @kind "heatmap") (= @kind "scatter") (= @kind "waterfall")))))
                 (rh (if (> @hcap 0) (math/min @r.h @hcap) @r.h))
                 (gutter (if (or (= @kind "hbar") (= @kind "heatmap")) @config.categoryWidth (if (and @cartesian (> @nticks 0)) @config.axisWidth 0)))
               )
@@ -142,7 +163,9 @@ orbital RasmChartOrbital {
                     (ph (math/max 1 (- (- @rh (+ @th @lh)) (* 2 @p))))
                   )
                   (let (
-                      (maxv (math/max 0.000001 (default (array/max (if (= @kind "scatter") @second.values (if @stacked (array/map (array/range @nc) (fn c (array/sum (array/map @ser (fn s (default (array/nth @s.values @c) 0)))))) (array/flatten (array/map @ser (fn s @s.values)))))) 1)))
+                      (steps (let ((out : [RasmChartStep] (if @wf (array/map (array/range (math/min @nc (array/len @first.values))) (fn ci (let ((tot (array/includes (default @first.totals []) @ci)) (d (default (array/nth @first.values @ci) 0)) (after (array/sum (array/map (array/range (+ @ci 1)) (fn k (if (and (!= @k 0) (array/includes (default @first.totals []) @k)) 0 (default (array/nth @first.values @k) 0))))))) (let ((before (if @tot 0 (- @after @d)))) { v: (if @tot @after @d), lo: (math/min @before @after), hi: (math/max @before @after), look: (if @tot @config.totalLook (if (< @d 0) @config.downLook @config.upLook)) })))) []))) @out))
+                      (floorv (math/min 0 (default (array/min (array/map @steps (fn st @st.lo))) 0)))
+                      (maxv (math/max (math/max 0.000001 (default (array/max (if @wf (array/map @steps (fn st @st.hi)) (if (= @kind "scatter") @second.values (if @stacked (array/map (array/range @nc) (fn c (array/sum (array/map @ser (fn s (default (array/nth @s.values @c) 0)))))) (array/flatten (array/map @ser (fn s @s.values))))))) 1)) (if @cartesian (default (array/max (array/concat (array/map @refLines (fn l @l.value)) (array/map @refBands (fn b @b.high)))) 0) 0)))
                       (minv (default (array/min (array/flatten (array/map @ser (fn s @s.values)))) 0))
                       (topv (default (array/max (array/flatten (array/map @ser (fn s @s.values)))) 0))
                       (minx (default (array/min @first.values) 0))
@@ -156,7 +179,8 @@ orbital RasmChartOrbital {
                       (cy (+ @py (/ @ph 2)))
                       (dur (if @entity.reduced 0 (if (and (= @config.motionFrom "system") (!= @entity.motion null)) (default @entity.motion.enterMs 520) @config.enterMs)))
                       (stg (if (and (= @config.motionFrom "system") (!= @entity.motion null)) @entity.motion.stagger @config.staggerMs))
-                      (showVals (or @config.valueLabels (and @config.showValues (= @kind "bar") (not @stacked))))
+                      (span (- @maxv @floorv))
+                      (showVals (or @config.valueLabels (and @config.showValues (or (and (= @kind "bar") (not @stacked)) @wf))))
                       (ord (if (= @config.order 0) null @config.order))
                     )
                     (let (
@@ -172,6 +196,7 @@ orbital RasmChartOrbital {
                       (let (
                           (vals (let ((out : [RasmChartValue] (array/concat
                             (if (and @showVals @vbar) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si)) (bw (if @stacked (* @gw 0.7) (default (/ (* @gw 0.7) (math/max 1 @ns)) 1)))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0)) (cum (if @stacked (array/sum (array/map (array/take @ser @si) (fn q (default (array/nth @q.values @ci) 0)))) 0))) { id: (str/concat @config.id ":value:" @si ":" @ci), v: @v, x: (+ (+ @px (* @ci @gw)) (+ (* @gw 0.15) (+ (if @stacked 0 (* @si @bw)) (/ @bw 2)))), y: (if @stacked (- @base (* @ph (default (/ (+ @cum (/ @v 2)) @maxv) 0))) (- (- @base (* @ph (default (/ @v @maxv) 0))) 4)), align: "center", baseline: (if @stacked "middle" "bottom"), width: @bw }))))))) [])
+                            (if (and @showVals @wf) (array/map (array/range (array/len @steps)) (fn ci (let ((st (array/nth @steps @ci))) { id: (str/concat @config.id ":value:0:" @ci), v: (default @st.v 0), x: (+ @px (+ (* @ci @gw) (/ @gw 2))), y: (- (- @base (* @ph (default (/ (- (default @st.hi 0) @floorv) @span) 0))) 4), align: "center", baseline: "bottom", width: (* @gw 0.7) }))) [])
                             (if (and @showVals (= @kind "hbar")) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si)) (bh (if @stacked (* @hrow 0.7) (default (/ (* @hrow 0.7) (math/max 1 @ns)) 1)))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0)) (cum (if @stacked (array/sum (array/map (array/take @ser @si) (fn q (default (array/nth @q.values @ci) 0)))) 0))) (let ((end (* @pw (default (/ (+ @cum @v) @maxv) 0)))) { id: (str/concat @config.id ":value:" @si ":" @ci), v: @v, x: (if @rtl (- (+ @px @pw) (+ @end 4)) (+ @px (+ @end 4))), y: (+ (+ @py (* @ci @hrow)) (+ (* @hrow 0.15) (+ (if @stacked 0 (* @si @bh)) (/ @bh 2)))), align: (if @rtl "right" "left"), baseline: "middle", width: 60 })))))))) [])
                             (if (and @showVals @lined) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (array/map (array/range (math/min @nc (array/len @s.values))) (fn ci (let ((v (default (array/nth @s.values @ci) 0))) { id: (str/concat @config.id ":value:" @si ":" @ci), v: @v, x: (+ @px (+ (* @ci @gw) (/ @gw 2))), y: (- (- @base (* @ph (default (/ @v @maxv) 0))) 6), align: "center", baseline: "bottom", width: @gw }))))))) [])
                             (if (and @showVals @pie) (array/map (array/range @nf) (fn ci (let ((v (default (array/nth @first.values @ci) 0)) (before (array/sum (array/take @first.values @ci)))) (let ((mid (* 6.283185307179586 (default (/ (+ @before (/ @v 2)) @total) 0))) (rr (if (= @kind "donut") (- @rad (/ @config.donutThickness 2)) (* @rad 0.65)))) { id: (str/concat @config.id ":value:0:" @ci), v: @v, x: (+ @cx (* @rr (math/cos @mid))), y: (+ @cy (* @rr (math/sin @mid))), align: "center", baseline: "middle", width: 60 })))) [])
@@ -186,22 +211,28 @@ orbital RasmChartOrbital {
                           texts: (let ((out : [RasmText] (array/concat
                             (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @pw }] [])
                             (if (validate/required @config.subtitle) [{ id: (str/concat @config.id ":subtitle"), key: (let ((kk (as { k: @config.subtitle } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y (+ @p (if (validate/required @config.title) (+ @titleLine 4) 0))), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] [])
-                            (if (and (= @ns 0) (validate/required @config.emptyTitle)) [{ id: (str/concat @config.id ":empty"), key: (let ((kk (as { k: @config.emptyTitle } RasmKey))) @kk.k), x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @rh 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] [])
-                            (if (and (> @ns 0) (or @vbar @lined (= @kind "heatmap"))) (array/map (array/filter (array/range (array/len @cats)) (fn ci (= (math/mod @ci @step) 0))) (fn ci { id: (str/concat @config.id ":cat:" @ci), key: (let ((kk (as { k: (array/nth @cats @ci) } RasmKey))) @kk.k), x: (+ @px (+ (* @ci @gw) (/ @gw 2))), y: (+ @base 4), z: (+ @config.z 3), align: "center", baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- (* @gw @step) 4)) })) [])
+                            (if (and @entity.loading (validate/required @config.loadingTitle)) [{ id: (str/concat @config.id ":loading"), key: (let ((kk (as { k: @config.loadingTitle } RasmKey))) @kk.k), x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @rh 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] [])
+                            (if (and @cartesian (> @ns 0)) (array/flatten (array/map (array/range (array/len @refBands)) (fn i (let ((b (array/nth @refBands @i))) (if (validate/required @b.labelKey) [{ id: (str/concat @config.id ":band-label:" @i), key: (let ((kk (as { k: @b.labelKey } RasmKey))) @kk.k), x: (if @rtl (+ @px 4) (- (+ @px @pw) 4)), y: (+ (- @base (* @ph (math/clamp (default (/ (- (default @b.high 0) @floorv) @span) 0) 0 1))) 2), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] []))))) [])
+                            (if (and @cartesian (> @ns 0)) (array/flatten (array/map (array/range (array/len @refLines)) (fn i (let ((l (array/nth @refLines @i))) (if (validate/required @l.labelKey) [{ id: (str/concat @config.id ":line-label:" @i), key: (let ((kk (as { k: @l.labelKey } RasmKey))) @kk.k), x: (if @rtl (+ @px 4) (- (+ @px @pw) 4)), y: (- (- @base (* @ph (math/clamp (default (/ (- (default @l.value 0) @floorv) @span) 0) 0 1))) 2), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "bottom", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] []))))) [])
+                            (if (and (not @entity.loading) (= @ns 0) (validate/required @config.emptyTitle)) [{ id: (str/concat @config.id ":empty"), key: (let ((kk (as { k: @config.emptyTitle } RasmKey))) @kk.k), x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @rh 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] [])
+                            (if (and (> @ns 0) (or @vbar @lined @wf (= @kind "heatmap"))) (array/map (array/filter (array/range (array/len @cats)) (fn ci (= (math/mod @ci @step) 0))) (fn ci { id: (str/concat @config.id ":cat:" @ci), key: (let ((kk (as { k: (array/nth @cats @ci) } RasmKey))) @kk.k), x: (+ @px (+ (* @ci @gw) (/ @gw 2))), y: (+ @base 4), z: (+ @config.z 3), align: "center", baseline: "top", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- (* @gw @step) 4)) })) [])
                             (if (and (> @ns 0) (= @kind "hbar")) (array/map (array/range (array/len @cats)) (fn ci { id: (str/concat @config.id ":cat:" @ci), key: (let ((kk (as { k: (array/nth @cats @ci) } RasmKey))) @kk.k), x: (if @rtl (+ @px (+ @pw 6)) (- @px 6)), y: (+ @py (+ (* @ci @hrow) (/ @hrow 2))), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gutter 8)) })) [])
-                            (if (= @kind "heatmap") (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (if (validate/required @s.label) [{ id: (str/concat @config.id ":row:" @si), key: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), x: (if @rtl (+ @px (+ @pw 6)) (- @px 6)), y: (+ @py (+ (* @si @hh) (/ @hh 2))), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gutter 8)) }] []))))) [])
+                            (if (= @kind "heatmap") (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (if (validate/required @s.label) [{ id: (str/concat @config.id ":row:" @si), key: (let ((kk (as { k: @s.label } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), x: (if @rtl (+ @px (+ @pw 6)) (- @px 6)), y: (+ @py (+ (* @si @hh) (/ @hh 2))), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gutter 8)) }] []))))) [])
                             (if (= @kind "funnel") (array/map (array/range (math/min @nf (array/len @cats))) (fn ci (let ((fh (default (/ @ph @nf) 1))) { id: (str/concat @config.id ":cat:" @ci), key: (let ((kk (as { k: (array/nth @cats @ci) } RasmKey))) @kk.k), x: @cx, y: (+ @py (+ (* @ci @fh) (* @fh 0.3))), z: (+ @config.z 3), align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: @pw }))) [])
                             (if (= @kind "funnel") (array/flatten (array/map (array/range (math/max 0 (- @nf 1))) (fn i (let ((a (default (array/nth @first.values @i) 0)) (b (default (array/nth @first.values (+ @i 1)) 0)) (fh (default (/ @ph @nf) 1))) (if (> @a 0) [{ id: (str/concat @config.id ":rate:" (+ @i 1)), key: (let ((kk (as { k: (default (format/percent (default (/ @b @a) 0) 0) "") } RasmKey))) @kk.k), x: (if @rtl @px (+ @px @pw)), y: (+ @py (* (+ @i 1) @fh)), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: 60 }] []))))) [])
-                            (if (and @cartesian (> @nticks 0) (> @ns 0)) (array/map (array/range (+ @nticks 1)) (fn i (let ((v (default (/ (* @maxv @i) @nticks) 0))) { id: (str/concat @config.id ":tick:" @i), key: (let ((kk (as { k: (if (>= @v 1000000000) (str/concat "" (/ (math/round (/ @v 100000000)) 10) "B") (if (>= @v 1000000) (str/concat "" (/ (math/round (/ @v 100000)) 10) "M") (if (>= @v 1000) (str/concat "" (/ (math/round (/ @v 100)) 10) "K") (str/concat "" (/ (math/round (* @v 100)) 100))))) } RasmKey))) @kk.k), x: (if @rtl (+ @px (+ @pw 4)) (- @px 4)), y: (- @base (* @ph (default (/ @i @nticks) 0))), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gutter 6)) }))) [])
+                            (if (and @cartesian (> @nticks 0) (> @ns 0)) (array/map (array/range (+ @nticks 1)) (fn i (let ((v (+ @floorv (default (/ (* @span @i) @nticks) 0)))) { id: (str/concat @config.id ":tick:" @i), key: (let ((kk (as { k: (if (>= @v 1000000000) (str/concat "" (/ (math/round (/ @v 100000000)) 10) "B") (if (>= @v 1000000) (str/concat "" (/ (math/round (/ @v 100000)) 10) "M") (if (>= @v 1000) (str/concat "" (/ (math/round (/ @v 100)) 10) "K") (str/concat "" (/ (math/round (* @v 100)) 100))))) } RasmKey))) @kk.k), x: (if @rtl (+ @px (+ @pw 4)) (- @px 4)), y: (- @base (* @ph (default (/ @i @nticks) 0))), z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: (math/max 1 (- @gutter 6)) }))) [])
                             (if (= @kind "gauge") (if (> @ns 0) [{ id: (str/concat @config.id ":center"), key: (let ((kk (as { k: (if (= @config.centerValue "") (str/concat "" (default (array/nth @first.values 0) 0)) @config.centerValue) } RasmKey))) @kk.k), x: @cx, y: @cy, z: (+ @config.z 3), align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: @pw }] []) (if (and (= @kind "donut") (> @ns 0) (or @config.valueLabels (!= @config.centerValue "") (validate/required @config.centerLabel))) [{ id: (str/concat @config.id ":center"), key: (let ((kk (as { k: (if (= @config.centerValue "") (str/concat "" @sum) @config.centerValue) } RasmKey))) @kk.k), x: @cx, y: @cy, z: (+ @config.z 3), align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: @pw }] []))
                             (if (and (or (= @kind "gauge") (= @kind "donut")) (> @ns 0) (validate/required @config.centerLabel)) [{ id: (str/concat @config.id ":center-label"), key: (let ((kk (as { k: @config.centerLabel } RasmKey))) @kk.k), x: @cx, y: (+ @cy 18), z: (+ @config.z 3), align: "center", baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: @pw }] [])
-                            (if (and @legendOn (> @ns 0)) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (if (validate/required @s.label) [{ id: (str/concat @config.id ":legend:" @si), key: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* @si 120) 16))) (+ @r.x (+ @p (+ (* @si 120) 16)))), y: (if (= @legendPos "top") (+ @r.y (+ @p (+ @th 10))) (+ @base 16)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: 100 }] []))))) [])
+                            (if (and @legendOn (> @ns 0)) (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (if (validate/required @s.label) [{ id: (str/concat @config.id ":legend:" @si), key: (let ((kk (as { k: @s.label } RasmKey))) (default (object/get @config.labels (as @kk.k string) null) @kk.k)), x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* @si 120) 16))) (+ @r.x (+ @p (+ (* @si 120) 16)))), y: (if (= @legendPos "top") (+ @r.y (+ @p (+ @th 10))) (+ @base 16)), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "middle", color: @ll.textColor, font: @ll.font, maxWidth: 100 }] []))))) [])
                             (array/map @vals (fn m { id: @m.id, key: (let ((kk (as { k: (str/concat "" @m.v) } RasmKey))) @kk.k), x: @m.x, y: @m.y, z: (+ @config.z 3), align: @m.align, baseline: @m.baseline, color: @vl.textColor, font: @vl.font, maxWidth: @m.width }))
                           ))) @out),
                           nodes: (let ((out : [node] (array/concat
                             [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @rh, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }]
                             (if (and @cartesian (> @nticks 0) (> @ns 0)) (array/map (array/range @nticks) (fn i { type: draw-shape, id: (str/concat @config.id ":grid:" (+ @i 1)), shape: rect, anchor: "top-left", position: { x: @px, y: (- @base (* @ph (default (/ (+ @i 1) @nticks) 0))), z: (+ @config.z 1) }, width: @pw, height: 1, fill: @gl.stroke, hit: false })) [])
                             (if @cartesian [{ type: draw-shape, id: (str/concat @config.id ":baseline"), shape: rect, anchor: "top-left", position: { x: @px, y: @base, z: (+ @config.z 1) }, width: @pw, height: 1, fill: @al.stroke, hit: false }] [])
+                            (if (and @cartesian (> @ns 0)) (array/map (array/range (array/len @refBands)) (fn i (let ((b (array/nth @refBands @i))) (let ((lk (default (object/get @looks (default @b.tone @config.axisLook) null) {})) (top (- @base (* @ph (math/clamp (default (/ (- (default @b.high 0) @floorv) @span) 0) 0 1)))) (bot (- @base (* @ph (math/clamp (default (/ (- (default @b.low 0) @floorv) @span) 0) 0 1))))) { type: draw-shape, id: (str/concat @config.id ":band:" @i), shape: rect, anchor: "top-left", position: { x: @px, y: @top, z: (+ @config.z 1) }, width: @pw, height: (math/max 1 (- @bot @top)), fill: (default @lk.fill @lk.stroke), opacity: 0.18, hit: false })))) [])
+                            (if (and @cartesian (> @ns 0)) (array/map (array/range (array/len @refLines)) (fn i (let ((l (array/nth @refLines @i))) (let ((lk (default (object/get @looks (default @l.tone @config.axisLook) null) {}))) { type: draw-shape, id: (str/concat @config.id ":ref:" @i), shape: rect, anchor: "top-left", position: { x: @px, y: (- @base (* @ph (math/clamp (default (/ (- (default @l.value 0) @floorv) @span) 0) 0 1))), z: (+ @config.z 2.6) }, width: @pw, height: 2, fill: (default @lk.stroke @lk.fill), hit: false })))) [])
+                            (if @wf (array/map (array/range (array/len @steps)) (fn ci (let ((st (array/nth @steps @ci))) (let ((sk (default (object/get @looks (default @st.look "") null) {})) (bh (* @ph (default (/ (- (default @st.hi 0) (default @st.lo 0)) @span) 0)))) { type: draw-shape, id: (str/concat @config.id ":bar:0:" @ci), shape: rect, anchor: "top-left", position: { x: (+ (+ @px (* @ci @gw)) (* @gw 0.15)), y: (- @base (* @ph (default (/ (- (default @st.hi 0) @floorv) @span) 0))), z: (+ @config.z 2) }, width: (* @gw 0.7), height: @bh, fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, corners: @sk.corners, spring: @sk.spring, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, height: 0, offsetY: @bh }, { at: 1, height: @bh, offsetY: 0 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } })))) [])
                             (if (= @kind "hbar") [{ type: draw-shape, id: (str/concat @config.id ":baseline"), shape: rect, anchor: "top-left", position: { x: (if @rtl (+ @px @pw) @px), y: @py, z: (+ @config.z 1) }, width: 1, height: @ph, fill: @al.stroke, hit: false }] [])
                             (if @vbar (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si)) (sk (default (array/nth @palette @si) {}))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0)) (cum (if @stacked (array/sum (array/map (array/take @ser @si) (fn q (default (array/nth @q.values @ci) 0)))) 0)) (bw (if @stacked (* @gw 0.7) (default (/ (* @gw 0.7) (math/max 1 @ns)) 1)))) (let ((bh (* @ph (default (/ @v @maxv) 0)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @si ":" @ci), shape: rect, anchor: "top-left", position: { x: (+ (+ @px (* @ci @gw)) (+ (* @gw 0.15) (if @stacked 0 (* @si @bw)))), y: (- @base (* @ph (default (/ (+ @cum @v) @maxv) 0))), z: (+ @config.z 2) }, width: @bw, height: @bh, fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, corners: @sk.corners, spring: @sk.spring, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, height: 0, offsetY: @bh }, { at: 1, height: @bh, offsetY: 0 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } })))))))) [])
                             (if (= @kind "hbar") (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si)) (sk (default (array/nth @palette @si) {}))) (array/map (array/range @nc) (fn ci (let ((v (default (array/nth @s.values @ci) 0)) (cum (if @stacked (array/sum (array/map (array/take @ser @si) (fn q (default (array/nth @q.values @ci) 0)))) 0)) (bh (if @stacked (* @hrow 0.7) (default (/ (* @hrow 0.7) (math/max 1 @ns)) 1)))) (let ((bw (* @pw (default (/ @v @maxv) 0))) (off (* @pw (default (/ @cum @maxv) 0)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @si ":" @ci), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @px @pw) (+ @off @bw)) (+ @px @off)), y: (+ (+ @py (* @ci @hrow)) (+ (* @hrow 0.15) (if @stacked 0 (* @si @bh)))), z: (+ @config.z 2) }, width: @bw, height: @bh, fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, corners: @sk.corners, spring: @sk.spring, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, width: 0, offsetX: (if @rtl @bw 0) }, { at: 1, width: @bw, offsetX: 0 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } })))))))) [])
@@ -212,6 +243,7 @@ orbital RasmChartOrbital {
                               (if (> @frac 0) [{ type: draw-shape, id: (str/concat @config.id ":mark:0:0"), shape: "arc", anchor: "top-left", position: { x: (- @cx @rad), y: (- @cy @rad), z: (+ @config.z 2) }, width: (* 2 @rad), height: (* 2 @rad), startAngle: 2.356194490192345, sweep: (* 4.71238898038469 @frac), thickness: (math/max 1 @config.donutThickness), fill: (let ((sk (default (array/nth @palette 0) {}))) @sk.fill), animation: (if @anim { durationMs: @dur, startMs: @entity.animMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } }] [])) [])
                             (if (= @kind "funnel") (array/map (array/range @nf) (fn ci (let ((fh (default (/ @ph @nf) 1)) (sk (default (array/nth @palette (default (math/mod @ci (math/max 1 (array/len @palette))) 0)) {})) (wt (* @pw (default (/ (default (array/nth @first.values @ci) 0) @funnelMax) 0))) (wb (* @pw (default (/ (default (array/nth @first.values (math/min (+ @ci 1) (- @nf 1))) 0) @funnelMax) 0)))) (let ((y0 (+ @py (* @ci @fh))) (y1 (+ @py (- (* (+ @ci 1) @fh) 2)))) { type: draw-shape, id: (str/concat @config.id ":mark:0:" @ci), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, d: (str/concat "M" (- @cx (/ @wt 2)) " " @y0 " L" (+ @cx (/ @wt 2)) " " @y0 " L" (+ @cx (/ @wb 2)) " " @y1 " L" (- @cx (/ @wb 2)) " " @y1 " Z"), scale: 1, fill: @sk.fill, stroke: @sk.stroke, strokeWidth: @sk.strokeWidth, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } })))) [])
                             (if (= @kind "heatmap") (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si)) (sk (default (array/nth @palette 0) {}))) (array/map (array/range (math/min @nc (array/len @s.values))) (fn ci (let ((v (default (array/nth @s.values @ci) 0))) (let ((op (if (> (- @topv @minv) 0) (+ 0.15 (* 0.85 (default (/ (- @v @minv) (- @topv @minv)) 0))) 1))) { type: draw-shape, id: (str/concat @config.id ":mark:" @si ":" @ci), shape: rect, anchor: "top-left", position: { x: (+ (+ @px (* @ci @gw)) 1), y: (+ (+ @py (* @si @hh)) 1), z: (+ @config.z 2) }, width: (math/max 1 (- @gw 2)), height: (math/max 1 (- @hh 2)), fill: @sk.fill, opacity: @op, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: @op }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } })))))))) [])
+                            (if (= @kind "heatmap") (array/flatten (array/map (array/range @ns) (fn si (let ((s (array/nth @ser @si))) (array/map (array/filter @marks (fn m (and (= @m.series (default @s.id "")) (< @m.index @nc)))) (fn m (let ((lk (default (object/get @looks (default @m.tone @config.axisLook) null) {})) (cellX (+ @px (* @m.index @gw))) (cellY (+ @py (* @si @hh)))) (if (= (default @m.shape "outline") "dot") { type: draw-shape, id: (str/concat @config.id ":cell-mark:" @si ":" @m.index), shape: ellipse, anchor: center, position: { x: (if @rtl (+ @cellX 7) (- (+ @cellX @gw) 7)), y: (+ @cellY 7), z: (+ @config.z 2.6) }, radiusX: 3, radiusY: 3, fill: (default @lk.stroke @lk.fill), hit: false } { type: draw-shape, id: (str/concat @config.id ":cell-mark:" @si ":" @m.index), shape: rect, anchor: "top-left", position: { x: (+ @cellX 2), y: (+ @cellY 2), z: (+ @config.z 2.6) }, width: (math/max 1 (- @gw 4)), height: (math/max 1 (- @hh 4)), fill: "rgba(0,0,0,0)", stroke: (default @lk.stroke @lk.fill), strokeWidth: 2, hit: false })))))))) [])
                             (if (= @kind "scatter") (array/map (array/range @nsc) (fn ci (let ((vx (default (array/nth @first.values @ci) 0)) (v (default (array/nth @second.values @ci) 0)) (sk (default (array/nth @palette 0) {}))) { type: draw-shape, id: (str/concat @config.id ":mark:1:" @ci), shape: ellipse, anchor: center, position: { x: (+ @px (* @pw (if (> (- @maxx @minx) 0) (default (/ (- @vx @minx) (- @maxx @minx)) 0.5) 0.5))), y: (- @base (* @ph (default (/ @v @maxv) 0))), z: (+ @config.z 2) }, radiusX: 4, radiusY: 4, fill: @sk.fill, animation: (if @anim { durationMs: @dur, startMs: (+ @entity.animMs (* @ci @stg)), loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: @ord, focused: false } }))) [])
                             (if (and @legendOn (> @ns 0)) (array/map (array/range @ns) (fn si (let ((sk (default (array/nth @palette @si) {}))) { type: draw-shape, id: (str/concat @config.id ":swatch:" @si), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p (+ (* @si 120) 12))) (+ @r.x (+ @p (* @si 120)))), y: (if (= @legendPos "top") (+ @r.y (+ @p (+ @th 4))) (+ @base 10)), z: (+ @config.z 2) }, width: 12, height: 12, fill: @sk.fill, hit: false }))) [])
                           ))) @out)
@@ -263,8 +295,10 @@ orbital RasmChartOrbital {
         @description "Take this atom's rect when it is placed."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; the atom acts on the ids it painted."
-      RASM_CHART_SET { id : string!  chartType : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter"!  categories : [MessageKey]!  series : [ChartSeries]! }
-        @description "Live data for the chart with this id: its type, category labels and series replace the data knobs."
+      RASM_CHART_SET { id : string!  chartType : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" | "waterfall"!  categories : [MessageKey]!  series : [ChartSeries]!  lines : [ChartLine]?  bands : [ChartBand]?  cellMarks : [ChartCellMark]? }
+        @description "Live data for the chart with this id: its type, category labels and series replace the data knobs; lines, bands and cellMarks replace their knobs when carried."
+      RASM_CHART_LOADING { id : string!  loading : boolean! }
+        @description "With loading true the chart with this id paints no data and `loadingTitle`; false, or a RASM_CHART_SET, shows the data again."
     }
 
     config {
@@ -296,9 +330,9 @@ orbital RasmChartOrbital {
         @label "Series looks"
         @description "The look keys that colour the series in turn: fill for marks, stroke for lines."
         @tier "presentation"
-      chartType : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" = "bar"
+      chartType : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" | "waterfall" = "bar"
         @label "Chart type"
-        @description "The chart form; pie, donut, funnel and gauge read the first series, scatter reads two (x then y), heatmap reads series as rows."
+        @description "The chart form; pie, donut, funnel, gauge and waterfall read the first series, scatter reads two (x then y), heatmap reads series as rows. A waterfall paints each value as a step on the running total; a category index listed in the series' `totals` paints the running total from the baseline (at index 0, its own value as the opening)."
         @tier "domain"
       title : MessageKey
         @label "Title"
@@ -316,9 +350,41 @@ orbital RasmChartOrbital {
         @label "Series"
         @description "The series: an id, an optional legend label and one value per category."
         @tier "domain"
+      lines : [ChartLine] = []
+        @label "Reference lines"
+        @description "Horizontal lines on the vertical cartesian forms: a value, an optional label key and the look key of its colour (absent: the axis look). The scale grows to hold them."
+        @tier "domain"
+      bands : [ChartBand] = []
+        @label "Threshold bands"
+        @description "Shaded ranges low to high on the vertical cartesian forms, with an optional label key and the look key of the tint (absent: the axis look)."
+        @tier "domain"
+      cellMarks : [ChartCellMark] = []
+        @label "Cell marks"
+        @description "Heatmap overlay: per listed cell (series id, category index) an outline or a corner dot in the look of `tone` (absent: the axis look)."
+        @tier "domain"
+      labels : Map string MessageKey = {}
+        @label "Label map"
+        @description "Raw category or series label value to catalog key, used for the painted and emitted labels; a value not listed is used as is."
+        @tier "domain"
+      upLook : string = "chart/series-2/idle"
+        @label "Rise look"
+        @description "The theme look key of a waterfall step that rises."
+        @tier "presentation"
+      downLook : string = "chart/series-4/idle"
+        @label "Fall look"
+        @description "The theme look key of a waterfall step that falls."
+        @tier "presentation"
+      totalLook : string = "chart/series-1/idle"
+        @label "Total look"
+        @description "The theme look key of a waterfall total bar."
+        @tier "presentation"
+      loadingTitle : MessageKey
+        @label "Loading title"
+        @description "The catalog key painted while RASM_CHART_LOADING holds the chart loading."
+        @tier "domain"
       showLegend : boolean = true
         @label "Show legend"
-        @description "Paint the legend; funnel, gauge, heatmap and scatter have none."
+        @description "Paint the legend; funnel, gauge, heatmap, scatter and waterfall have none."
         @tier "presentation"
       showValues : boolean = false
         @label "Show values"

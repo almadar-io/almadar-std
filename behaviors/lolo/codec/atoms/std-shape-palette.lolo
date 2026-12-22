@@ -1,7 +1,7 @@
 app std-shape-palette [
   version: "2.0.0",
   gpu: { "device:134217728": [open, compute, readback] },
-  description: "std-shape-palette — the colour palette and silhouette of a reference image, every per-pixel loop running as WGSL compute through the composed std-gpu-compute; a port of loadRef, palette and lab from the shape-fit tool. SHAPE_PALETTE { tag, rgba, width, height, outW, outH, k, seed } takes raw 8-bit RGBA (4 bytes per pixel, rows top to bottom; alpha is ignored), resamples it to outW x outH on the device (an exact 2:1 reduction is a 2x2 box average rounded half up; any other size is nearest-neighbour; ffmpeg's default scale is bicubic, so the exact 2:1 result differs from it by a few levels at edges), takes the first pixel as the background, marks as foreground every pixel whose summed absolute RGB difference from it exceeds 36 (with the optional tile flag no background is taken and every pixel is foreground, for a swatch that fills its frame), drops 8-connected foreground components under 400 pixels unless it is the largest (min-label propagation with pointer jumping, rounds repeated until a round changes nothing), clusters the foreground in CIE Lab with k-means++ (k from 1 to 12, 25 Lloyd rounds; the Park-Miller generator state = state * 16807 mod 2147483647 seeded by seed is stepped here in exact arithmetic and the device receives each state), takes the per-channel median RGB of each cluster from a per-cluster histogram, and smooths each foreground pixel's cluster to the majority of the 7x7 window around it (ties keep its own cluster, otherwise the lowest). Answers SHAPE_PALETTE_DONE { tag, width, height, fg, label, palette }: width and height are outW and outH; fg is one byte per pixel (1 foreground, 0 background); label is one byte per pixel, the smoothed cluster index, 255 for background; palette is k [r, g, b] medians. Refusals come as SHAPE_PALETTE_FAILED { tag, message } (a bad request, no foreground, or a device failure with its kind). The device does f32 arithmetic and its pow is the driver's, so Lab and the k-means sums can differ from an f64 run in the last bits; sums use compensated adds. The dispatch covers 4096 workgroups of 64, so outW * outH is at most 262144. Where it sits in a game asset run: step 2, after the style board and before std-shape-fit. The shape-fit driver sends each decoded character view here (outW 680, outH 384, k 12, a fixed seed by default) and passes the fg mask, label map and palette to std-shape-fit; the first pixel is taken as the background, so the style board's views are generated on a plain grey background. The bake audit uses it for its reference figures. A game author declares nothing for it."
+  description: "std-shape-palette — the colour palette and silhouette of a reference image, every per-pixel loop running as WGSL compute through the composed std-gpu-compute; a port of loadRef, palette and lab from the shape-fit tool. SHAPE_PALETTE { tag, rgba, width, height, outW, outH, k, seed } takes raw 8-bit RGBA (4 bytes per pixel, rows top to bottom; alpha is ignored), resamples it to outW x outH on the device (an exact 2:1 reduction is a 2x2 box average rounded half up; any other size is nearest-neighbour; ffmpeg's default scale is bicubic, so the exact 2:1 result differs from it by a few levels at edges), takes the first pixel as the background, marks as foreground every pixel whose summed absolute RGB difference from it exceeds tolerance (0 to 765, 36 unless the request declares it: lower for a figure whose colours are close to the backdrop, higher for a backdrop with grain or gradients; with the optional tile flag no background is taken and every pixel is foreground, for a swatch that fills its frame), drops 8-connected foreground components under 400 pixels unless it is the largest (min-label propagation with pointer jumping, rounds repeated until a round changes nothing), clusters the foreground in CIE Lab with k-means++ (k from 1 to 12, 25 Lloyd rounds; the Park-Miller generator state = state * 16807 mod 2147483647 seeded by seed is stepped here in exact arithmetic and the device receives each state), takes the per-channel median RGB of each cluster from a per-cluster histogram, and smooths each foreground pixel's cluster to the majority of the 7x7 window around it (ties keep its own cluster, otherwise the lowest). Answers SHAPE_PALETTE_DONE { tag, width, height, fg, label, palette }: width and height are outW and outH; fg is one byte per pixel (1 foreground, 0 background); label is one byte per pixel, the smoothed cluster index, 255 for background; palette is k [r, g, b] medians. Refusals come as SHAPE_PALETTE_FAILED { tag, message } (a bad request, no foreground, or a device failure with its kind). The device does f32 arithmetic and its pow is the driver's, so Lab and the k-means sums can differ from an f64 run in the last bits; sums use compensated adds. The dispatch covers 4096 workgroups of 64, so outW * outH is at most 262144. Where it sits in a game asset run: step 2, after the style board and before std-shape-fit. The shape-fit driver sends each decoded character view here (outW 680, outH 384, k 12, a fixed seed by default) and passes the fg mask, label map and palette to std-shape-fit; the first pixel is taken as the background, so the style board's views are generated on a plain grey background. The bake audit uses it for its reference figures. A game author declares nothing for it."
 ]
 ;; @capabilities "extract the dominant colour palette and silhouette mask of a reference image on the GPU, k-means in Lab with smoothed regions"
 
@@ -20,6 +20,7 @@ orbital SpOrbital {
     k : number = 0
     seed : number = 1
     tile : boolean = false
+    tolerance : number = 36
     n : number = 0
     words : number @description "Layout size in 32-bit words." = 0
     phase : number @description "0 run, 1 components, 2 points, 3 clustering." = 0
@@ -43,6 +44,7 @@ orbital SpOrbital {
         (set @entity.k ?k)
         (set @entity.seed ?seed)
         (set @entity.tile (default ?tile false))
+        (set @entity.tolerance (default ?tolerance 36))
         (set @entity.err (if (or (< ?k 1) (> ?k 12)) "k: must be 1 to 12" (if (or (< ?outW 1) (< ?outH 1) (> ?outW ?width) (> ?outH ?height) (> (* ?outW ?outH) 262144)) "size: the output must be between 1x1 and the source size, at most 262144 pixels" (if (!= (bytes/length ?rgba) (* 4 ?width ?height)) "rgba: length is not 4 * width * height" (if (< ?seed 1) "seed: must be at least 1" "")))))
         (when (= @entity.err "")
           (do
@@ -66,7 +68,7 @@ orbital SpOrbital {
         (emit SP_NEXT { })
       SP_NEXT -> idle when (= @entity.phase 0)
         (set @entity.phase 1)
-        (emit SP_STEP { params: (array/map (array/concat [[0] [(if @entity.tile 24 1)] [2]] (array/concat (array/flatten (array/map (array/range 0 48) (fn j [[4] [5]]))) [[3] [4] [11]])) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
+        (emit SP_STEP { params: (array/map (array/concat [[0] (if @entity.tile [24] [1 @entity.tolerance]) [2]] (array/concat (array/flatten (array/map (array/range 0 48) (fn j [[4] [5]]))) [[3] [4] [11]])) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
       SP_NEXT -> idle when (and (= @entity.phase 1) (!= @entity.flagv 0) (< @entity.loops 40))
         (set @entity.loops (+ @entity.loops 1))
         (emit SP_STEP { params: (array/map (array/concat (array/flatten (array/map (array/range 0 48) (fn j [[4] [5]]))) [[3] [4] [11]]) (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
@@ -77,7 +79,7 @@ orbital SpOrbital {
         (set @entity.phase 2)
         (emit SP_STEP { params: (array/map [[6] [7] [8] [9] [10] [11]] (fn d (bytes/concat (array/map (array/concat [(default (array/nth @d 0) 0) @entity.width @entity.height @entity.outW @entity.outH @entity.k] (array/drop @d 1)) (fn v (default (bytes/write-uint @v 4 "le") (bytes/from-string ""))))))) })
       SP_NEXT -> idle when (and (= @entity.phase 2) (= @entity.np 0))
-        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: "no foreground: every pixel is within 36 of the first pixel" })
+        (emit SHAPE_PALETTE_FAILED { tag: @entity.tag, message: (str/concat "no foreground: every pixel is within " @entity.tolerance " of the first pixel") })
         (emit SP_CLOSE { })
       SP_NEXT -> idle when (and (= @entity.phase 2) (> @entity.np 0))
         (set @entity.phase 3)
@@ -132,6 +134,7 @@ orbital SpOrbital {
         k : number!
         seed : number!
         tile : boolean
+        tolerance : number
       }
         @description "Palette and silhouette of this raw RGB image after resampling it to outW x outH."
         @synonyms "color palette, dominant colors, k-means palette, silhouette mask, reference palette"
@@ -232,7 +235,7 @@ fn passMask(i : u32) {
   let px = st[i];
   let d = absd((px >> 16u) & 255u, (bg >> 16u) & 255u) + absd((px >> 8u) & 255u, (bg >> 8u) & 255u) + absd(px & 255u, bg & 255u);
   var f = 0u;
-  if (d > 36u) { f = 1u; }
+  if (d > P(6u)) { f = 1u; }
   st[reg(1u) + i] = f;
   st[reg(2u) + i] = i;
   atomicStore(&sc[szAt(i)], 0u);

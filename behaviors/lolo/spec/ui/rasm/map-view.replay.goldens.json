@@ -129,6 +129,38 @@
           "expect": { "state": "ready", "entity": { "fitZoom": 4 }, "emits": [{ "event": "MAP_VIEW_PAINT" }] }
         }
       ]
+    },
+    {
+      "id": "a marker with literal text is kept and pressable",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "x", "markers": [{ "id": "a", "lat": 1, "lng": 2, "text": "Sam" }] },
+          "expect": { "state": "ready", "entity": { "liveMarkers": [{ "id": "a", "lat": 1, "lng": 2, "text": "Sam" }] } }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:marker:a", "x": 0, "y": 0 },
+          "expect": { "state": "ready", "emits": [{ "event": "MAP_VIEW_MARKER", "payload": { "id": "a" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control a marker with a label key only is kept without text",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "x", "markers": [{ "id": "a", "lat": 1, "lng": 2, "label": "map.a" }] },
+          "expect": { "state": "ready", "entity": { "liveMarkers": [{ "id": "a", "lat": 1, "lng": 2, "label": "map.a" }] } }
+        }
+      ]
     }
   ]
 }

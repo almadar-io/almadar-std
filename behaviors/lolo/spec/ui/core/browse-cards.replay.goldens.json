@@ -38,6 +38,38 @@
       ]
     },
     {
+      "id": "progress-format-and-label-maps-are-computed-per-row",
+      "config": { "titleField": "name", "metaField": "due", "metaFormat": "date", "markField": "status", "markLabels": { "pending": "emptyTitle" }, "toneField": "status", "valueTones": { "pending": "warning" }, "progressNumeratorField": "done", "progressDenominatorField": "total" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "due": "2026-03-04T10:00:00Z", "status": "pending", "done": 1, "total": 4 }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "badgeKey": "emptyTitle", "meta": "2026-03-04", "tone": "warning", "progress": 0.25 }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-zero-denominator-sends-no-progress",
+      "config": { "titleField": "name", "progressNumeratorField": "done", "progressDenominatorField": "total" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "done": 1, "total": 0 }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "" }] } }
+          ] }
+        }
+      ]
+    },
+    {
       "id": "a-card-action-is-handed-back-by-its-row-id",
       "steps": [
         {

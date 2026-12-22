@@ -1,0 +1,42 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-reply-tree.lolo",
+ "trait": "RasmReplyTree",
+ "cases": [
+  {
+   "id": "a-set-for-its-id-replaces-the-rows-at-any-depth",
+   "config": { "id": "t" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_REPLIES_SET",
+     "payload": { "id": "t", "rows": [{ "id": "a", "text": "first", "depth": 0 }, { "id": "b", "text": "deep", "depth": 7 }] },
+     "expect": {
+      "state": "ready",
+      "entity": { "liveRows": [{ "id": "a", "text": "first", "depth": 0 }, { "id": "b", "text": "deep", "depth": 7 }] },
+      "emits": [{ "event": "REPLY_TREE_PAINT" }]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "t:row:b", "x": 1, "y": 1 },
+     "expect": { "state": "ready", "entity": { "selected": "b" }, "emits": [{ "event": "RASM_REPLY_PICKED", "payload": { "id": "b" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-set-for-another-id-changes-nothing",
+   "config": { "id": "t" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_REPLIES_SET",
+     "payload": { "id": "other", "rows": [] },
+     "expect": { "state": "ready", "entity": { "liveRows": null }, "neverEmits": ["REPLY_TREE_PAINT"] }
+    }
+   ]
+  }
+ ]
+}

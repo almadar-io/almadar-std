@@ -40,6 +40,33 @@
    ]
   },
   {
+   "id": "group-by-key-groups-by-column-key-labels-lanes-shows-amounts-and-summarises",
+   "config": { "groupByKey": true, "amountField": "position", "amountShown": true, "amountFormat": { "suffix": " pt" } },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "labelKey": "board.todo", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "position": 4 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "laneLabels": { "todo": "board.todo" }, "cards": [
+          { "title": "Card a", "body": "", "badge": "To Do", "group": "todo", "meta": "", "value": "4 pt", "avatar": "", "tone": "", "amount": 4 }] } },
+        { "event": "BOARD_LANES_SUMMARY", "payload": { "lanes": [{ "key": "todo", "label": "To Do", "labelKey": "board.todo", "count": 1, "total": 4 }] } }] } }
+   ]
+  },
+  {
+   "id": "control-without-group-by-key-the-group-stays-the-label-and-no-amount-is-shown",
+   "config": { "amountField": "position" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "position": 4 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Card a", "body": "", "badge": "To Do", "group": "To Do", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 4 }] } }] } }
+   ]
+  },
+  {
    "id": "control-a-card-scene-opens-the-modal-and-sends-no-cards",
    "entity": { "id": "r" },
    "steps": [

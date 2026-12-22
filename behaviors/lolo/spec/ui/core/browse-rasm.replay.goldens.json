@@ -4,6 +4,38 @@
   "note": "The Rasm view of std-browse: it drives the kit list, state block, pager and counter by id and hands presses back.",
   "cases": [
     {
+      "id": "meta-and-trailing-formats-with-a-trailing-label",
+      "config": { "metaField": "due", "metaFormat": "date", "trailField": "status", "trailLabels": { "pending": "emptyTitle" } },
+      "steps": [
+        {
+          "trait": "BrowseItemRasm",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "due": "2026-03-04T10:00:00Z", "status": "pending" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "browseList", "rows": [{ "id": "r0", "title": "Row 0", "subtitle": "", "mark": "", "trailing": "", "trailKey": "emptyTitle", "selected": false, "actions": [], "meta": "2026-03-04" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unnamed-trailing-value-stays-literal",
+      "config": { "trailField": "status", "trailLabels": { "pending": "emptyTitle" } },
+      "steps": [
+        {
+          "trait": "BrowseItemRasm",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "status": "active" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "browseList", "rows": [{ "id": "r0", "title": "Row 0", "subtitle": "", "mark": "", "trailing": "active", "selected": false, "actions": [] }] } }
+          ] }
+        }
+      ]
+    },
+    {
       "id": "a-loaded-scene-fills-the-list-and-the-pager",
       "steps": [
         {

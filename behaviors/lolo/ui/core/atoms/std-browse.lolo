@@ -1,7 +1,7 @@
 app std-browse [
   version: "2.7.0",
   locales: [en, ar, sl],
-  description: "std-browse as a Function: the browse list split into a model and two views. BrowseItemModel owns the fetch + REFETCH (query/filter/page) state machine, the parent scope, the relation search, the kept-copy ask and hand-off (BROWSE_ASK/BROWSE_ROWS) and the refresh-failure notice, and announces every change as BROWSE_SCENE { phase opening|reopening|loaded|failed|reshown, data, totalCount, page, pageCount, parentId, kept, keptKey, error }. BrowseItemBrowse is the web view: it draws the scene as the single data-grid primitive (or one of the other looks) and hands the search box, filter bar, pager and master-detail close back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED and BROWSE_RESHOW_PRESSED; its row clicks and row actions (VIEW / itemClickEvent, EDIT, TOGGLE, DELETE, reorderEvent) are its own. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage / list) selects one of the render bodies; master-detail is a split record view driven by the view's guarded VIEW/CLOSE arms. BrowseItemRasm is the Rasm view: from the same scene it drives a std-rasm-list of rows, a std-rasm-state block (loading, empty, error), a std-rasm-pressable pager (previous, next) with a std-rasm-text page counter by id, shows a kept copy's rows while the list opens, and hands the list's row and trailing presses, the pager and a std-rasm-textfield search back as ROW_PRESSED, ROW_ACTION_PRESSED, REFETCH_PAGE_PRESSED and REFETCH_QUERY_PRESSED.",
+  description: "std-browse as a Function: the browse list split into a model and two views. BrowseItemModel owns the fetch + REFETCH (query/filter/page) state machine, the parent scope, the relation search, the kept-copy ask and hand-off (BROWSE_ASK/BROWSE_ROWS) and the refresh-failure notice, and announces every change as BROWSE_SCENE { phase opening|reopening|loaded|failed|reshown, data, totalCount, page, pageCount, parentId, kept, keptKey, error }. BrowseItemBrowse is the web view: it draws the scene as the single data-grid primitive (or one of the other looks) and hands the search box, filter bar, pager and master-detail close back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED and BROWSE_RESHOW_PRESSED; its row clicks and row actions (VIEW / itemClickEvent, EDIT, TOGGLE, DELETE, reorderEvent) are its own. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage / list) selects one of the render bodies; master-detail is a split record view driven by the view's guarded VIEW/CLOSE arms. BrowseItemRasm is the Rasm view: from the same scene it drives a std-rasm-list of rows, a std-rasm-state block (loading, empty, error), a std-rasm-pressable pager (previous, next) with a std-rasm-text page counter by id, shows a kept copy's rows while the list opens, and hands the list's row and trailing presses, the pager and a std-rasm-textfield search back as ROW_PRESSED, ROW_ACTION_PRESSED, REFETCH_PAGE_PRESSED and REFETCH_QUERY_PRESSED. The Rasm list, card and table views write fields as date, datetime, number, money or percent on request and can map stored values to label keys and tones; the card view can compute progress from two columns; BrowseItemGauge feeds a std-rasm-meter or std-rasm-progress-bar from one row or an aggregate.",
   kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
@@ -14,11 +14,12 @@ type BrowseItemRelatedRow = { id : string! }
 type BrowseKeptRow = { id : string! }
 type BrowseFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
-type RasmBrowseCard = { title : string!, body : string, badge : string, meta : string, value : string, avatar : string, tone : string, progress : number, amount : number, image : string, group : string }
+type RasmBrowseCard = { title : string!, body : string, badge : string, badgeKey : MessageKey,meta : string, value : string, avatar : string, tone : string, progress : number, amount : number, image : string, group : string }
 type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]?, avatar : string?, tone : string?, meta : string?, progress : number? }
 type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
-type BrowseTableColumn = { key : string!, field : string!, kind : "text" | "pill" | "number" | "progress" | "avatar"!, toneField : string }
+type BrowseTableColumn = { key : string!, field : string!, kind : "text" | "pill" | "number" | "progress" | "avatar"!, toneField : string, format : "text" | "date" | "datetime" | "number" | "money" | "percent", valueLabels : Map string MessageKey, valueTones : Map string string }
+type BrowseGaugeAggregate = "first" | "sum" | "avg" | "count"
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
 type BrowseRowCell = string | number | boolean | [BrowseRowCell] | Map string BrowseRowCell
 type CompareLeaf = { kind : "compare", field : string!, op : "==" | "!=" | "<" | "<=" | ">" | ">=", value : BrowseRowCell }
@@ -1389,7 +1390,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (let ((raw (default (as (object/get @r @config.trailField) string) "")) (v (object/get @r @config.trailField null)) (fmt @config.trailFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw)))), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.trailField null) {} (let ((word (default (as (object/get @r @config.trailField) string) ""))) (if (object/has @config.trailLabels @word) { trailing: "", trailKey: (object/get @config.trailLabels @word) } {})))(if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1402,7 +1403,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (let ((raw (default (as (object/get @r @config.trailField) string) "")) (v (object/get @r @config.trailField null)) (fmt @config.trailFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw)))), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.trailField null) {} (let ((word (default (as (object/get @r @config.trailField) string) ""))) (if (object/has @config.trailLabels @word) { trailing: "", trailKey: (object/get @config.trailLabels @word) } {})))(if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
@@ -1430,7 +1431,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (let ((raw (default (as (object/get @r @config.trailField) string) "")) (v (object/get @r @config.trailField null)) (fmt @config.trailFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw)))), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.trailField null) {} (let ((word (default (as (object/get @r @config.trailField) string) ""))) (if (object/has @config.trailLabels @word) { trailing: "", trailKey: (object/get @config.trailLabels @word) } {})))(if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1624,6 +1625,26 @@ orbital BrowseItemOrbital {
         @label "Row progress field"
         @description "The field (0 to 1) each row shows as a progress bar; unset, or empty on a row, shows none."
         @tier "presentation"
+      metaFormat : "text" | "date" | "datetime" | "number" | "money" | "percent" = "text"
+        @label "Meta format"
+        @description "How the meta field is written: text as stored, date YYYY-MM-DD, datetime YYYY-MM-DD HH:mm, number, money in `currency`, percent of a 0 to 1 number."
+        @tier "presentation"
+      trailFormat : "text" | "date" | "datetime" | "number" | "money" | "percent" = "text"
+        @label "Trailing format"
+        @description "How the trailing field is written, in the metaFormat forms."
+        @tier "presentation"
+      currency : string = "USD"
+        @label "Currency"
+        @description "The currency code money formats use."
+        @tier "presentation"
+      trailLabels : Map string MessageKey = {}
+        @label "Trailing labels"
+        @description "By trailing field value: the catalog key painted in its place."
+        @tier "presentation"
+      valueTones : Map string string = {}
+        @label "Value tones"
+        @description "By tone field value: the tone sent in its place; a value not named is sent as it is."
+        @tier "presentation"
       itemActions : [BrowseRasmAction] = []
         @label "Row actions"
         @description "The buttons each row shows, as { action, labelKey, intent, roles, rowWhen }: action is the name the composing page routes ITEM_ACTION_PRESSED by (the web view's itemActions event), labelKey a catalog key, intent the pressable look, roles who sees it (none = everyone), rowWhen the row condition it shows on (a RowPredicate the kernel decides per row with row/matches, e.g. { kind: \"member\", field: \"status\", values: [\"draft\", \"submitted\"] }; unset shows it on every row). Unset shows none."
@@ -1664,7 +1685,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
+        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (= @config.valueField null) {} { value: (let ((v (let ((raw (str/concat "" (default (as (object/get @r @config.valueField "") string) ""))) (cell (object/get @r @config.valueField null)) (fmt @config.valueFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @cell) (let ((num (default (as @cell number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.markField null) {} (let ((word (default (as (object/get @r @config.markField "") string) ""))) (if (object/has @config.markLabels @word) { badge: "", badgeKey: (object/get @config.markLabels @word) } {}))) (if (or (!= @config.progressField null) (= @config.progressNumeratorField null) (= @config.progressDenominatorField null)) {} (let ((nu (default (as (object/get @r @config.progressNumeratorField 0) number) 0)) (de (default (as (object/get @r @config.progressDenominatorField 0) number) 0))) (if (<= @de 0) {} { progress: (math/clamp (default (/ @nu @de) 0) 0 1) }))) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> waiting when (= ?phase "failed")
@@ -1675,7 +1696,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?rows (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
+        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?rows (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (= @config.valueField null) {} { value: (let ((v (let ((raw (str/concat "" (default (as (object/get @r @config.valueField "") string) ""))) (cell (object/get @r @config.valueField null)) (fmt @config.valueFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @cell) (let ((num (default (as @cell number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.markField null) {} (let ((word (default (as (object/get @r @config.markField "") string) ""))) (if (object/has @config.markLabels @word) { badge: "", badgeKey: (object/get @config.markLabels @word) } {}))) (if (or (!= @config.progressField null) (= @config.progressNumeratorField null) (= @config.progressDenominatorField null)) {} (let ((nu (default (as (object/get @r @config.progressNumeratorField 0) number) 0)) (de (default (as (object/get @r @config.progressDenominatorField 0) number) 0))) (if (<= @de 0) {} { progress: (math/clamp (default (/ @nu @de) 0) 0 1) }))) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_CARD_PICKED -> waiting when (< ?index (array/len @entity.browseRows))
@@ -1708,7 +1729,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
+        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (let ((raw (default (as (object/get @r @config.metaField "") string) "")) (v (object/get @r @config.metaField null)) (fmt @config.metaFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))) }) (if (= @config.valueField null) {} { value: (let ((v (let ((raw (str/concat "" (default (as (object/get @r @config.valueField "") string) ""))) (cell (object/get @r @config.valueField null)) (fmt @config.valueFormat)) (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @cell) (let ((num (default (as @cell number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} (let ((t (default (as (object/get @r @config.toneField "") string) ""))) { tone: (default (object/get @config.valueTones @t) @t) })) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.markField null) {} (let ((word (default (as (object/get @r @config.markField "") string) ""))) (if (object/has @config.markLabels @word) { badge: "", badgeKey: (object/get @config.markLabels @word) } {}))) (if (or (!= @config.progressField null) (= @config.progressNumeratorField null) (= @config.progressDenominatorField null)) {} (let ((nu (default (as (object/get @r @config.progressNumeratorField 0) number) 0)) (de (default (as (object/get @r @config.progressDenominatorField 0) number) 0))) (if (<= @de 0) {} { progress: (math/clamp (default (/ @nu @de) 0) 0 1) }))) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> shown when (= ?phase "failed")
@@ -1880,6 +1901,34 @@ orbital BrowseItemOrbital {
         @label "Card progress field"
         @description "The field (0 to 1) sent as each card's progress; unset, or empty on a row, sends none."
         @tier "presentation"
+      progressNumeratorField : (field (@entity @config.rowEntity) number)?
+        @label "Progress numerator field"
+        @description "With progressDenominatorField and no progressField: each card's progress is numerator over denominator, held to 0 to 1."
+        @tier "presentation"
+      progressDenominatorField : (field (@entity @config.rowEntity) number)?
+        @label "Progress denominator field"
+        @description "The total progressNumeratorField is divided by; a row with zero or none sends no progress."
+        @tier "presentation"
+      metaFormat : "text" | "date" | "datetime" | "number" | "money" | "percent" = "text"
+        @label "Meta format"
+        @description "How the meta field is written: text as stored, date YYYY-MM-DD, datetime YYYY-MM-DD HH:mm, number, money in `currency`, percent of a 0 to 1 number."
+        @tier "presentation"
+      valueFormat : "text" | "date" | "datetime" | "number" | "money" | "percent" = "text"
+        @label "Value format"
+        @description "How the value field is written, in the metaFormat forms, between valuePrefix and valueSuffix."
+        @tier "presentation"
+      currency : string = "USD"
+        @label "Currency"
+        @description "The currency code money formats use."
+        @tier "presentation"
+      markLabels : Map string MessageKey = {}
+        @label "Badge labels"
+        @description "By mark field value: the catalog key sent as the card's badgeKey in place of the literal badge."
+        @tier "presentation"
+      valueTones : Map string string = {}
+        @label "Value tones"
+        @description "By tone field value: the tone sent in its place; a value not named is sent as it is."
+        @tier "presentation"
       amountField : (field (@entity @config.rowEntity) number)?
         @label "Card amount field"
         @description "The number sent as each card's amount (the card atom's lane total); unset sends none."
@@ -1920,7 +1969,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c (let ((raw (str/concat "" (default (as (object/get @r @c.field "") string) ""))) (v (object/get @r @c.field)) (fmt (default @c.format "text")) (lbls : Map string MessageKey (default @c.valueLabels {})) (tns : Map string string (default @c.valueTones {}))) (let ((lit : string (if (= @c.kind "progress") "" (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (object/merge { key: @c.key, literal: (if (object/has @lbls @raw) "" @lit), tone: (if (object/has @tns @raw) (default (object/get @tns @raw) "default") (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default"))), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) } (if (object/has @lbls @raw) { text: (object/get @lbls @raw) } {})))))) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> waiting when (= ?phase "failed")
@@ -1931,7 +1980,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?rows (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?rows (fn r { id: @r.id, cells: (array/map @config.columns (fn c (let ((raw (str/concat "" (default (as (object/get @r @c.field "") string) ""))) (v (object/get @r @c.field)) (fmt (default @c.format "text")) (lbls : Map string MessageKey (default @c.valueLabels {})) (tns : Map string string (default @c.valueTones {}))) (let ((lit : string (if (= @c.kind "progress") "" (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (object/merge { key: @c.key, literal: (if (object/has @lbls @raw) "" @lit), tone: (if (object/has @tns @raw) (default (object/get @tns @raw) "default") (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default"))), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) } (if (object/has @lbls @raw) { text: (object/get @lbls @raw) } {})))))) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
@@ -1962,7 +2011,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c (let ((raw (str/concat "" (default (as (object/get @r @c.field "") string) ""))) (v (object/get @r @c.field)) (fmt (default @c.format "text")) (lbls : Map string MessageKey (default @c.valueLabels {})) (tns : Map string string (default @c.valueTones {}))) (let ((lit : string (if (= @c.kind "progress") "" (if (or (= @fmt "number") (= @fmt "money") (= @fmt "percent")) (if (validate/number @v) (let ((num (default (as @v number) 0))) (if (= @fmt "money") (default (format/currency @num @config.currency) @raw) (if (= @fmt "percent") (default (format/percent @num 0) @raw) (default (format/number @num) @raw)))) @raw) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @raw))) (if (= @d null) @raw (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") "") (default (time/format (default @d (time/now)) "YYYY-MM-DD HH:mm") "")))) @raw))))) (object/merge { key: @c.key, literal: (if (object/has @lbls @raw) "" @lit), tone: (if (object/has @tns @raw) (default (object/get @tns @raw) "default") (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default"))), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) } (if (object/has @lbls @raw) { text: (object/get @lbls @raw) } {})))))) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> shown when (= ?phase "failed")
@@ -2097,7 +2146,11 @@ orbital BrowseItemOrbital {
         @tier "internal"
       columns : [BrowseTableColumn] = []
         @label "Table cells"
-        @description "Which row column fills which cell: key is the table column's key, field the row column, kind the table's cell kind (text, pill, number, progress, avatar), toneField the row column holding the cell's tone (unset: default). Headers and widths are the table atom's own columns."
+        @description "Which row column fills which cell: key is the table column's key, field the row column, kind the table's cell kind (text, pill, number, progress, avatar), toneField the row column holding the cell's tone (unset: default), format how the value is written (text, date YYYY-MM-DD, datetime YYYY-MM-DD HH:mm, number, money in `currency`, percent of a 0 to 1 number), valueLabels and valueTones by stored value the catalog key painted in its place and the cell's tone. Headers and widths are the table atom's own columns."
+        @tier "presentation"
+      currency : string = "USD"
+        @label "Currency"
+        @description "The currency code money cells use."
         @tier "presentation"
       emptyKey : MessageKey = "emptyTitle"
         @label "Empty title key"
@@ -2110,6 +2163,83 @@ orbital BrowseItemOrbital {
     }
   }
 
+  trait BrowseItemGauge -> BrowseItemRasmView [client] {
+    @description "The gauge view of std-browse: on each loaded scene it takes one figure from the rows (the first row's value, their sum or average over the loaded page, or the filter's total count) and hands it to the std-rasm-meter (RASM_METER_SET) or std-rasm-progress-bar (PROGRESS_BAR_SET) with the id `gaugeId`. Compose one per gauge."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BROWSE_SCENE -> ready when (= ?phase "loaded")
+        (let ((vals : [number] (if (= @config.valueField null) [] (array/map ?data (fn r (default (as (object/get @r (default @config.valueField "") 0) number) 0)))))
+              (maxes : [number] (if (= @config.maxField null) [] (array/map ?data (fn r (default (as (object/get @r (default @config.maxField "") 0) number) 0))))))
+          (let ((value (if (= @config.aggregate "count") ?totalCount (if (= @config.aggregate "first") (default (array/nth @vals 0) 0) (if (= @config.aggregate "sum") (array/reduce @vals 0 (fn acc x (+ @acc @x))) (if (= (array/len @vals) 0) 0 (default (/ (array/reduce @vals 0 (fn acc x (+ @acc @x))) (array/len @vals)) 0))))))
+                (max (if (= @config.maxField null) @config.gaugeMax (if (= @config.aggregate "sum") (array/reduce @maxes 0 (fn acc x (+ @acc @x))) (if (= @config.aggregate "avg") (if (= (array/len @maxes) 0) 0 (default (/ (array/reduce @maxes 0 (fn acc x (+ @acc @x))) (array/len @maxes)) 0)) (default (array/nth @maxes 0) 0))))))
+            (do
+              (when (= @config.gaugeKind "meter") (emit RASM_METER_SET { id: @config.gaugeId, value: @value, max: @max }))
+              (when (= @config.gaugeKind "progress") (emit PROGRESS_BAR_SET { id: @config.gaugeId, value: @value, max: @max })))))
+      BROWSE_SCENE -> ready when (!= ?phase "loaded")
+    }
+
+    emits {
+      RASM_METER_SET -> external {
+        id : string!
+        value : number!
+        max : number
+      }
+        @description "The figure for the std-rasm-meter with the id `gaugeId`."
+        @tier "presentation"
+      PROGRESS_BAR_SET -> external {
+        id : string!
+        value : number!
+        max : number
+      }
+        @description "The figure for the std-rasm-progress-bar with the id `gaugeId`."
+        @tier "presentation"
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity @config.rowEntity]!
+        totalCount : number!
+      }
+        @description "The scene to take the figure from."
+        @tier "presentation"
+    }
+
+    config {
+      gaugeId : string = "browseGauge"
+        @label "Gauge id"
+        @description "The id of the std-rasm-meter or std-rasm-progress-bar to feed."
+        @tier "presentation"
+      gaugeKind : "meter" | "progress" = "meter"
+        @label "Gauge kind"
+        @description "meter emits RASM_METER_SET, progress emits PROGRESS_BAR_SET."
+        @tier "presentation"
+      rowEntity : entity = BrowseItem
+        @label "Row entity"
+        @description "The entity of the rows BROWSE_SCENE carries."
+        @tier "internal"
+      aggregate : BrowseGaugeAggregate = "count"
+        @label "Aggregate"
+        @description "first = the first loaded row's value; sum and avg = over the loaded page's rows; count = the number of rows the list's filter matches."
+        @tier "presentation"
+      valueField : (field (@entity @config.rowEntity) number)?
+        @label "Value field"
+        @description "The number column the figure is taken from (not used by count)."
+        @tier "presentation"
+      maxField : (field (@entity @config.rowEntity) number)?
+        @label "Max field"
+        @description "The number column the gauge's max is taken from, the same way as the value; unset uses gaugeMax."
+        @tier "presentation"
+      gaugeMax : number = 100
+        @label "Gauge max"
+        @description "The gauge's max while maxField is unset."
+        @tier "presentation"
+    }
+  }
+
   ;; Generic CRUD item-action events fired when a consumer-supplied
   ;; `itemActions[]` button is clicked in the data-grid. Declared here
   ;; so any consumer that wires VIEW / EDIT / DELETE actions doesn't
@@ -2118,5 +2248,5 @@ orbital BrowseItemOrbital {
   ;; consumer or wired via call-site emits override.
   trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
 
-  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemTable, BrowseItemKeptCache
+  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemTable, BrowseItemGauge, BrowseItemKeptCache
 }
