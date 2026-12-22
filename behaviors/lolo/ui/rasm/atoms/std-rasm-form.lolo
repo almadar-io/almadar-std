@@ -88,9 +88,9 @@ orbital RasmFormOrbital {
               (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) ""), options: (object/get @entity.choices @f.name null) }))
               (when (= @f.kind "toggle") (emit RASM_TOGGLE_SET { id: @f.control, checked: (default (object/get @entity.flags @f.name) false) }))
               (when (= @f.kind "range") (emit RASM_RANGE_SET { id: @f.control, value: (default (object/get @entity.numbers @f.name) 0) }))
-              (when (and (!= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), text: (default (object/get @entity.errors @f.name) "") }))
+              (when (and (!= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "")) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), text: (default (object/get @entity.errors @f.name) "") }))
               (let ((hit (array/find @entity.errorKeys (fn l (= @l.value @f.name)))))
-                (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @hit.labelKey }))))
+                (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @hit.labelKey }))))
               (when (and (= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "") (!= @f.kind "choice") (!= @f.kind "toggle") (!= @f.kind "range")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) ""), error: (default (object/get @entity.errors @f.name) "") }))
               (when (and (= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "") (= @f.kind "choice")) (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) ""), error: (default (object/get @entity.errors @f.name) "") }))
               (let ((hit (array/find @entity.errorKeys (fn l (= @l.value @f.name)))))
@@ -191,7 +191,7 @@ orbital RasmFormOrbital {
           (do
             (let ((hit (array/find @entity.errorKeys (fn l (= @l.value @f.name)))))
               (do
-                (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @hit.labelKey })))
+                (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @hit.labelKey })))
                 (when (!= @hit null)
                   (do
                     (when (and (= (default @f.errorId "") "") (!= @f.kind "choice") (!= @f.kind "toggle") (!= @f.kind "range")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) ""), errorKey: @hit.labelKey }))
@@ -259,14 +259,14 @@ orbital RasmFormOrbital {
                       (when (!= @f.kind "choice") (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) ""), errorKey: @why }))
                       (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) ""), errorKey: @why })))))
                 (when (and (= (default @f.errorId "") "") (= @f.kind "text") (!= @text "") (< (str/len @text) (default @f.minLength 0))) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) ""), errorKey: @config.minLengthKey, errorParams: { min: (str/concat (default @f.minLength 0)) } }))
-                (when (and (!= (default @f.errorId "") "") (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= @text "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "email") (!= @text "") (not (validate/email @text))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.emailKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "date") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid @text)))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.dateKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "datetime") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid @text)))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.datetimeKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "text") (!= @text "") (< (str/len @text) (default @f.minLength 0))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.minLengthKey, params: { min: (str/concat (default @f.minLength 0)) } }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (default @f.required false) (= @typed "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (!= @typed "") (not (validate/pattern @typed "^-?[0-9]+(\\.[0-9]+)?$"))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.numberKey }))
-                (when (and (!= (default @f.errorId "") "") (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
+                (when (and (!= (default @f.errorId "") "") (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= @text "")) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.requiredKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "email") (!= @text "") (not (validate/email @text))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.emailKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "date") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid @text)))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.dateKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "datetime") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid @text)))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.datetimeKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "text") (!= @text "") (< (str/len @text) (default @f.minLength 0))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.minLengthKey, params: { min: (str/concat (default @f.minLength 0)) } }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (default @f.required false) (= @typed "")) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.requiredKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (!= @typed "") (not (validate/pattern @typed "^-?[0-9]+(\\.[0-9]+)?$"))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.numberKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))) (emit RASM_FORM_ERROR { id: (default @f.errorId ""), key: @config.requiredKey }))
                 (emit FORM_MARK { i: (+ ?i 1), n: ?n })))))
       FORM_MARK -> ready when (>= ?i (array/len @entity.fields))
     }
@@ -341,7 +341,7 @@ orbital RasmFormOrbital {
       }
         @description "A range field's value from the program's data."
         @tier "domain"
-      RASM_TEXT_SET -> external {
+      RASM_FORM_ERROR -> external {
         id : string!
         text : string
         key : MessageKey

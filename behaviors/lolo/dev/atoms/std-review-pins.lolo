@@ -1422,13 +1422,13 @@ orbital ReviewPinsOrbital {
     initial: idle
 
     state idle {
-      LOAD_PROGRAM_FILE -> idle when (and (not (str/startsWith ?path (str/concat @config.appsDir "/"))) (or (= @config.stageDir "") (not (str/startsWith ?path (str/concat @config.stageDir "/")))))
+      LOAD_PROGRAM_FILE -> idle when (or (array/some (str/split ?path "/") (fn s (= @s ".."))) (and (not (str/startsWith ?path (str/concat @config.appsDir "/"))) (or (= @config.stageDir "") (not (str/startsWith ?path (str/concat @config.stageDir "/"))))))
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (str/concat ?path " is not under " @config.appsDir) })
-      LOAD_PROGRAM_FILE -> idle when (str/startsWith ?path (str/concat @config.appsDir "/"))
+      LOAD_PROGRAM_FILE -> idle when (and (not (array/some (str/split ?path "/") (fn s (= @s "..")))) (str/startsWith ?path (str/concat @config.appsDir "/")))
         (set @entity.programPath ?path)
         (set @entity.programEnv {})
         (os/read-file (str/concat @config.appsDir "/" (str/replace (str/join (array/dropLast (str/split ?path "/") 1) "/") (str/concat @config.appsDir "/") "") "/app.env") { emit: { success: PROGRAM_ENV_READ, failure: PROGRAM_ENV_UNREAD } })
-      LOAD_PROGRAM_FILE -> idle when (and (!= @config.stageDir "") (not (str/startsWith ?path (str/concat @config.appsDir "/"))) (str/startsWith ?path (str/concat @config.stageDir "/")))
+      LOAD_PROGRAM_FILE -> idle when (and (not (array/some (str/split ?path "/") (fn s (= @s "..")))) (!= @config.stageDir "") (not (str/startsWith ?path (str/concat @config.appsDir "/"))) (str/startsWith ?path (str/concat @config.stageDir "/")))
         (set @entity.programPath ?path)
         (set @entity.programEnv {})
         (os/read-file (str/concat @config.stageDir "/" (str/replace (str/join (array/dropLast (str/split ?path "/") 1) "/") (str/concat @config.stageDir "/") "") "/app.env") { emit: { success: PROGRAM_ENV_READ, failure: PROGRAM_ENV_UNREAD } })
@@ -1467,7 +1467,7 @@ orbital ReviewPinsOrbital {
 
     listens {
       ReviewOpener.LOAD_PROGRAM_FILE -> LOAD_PROGRAM_FILE
-      LOAD_PROGRAM_FILE -> input {
+      LOAD_PROGRAM_FILE {
         path : string!
       }
         @description "Read this prebuilt program file."

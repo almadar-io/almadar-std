@@ -194,7 +194,7 @@ orbital RasmTableOrbital {
                   (stag (if @entity.reduced 0 (if (= @config.motionFrom "system") (if (= @mo null) 0 @mo.stagger) @config.staggerMs)))
                   (enterMs (default (if (= @mo null) null @mo.enterMs) 420))
                   (bare (and (not @config.emptyHeader) @entity.live (not @entity.loading) (= (array/len @entity.rows) 0))))
-              (let ((inner (- (- @r.w (* 2 @pad)) (* (array/len @acts) @config.actionW)))
+              (let ((inner (- (- @r.w (* 2 @pad)) (* (if (= (array/len @rws) 0) (array/len @acts) (array/reduce @rws 0 (fn m rw (math/max @m (array/len (array/filter @acts (fn a (not (array/includes (default @rw.hiddenActions []) @a.id))))))))) @config.actionW)))
                     (total (math/max 1 (array/reduce @shown 0 (fn acc c (+ @acc @c.share)))))
                     (headH (if @stacked 0 @config.headerH))
                     (noHead (or @stacked @bare))
@@ -211,10 +211,10 @@ orbital RasmTableOrbital {
                                 (tw (* @inner (/ (default @c.share 0) @total)))
                                 (x0 (* @inner (/ @before @total)))
                                 (fallbackAlign (if (= @c.kind "number") "end" "start")))
-                            (let ((w (if @stacked (if (= @i 0) @inner (- @inner @labelW)) @tw))
-                                  (x (if @stacked (+ @r.x (if (or (= @i 0) @rtl) @pad (+ @pad @labelW))) (if @rtl (- (+ @r.x @r.w) (+ @pad (+ @x0 @tw))) (+ @r.x (+ @pad @x0)))))
+                            (let ((w (if @stacked (if (= @i 0) @inner (- @inner @labelW)) (if (or (< @i (- (array/len @shown) 1)) (< @inner (- @r.w (* 2 @pad)))) (math/max 1 (- @tw @config.columnGap)) @tw)))
                                   (align (if @stacked "start" (default @c.align @fallbackAlign))))
-                              (let ((ctr (= @align "center"))
+                              (let ((x (if @stacked (+ @r.x (if (or (= @i 0) @rtl) @pad (+ @pad @labelW))) (if @rtl (- (+ @r.x @r.w) (+ @pad (+ @x0 @w))) (+ @r.x (+ @pad @x0)))))
+                                    (ctr (= @align "center"))
                                     (toRight (if @rtl (not (= @align "end")) (= @align "end")))
                                     (isAv (= @c.kind "avatar")))
                                 (let ((al (if @isAv (if @rtl "right" "left") (if @ctr "center" (if @toRight "right" "left")))))
@@ -287,7 +287,7 @@ orbital RasmTableOrbital {
                                 (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))
                             (array/map (array/filter (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (not (array/includes (default @row.hiddenActions []) @a.id))))) (fn ri
                               (let ((row (array/nth @rws @ri)))
-                                { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ @ax (/ @actW 2)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) @actDy), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @actW 16) })))))))))),
+                                { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ (+ @ax (/ @actW 2)) (* (if @rtl -1 1) (* @actW (array/len (array/filter (array/range (array/len @eacts)) (fn hi (and (> @hi @ai) (let ((ha (array/nth @eacts @hi))) (array/includes (default @row.hiddenActions []) @ha.id))))))))), y: (+ (+ (+ @r.y @headH) (* @ri @step)) @actDy), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @actW 16) })))))))))),
                     nodes: (array/concat
                       (if @noHead [] [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @rws) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
                        { type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @config.headerH, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: @hd.strokeWidth, corners: @hd.corners, hit: false }])
@@ -334,7 +334,7 @@ orbital RasmTableOrbital {
                                         (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))
                                     (let ((base (default (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))))
                                       (let ((al (default (if (= @entity.hotId @pid) (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/hovered") null) null) @base)))
-                                        { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: (+ @ax 4), y: (+ @ry (- @actDy (/ @config.pillH 2))), z: (+ @config.z 3) }, width: (- @actW 8), height: @config.pillH, fill: (default @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } })))))))
+                                        { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: (+ (+ @ax 4) (* (if @rtl -1 1) (* @actW (array/len (array/filter (array/range (array/len @eacts)) (fn hi (and (> @hi @ai) (let ((ha (array/nth @eacts @hi))) (array/includes (default @row.hiddenActions []) @ha.id))))))))), y: (+ @ry (- @actDy (/ @config.pillH 2))), z: (+ @config.z 3) }, width: (- @actW 8), height: @config.pillH, fill: (default @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } })))))))
                               (if @ph (array/map @slots (fn k { type: draw-shape, id: (str/concat @config.id ":skeleton:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) (* @k.w 0.6)) @k.x), y: (+ @ry (- @k.dy 6)), z: (+ @config.z 3) }, width: (* @k.w 0.6), height: 12, fill: @sk.fill, corners: @sk.corners, animation: @pulse, hit: false })) []))))))))
                   })))))))
       TABLE_PAINT -> ready when (= @entity.rect null)
@@ -456,6 +456,10 @@ orbital RasmTableOrbital {
       padXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
         @label "Side padding step"
         @description "A step of the theme's spacing scale (carried on RASM_THEME) used as the side padding instead of padX; empty, or before the scale is announced, uses padX."
+        @tier "presentation"
+      columnGap : number = 16
+        @label "Column gap"
+        @description "Space in px kept free at the end side of every column but the last, so neighbouring columns do not touch; stacked cards do not use it."
         @tier "presentation"
       pillW : number = 104
         @label "Pill width"

@@ -4063,7 +4063,7 @@
       "now": 1760531445678
     },
     {
-      "id": "a-pick-asks-the-server-where-the-launchpad-is-bound",
+      "id": "a-live-pick-reopens-the-guest-when-live-guests-are-on",
       "steps": [
         {
           "trait": "GuestSession",
@@ -4077,10 +4077,23 @@
           "expect": {
             "fired": true,
             "state": "live",
-            "effects": [
+            "entity": {
+              "guestIntegrations": "live"
+            },
+            "emits": [
               {
-                "type": "os/getenv"
+                "event": "GUEST_INTEGRATIONS",
+                "payload": {
+                  "guest": "guest-1",
+                  "integrations": "live"
+                }
+              },
+              {
+                "event": "GUEST_REOPEN"
               }
+            ],
+            "neverEmits": [
+              "GUEST_NOTICE"
             ]
           },
           "payload": {
@@ -4090,7 +4103,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "liveGuests": true
+      }
     },
     {
       "id": "control-the-same-integrations-pick-reopens-nothing",
@@ -4136,9 +4152,13 @@
           "expect": {
             "fired": true,
             "state": "live",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
             "neverEmits": [
               "GUEST_REOPEN",
-              "GUEST_INTEGRATIONS"
+              "GUEST_INTEGRATIONS",
+              "GUEST_NOTICE"
             ]
           },
           "payload": {
@@ -4148,26 +4168,40 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "liveGuests": true
+      }
     },
     {
-      "id": "edge-a-pick-with-no-guest-open-still-asks-the-server",
+      "id": "edge-a-live-pick-with-no-guest-open-is-remembered",
       "steps": [
         {
           "trait": "GuestSession",
           "event": "GUEST_INTEGRATIONS_PICK",
           "entity": {
             "id": "g",
-            "guestHandle": ""
+            "guestHandle": "",
+            "guestIntegrations": "mock"
           },
           "from": "idle",
           "expect": {
             "fired": true,
             "state": "idle",
-            "effects": [
+            "entity": {
+              "guestIntegrations": "live"
+            },
+            "emits": [
               {
-                "type": "os/getenv"
+                "event": "GUEST_INTEGRATIONS",
+                "payload": {
+                  "guest": "",
+                  "integrations": "live"
+                }
               }
+            ],
+            "neverEmits": [
+              "GUEST_NOTICE"
             ]
           },
           "payload": {
@@ -4177,7 +4211,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "liveGuests": true
+      }
     },
     {
       "id": "a-navigation-asks-the-personas-again",
@@ -5257,226 +5294,179 @@
       "now": 1760531445678
     },
     {
-      "id": "real-on-loopback-reopens-the-guest",
+      "id": "control-a-live-pick-is-refused-by-default",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
-          },
+          "event": "GUEST_INTEGRATIONS_PICK",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestPick": "live",
-            "guestPickFor": "guest-1"
+            "guestIntegrations": "mock"
           },
           "from": "live",
           "expect": {
             "fired": true,
             "state": "live",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
+            "emits": [
+              {
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "Real integrations are turned off on this launchpad."
+                }
+              }
+            ],
+            "neverEmits": [
+              "GUEST_REOPEN",
+              "GUEST_INTEGRATIONS"
+            ]
+          },
+          "payload": {
+            "guest": "guest-1",
+            "integrations": "live"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-a-live-pick-for-another-guest-does-nothing-by-default",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_INTEGRATIONS_PICK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestIntegrations": "mock"
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
+            "neverEmits": [
+              "GUEST_NOTICE",
+              "GUEST_REOPEN",
+              "GUEST_INTEGRATIONS"
+            ]
+          },
+          "payload": {
+            "guest": "guest-9",
+            "integrations": "live"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-mock-pick-is-allowed-by-default",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_INTEGRATIONS_PICK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestIntegrations": "live"
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
             "emits": [
               {
                 "event": "GUEST_INTEGRATIONS",
                 "payload": {
                   "guest": "guest-1",
-                  "integrations": "live"
+                  "integrations": "mock"
                 }
               },
               {
                 "event": "GUEST_REOPEN"
               }
-            ]
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "control-real-beyond-loopback-is-refused",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "0.0.0.0"
-            }
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestPick": "live",
-            "guestPickFor": "guest-1"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "neverEmits": [
-              "GUEST_REOPEN"
             ],
-            "emits": [
-              {
-                "event": "GUEST_NOTICE"
-              }
-            ]
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-real-with-no-bound-host-is-refused",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "value": {},
-            "key": "k"
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestPick": "live",
-            "guestPickFor": "guest-1"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
             "neverEmits": [
-              "GUEST_REOPEN"
-            ],
-            "emits": [
-              {
-                "event": "GUEST_NOTICE"
-              }
-            ]
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "control-mock-is-always-allowed",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "0.0.0.0"
-            }
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "live",
-            "guestPick": "mock",
-            "guestPickFor": "guest-1"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "neverEmits": [
-              "GUEST_NOTICE"
-            ],
-            "emits": [
-              {
-                "event": "GUEST_REOPEN"
-              }
-            ]
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-a-pick-for-a-replaced-guest-does-nothing",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
-          },
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestPick": "live",
-            "guestPickFor": "guest-9"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "neverEmits": [
-              "GUEST_REOPEN",
               "GUEST_NOTICE"
             ]
           },
+          "payload": {
+            "guest": "guest-1",
+            "integrations": "mock"
+          },
           "session": "guest-plan"
         }
       ],
       "now": 1760531445678
     },
     {
-      "id": "edge-a-pick-while-opening-only-remembers",
+      "id": "control-a-live-pick-while-idle-is-refused-by-default",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_PICK_READ",
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
+          "event": "GUEST_INTEGRATIONS_PICK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "",
+            "guestIntegrations": "mock"
           },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
+            "emits": [
+              {
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "Real integrations are turned off on this launchpad."
+                }
+              }
+            ],
+            "neverEmits": [
+              "GUEST_INTEGRATIONS"
+            ]
+          },
+          "payload": {
+            "guest": "",
+            "integrations": "live"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-live-pick-while-opening-is-remembered-when-live-guests-are-on",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_INTEGRATIONS_PICK",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestPaints": [],
-            "guestError": "",
-            "guestIntegrations": "mock",
-            "guestPick": "live",
-            "guestPickFor": "guest-1"
+            "guestIntegrations": "mock"
           },
           "from": "opening",
           "expect": {
             "fired": true,
             "state": "opening",
-            "neverEmits": [
-              "GUEST_REOPEN"
-            ],
+            "entity": {
+              "guestChoice": "live",
+              "guestIntegrations": "mock"
+            },
             "emits": [
               {
                 "event": "GUEST_INTEGRATIONS",
@@ -5485,7 +5475,58 @@
                   "integrations": "live"
                 }
               }
+            ],
+            "neverEmits": [
+              "GUEST_REOPEN",
+              "GUEST_NOTICE"
             ]
+          },
+          "payload": {
+            "guest": "guest-1",
+            "integrations": "live"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678,
+      "config": {
+        "liveGuests": true
+      }
+    },
+    {
+      "id": "control-a-live-pick-while-opening-is-refused-by-default",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_INTEGRATIONS_PICK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestIntegrations": "mock"
+          },
+          "from": "opening",
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "guestIntegrations": "mock"
+            },
+            "emits": [
+              {
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "Real integrations are turned off on this launchpad."
+                }
+              }
+            ],
+            "neverEmits": [
+              "GUEST_INTEGRATIONS",
+              "GUEST_REOPEN"
+            ]
+          },
+          "payload": {
+            "guest": "guest-1",
+            "integrations": "live"
           },
           "session": "guest-plan"
         }
@@ -6243,7 +6284,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
       "id": "trace-read-in-mock-names-no-working-folder",
@@ -6819,7 +6863,7 @@
       "now": 1760531445678
     },
     {
-      "id": "reveal-asks-the-server-where-the-launchpad-is-bound",
+      "id": "a-reveal-remembers-what-it-asked-and-for-which-guest",
       "steps": [
         {
           "trait": "GuestSession",
@@ -6834,7 +6878,7 @@
             "state": "live",
             "effects": [
               {
-                "type": "os/getenv"
+                "type": "program/inputs"
               }
             ],
             "entity": {
@@ -6850,7 +6894,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
       "id": "control-reveal-for-another-guest-asks-nothing",
@@ -6882,7 +6929,7 @@
       "now": 1760531445678
     },
     {
-      "id": "edge-reveal-while-idle-still-carries-server-work",
+      "id": "edge-reveal-while-idle-reads-nothing",
       "steps": [
         {
           "trait": "GuestSession",
@@ -6895,10 +6942,12 @@
           "expect": {
             "fired": true,
             "state": "idle",
-            "effects": [
-              {
-                "type": "os/getenv"
-              }
+            "neverEmits": [
+              "GUEST_NOTICE",
+              "GUEST_TRACE_REVEALED"
+            ],
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
@@ -6912,7 +6961,7 @@
       "now": 1760531445678
     },
     {
-      "id": "edge-reveal-while-opening-still-carries-server-work",
+      "id": "edge-reveal-while-opening-reads-nothing",
       "steps": [
         {
           "trait": "GuestSession",
@@ -6925,10 +6974,12 @@
           "expect": {
             "fired": true,
             "state": "opening",
-            "effects": [
-              {
-                "type": "os/getenv"
-              }
+            "neverEmits": [
+              "GUEST_NOTICE",
+              "GUEST_TRACE_REVEALED"
+            ],
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
@@ -6942,134 +6993,39 @@
       "now": 1760531445678
     },
     {
-      "id": "reveal-on-127.0.0.1-reads-the-value",
+      "id": "control-a-reveal-is-refused-by-default-and-reads-nothing",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
+          "event": "GUEST_TRACE_REVEAL",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
+            "guestRevealName": ""
           },
           "from": "live",
           "expect": {
             "fired": true,
             "state": "live",
-            "effects": [
-              {
-                "type": "program/inputs"
-              }
-            ]
-          },
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "reveal-on-localhost-reads-the-value",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "effects": [
-              {
-                "type": "program/inputs"
-              }
-            ]
-          },
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "localhost"
-            }
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "reveal-on-coloncolon1-reads-the-value",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "effects": [
-              {
-                "type": "program/inputs"
-              }
-            ]
-          },
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "::1"
-            }
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "control-reveal-beyond-loopback-is-refused-and-reads-nothing",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
+            "entity": {
+              "guestRevealName": ""
+            },
             "emits": [
               {
-                "event": "GUEST_NOTICE"
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "Revealing values is turned off on this launchpad."
+                }
               }
             ],
-            "neverEmits": [
-              "GUEST_TRACE_REVEALED"
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
-            "key": "k",
-            "value": {
-              "value": "0.0.0.0"
-            }
+            "guest": "guest-1",
+            "name": "KEY_A",
+            "via": "environment"
           },
           "session": "guest-plan"
         }
@@ -7077,129 +7033,43 @@
       "now": 1760531445678
     },
     {
-      "id": "edge-reveal-with-no-bound-host-is-refused",
+      "id": "control-a-reveal-for-another-guest-does-nothing-with-reveal-on",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
+          "event": "GUEST_TRACE_REVEAL",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
+            "guestRevealName": ""
           },
           "from": "live",
           "expect": {
             "fired": true,
             "state": "live",
-            "emits": [
-              {
-                "event": "GUEST_NOTICE"
-              }
-            ]
-          },
-          "payload": {
-            "value": {},
-            "key": "k"
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-reveal-host-unreadable-is-refused",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_FAILED",
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
-            "emits": [
-              {
-                "event": "GUEST_NOTICE"
-              }
-            ]
-          },
-          "payload": {
-            "error": "no env"
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-reveal-answer-of-a-replaced-guest-is-ignored",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
-          "entity": {
-            "id": "g",
-            "guestHandle": "guest-1",
-            "guestRevealFor": "guest-9",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "live",
-          "expect": {
-            "fired": true,
-            "state": "live",
+            "entity": {
+              "guestRevealName": ""
+            },
             "neverEmits": [
               "GUEST_NOTICE",
               "GUEST_TRACE_REVEALED"
+            ],
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
+            "guest": "guest-9",
+            "name": "KEY_A",
+            "via": "environment"
           },
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-reveal-host-answer-after-a-reset-is-ignored",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A"
-          },
-          "from": "idle",
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "neverEmits": [
-              "GUEST_NOTICE",
-              "GUEST_TRACE_REVEALED"
-            ]
-          },
-          "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
       "id": "reveal-answer-hands-the-client-the-value",
@@ -7499,64 +7369,6 @@
         {
           "trait": "GuestSession",
           "event": "GUEST_TRACE_FAILED",
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestTraceFor": "guest-1",
-            "guestRevealFor": "guest-1"
-          },
-          "from": "opening",
-          "expect": {
-            "fired": true,
-            "state": "opening",
-            "neverEmits": [
-              "GUEST_TRACE",
-              "GUEST_TRACE_REVEALED"
-            ]
-          },
-          "payload": {
-            "error": "x"
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-late-guest-reveal-failed-while-idle-stays-put",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_FAILED",
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestTraceFor": "guest-1",
-            "guestRevealFor": "guest-1"
-          },
-          "from": "idle",
-          "expect": {
-            "fired": true,
-            "state": "idle",
-            "neverEmits": [
-              "GUEST_TRACE",
-              "GUEST_TRACE_REVEALED"
-            ]
-          },
-          "payload": {
-            "error": "x"
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
-      "id": "edge-late-guest-reveal-failed-while-opening-stays-put",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_REVEAL_FAILED",
           "entity": {
             "id": "g",
             "guestHandle": "",
@@ -9925,93 +9737,186 @@
       "now": 1760531445678
     },
     {
-      "id": "reveal-of-an-environment-name-asks-environment-NAME",
+      "id": "control-a-trace-ask-while-idle-is-refused-when-the-trace-is-off",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
+          "event": "GUEST_TRACE_ASK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "",
+            "guestTraceFor": ""
+          },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "guestTraceFor": ""
+            },
+            "emits": [
+              {
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "The trace is turned off on this launchpad."
+                }
+              }
+            ],
+            "neverEffects": [
+              "program/inputs"
+            ]
+          },
+          "payload": {
+            "guest": "guest-1"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678,
+      "config": {
+        "guestTrace": false
+      }
+    },
+    {
+      "id": "control-a-trace-ask-while-opening-is-refused-when-the-trace-is-off",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_TRACE_ASK",
+          "entity": {
+            "id": "g",
+            "guestHandle": "",
+            "guestTraceFor": ""
+          },
+          "from": "opening",
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "entity": {
+              "guestTraceFor": ""
+            },
+            "emits": [
+              {
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "The trace is turned off on this launchpad."
+                }
+              }
+            ],
+            "neverEffects": [
+              "program/inputs"
+            ]
+          },
+          "payload": {
+            "guest": "guest-1"
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678,
+      "config": {
+        "guestTrace": false
+      }
+    },
+    {
+      "id": "control-a-trace-ask-while-live-is-refused-when-the-trace-is-off",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_TRACE_ASK",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A",
-            "guestRevealSource": "environment"
+            "guestTraceFor": ""
           },
           "from": "live",
           "expect": {
             "fired": true,
             "state": "live",
-            "effects": [
+            "entity": {
+              "guestTraceFor": ""
+            },
+            "emits": [
               {
-                "type": "program/inputs",
-                "arg0": {
-                  "guest": "@entity.guestHandle",
-                  "environment": "@entity.guestRevealName"
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "The trace is turned off on this launchpad."
                 }
               }
+            ],
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
+            "guest": "guest-1"
           },
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "guestTrace": false
+      }
     },
     {
-      "id": "reveal-of-a-credential-asks-credentials-NAME",
+      "id": "control-a-reveal-is-refused-when-the-trace-is-off-although-reveal-is-on",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
+          "event": "GUEST_TRACE_REVEAL",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A",
-            "guestRevealSource": "credentials"
+            "guestRevealName": ""
           },
           "from": "live",
           "expect": {
             "fired": true,
             "state": "live",
-            "effects": [
+            "entity": {
+              "guestRevealName": ""
+            },
+            "emits": [
               {
-                "type": "program/inputs",
-                "arg0": {
-                  "guest": "@entity.guestHandle",
-                  "credentials": "@entity.guestRevealName"
+                "event": "GUEST_NOTICE",
+                "payload": {
+                  "message": "The trace is turned off on this launchpad."
                 }
               }
+            ],
+            "neverEffects": [
+              "program/inputs"
             ]
           },
           "payload": {
-            "key": "k",
-            "value": {
-              "value": "127.0.0.1"
-            }
+            "guest": "guest-1",
+            "name": "KEY_A",
+            "via": "environment"
           },
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "guestTrace": false,
+        "revealGuestSecrets": true
+      }
     },
     {
-      "id": "control-credentials-reveal-beyond-loopback-is-refused-and-reads-nothing",
+      "id": "control-trace-read-blanks-every-tail-by-default",
       "steps": [
         {
           "trait": "GuestSession",
-          "event": "GUEST_REVEAL_READ",
+          "event": "GUEST_TRACE_READ",
           "entity": {
             "id": "g",
             "guestHandle": "guest-1",
-            "guestRevealFor": "guest-1",
-            "guestRevealName": "KEY_A",
-            "guestRevealSource": "credentials"
+            "guestTraceFor": "guest-1",
+            "guestIntegrations": "live",
+            "guestHeader": {
+              "name": "demo"
+            }
           },
           "from": "live",
           "expect": {
@@ -10019,17 +9924,43 @@
             "state": "live",
             "emits": [
               {
-                "event": "GUEST_NOTICE"
+                "event": "GUEST_TRACE",
+                "payload": {
+                  "guest": "guest-1",
+                  "environment": [
+                    {
+                      "name": "KEY_A",
+                      "set": true,
+                      "tail": ""
+                    }
+                  ],
+                  "credentials": [
+                    {
+                      "name": "OPEN_ROUTER_API_KEY",
+                      "set": true,
+                      "tail": ""
+                    }
+                  ]
+                }
               }
-            ],
-            "neverEmits": [
-              "GUEST_TRACE_REVEALED"
             ]
           },
           "payload": {
-            "key": "k",
             "value": {
-              "value": "0.0.0.0"
+              "environment": [
+                {
+                  "name": "KEY_A",
+                  "set": true,
+                  "tail": "0000"
+                }
+              ],
+              "credentials": [
+                {
+                  "name": "OPEN_ROUTER_API_KEY",
+                  "set": true,
+                  "tail": "0000"
+                }
+              ]
             }
           },
           "session": "guest-plan"
@@ -10162,7 +10093,7 @@
       "now": 1760531445678
     },
     {
-      "id": "reveal-request-remembers-the-environment-source",
+      "id": "reveal-of-an-environment-name-asks-environment-NAME",
       "steps": [
         {
           "trait": "GuestSession",
@@ -10177,7 +10108,11 @@
             "state": "live",
             "effects": [
               {
-                "type": "os/getenv"
+                "type": "program/inputs",
+                "arg0": {
+                  "guest": "@payload.guest",
+                  "environment": "@payload.name"
+                }
               }
             ],
             "entity": {
@@ -10193,10 +10128,13 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
-      "id": "reveal-request-remembers-the-credentials-source",
+      "id": "reveal-of-a-credential-asks-credentials-NAME",
       "steps": [
         {
           "trait": "GuestSession",
@@ -10211,7 +10149,11 @@
             "state": "live",
             "effects": [
               {
-                "type": "os/getenv"
+                "type": "program/inputs",
+                "arg0": {
+                  "guest": "@payload.guest",
+                  "credentials": "@payload.name"
+                }
               }
             ],
             "entity": {
@@ -10227,7 +10169,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
       "id": "trace-read-hands-the-client-credentials-computed-slots-and-denials",
@@ -10297,7 +10242,10 @@
           "session": "guest-plan"
         }
       ],
-      "now": 1760531445678
+      "now": 1760531445678,
+      "config": {
+        "revealGuestSecrets": true
+      }
     },
     {
       "id": "edge-trace-read-with-no-credentials-or-denials-answers-empty-lists",
@@ -25442,6 +25390,129 @@
               }
             }
           },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "reach-holds-for-one-open-the-next-open-without-one-is-mock",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_REACH",
+          "payload": { "integrations": "live" },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "idle", "entity": { "guestReach": "live" } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPEN",
+          "payload": { "program": { "name": "shop", "orbitals": [] } },
+          "expect": { "fired": true, "state": "opening", "entity": { "guestIntegrations": "live", "guestReach": null } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPEN",
+          "payload": { "program": { "name": "mine", "orbitals": [] } },
+          "expect": { "fired": true, "state": "opening", "entity": { "guestIntegrations": "mock" } }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "reach-is-dropped-by-a-reset",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_REACH",
+          "payload": { "integrations": "live" },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "idle", "entity": { "guestReach": "live" } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_RESET",
+          "payload": {},
+          "expect": { "fired": true, "state": "idle", "entity": { "guestReach": null } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPEN",
+          "payload": { "program": { "name": "mine", "orbitals": [] } },
+          "expect": { "fired": true, "state": "opening", "entity": { "guestIntegrations": "mock" } }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "reach-is-dropped-when-the-composer-fails-to-obtain-the-program",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_REACH",
+          "payload": { "integrations": "live" },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "idle", "entity": { "guestReach": "live" } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_FAIL",
+          "payload": { "message": "unresolved" },
+          "expect": { "fired": true, "state": "idle", "entity": { "guestReach": null } }
+        },
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPEN",
+          "payload": { "program": { "name": "mine", "orbitals": [] } },
+          "expect": { "fired": true, "state": "opening", "entity": { "guestIntegrations": "mock" } }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-an-open-with-no-reach-keeps-the-viewers-own-live-pick",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_OPEN",
+          "payload": { "program": { "name": "mine", "orbitals": [] } },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestChoice": "live" },
+          "from": "idle",
+          "expect": { "fired": true, "state": "opening", "entity": { "guestIntegrations": "live" } }
+        }
+      ],
+      "now": 1760531445678,
+      "config": { "liveGuests": true }
+    },
+    {
+      "id": "a-live-folder-answer-after-a-mock-open-took-over-opens-nothing",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_LIVE_LINKED",
+          "payload": {},
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestProgram": { "name": "mine", "orbitals": [] }, "guestIntegrations": "mock" },
+          "from": "opening",
+          "expect": { "fired": true, "state": "opening", "entity": { "guestProgram": { "name": "mine", "orbitals": [] } } },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-mock-plan-answer-after-a-live-open-took-over-opens-nothing",
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PLANNED",
+          "payload": { "rows": [], "skipped": [] },
+          "entity": { "id": "g", "guestHandle": "", "guestPaints": [], "guestError": "", "guestComposed": { "name": "mine", "orbitals": [] }, "guestComposedRows": null, "guestIntegrations": "live" },
+          "from": "opening",
+          "expect": { "fired": true, "state": "opening", "entity": { "guestComposedRows": null } },
           "session": "guest-plan"
         }
       ],

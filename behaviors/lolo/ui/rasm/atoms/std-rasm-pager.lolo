@@ -26,6 +26,8 @@ orbital RasmPagerOrbital {
     focusId : string @description "The button id RASM_FOCUS last named, empty for none." = ""
     pressId : string @description "The button id a pointer press began on, empty for none." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    toldH : number @description "The height a hiding pager last announced through RASM_EXTENT, -1 before the first." = -1
+    tallH : number @description "The last positive height the pager was placed at, 0 before one." = 0
   }
 
   trait RasmPager -> RasmPagerRun [client] {
@@ -90,12 +92,28 @@ orbital RasmPagerOrbital {
                   (emit @config.change { id: @config.id, page: @hit.target }))))))
       PAGER_PAINT -> ready when (and (!= @entity.rect null) (= @config.single "hidden") (<= (if @entity.live @entity.pages @config.pageCount) 1))
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (do
+            (when (> @r.h 0) (set @entity.tallH @r.h))
+            (when (!= @entity.toldH 0)
+              (do
+                (set @entity.toldH 0)
+                (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 })))))
       PAGER_PAINT -> ready when (and (!= @entity.rect null) (not (and (= @config.single "hidden") (<= (if @entity.live @entity.pages @config.pageCount) 1))))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (rtl (= @entity.dir "rtl")))
           (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
             (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
               (let ((laid (array/map (array/range (array/len @slots)) (fn i (let ((s (array/nth @slots @i)) (before (array/reduce (array/filter (array/range (array/len @slots)) (fn j (< @j @i))) 0 (fn acc j (+ @acc (+ @config.gap (let ((sj (array/nth @slots @j))) (if (= @sj null) 0 @sj.w)))))))) (let ((x (if @rtl (- (+ @r.x @r.w) (+ @before @s.w)) (+ @r.x @before))) (cur (and (= @s.kind "page") (= @s.target @pg))) (off (and (not (= @s.kind "page")) (or (< @s.target 1) (> @s.target @np))))) (let ((st (if @off "disabled" (if (= @entity.pressId @s.sid) "pressed" (if (= @entity.focusId @s.sid) "focused" (if (= @entity.hotId @s.sid) "hovered" "idle")))))) (let ((look (if @cur (default (object/get @entity.looks (str/concat "pressable/" (if (= @config.intent "") "secondary" @config.intent) "/selected-" @st) null) (default (object/get @entity.looks (str/concat "pressable/" @config.currentIntent "/" @st) null) {})) (default (object/get @entity.looks (if (= @config.intent "") (str/concat "pager/button/" @st) (str/concat "pressable/" @config.intent "/" @st)) null) (default (object/get @entity.looks (str/concat "pressable/" (if (= @config.intent "") "secondary" @config.intent) "/" @st) null) {})))) (lid (str/concat @s.sid ":label")) (tk : MessageKey? (if (= @s.kind "prev") @config.prevLabel (if (= @s.kind "next") @config.nextLabel null)))) { node: { type: draw-shape, shape: rect, id: @s.sid, anchor: "top-left", position: { x: @x, y: @r.y, z: @config.z }, width: @s.w, height: @r.h, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, spring: @look.spring, hit: true, semantic: { role: "button", labelledBy: @lid, disabled: @off, checked: (if @cur true null), order: (+ @config.order @i), focused: (= @entity.focusId @s.sid) } }, text: { id: @lid, key: @tk, text: (if (= @s.kind "page") (str/concat "" @s.target) null), x: (+ @x (/ @s.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @look.textColor, font: @look.font, maxWidth: (math/max 1 (- @s.w 8)), truncate: (!= @s.kind "page") } }))))))))
-                (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/map @laid (fn o @o.node)), texts: (array/filter (array/map @laid (fn o @o.text)) (fn t (> @r.w 0))) })))))
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/map @laid (fn o @o.node)), texts: (array/filter (array/map @laid (fn o @o.text)) (fn t (> @r.w 0))) })
+                  (when (= @config.single "hidden")
+                    (let ((tall (if (> @r.h 0) @r.h (if (> @entity.tallH 0) @entity.tallH @config.height))))
+                      (do
+                        (when (> @r.h 0) (set @entity.tallH @r.h))
+                        (when (!= @tall @entity.toldH)
+                          (do
+                            (set @entity.toldH @tall)
+                            (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @tall })))))))))))
       PAGER_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -119,6 +137,14 @@ orbital RasmPagerOrbital {
         texts : [RasmText]!
       }
         @description "The Previous, numbered and Next buttons with their labels."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "Only with single \"hidden\", once per change: height 0 when the pager hides, its own height (the last one it was placed at, else `height`) when it shows, so a measure track keeps no blank strip."
         @tier "primary"
     }
 
@@ -194,7 +220,11 @@ orbital RasmPagerOrbital {
         @tier "domain"
       single : "shown" | "hidden" = "shown"
         @label "On a single page"
-        @description "What the pager paints when there is one page or none: shown paints its buttons (Previous and Next disabled), hidden paints nothing."
+        @description "What the pager paints when there is one page or none: shown paints its buttons (Previous and Next disabled), hidden paints nothing and announces height 0."
+        @tier "presentation"
+      height : number = 44
+        @label "Height"
+        @description "With single \"hidden\", the height announced when the pager shows before it was ever placed with one."
         @tier "presentation"
       change : event = RASM_PAGER_PAGE
         @label "Change"

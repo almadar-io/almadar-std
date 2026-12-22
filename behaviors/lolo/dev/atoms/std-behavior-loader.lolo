@@ -27,13 +27,21 @@ orbital BehaviorLoaderOrbital {
       stepOwner : "viewer" | "program" | "row" = viewer
       splitPages : boolean = false
         @description "Resolve each opened behavior with every page after its entry as a lazy part (the launchpad hosted open); off resolves it whole."
+      listedOnly : boolean = false
+        @description "Open only the behaviors named in behaviors; off opens whatever LOAD_BEHAVIOR names."
+        @tier "policy"
+      behaviors : [string] = []
+        @description "With listedOnly, the behavior names LOAD_BEHAVIOR may open; any other name or a file path is refused."
+        @tier "policy"
     }
 
     initial: idle
 
     state idle {
       INIT -> idle
-      LOAD_BEHAVIOR -> loading
+      LOAD_BEHAVIOR -> idle when (and @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+        (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
+      LOAD_BEHAVIOR -> loading when (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior)))
         (set @entity.behavior ?behavior)
         (set @entity.program null)
         (set @entity.knobs [])
@@ -45,7 +53,9 @@ orbital BehaviorLoaderOrbital {
 
     state loading {
       INIT -> idle
-      LOAD_BEHAVIOR -> loading
+      LOAD_BEHAVIOR -> loading when (and @config.listedOnly (not (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior))))
+        (emit BEHAVIOR_FAILED { behavior: ?behavior, error: "This behavior is not listed." })
+      LOAD_BEHAVIOR -> loading when (or (not @config.listedOnly) (and (array/includes @config.behaviors ?behavior) (array/includes @config.behaviors ?value.behavior)))
         (set @entity.behavior ?behavior)
         (set @entity.traits [])
         (set @entity.waiting 2)

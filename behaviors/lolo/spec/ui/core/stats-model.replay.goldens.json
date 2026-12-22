@@ -66,6 +66,45 @@
      "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 4, "variant": "default" }] } }] }
     }
    ]
+  },
+  {
+   "id": "INIT with a metric computed from rows announces loading and marks its card pending",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows" }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "loading": true, "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 0, "variant": "default", "pending": true }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: INIT with every metric authored is not loading",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows", "value": 4 }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "loading": false, "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 4, "variant": "default" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "folded rows end the loading",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows" }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ITEMS_LOADED",
+     "payload": { "data": [], "totalCount": 0 },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "loading": false, "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 0, "variant": "default" }] } }] }
+    }
+   ]
   }
  ]
 }

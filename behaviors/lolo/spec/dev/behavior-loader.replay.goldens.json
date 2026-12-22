@@ -3,6 +3,140 @@
   "trait": "BehaviorLoader",
   "cases": [
     {
+      "id": "listed-only-a-name-that-is-not-listed-is-refused",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "payload": {
+            "behavior": "/tmp/own",
+            "value": {
+              "behavior": "/tmp/own"
+            }
+          },
+          "entity": {
+            "id": "b",
+            "behavior": "",
+            "knobs": [],
+            "waiting": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BEHAVIOR_FAILED",
+                "payload": {
+                  "behavior": "/tmp/own",
+                  "error": "This behavior is not listed."
+                }
+              }
+            ],
+            "entity": {
+              "behavior": "",
+              "waiting": 0
+            }
+          }
+        }
+      ],
+      "config": {
+        "listedOnly": true,
+        "behaviors": [
+          "std/behaviors/std-x"
+        ]
+      }
+    },
+    {
+      "id": "listed-only-a-listed-name-with-an-unlisted-value-is-refused",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "loading",
+          "payload": {
+            "behavior": "std/behaviors/std-x",
+            "value": {
+              "behavior": "./own"
+            }
+          },
+          "entity": {
+            "id": "b",
+            "behavior": "std/behaviors/std-x",
+            "knobs": [],
+            "waiting": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "BEHAVIOR_FAILED",
+                "payload": {
+                  "behavior": "std/behaviors/std-x",
+                  "error": "This behavior is not listed."
+                }
+              }
+            ],
+            "entity": {
+              "waiting": 2
+            }
+          }
+        }
+      ],
+      "config": {
+        "listedOnly": true,
+        "behaviors": [
+          "std/behaviors/std-x"
+        ]
+      }
+    },
+    {
+      "id": "control-listed-only-a-listed-name-still-loads",
+      "steps": [
+        {
+          "trait": "BehaviorLoader",
+          "event": "LOAD_BEHAVIOR",
+          "from": "idle",
+          "payload": {
+            "behavior": "std/behaviors/std-x",
+            "value": {
+              "behavior": "std/behaviors/std-x"
+            }
+          },
+          "entity": {
+            "id": "b",
+            "behavior": "",
+            "knobs": [],
+            "waiting": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "set" },
+              { "type": "behavior/resolve" },
+              { "type": "behavior/describe" }
+            ],
+            "entity": {
+              "behavior": "std/behaviors/std-x",
+              "waiting": 2
+            }
+          }
+        }
+      ],
+      "config": {
+        "listedOnly": true,
+        "behaviors": [
+          "std/behaviors/std-x"
+        ]
+      }
+    },
+    {
       "id": "load-asks-the-substrate-for-the-program-the-resolved-program-and-the-knobs-only",
       "steps": [
         {

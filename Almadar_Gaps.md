@@ -299,6 +299,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
   2026-12-21, e2e round 19 (release 28, box restarted 20:16:25 UTC; box warnings at +192 s, +1218 s, +1314 s, +1572 s): the scripted agents' own logs show 4 answers of status 500 among about 2,500 polls, two per agent, and every one was a NEXT_REQUEST poll (`std-agent-e2e` logs a poll's answer as "no plan for this answer, status 500"). Every edit and FINISH call of that round was answered. The scripted agent asks again after a 500, so it cost nothing there; whether a real coding agent retries is not tested. That round's failed check had another cause (the test fixture, see P-093), so no failed review is tied to this gap yet. Ruled out: a second message held behind a running call (the test above). Unlikely: a tool call that never answers, since McpRpc gives up a call after `toolTimeoutMs` (300 s) and logs `mcp.tool-timeout`, which does not appear in that round's box log. Not known: which arm took the poll. Next: name the JSON-RPC method and tool in the warning, or repeat NEXT_REQUEST from two people at about one a second (1 in 600 failed) against a small program until one returns 500.
+  2026-12-22, 23:41, box image 20261222222749: constant, 150 unanswered posts in 85 s, on an image whose hosted apps started without the server's environment (P-097's gap 580 change, being fixed there). Not shown to be the same cause as the rare case above.
 - **G-STD-774** [architectural] — The film path cannot make a frame-exact video with sound. std-film plays the gaps between recorded dispatches on std-delay's wall clock (`maxGapMs`). std-film-export takes JPEG screenshots from Chrome at wall-clock `atMs`. Mp4JpegWriter writes Motion JPEG with no audio track. So two exports of one film differ, frames can be uneven, the voice has to be joined outside `.lolo`, and H.264 needs a separate ffmpeg step. Found 2026-12-21 (P-096 scouts). Owner: almadar-std (`dev/atoms/std-film.lolo`, `dev/organisms/std-film-export.lolo`, `codec/atoms/std-mp4.lolo`); the frame-exact path is P-096 1.1/1.2, with G-CROSS-1274. Reproduce: export the same film twice with std-film-export and compare frame counts and `atMs`. Related: G-STD-604. Prevention rung: (3) the verifiers (a film-export golden that pins frame times to the film clock).
   Severity: medium.
   Root cause: OK5.
@@ -430,7 +431,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-817`
+Next code: `G-STD-820`
 
 - **G-STD-804** [mechanical] — The release gates T4 and T7 both play every replay goldens file, one new `orb` process per file, one after another (`scripts/gates/t4.sh` with `orb goldens`, `t7.sh` with `orb goldens --parity`, which runs the native kernel as well as the `.lolo` one). About 1,470 files each. Read in the scripts 2026-12-22; G-CROSS-898 has the gates at 957 s and 1,862 s. Whether `--parity` reports a case that fails its own expectation on both kernels is not checked, and until it is, T4 can't be dropped for those files. Fix shape: one pass per file that reports both the expectation and the parity, each to its own ratchet. Running the gates or files side by side is G-CROSS-898, not this. Prevention rung: none.
   Severity: low.
@@ -913,6 +914,35 @@ Next code: `G-STD-817`
 - **G-STD-053** — `std-learn-hotspot` `HotspotSim` walk (`orb verify --compiled --shell ios|android --trait HotspotSim`, 2026-10-10) is 7/10 on BOTH native platforms with identical findings, so it is the behavior or the walker, not a shell: (1) frame 13 `guard-precondition-unreachable` — `idle+RETRY->idle` reads `@entity.active` / `@entity.done` in its guard but no transition on the trait (or a sibling linked to `HotspotScene`) ever sets them to a value that satisfies it; (2) `binding` — `lastEventDispatched` missing on frame 13; (3) `portalPerStep` — `MODE_SELECTED` is expected to clear `main` (standalone `matchMode ""` instrument) but `main` stays mounted. The canvas tap itself works on both (iOS proof: TAP_SHAPE {payload: {id: nucleus, type: circle, index: 0}} → TAP_JUDGED correct, "Correct! The nucleus holds the DNA."). Prevention rung: (1) `orb validate` (an unsatisfiable guard on the resolved IR is decidable); (2)/(3) the verify walk. `packages/almadar-std` ui/learning [mechanical] Update 2026-11-07 (re-verified against source): finding 1 stale; remains lastEventDispatched frame 13, MODE_SELECTED clear question. Severity: medium. Root cause: OS6.
 
 ## Open gaps
+
+- **G-STD-817** [owner-decision] — On a launchpad, a signed-in browser could choose which program a server trait opens: a client-sent `GUEST_OPEN` carrying its own program, the `LOAD_PROGRAM_FILE` / `OPEN_WANTED` path, and `LOAD_BEHAVIOR` with a path or installed name (same `-> input` family as G-CROSS-1261). Owner: almadar-std (`std-guest-session`, `std-review-pins`, `std-behavior-loader`, `std-behavior-playground`, `std-launchpad`, `std-film`) with the almadar-behaviors review launchpad. Closed in source 2026-12-22, uncommitted: `GUEST_OPEN`, `GUEST_FAIL` and `LOAD_PROGRAM_FILE` are no longer inputs; a `..` path segment is refused; the review launchpad accepts only `programPaths`; its loader is `listedOnly`. Reproduction: by reading, not run. Prevention rung: `orb validate` (a client-sendable event must not be the source of a program that reaches `program/open`).
+  - Left: `std-behavior-playground` and `std-launchpad` still accept a path under the working directory by name (a names-only resolve needs a host change).
+  - Left: the standalone page of `std-review-pins` accepts a browser path.
+  - Left: the `[client]` FilmPlayer of `std-film` feeds `STAGE_OPEN`.
+  - Left: no kernel or e2e test yet proves a client-sent `GUEST_OPEN` is refused.
+  Severity: critical.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: yes (orb validate rule).
+
+- **G-STD-818** [owner-decision] — A mock guest on the review launchpad still keeps broad reach. Owner: almadar-std (`std-guest-session`) with the almadar-behaviors review launchpad; an access-grant change is the owner's call. Reproduction: by reading, not run. Prevention rung: `orb validate` (a guest's env and grants limited to what its own program declares).
+  - With `trustGuestGrants: true` it keeps the declared grants, including file reads of the app tree.
+  - It can open a nested live guest.
+  - It holds the program port and the dev issuer.
+  - Review files opened live receive the `liveGuestEnv` names.
+  - `LaunchpadGuestSession` sits on pages the owner gate only navigates away from, so the gate does not stop their events.
+  Severity: high.
+  Root cause: one-off.
+  Evidence: latent.
+  Validate-preventable: no.
+
+- **G-STD-819** [mechanical] — The review launchpad's path gate is a second copy and its refusal says nothing. Owner: almadar-std (`std-review-pins`) with the almadar-behaviors review launchpad. Reproduction: by reading. Prevention rung: none below review; derive the accepted paths from the rows.
+  - `programPaths` duplicates the paths of the review rows.
+  - The refusal arm emits an empty message.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: finding.
+  Validate-preventable: no.
 
 - **G-STD-123** — `std-http-dispatch` cannot serve `GET /api/orbitals`, `/api/orbitals/:name`, `/api/orbitals/:name/state` and `/api/stats` (orbital-server `routes/orbitals.rs`:19-23,26-110): no existing op reflects the running program's orbitals. `program/inputs` answers only `{ inputs, entities, selected }` and `{ trace: n }`; the routes need OrbitalInfo[] (list), `{ name, entity_name, entity_fields:[{name,field_type,required}], traits, pages:[{name,path}] }` (404 `{ error: "Orbital not found: <name>", code: ORBITAL_NOT_FOUND }`), `{ orbital_name, traits, states: [] }` and RuntimeStats. `GET /api/trace` is served (`TRACE_ANSWERED`, `program/inputs { trace }`). Needs an owner-approved reflection ask on the host's `program/inputs` (no new operator), then arms beside `inputs-list`. Prevention rung: `orb verify` route walk of the shell host against orbital-server. [owner-decision] Update 2026-11-07 (re-verified against source): state/stats landed; route arms + per-orbital info missing. Severity: medium. Root cause: OK5.
 - **G-STD-108** — `std-orb-vectors` cannot honour `LMSTUDIO_URL`: the local embedder instance is composed with the literal origin `http://127.0.0.1:1234` and base path `/v1`, because an embeddings origin is a compose-time knob of std-llm and Rust reads it from the environment at run time (`ProviderEmbedder::from_vars`). Any other lmstudio endpoint, and the other-provider-name branch that also reads `LMSTUDIO_URL`, goes to the default. `cli/atoms/std-orb-vectors.lolo` (instance `VcLlmLm`), `ml/atoms/std-vector-resolve.lolo` (`ResolveLlmLm`). @almadar/std [architectural] — evidence: `spec/cli/orb-vectors.goldens.json` pins the lmstudio kind and its default origin only; an origin is not a per-call field of `LLM_EMBED` (texts, model, key), so it needs either a per-call origin on std-llm or a host that maps env to knobs, an owner call. Prevention rung is an `orb validate` rule once the language says where run-time endpoints come from. Severity: medium. Root cause: OS22.

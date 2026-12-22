@@ -18,7 +18,7 @@ orbital StatsItemOrbital {
     type MetricWhereWithin = { op : "within"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
     type MetricWhereOlderThan = { op : "older-than"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
     type MetricWhereOlderThanMs = { op : "older-than-ms"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
-    type StatCard = { label : string!, caption : string, position : number, value : number, icon : string, format : "number" | "currency" | "percent" | "compact",variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number?, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string }
+    type StatCard = { label : string!, caption : string, position : number, value : number, icon : string, format : "number" | "currency" | "percent" | "compact",variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number?, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string, pending : boolean? }
 
   ;; Author-side metric definition. Superset of StatCard with the
   ;; aggregation knobs (aggregation/field) the trait consumes on
@@ -60,7 +60,8 @@ orbital StatsItemOrbital {
   type StatsRasmShape = { layout : "grid" | "hero" | "rail", minCardW : number, cardH : number, pad : number, gap : number }
   type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
   type RasmBackdrop = { blur : number!, tint : string, saturate : number }
-  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop, uri : string? }
+  type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+  type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop, uri : string? }
   type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 
   entity StatsRow [runtime] {
@@ -75,7 +76,14 @@ orbital StatsItemOrbital {
     looks : Map string RasmLook @description "The announced look table." = {}
     rect : RasmRect? @description "The rect RASM_PLACE gave the cards, null until placed." = null
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    widths : Map string number @description "Measured text widths by text id." = {}
+    mount : number @description "The epoch-ms instant INIT ran; part of each probe text's id, so a remounted band is measured again." = 0
+    probes : [string] @description "The ids of the figure probe texts in the last paint." = []
+    innerW : number @description "The width a band figure had in the last paint." = 0
+    ratio : number @description "The one scale every band figure is drawn at, at most 1." = 1
     heights : Map string number @description "Measured text heights by text id." = {}
+    innerH : number @description "The height a band figure had in the last paint before any growth." = 0
+    grow : number @description "How much taller than cardH the band's cards were last painted." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
     motion : RasmMotion? @description "The announced style's motion, null before a style." = null
@@ -90,7 +98,7 @@ orbital StatsItemOrbital {
 
     state idle {
       INIT -> idle
-        (set @entity.cards (array/map @config.metrics (fn (metric index) {
+        (set @entity.cards (array/map @config.metrics (fn (metric index) (let ((card : StatCard {
           caption: (object/get @metric caption "")
           clickEvent: (object/get @metric clickEvent "")
           format: (object/get @metric format number)
@@ -107,13 +115,13 @@ orbital StatsItemOrbital {
           trendPolarity: (object/get @metric trendPolarity higher-is-better)
           value: (object/get @metric value 0)
           variant: (object/get @metric variant default)
-        })))
-        (emit STATS_SCENE { cards: @entity.cards })
+        })) (if (= (object/get @metric value) null) (object/merge @card { pending: true }) @card)))))
+        (emit STATS_SCENE { cards: @entity.cards, loading: (array/some @config.metrics (fn m (= (object/get @m value) null))) })
       ;; Pre-seed cards from @config.metrics so the atom renders a
       ;; visible skeleton on initial mount even before any upstream
       ;; ITEMS_LOADED fires. If a metric defines a static `value`,
       ;; honor it (useful for default / standalone previews); otherwise
-      ;; render 0 until ITEMS_LOADED recomputes.
+      ;; mark the card pending so a view shows a placeholder until ITEMS_LOADED.
       ITEMS_LOADED -> idle
         (set @entity.cards (array/map @config.metrics (fn (metric index) (let ((sets(array/map [?data (default ?baseline [])] (fn src (array/filter @src (fn row (array/every (object/get @metric where []) (fn w (let ((v (object/get @row @w.field))) (if (= @w.op "in") (and (validate/required @w.values) (validate/string @v) (array/includes @w.values @v)) (if (= @w.op "within") (and (validate/required @w.days) (let ((i (as @v StatsInstant)) (d (as @v StatsDate))) (if (!= @i null) (<= (time/diff (time/now) @i) (* @w.days 86400000)) (if (!= @d null) (let ((dt (as (str/concat @d "T00:00:00Z") StatsInstant))) (and (!= @dt null) (<= (time/diff (time/now) @dt) (* @w.days 86400000)))) false)))) (if (= @w.op "older-than") (and (validate/required @w.days) (let ((i (as @v StatsInstant)) (d (as @v StatsDate))) (if (!= @i null) (> (time/diff (time/now) @i) (* @w.days 86400000)) (if (!= @d null) (let ((dt (as (str/concat @d "T00:00:00Z") StatsInstant))) (and (!= @dt null) (> (time/diff (time/now) @dt) (* @w.days 86400000)))) false)))) (if (= @w.op "older-than-ms") (and (validate/required @w.days) (let ((n (as @v StatsNumber))) (and (!= @n null) (< @n (- (let ((epoch : StatsInstant "1970-01-01T00:00:00Z")) (time/diff @now @epoch "ms")) (* @w.days 86400000)))))) (if (= @w.op "=") (if (validate/required @w.otherField) (= @v (object/get @row @w.otherField)) (= @v @w.value)) (if (= @w.op "!=") (if (validate/required @w.otherField) (!= @v (object/get @row @w.otherField)) (!= @v @w.value)) (if (= @w.op "<") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (< @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (< (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (< @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (< (time/diff @a @b) 0))))) (if (= @w.op "<=") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (<= @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (<= (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (<= @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (<= (time/diff @a @b) 0))))) (if (= @w.op ">") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (> @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (> (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (> @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (> (time/diff @a @b) 0))))) (if (= @w.op ">=") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (>= @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (>= (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (>= @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (>= (time/diff @a @b) 0))))) false)))))))))))))))))) (baseRows (array/filter ?data (fn row (array/every (object/get @metric baselineWhere []) (fn w (let ((v (object/get @row @w.field))) (if (= @w.op "in") (and (validate/required @w.values) (validate/string @v) (array/includes @w.values @v)) (if (= @w.op "within") (and (validate/required @w.days) (let ((i (as @v StatsInstant)) (d (as @v StatsDate))) (if (!= @i null) (<= (time/diff (time/now) @i) (* @w.days 86400000)) (if (!= @d null) (let ((dt (as (str/concat @d "T00:00:00Z") StatsInstant))) (and (!= @dt null) (<= (time/diff (time/now) @dt) (* @w.days 86400000)))) false)))) (if (= @w.op "older-than") (and (validate/required @w.days) (let ((i (as @v StatsInstant)) (d (as @v StatsDate))) (if (!= @i null) (> (time/diff (time/now) @i) (* @w.days 86400000)) (if (!= @d null) (let ((dt (as (str/concat @d "T00:00:00Z") StatsInstant))) (and (!= @dt null) (> (time/diff (time/now) @dt) (* @w.days 86400000)))) false)))) (if (= @w.op "older-than-ms") (and (validate/required @w.days) (let ((n (as @v StatsNumber))) (and (!= @n null) (< @n (- (let ((epoch : StatsInstant "1970-01-01T00:00:00Z")) (time/diff @now @epoch "ms")) (* @w.days 86400000)))))) (if (= @w.op "=") (if (validate/required @w.otherField) (= @v (object/get @row @w.otherField)) (= @v @w.value)) (if (= @w.op "!=") (if (validate/required @w.otherField) (!= @v (object/get @row @w.otherField)) (!= @v @w.value)) (if (= @w.op "<") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (< @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (< (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (< @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (< (time/diff @a @b) 0))))) (if (= @w.op "<=") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (<= @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (<= (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (<= @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (<= (time/diff @a @b) 0))))) (if (= @w.op ">") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (> @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (> (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (> @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (> (time/diff @a @b) 0))))) (if (= @w.op ">=") (if (validate/required @w.otherField) (let ((o (object/get @row @w.otherField))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @o StatsNumber))) (and (!= @a null) (!= @b null) (>= @a @b))) (let ((a (as @v StatsInstant)) (b (as @o StatsInstant))) (and (!= @a null) (!= @b null) (>= (time/diff @a @b) 0))))) (if (= @w.kind "number") (let ((a (as @v StatsNumber)) (b (as @w.bound StatsNumber))) (and (!= @a null) (!= @b null) (>= @a @b))) (let ((a (as @v StatsInstant)) (b (as @w.value StatsInstant))) (and (!= @a null) (!= @b null) (>= (time/diff @a @b) 0))))) false))))))))))))))))) (let ((rows (default (array/nth @sets 0) [])) (cmpRows (default (array/nth @sets 1) []))) (let ((vals (array/map [@rows @cmpRows] (fn rs (if (= (object/get @metric aggregation count) sum) (if (!= @metric.field null) (array/sum @rs @metric.field) 0) (if (= (object/get @metric aggregation count) avg) (if (!= @metric.field null) (array/avg @rs @metric.field) 0) (if (= (object/get @metric aggregation count) min) (if (!= @metric.field null) (array/min @rs @metric.field) 0) (if (= (object/get @metric aggregation count) max) (if (!= @metric.field null) (array/max @rs @metric.field) 0) (if (= (object/get @metric aggregation count) variance) (if (!= @metric.field null) (array/sum @rs @metric.field) 0) (if (= (object/get @metric aggregation count) distinct) (if (!= @metric.distinctField null) (array/len (array/unique (array/filter (array/map @rs (fn r (object/get @r @metric.distinctField))) (fn x (validate/required @x))))) 0) (array/len @rs))))))))))) {
           caption: (object/get @metric caption "")
@@ -133,7 +141,7 @@ orbital StatsItemOrbital {
           value: (default (array/nth @vals 0) 0)
           variant: (object/get @metric variant default)
         }))))))
-        (emit STATS_SCENE { cards: @entity.cards })
+        (emit STATS_SCENE { cards: @entity.cards, loading: false })
     }
 
     listens {
@@ -150,8 +158,9 @@ orbital StatsItemOrbital {
     emits {
       STATS_SCENE -> external {
         cards : [StatCard]!
+        loading : boolean
       }
-        @description "The computed stat cards, in metric order, for a view to draw."
+        @description "The computed stat cards, in metric order, for a view to draw; loading is true while a card with no authored value waits for rows (that card carries pending)."
         @tier "presentation"
     }
 
@@ -211,6 +220,7 @@ orbital StatsItemOrbital {
       StatsItemModel.STATS_SCENE -> STATS_SCENE
       STATS_SCENE {
         cards : [StatCard]!
+        loading : boolean
       }
         @description "The computed stat cards to draw."
         @tier "presentation"
@@ -255,6 +265,7 @@ orbital StatsItemOrbital {
         renderItem: (fn card {
           caption: @card.caption
           clickEvent: @card.clickEvent
+          isLoading: (object/get @card pending false)
           format: (if (= @card.format currency) currency (if (= @card.format percent) percent number))
           icon: @card.icon
           label: (if (= (array/len @config.metricLabels) 0) @card.label (array/nth @config.metricLabels @card.position))
@@ -531,6 +542,7 @@ orbital StatsItemOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.mount (time/epoch-ms @now))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (when (!= ?motion null) (set @entity.motion ?motion))
@@ -552,11 +564,21 @@ orbital StatsItemOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STATS_RASM_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
-        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
-        (set @entity.paints (+ @entity.paints 1))
-        (emit STATS_RASM_PAINT { n: @entity.paints })
-      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_MEASURED -> ready
+        (let ((widths (array/reduce ?items @entity.widths (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.width) @acc))))
+              (heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc)))))
+          (let ((k (array/reduce @entity.probes 1 (fn acc id (let ((w (object/get @widths @id 0)) (h (object/get @heights @id 0))) (math/min @acc (math/min (if (and (> @entity.innerW 0) (> @w @entity.innerW)) (default (/ @entity.innerW @w) 1) 1) (if (> @h @entity.innerH) (math/max 0.6 (default (/ @entity.innerH @h) 1)) 1)))))))
+                (tall (array/reduce @entity.probes 0 (fn acc id (math/max @acc (default (object/get @heights @id 0) 0))))))
+            (let ((g (math/max 0 (math/round (- (* @k @tall) @entity.innerH)))))
+              (do
+                (set @entity.widths @widths)
+                (set @entity.heights @heights)
+                (when (or (!= @k @entity.ratio) (!= @g @entity.grow))
+                  (do
+                    (set @entity.ratio @k)
+                    (set @entity.grow @g)
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit STATS_RASM_PAINT { n: @entity.paints })))))))
       STATS_SCENE -> ready
         (set @entity.cards ?cards)
         (set @entity.paints (+ @entity.paints 1))
@@ -598,6 +620,8 @@ orbital StatsItemOrbital {
                 (upLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-up/idle") null) @base))
                 (downLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-down/idle") null) @base))
                 (flatLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-flat/idle") null) @base))
+                (skBare : RasmLook { fill: "muted" })
+                (skLook (default (object/get @entity.looks "state/skeleton/idle" null) (default (object/get @entity.looks "skeleton/bar/idle" null) @skBare)))
               )
               (let (
                   (heroLook (default (object/get @entity.looks (str/concat @config.lookSet "/hero-value/idle") null) (default (object/get @entity.looks "text/display/idle" null) @valueLook)))
@@ -611,12 +635,36 @@ orbital StatsItemOrbital {
                   (sa (if @rtl "right" "left"))
                 )
                 (let (
-                    (cols (if (= @lay "rail") @n (math/max 1 (math/floor (default (/ (+ @r.w @gp) (+ @minW @gp)) 1)))))
+                    (cols (if (= @lay "rail") @n (math/max 1 (if (= @lay "grid") (math/min @n (math/floor (default (/ (+ @r.w @gp) (+ @minW @gp)) 1))) (math/floor (default (/ (+ @r.w @gp) (+ @minW @gp)) 1))))))
                   )
                   (let (
                       (cardW (if (= @lay "rail") @minW (default (/ (- @r.w (* @gp (- @cols 1))) @cols) @minW)))
                       (beside (if (> @cols 2) (* (- @cols 2) 2) 0))
                     )
+                    (let (
+                        (figures : [string] (array/map @cards (fn c i (if (= @c.pending true) "" (str/concat (default @c.prefix "") (if (and (= @c.format currency) (!= @config.currency "")) (default (format/currency (default @c.value 0) @config.currency) (default (format/number (default @c.value 0)) "")) (if (= @c.format compact) (let ((v (default @c.value 0))) (let ((a (math/abs @v))) (str/concat (if (< @v 0) "-" "") (if (>= @a 1000000000) (str/concat "" (/ (math/round (/ @a 100000000)) 10) "B") (if (>= @a 1000000) (str/concat "" (/ (math/round (/ @a 100000)) 10) "M") (if (>= @a 1000) (str/concat "" (/ (math/round (/ @a 100)) 10) "K") (str/concat "" (/ (math/round (* @a 100)) 100)))))))) (default (format/number (default @c.value 0)) ""))) (if (= @c.format percent) "%" "") (default @c.suffix ""))))))
+                        (figFonts : [string] (array/map @cards (fn c i (let ((tone (object/get @config.metricTones @c.label "")))
+                          (let ((look (if (= @tone "") @valueLook (default (object/get @entity.looks (str/concat @config.lookSet (str/concat "/value-" (str/concat @tone "/idle"))) null) @valueLook))))
+                            (default @look.font ""))))))
+                        (iw (- @cardW (* 2 @pad)))
+                        (avail (if (array/some @cards (fn c (or (!= @c.trend null) (!= (default @c.caption "") "")))) @config.valueH (- (- @ch (* 2 @pad)) @config.lineH)))
+                      )
+                    (let (
+                        (probeIds : [string] (array/map @cards (fn c i (if (= @c.pending true) "" (str/concat @config.id ":" (str/concat "" @i) ":probe:" @entity.mount ":" (default (array/nth @figFonts @i) "") ":" (default (array/nth @figures @i) ""))))))
+                      )
+                    (let (
+                        (bandIds : [string] (array/filter @probeIds (fn id (and (!= @id "") (or (!= @lay "hero") (not (str/startsWith @id (str/concat @config.id ":0:"))))))))
+                      )
+                    (let (
+                        (k (array/reduce @bandIds 1 (fn acc id (let ((w (object/get @entity.widths @id 0)) (h (object/get @entity.heights @id 0))) (math/min @acc (math/min (if (and (> @iw 0) (> @w @iw)) (default (/ @iw @w) 1) 1) (if (> @h @avail) (math/max 0.6 (default (/ @avail @h) 1)) 1)))))))
+                        (tall (array/reduce @bandIds 0 (fn acc id (math/max @acc (default (object/get @entity.heights @id 0) 0)))))
+                      )
+                    (let (
+                        (grow (math/max 0 (math/round (- (* @k @tall) @avail))))
+                      )
+                    (let (
+                        (chg (+ @ch @grow))
+                      )
                     (let (
                         (slots : [RasmRect] (array/map @cards (fn c i (let (
                               (big (and (= @lay "hero") (= @i 0)))
@@ -628,7 +676,7 @@ orbital StatsItemOrbital {
                                 (w (if @big (if (> @cols 1) (+ (* 2 @cardW) @gp) @cardW) @cardW))
                               )
                               (let ((left (* @col (+ @cardW @gp))))
-                                { x: (if @rtl (- (+ @r.x @r.w) (+ @w @left)) (+ @r.x @left)), y: (+ @r.y (+ @top (* @row (+ @ch @gp)))), w: @w, h: (if @big (+ (* 2 @ch) @gp) @ch) }))))))
+                                { x: (if @rtl (- (+ @r.x @r.w) (+ @w @left)) (+ @r.x @left)), y: (+ @r.y (+ @top (* @row (+ @chg @gp)))), w: @w, h: (if @big (+ (* 2 @chg) @gp) @chg) }))))))
                         (rows (if (= @lay "rail") 1 (if (= @lay "hero") (if (<= (- @n 1) @beside) 2 (+ 2 (math/ceil (default (/ (- (- @n 1) @beside) @cols) 0)))) (math/ceil (default (/ @n @cols) 0)))))
                         (moving (and @config.entry (not @entity.reduced)))
                         (mo (if (= @config.motionFrom "system") @entity.motion null))
@@ -656,17 +704,19 @@ orbital StatsItemOrbital {
                                       (anim (array/nth @anims @i))
                                     )
                                     (let (
-                                        (cl (if (= @tone "") @cardLook (default (object/get @entity.looks (str/concat "card/tone-" (str/concat @tone "/idle")) null) @cardLook)))
+                                        (bare : RasmLook { fill: "transparent" })
+                                        (cl (if @config.plate (if (= @tone "") @cardLook (default (object/get @entity.looks (str/concat "card/tone-" (str/concat @tone "/idle")) null) @cardLook)) @bare))
                                         (tl (if (> @t 0) (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") @downLook @upLook) (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") @upLook @downLook)))
                                         (iset (if (str/includes @icon ":") (default (array/nth (str/split @icon ":") 0) "lucide") "lucide"))
                                         (iname (if (str/includes @icon ":") (default (array/nth (str/split @icon ":") 1) "") @icon))
                                         (tx (if @rtl (- (+ @s.x @s.w) @pad) (+ @s.x @pad)))
-                                        (ty (+ @s.y (+ @pad (+ @config.lineH (if (and (= @lay "hero") (= @i 0)) @config.heroValueH @config.valueH)))))
+                                        (ty (+ @s.y (+ @pad (+ @config.lineH (if (and (= @lay "hero") (= @i 0)) @config.heroValueH (+ @config.valueH @grow))))))
                                       )
                                       (array/concat
-                                        [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @s.x, y: @s.y, z: @config.z }, width: @s.w, height: @s.h, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: (default @cl.strokeWidth 0), corners: (default @cl.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cl.shadow, backdrop: @cl.backdrop, spring: @cl.spring, animation: @anim, hit: @config.pressable, semantic: { role: (if @config.pressable "button" "group"), labelledBy: (str/concat @pre ":label"), order: 0 } }]
+                                        [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @s.x, y: @s.y, z: @config.z }, width: @s.w, height: @s.h, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: (default @cl.strokeWidth 0), inset: @cl.inset, corners: (default @cl.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cl.shadow, backdrop: @cl.backdrop, spring: @cl.spring, animation: @anim, hit: @config.pressable, semantic: { role: (if @config.pressable "button" "group"), labelledBy: (str/concat @pre ":label"), order: 0 } }]
                                         (array/map (if (= @icon "") [] [0]) (fn k { type: draw-sprite, id: (str/concat @pre ":icon"), asset: { url: (str/concat "https://api.iconify.design/" @iset "/" @iname ".svg") }, anchor: "top-left", position: { x: (if @rtl (+ @s.x @pad) (- (- (+ @s.x @s.w) @pad) @config.iconSize)), y: (+ @s.y @pad), z: @config.z }, width: @config.iconSize, height: @config.iconSize, tint: @labelLook.textColor, animation: @anim }))
-                                        (array/map (if (and @config.trendMark (!= @t 0)) [0] []) (fn k { type: draw-shape, id: (str/concat @pre ":mark"), shape: "path", d: (if (> @t 0) "M12 5 L21 19 L3 19 Z" "M3 5 L21 5 L12 19 Z"), anchor: "top-left", position: { x: (if @rtl (- @tx 12) @tx), y: (+ @ty 4), z: @config.z }, scale: 0.5, fill: (default @tl.textColor "foreground"), animation: @anim, hit: false }))))))))
+                                        (array/map (if (and @config.trendMark (!= @t 0)) [0] []) (fn k { type: draw-shape, id: (str/concat @pre ":mark"), shape: "path", d: (if (> @t 0) "M12 5 L21 19 L3 19 Z" "M3 5 L21 5 L12 19 Z"), anchor: "top-left", position: { x: (if @rtl (- @tx 12) @tx), y: (+ @ty 4), z: @config.z }, scale: 0.5, fill: (default @tl.textColor "foreground"), animation: @anim, hit: false }))
+                                        (array/map (if (= @c.pending true) [0] []) (fn k (let ((barW (math/round (* 0.4 (- @s.w (* 2 @pad)))))) { type: draw-shape, id: (str/concat @pre ":pending"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @s.x @s.w) @pad) @barW) (+ @s.x @pad)), y: (+ @s.y (+ @pad @config.lineH)), z: @config.z }, width: @barW, height: (if (and (= @lay "hero") (= @i 0)) @config.heroValueH (+ @config.valueH @grow)), fill: @skLook.fill, corners: (default @skLook.corners { radius: [4, 4, 4, 4], kind: "round" }), animation: (if (!= @anim null) @anim (if @entity.reduced null { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] })), hit: false })))))))))
                                 (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
                                 (cardGroups : [[RasmText]] (array/map @cards (fn c i (let (
                                     (s (default (array/nth @slots @i) @r))
@@ -675,7 +725,7 @@ orbital StatsItemOrbital {
                                     (icon (object/get @config.metricIcons @c.label ""))
                                     (pre (str/concat @config.id ":" (str/concat "" @i)))
                                     (labelText (if (= (array/len @config.metricLabels) 0) @c.label (default (array/nth @config.metricLabels (default @c.position 0)) @c.label)))
-                                    (valueText (str/concat (default @c.prefix "") (if (and (= @c.format currency) (!= @config.currency "")) (default (format/currency (default @c.value 0) @config.currency) (default (format/number (default @c.value 0)) "")) (if (= @c.format compact) (let ((v (default @c.value 0))) (let ((a (math/abs @v))) (str/concat (if (< @v 0) "-" "") (if (>= @a 1000000000) (str/concat "" (/ (math/round (/ @a 100000000)) 10) "B") (if (>= @a 1000000) (str/concat "" (/ (math/round (/ @a 100000)) 10) "M") (if (>= @a 1000) (str/concat "" (/ (math/round (/ @a 100)) 10) "K") (str/concat "" (/ (math/round (* @a 100)) 100)))))))) (default (format/number (default @c.value 0)) ""))) (if (= @c.format percent) "%" "") (default @c.suffix "")))
+                                    (valueText (default (array/nth @figures @i) ""))
                                     (t (default @c.trend 0))
                                     (tText (str/concat (if (> (default @c.trend 0) 0) "+" "") (default (format/number (default @c.trend 0)) "") (if (= (default @c.trendFormat "absolute") percent) "%" "")))
                                     (cap (default @c.caption ""))
@@ -684,7 +734,7 @@ orbital StatsItemOrbital {
                                   (let (
                                       (good (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") (< @t 0) (> @t 0)))
                                       (vBase (if @big @heroLook @valueLook))
-                                      (vh (if @big @config.heroValueH @config.valueH))
+                                      (vh (if @big @config.heroValueH (+ @config.valueH @grow)))
                                       (tx (if @rtl (- (+ @s.x @s.w) @pad) (+ @s.x @pad)))
                                       (innerW (- @s.w (* 2 @pad)))
                                       (shift (if (and @config.trendMark (!= @t 0)) 16 0))
@@ -703,25 +753,48 @@ orbital StatsItemOrbital {
                                         )
                                       (let (
                                           (entries : [RasmText] (array/concat
-                                            [@labelEntry,{ id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, truncate: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }]
+                                            [@labelEntry]
+                                            (if (= @c.pending true) [] [{ id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, truncate: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }])
                                             (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: (if @rtl (- @tx @shift) (+ @tx @shift)), y: (+ @s.y (+ @pad (+ @config.lineH @vh))), z: @config.z, align: @sa, baseline: "top", width: (- @innerW @shift), wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
                                             (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @s.y (+ @pad (+ (* 2 @config.lineH) @vh))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])))
                                         )
-                                        (if (= @anim null) @entries (array/map @entries (fn e (object/merge @e { animation: @anim })))))))))))))
+                                        (let (
+                                            (probe : [RasmText] (if (or @big (= @c.pending true)) [] [{ id: (default (array/nth @probeIds @i) ""), text: @valueText, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", wrap: false, measure: true, color: "rgba(0,0,0,0)", font: @vl.font }]))
+                                          )
+                                          (array/concat (if (= @anim null) @entries (array/map @entries (fn e (object/merge @e { animation: @anim })))) @probe)))))))))))
                               )
                               (let (
                                   (nodes : [node] (array/flatten @nodeGroups))
-                                  (cardTexts : [RasmText] (array/flatten @cardGroups))
+                                  (allTexts : [RasmText] (array/flatten @cardGroups))
                                 )
-                                (do
-                                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/concat @titleTexts @cardTexts) })
-                                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: (if (= @lay "rail") (+ (* @n @minW) (* (- @n 1) @gp)) @r.w), h: (+ @top (+ (* @rows @ch) (* (- @rows 1) @gp))) }))))))))))))))
+                                (let (
+                                    (probeTexts : [RasmText] (array/filter @allTexts (fn e (= (default @e.measure false) true))))
+                                    (cardTexts : [RasmText] (array/filter @allTexts (fn e (!= (default @e.measure false) true))))
+                                  )
+                                  (let (
+                                      (heroId (if (= @lay "hero") (str/concat @config.id ":0:value") ""))
+                                    )
+                                    (let (
+                                        (sized : [RasmText] (if (>= @k 1) @cardTexts (array/map @cardTexts (fn e
+                                          (if (and (str/endsWith @e.id ":value") (!= @e.id @heroId) (!= (default @e.font "") ""))
+                                            (object/merge @e { font: (str/join (array/map (str/split (default @e.font "") " ") (fn part (if (str/endsWith @part "px") (str/concat (math/floor (* (default (str/to-number (str/replace @part "px" "")) 0) @k)) "px") @part))) " ") })
+                                            @e)))))
+                                      )
+                                      (do
+                                        (set @entity.probes @bandIds)
+                                        (set @entity.innerW @iw)
+                                        (set @entity.innerH @avail)
+                                        (set @entity.ratio @k)
+                                        (set @entity.grow @grow)
+                                        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/concat @titleTexts @sized @probeTexts) })
+                                        (emit RASM_EXTENT { n: ?n, id: @config.id, w: (if (= @lay "rail") (+ (* @n @minW) (* (- @n 1) @gp)) @r.w), h: (+ @top (+ (* @rows @chg) (* (- @rows 1) @gp))) })))))))))))))))))))))))
     }
 
     listens {
       StatsItemModel.STATS_SCENE -> STATS_SCENE
       STATS_SCENE {
         cards : [StatCard]!
+        loading : boolean
       }
         @description "The stat cards to paint; none paints nothing."
         @tier "presentation"
@@ -732,7 +805,7 @@ orbital StatsItemOrbital {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed and repaint."
       RASM_MEASURED { items : [RasmMeasureItem]! }
-        @description "Store the measured text heights and lay out again."
+        @description "Store the measured figure widths; repaint when the band's one figure scale changes."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "With pressable on, a press and release on a tile emits STAT_PRESSED."
       RASM_ACTIVATE { id : string! }
@@ -792,6 +865,10 @@ orbital StatsItemOrbital {
       metricLabelKeys : [ValueLabel] = []
         @label "Metric label keys"
         @description "By metric label: a catalog key painted as that card's label in the viewer's language; a metric not named paints its literal label."
+        @tier "presentation"
+      plate : boolean = true
+        @label "Plate"
+        @description "Each card paints its own plate (fill, stroke, shadow). False leaves the cards bare, for figures that already sit inside a panel."
         @tier "presentation"
       minCardW : number = 220
         @label "Narrowest card (px)"

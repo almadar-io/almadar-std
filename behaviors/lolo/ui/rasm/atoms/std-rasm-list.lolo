@@ -164,7 +164,7 @@ orbital RasmListOrbital {
                   (when (or @down @release @enter @leave)
                     (do
                       (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
-                      (set @entity.pressId (if @down ?id ""))
+                      (set @entity.pressId (if @down ?id (if @release "" @entity.pressId)))
                       (set @entity.paints (+ @entity.paints 1))
                       (emit LIST_PAINT { n: @entity.paints })))
                   (when (and @down (= @entity.dragId ""))
@@ -177,6 +177,8 @@ orbital RasmListOrbital {
                           (set @entity.dy1 0)
                           (set @entity.dy2 0)
                           (emit LIST_FLING_STOP { id: @config.id })))))
+                  (when (= ?kind "up")
+                    (set @entity.pressId ""))
                   (when (and (= ?kind "up") @entity.scrolling (= @config.scrollMode "pixels"))
                     (emit LIST_FLING_START { id: @config.id, v: (* (/ (+ @entity.dy1 @entity.dy2) 2) @config.flingGain) }))
                   (when (and (= ?kind "up") @entity.scrolling)
