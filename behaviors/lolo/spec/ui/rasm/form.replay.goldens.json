@@ -368,6 +368,36 @@
           { "event": "FORM_PUSH", "payload": { "i": 1, "n": 1 } }
         ] } }
       ]
+    },
+    {
+      "id": "a required text and choice without errorId are marked on their own controls",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": true, "errorId": "" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+          { "event": "FORM_MARK", "payload": { "i": 0, "n": 1 } },
+          { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": [], "hidden": [] } },
+          { "event": "RASM_FORM_INVALID", "payload": { "id": "f", "names": ["title", "status"] } },
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-title", "text": "", "errorKey": "std-rasm-form:form.required" } },
+          { "event": "FORM_MARK", "payload": { "i": 1, "n": 1 } },
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-status", "value": "", "errorKey": "std-rasm-form:form.required" } },
+          { "event": "FORM_MARK", "payload": { "i": 2, "n": 1 } }
+        ] } }
+      ]
+    },
+    {
+      "id": "control a valid submit sends no mark",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": true, "errorId": "" }
+      ], "texts": { "title": "Pump", "status": "open" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "neverEmits": ["RASM_TEXTFIELD_SET", "RASM_CHOICE_SET", "FORM_UNMARK"] } }
+      ]
     }
   ]
 }

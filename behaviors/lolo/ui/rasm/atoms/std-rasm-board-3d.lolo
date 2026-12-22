@@ -16,7 +16,7 @@ type RasmModelPart = { shape : "box" | "sphere" | "cylinder" | "cone" | "capsule
 type RasmLook3D = { kind : "standard" | "toon" | "neon"!, flat : boolean!, segments : int!, roughness : number!, metalness : number!, outline : number!, bloom : number!, background : string!, ambient : number!, key : number!, palette : Map string string!, wgsl : string! }
 type RasmKey3D = { at : number!, offsetX : number!, offsetZ : number!, rotateZ : number!, scale : number!, opacity : number! }
 type RasmLimbKey = { at : number!, rotateZ : number! }
-type RasmMesh3D = { url : string!, width : number!, yaw : number!, clips : Map string string! }
+type RasmMesh3D = { url : string!, width : number!, yaw : number!, clips : Map string string!, jumpMs : number }
 
 orbital RasmBoard3DOrbital {
   entity RasmBoard3DRun [runtime] {
@@ -29,6 +29,7 @@ orbital RasmBoard3DOrbital {
     clip : string @description "The preview clip every mesh actor plays in all facings; empty plays each actor's state clip." = ""
     groundNodes : [node] @description "The ground tiles as scene nodes, built when the ground or the look changes." = []
     actorNodes : [node] @description "The actors as scene nodes, built when the actors or the look change." = []
+    actorIds : [string] @description "The id behind each of actorNodes, in the same order." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     viewPos : RasmVec3? @description "Where the last paint put the camera; null before the first paint." = null
     viewTarget : RasmVec3? @description "Where the last paint aimed the camera." = null
@@ -49,22 +50,22 @@ orbital RasmBoard3DOrbital {
         (set @entity.moveAt null)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      INIT -> ready when (not @entity.moving)
+      INIT -> ready
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PLACE -> ready
       RASM_BOARD -> ready when (= ?id @config.id)
         (set @entity.actors ?actors)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_BUILD { n: @entity.paints, part: "actors" })
-      RASM_BOARD -> ready when (!= ?id @config.id)
+      RASM_BOARD -> ready
       RASM_BOARD_GROUND -> ready when (= ?id @config.id)
         (set @entity.ground ?actors)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_BUILD { n: @entity.paints, part: "ground" })
-      RASM_BOARD_GROUND -> ready when (!= ?id @config.id)
+      RASM_BOARD_GROUND -> ready
       RASM_BOARD_CAMERA -> ready when (and (= ?id @config.id) (> @config.moveMs 0) (not @entity.reduced) (!= @entity.viewPos null))
         (set @entity.camera ?camera)
         (set @entity.fromPos @entity.viewPos)
@@ -80,13 +81,13 @@ orbital RasmBoard3DOrbital {
         (set @entity.moveAt null)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      RASM_BOARD_CAMERA -> ready when (!= ?id @config.id)
+      RASM_BOARD_CAMERA -> ready
       RASM_BOARD_LOOK3D -> ready when (= ?id @config.id)
         (set @entity.look ?look)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_BUILD { n: @entity.paints, part: "ground" })
         (emit BOARD3D_BUILD { n: (+ @entity.paints 0.5), part: "actors" })
-      RASM_BOARD_LOOK3D -> ready when (!= ?id @config.id)
+      RASM_BOARD_LOOK3D -> ready
       RASM_BOARD3D_CLIP -> ready
         (set @entity.clip ?clip)
         (set @entity.paints (+ @entity.paints 1))
@@ -101,14 +102,14 @@ orbital RasmBoard3DOrbital {
         (set @entity.moveAt null)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      BOARD3D_MOVE_FRAME -> ready when (not @entity.moving)
+      BOARD3D_MOVE_FRAME -> ready
       RASM_MOTION -> ready when (and ?reduced @entity.moving)
         (set @entity.reduced true)
         (set @entity.moving false)
         (set @entity.moveAt null)
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
-      RASM_MOTION -> ready when (not (and ?reduced @entity.moving))
+      RASM_MOTION -> ready
         (set @entity.reduced ?reduced)
       BOARD3D_BUILD -> ready
         (let ((lk (default @entity.look @config.look)) (hw (/ @config.width 2)) (gnd (= @config.layout "ground")))
@@ -116,7 +117,7 @@ orbital RasmBoard3DOrbital {
             (let ((nodes : [node] (array/map (if (= ?part "ground") @entity.ground @entity.actors) (fn a (let ((tile (array/includes @config.groundKinds (default @a.art ""))) (s (if @gnd (default @a.groundSize 1) (if (array/includes @config.groundKinds (default @a.art "")) @a.w (math/min @a.w @a.h)))) (f (if (< (default @a.face 1) 0) -1 1)) (st (default @a.state "idle")) (parts (array/concat (default (object/get @config.models (default @a.art "") null) []) (if (array/includes @config.groundKinds (default @a.art "")) [] [{ shape: "cylinder", role: "base", x: 0, y: 0, z: 0.01, r: 0.36, h: 0.02 }]))))
                     { type: draw-group, id: (str/concat @config.paintId ":" @a.id), scale: (if @tile (* @s 0.96) @s),
                       position: (if @gnd { x: (default @a.groundX 0), y: (default @a.groundY 0), z: 0 } (if @tile { x: (- @a.x @hw), y: 0, z: @a.y } { x: (- @a.x @hw), y: 0, z: (- @a.y (/ @a.h 2)) })),
-                      animation: (if (or @tile (!= (object/get @config.meshes (default @a.art "") null) null)) null { durationMs: (if (= @st "walk") 520 (if (= @st "jump") 1100 (if (= @st "attack") 900 (if (= @st "idle") 1600 1800)))), loop: true,
+                      animation: (if (or @tile (and (!= (object/get @config.meshes (default @a.art "") null) null) (!= @st "jump"))) null { durationMs: (if (= @st "walk") 520 (if (= @st "jump") (let ((mm (object/get @config.meshes (default @a.art "") null))) (if (= @mm null) 1100 (default @mm.jumpMs 1100))) (if (= @st "attack") 900 (if (= @st "idle") 1600 1800)))), loop: true,
                         keyframes: (if (= @st "walk") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* 0.06 @f), scale: 1.0, opacity: 1.0 }, { at: 0.25, offsetX: 0.0, offsetZ: (* 0.06 @s), rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 0.5, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* -0.06 @f), scale: 1.0, opacity: 1.0 }, { at: 0.75, offsetX: 0.0, offsetZ: (* 0.06 @s), rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* 0.06 @f), scale: 1.0, opacity: 1.0 }])) @kf)
                           (if (= @st "jump") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 0.15, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 0.94, opacity: 1.0 }, { at: 0.5, offsetX: 0.0, offsetZ: (* 0.5 @s), rotateZ: 0.0, scale: 1.04, opacity: 1.0 }, { at: 0.85, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }])) @kf)
                           (if (= @st "attack") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 0.35, offsetX: (* -0.08 (* @s @f)), offsetZ: 0.0, rotateZ: (* 0.12 @f), scale: 1.0, opacity: 1.0 }, { at: 0.5, offsetX: (* 0.22 (* @s @f)), offsetZ: 0.0, rotateZ: (* -0.25 @f), scale: 1.05, opacity: 1.0 }, { at: 0.7, offsetX: (* 0.1 (* @s @f)), offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0, opacity: 1.0 }])) @kf)
@@ -135,7 +136,8 @@ orbital RasmBoard3DOrbital {
                           (array/map (array/filter @parts (fn p (!= (default @p.rig "") ""))) (fn rp { type: draw-group, position: { x: (default @rp.px 0), y: (default @rp.py 0), z: (default @rp.pz 0) }, animation: (if @tile null { durationMs: (if (= @st "walk") 520 (if (= @st "jump") 1100 (if (= @st "attack") 900 (if (= @st "idle") 1600 1800)))), loop: true, keyframes: (let ((tm : [number] (if (= @st "attack") [0.0, 0.35, 0.5, 0.7, 1.0] (if (= @st "hit") [0.0, 0.05, 0.12, 0.3, 1.0] (if (= @st "death") [0.0, 0.45, 0.75, 0.9, 1.0] (if (= @st "jump") [0.0, 0.15, 0.5, 0.85, 1.0] [0.0, 0.25, 0.5, 0.75, 1.0]))))) (v : [number] (if (= @st "walk") (if (= @rp.rig "legL") [0.5, 0.0, -0.5, 0.0, 0.5] (if (= @rp.rig "legR") [-0.5, 0.0, 0.5, 0.0, -0.5] (if (= @rp.rig "armL") [-0.4, 0.0, 0.4, 0.0, -0.4] (if (= @rp.rig "armR") [0.4, 0.0, -0.4, 0.0, 0.4] (if (= @rp.rig "head") [0.0, 0.05, 0.0, 0.05, 0.0] (if (= @rp.rig "tail") [0.3, 0.0, -0.3, 0.0, 0.3] (if (= @rp.rig "wingL") [0.6, 0.0, -0.6, 0.0, 0.6] (if (= @rp.rig "wingR") [-0.6, 0.0, 0.6, 0.0, -0.6] [0.0, 0.0, 0.0, 0.0, 0.0]))))))))  (if (= @st "attack") (if (= @rp.rig "armR") [0.0, -0.9, 1.2, 0.4, 0.0] (if (= @rp.rig "armL") [0.0, 0.4, -0.5, -0.2, 0.0] [0.0, 0.0, 0.0, 0.0, 0.0]))  (if (= @st "hit") (if (or (= @rp.rig "body") (= @rp.rig "head")) [0.0, -0.25, 0.05, 0.0, 0.0] [0.0, 0.0, 0.0, 0.0, 0.0])  (if (= @st "death") (if (or (= @rp.rig "legL") (= @rp.rig "legR")) [0.0, 1.2, 1.2, 1.2, 1.2] (if (= @rp.rig "head") [0.0, 0.6, 0.6, 0.6, 0.6] [0.0, 0.0, 0.0, 0.0, 0.0]))  (if (= @st "jump") (if (or (= @rp.rig "legL") (= @rp.rig "legR")) [0.0, 0.3, 0.6, 0.1, 0.0] (if (or (= @rp.rig "armL") (= @rp.rig "armR")) [0.0, -0.4, -1.0, -0.2, 0.0] (if (= @rp.rig "wingL") [0.0, 0.6, -0.6, 0.3, 0.0] (if (= @rp.rig "wingR") [0.0, -0.6, 0.6, -0.3, 0.0] [0.0, 0.0, 0.0, 0.0, 0.0]))))  (if (= @rp.rig "armL") [0.0, 0.05, 0.0, -0.05, 0.0] (if (= @rp.rig "armR") [0.0, -0.05, 0.0, 0.05, 0.0] (if (= @rp.rig "tail") [0.0, 0.3, 0.0, -0.3, 0.0] [0.0, 0.0, 0.0, 0.0, 0.0])))))))) ) (kf : [RasmLimbKey] [{ at: (default (array/nth @tm 0) 0.0), rotateZ: (default (array/nth @v 0) 0.0) }, { at: (default (array/nth @tm 1) 0.0), rotateZ: (default (array/nth @v 1) 0.0) }, { at: (default (array/nth @tm 2) 0.0), rotateZ: (default (array/nth @v 2) 0.0) }, { at: (default (array/nth @tm 3) 0.0), rotateZ: (default (array/nth @v 3) 0.0) }, { at: (default (array/nth @tm 4) 0.0), rotateZ: (default (array/nth @v 4) 0.0) }])) @kf) }), items: (array/concat (array/concat (array/concat (array/concat (array/concat (array/map (array/filter [@rp] (fn p (= @p.shape "box"))) (fn p { type: draw-mesh, shape: "box", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, width: (default @p.w 1), height: (default @p.h 1), depth: (default @p.d 1), rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })) (array/map (array/filter [@rp] (fn p (= @p.shape "sphere"))) (fn p { type: draw-mesh, shape: "sphere", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, radius: (default @p.r 0.5), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))) (array/map (array/filter [@rp] (fn p (= @p.shape "cylinder"))) (fn p { type: draw-mesh, shape: "cylinder", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))) (array/map (array/filter [@rp] (fn p (= @p.shape "cone"))) (fn p { type: draw-mesh, shape: "cone", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))) (array/map (array/filter [@rp] (fn p (= @p.shape "capsule"))) (fn p { type: draw-mesh, shape: "capsule", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))) (array/map (array/filter [@rp] (fn p (= @p.shape "torus"))) (fn p { type: draw-mesh, shape: "torus", position: { x: (- @p.x (default @p.px 0)), y: (- @p.y (default @p.py 0)), z: (- @p.z (default @p.pz 0)) }, radius: (default @p.r 0.5), tube: (default @p.t 0.15), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: (if (> @lk.outline 0) { width: @lk.outline } null), material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, opacity: (default @p.o 1), uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: (if (< (default @p.o 1) 1) "alpha" "opaque") } (if (= @lk.kind "toon") { kind: "toon", color: @c, opacity: (default @p.o 1) } { kind: "standard", color: @c, opacity: (default @p.o 1), roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })))  }))))) @ps)))  }] })))))
               (do
                 (set @entity.groundNodes (if (= ?part "ground") @nodes @entity.groundNodes))
-                (set @entity.actorNodes (if (= ?part "ground") @entity.actorNodes @nodes))))))
+                (set @entity.actorNodes (if (= ?part "ground") @entity.actorNodes @nodes))
+                (set @entity.actorIds (if (= ?part "ground") @entity.actorIds (array/map @entity.actors (fn a @a.id))))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit BOARD3D_PAINT { n: @entity.paints })
       BOARD3D_PAINT -> ready when (!= @entity.rect null)
@@ -158,13 +160,13 @@ orbital RasmBoard3DOrbital {
                   scene: { backgroundColor: @lk.background, shadows: (!= @lk.kind "neon"), post: { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } },
                     camera: (object/merge (object/merge { mode: "perspective", pos: @view.pos, target: @view.target, controls: false } (if (or (= @m "isometric") (and (= @m "down") (!= @cm.span null))) { projection: "orthographic", height: (default @cm.span @config.height) } { fov: @config.fov })) (if (= @cm.roll null) {} { roll: @cm.roll })),
                     lighting: { ambient: { color: "#ffffff", intensity: @lk.ambient }, directional: { color: "#fff4e6", intensity: @lk.key, position: [6, 12, 12] } },
-                    drawables: (array/concat @entity.groundNodes (if (= @m "first") (array/filter @entity.actorNodes (fn n (!= (object/get @n "id" "") (str/concat @config.paintId ":" @cm.follow)))) @entity.actorNodes)) } }]
+                    drawables: (array/concat @entity.groundNodes (if (= @m "first") (array/flatten (array/map @entity.actorNodes (fn (n i) (let ((none : [node] []) (one : [node] [@n])) (if (= (array/nth @entity.actorIds @i) @cm.follow) @none @one))))) @entity.actorNodes)) } }]
               })))))))))
-      BOARD3D_PAINT -> ready when (= @entity.rect null)
+      BOARD3D_PAINT -> ready
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some (array/concat @entity.ground @entity.actors) (fn a (or (= (str/concat @config.paintId ":" @a.id) ?id) (= (str/concat @config.paintId ":" @a.id ":turn") ?id)))))
         (let ((hit (default (array/find (array/concat @entity.ground @entity.actors) (fn a (or (= (str/concat @config.paintId ":" @a.id) ?id) (= (str/concat @config.paintId ":" @a.id ":turn") ?id)))) { id: "", x: 0, y: 0, w: 1, h: 1, tone: "", groundX: 0, groundY: 0 })))
           (emit @config.pressed { id: @config.id, actor: @hit.id, groundX: (default @hit.groundX 0), groundY: (default @hit.groundY 0) }))
-      RASM_POINTER -> ready when (not (and (= ?kind "up") (array/some (array/concat @entity.ground @entity.actors) (fn a (or (= (str/concat @config.paintId ":" @a.id) ?id) (= (str/concat @config.paintId ":" @a.id ":turn") ?id))))))
+      RASM_POINTER -> ready
     }
 
     ticks {
@@ -339,7 +341,7 @@ orbital RasmBoard3DOrbital {
         @tier "domain"
       meshes : Map string RasmMesh3D = {}
         @label "Meshes"
-        @description "A rigged, animated GLB per art kind, drawn in place of that kind's primitive parts and rig groups. `url` is the GLB, `width` its size in cells (the model is normalised to unit size first), `yaw` the degrees that turn the model's own forward toward the board's forward, and `clips` maps an actor state (idle, walk, attack, hit, death, jump) to the GLB's clip name, falling back to the idle clip. The actor's facing and turn still apply, so all eight directions work. A kind with no entry keeps its primitive model."
+        @description "A rigged, animated GLB per art kind, drawn in place of that kind's primitive parts and rig groups. `url` is the GLB, `width` its size in cells (the model is normalised to unit size first), `yaw` the degrees that turn the model's own forward toward the board's forward, and `clips` maps an actor state (idle, walk, attack, hit, death, jump) to the GLB's clip name, falling back to the idle clip. The actor's facing and turn still apply, so all eight directions work. A jumping mesh also hops as a primitive actor does, over `jumpMs` (the length of its jump clip, 1100 when absent). A kind with no entry keeps its primitive model."
         @tier "domain"
     }
   }

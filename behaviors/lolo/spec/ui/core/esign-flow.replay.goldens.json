@@ -1,0 +1,44 @@
+{
+ "atom": "../ui/core/atoms/std-esign-flow.lolo",
+ "trait": "EnvelopeSendPick",
+ "cases": [
+  {
+   "id": "a send request asks for its document",
+   "entity": { "id": "d" },
+   "steps": [
+    { "from": "idle", "event": "REQUEST_SEND", "payload": { "id": "s1", "row": { "id": "s1", "documentName": "Lease", "recipientName": "Mira", "recipientEmail": "mira@example.com" } },
+     "expect": { "fired": true, "state": "picking", "entity": { "pickId": "s1" }, "emits": [{ "event": "ENVELOPE_PICK_REQUESTED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "the read document leaves with its content",
+   "entity": { "id": "d", "pickId": "s1", "pickRow": { "id": "s1", "documentName": "Lease", "recipientName": "Mira", "recipientEmail": "mira@example.com" } },
+   "steps": [
+    { "from": "reading", "event": "DOCUMENT_READ", "payload": { "data": "aGk=", "name": "lease.pdf", "size": 2, "type": "application/pdf" },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "ENVELOPE_READY", "payload": { "id": "s1", "files": [{ "name": "lease.pdf", "size": 2, "type": "application/pdf", "content": "aGk=" }] } }] } }
+   ]
+  },
+  {
+   "id": "control: an empty pick sends nothing",
+   "entity": { "id": "d", "pickId": "s1" },
+   "steps": [
+    { "from": "picking", "event": "UPLOAD_PRESSED", "payload": { "files": [] }, "expect": { "fired": true, "state": "idle", "neverEmits": ["ENVELOPE_READY"] } }
+   ]
+  },
+  {
+   "id": "control: after a cancelled pick a second request asks again",
+   "entity": { "id": "d", "pickId": "s1" },
+   "steps": [
+    { "from": "picking", "event": "REQUEST_SEND", "payload": { "id": "s2", "row": { "id": "s2", "documentName": "Annex", "recipientName": "Jan", "recipientEmail": "jan@example.com" } },
+     "expect": { "fired": true, "state": "picking", "entity": { "pickId": "s2" }, "emits": [{ "event": "ENVELOPE_PICK_REQUESTED", "payload": {} }], "neverEmits": ["ENVELOPE_READY"] } }
+   ]
+  },
+  {
+   "id": "control: an unreadable document sends nothing",
+   "entity": { "id": "d", "pickId": "s1" },
+   "steps": [
+    { "from": "reading", "event": "DOCUMENT_UNREADABLE", "payload": { "error": "unreadable", "kind": "io" }, "expect": { "fired": true, "state": "idle", "neverEmits": ["ENVELOPE_READY"] } }
+   ]
+  }
+ ]
+}

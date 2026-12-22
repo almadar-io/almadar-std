@@ -1503,6 +1503,10 @@
       "id": "board3d:other",
       "items": []
      }
+    ],
+    "actorIds": [
+     "hero",
+     "other"
     ]
    },
    "steps": [
@@ -1643,6 +1647,10 @@
       "id": "board3d:other",
       "items": []
      }
+    ],
+    "actorIds": [
+     "hero",
+     "other"
     ]
    },
    "steps": [
@@ -2036,17 +2044,6 @@
        "moving": false,
        "moveAt": null
       }
-     }
-    },
-    {
-     "from": "ready",
-     "tick": "moveTick",
-     "expect": {
-      "fired": false,
-      "state": "ready",
-      "neverEmits": [
-       "RASM_PAINT"
-      ]
      }
     }
    ]
@@ -2637,17 +2634,6 @@
        "moving": false,
        "moveAt": null
       }
-     }
-    },
-    {
-     "from": "ready",
-     "tick": "moveTick",
-     "expect": {
-      "fired": false,
-      "state": "ready",
-      "neverEmits": [
-       "RASM_PAINT"
-      ]
      }
     },
     {
@@ -4622,6 +4608,1531 @@
       "state": "ready",
       "neverEmits": [
        "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "boot-at-rest-paints-nothing",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "paints": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "placing-this-board-takes-the-rect-and-paints",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "board",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 400,
+         "h": 300
+        }
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": {
+       "RASM_PAINT": 1
+      },
+      "entity": {
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 400,
+        "h": 300
+       },
+       "paints": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-placing-another-board-is-ignored",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "other",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 400,
+         "h": 300
+        }
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "rect": null,
+       "paints": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unplaced-board-keeps-the-actors-without-painting",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "groundX": 4,
+        "groundY": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "actors": [
+        {
+         "id": "hero",
+         "x": 0,
+         "y": 0,
+         "w": 1,
+         "h": 1,
+         "tone": "",
+         "groundX": 4,
+         "groundY": 5
+        }
+       ],
+       "actorIds": [
+        "hero"
+       ],
+       "paints": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "actors-for-this-board-are-built-and-painted",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "groundX": 4,
+        "groundY": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": {
+       "RASM_PAINT": 1
+      },
+      "entity": {
+       "actors": [
+        {
+         "id": "hero",
+         "x": 0,
+         "y": 0,
+         "w": 1,
+         "h": 1,
+         "tone": "",
+         "groundX": 4,
+         "groundY": 5
+        }
+       ],
+       "actorIds": [
+        "hero"
+       ],
+       "paints": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-actors-for-another-board-are-ignored",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "other",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "groundX": 4,
+        "groundY": 5
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "actors": [],
+       "paints": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ground-for-this-board-is-built-and-painted",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_GROUND",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "t1",
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "floor",
+        "groundX": 2,
+        "groundY": 3
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": {
+       "RASM_PAINT": 1
+      },
+      "entity": {
+       "ground": [
+        {
+         "id": "t1",
+         "x": 0,
+         "y": 0,
+         "w": 1,
+         "h": 1,
+         "tone": "",
+         "art": "floor",
+         "groundX": 2,
+         "groundY": 3
+        }
+       ],
+       "actorIds": [],
+       "paints": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-ground-for-another-board-is-ignored",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_GROUND",
+     "payload": {
+      "id": "other",
+      "actors": [
+       {
+        "id": "t1",
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "floor",
+        "groundX": 2,
+        "groundY": 3
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "ground": [],
+       "paints": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-look-for-this-board-rebuilds-ground-and-actors",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_LOOK3D",
+     "payload": {
+      "id": "board",
+      "terrain": "grass",
+      "look": {
+       "kind": "standard",
+       "flat": false,
+       "segments": 24,
+       "roughness": 0.7,
+       "metalness": 0,
+       "outline": 0,
+       "bloom": 0,
+       "background": "#000000",
+       "ambient": 0.6,
+       "key": 1.4,
+       "palette": {},
+       "wgsl": ""
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": {
+       "RASM_PAINT": 2
+      },
+      "entity": {
+       "look": {
+        "kind": "standard",
+        "flat": false,
+        "segments": 24,
+        "roughness": 0.7,
+        "metalness": 0,
+        "outline": 0,
+        "bloom": 0,
+        "background": "#000000",
+        "ambient": 0.6,
+        "key": 1.4,
+        "palette": {},
+        "wgsl": ""
+       },
+       "paints": 3
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-look-for-another-board-is-ignored",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD_LOOK3D",
+     "payload": {
+      "id": "other",
+      "terrain": "grass",
+      "look": {
+       "kind": "standard",
+       "flat": false,
+       "segments": 24,
+       "roughness": 0.7,
+       "metalness": 0,
+       "outline": 0,
+       "bloom": 0,
+       "background": "#000000",
+       "ambient": 0.6,
+       "key": 1.4,
+       "palette": {},
+       "wgsl": ""
+      }
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ],
+      "entity": {
+       "look": null,
+       "paints": 0
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-preview-clip-rebuilds-the-actors",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD3D_CLIP",
+     "payload": {
+      "clip": "walk"
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": {
+       "RASM_PAINT": 1
+      },
+      "entity": {
+       "clip": "walk",
+       "paints": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-repaint-before-placement-paints-nothing",
+   "config": {},
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BOARD3D_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-release-on-an-actor-presses-it",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "actors": [
+     {
+      "id": "hero",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "groundX": 4,
+      "groundY": 5
+     }
+    ],
+    "ground": [
+     {
+      "id": "t1",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "art": "floor",
+      "groundX": 2,
+      "groundY": 3
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "board3d:hero",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "BOARD3D_PRESSED",
+        "payload": {
+         "id": "board",
+         "actor": "hero",
+         "groundX": 4,
+         "groundY": 5
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-release-on-a-tile-presses-its-cell",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "actors": [
+     {
+      "id": "hero",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "groundX": 4,
+      "groundY": 5
+     }
+    ],
+    "ground": [
+     {
+      "id": "t1",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "art": "floor",
+      "groundX": 2,
+      "groundY": 3
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "board3d:t1:turn",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "BOARD3D_PRESSED",
+        "payload": {
+         "id": "board",
+         "actor": "t1",
+         "groundX": 2,
+         "groundY": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-move-over-an-actor-presses-nothing",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "actors": [
+     {
+      "id": "hero",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "groundX": 4,
+      "groundY": 5
+     }
+    ],
+    "ground": [
+     {
+      "id": "t1",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "art": "floor",
+      "groundX": 2,
+      "groundY": 3
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "board3d:hero",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "BOARD3D_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-release-on-another-id-presses-nothing",
+   "config": {},
+   "entity": {
+    "id": "c",
+    "actors": [
+     {
+      "id": "hero",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "groundX": 4,
+      "groundY": 5
+     }
+    ],
+    "ground": [
+     {
+      "id": "t1",
+      "x": 0,
+      "y": 0,
+      "w": 1,
+      "h": 1,
+      "tone": "",
+      "art": "floor",
+      "groundX": 2,
+      "groundY": 3
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "other:hero",
+      "x": 0,
+      "y": 0
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "BOARD3D_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-jumping-mesh-hops",
+   "config": {
+    "meshes": {
+     "hero": {
+      "url": "hero.glb",
+      "width": 1,
+      "yaw": 0,
+      "clips": {
+       "jump": "Jump",
+       "walk": "Walk"
+      }
+     }
+    }
+   },
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 8,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "hero",
+        "state": "jump"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [
+          {
+           "type": "draw-scene3d",
+           "id": "board3d",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 2
+           },
+           "width": 400,
+           "height": 300,
+           "hit": true,
+           "scene": {
+            "backgroundColor": "#20232b",
+            "shadows": true,
+            "post": {
+             "bloom": {
+              "intensity": 0,
+              "threshold": 0.55,
+              "smoothing": 0.4
+             }
+            },
+            "camera": {
+             "mode": "perspective",
+             "fov": 32,
+             "pos": {
+              "x": 0,
+              "y": 22.053755454491192,
+              "z": 10.931648037047843
+             },
+             "target": {
+              "x": 0,
+              "y": 0,
+              "z": 6
+             },
+             "controls": false
+            },
+            "lighting": {
+             "ambient": {
+              "color": "#ffffff",
+              "intensity": 0.6
+             },
+             "directional": {
+              "color": "#fff4e6",
+              "intensity": 1.4,
+              "position": [
+               6,
+               12,
+               12
+              ]
+             }
+            },
+            "drawables": [
+             {
+              "type": "draw-group",
+              "id": "board3d:hero",
+              "scale": 1,
+              "position": {
+               "x": 0,
+               "y": 0,
+               "z": 0.5
+              },
+              "items": [
+               {
+                "type": "draw-group",
+                "id": "board3d:hero:turn",
+                "position": {
+                 "x": 0,
+                 "y": 0,
+                 "z": 0
+                },
+                "rotation": [
+                 0,
+                 -0.45,
+                 0
+                ],
+                "items": [
+                 {
+                  "type": "draw-sprite",
+                  "id": "board3d:hero:mesh",
+                  "position": {
+                   "x": 0,
+                   "y": 0,
+                   "z": 0
+                  },
+                  "asset": {
+                   "url": "hero.glb",
+                   "dimension": "3d"
+                  },
+                  "width": 1,
+                  "rotation": 0,
+                  "animation": "Jump"
+                 }
+                ]
+               }
+              ],
+              "animation": {
+               "durationMs": 1100,
+               "loop": true,
+               "keyframes": [
+                {
+                 "at": 0,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.15,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 0.94,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.5,
+                 "offsetX": 0,
+                 "offsetZ": 0.5,
+                 "rotateZ": 0,
+                 "scale": 1.04,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.85,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 1,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                }
+               ]
+              }
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-jumping-mesh-hops-as-long-as-its-jump-clip",
+   "config": {
+    "meshes": {
+     "hero": {
+      "url": "hero.glb",
+      "width": 1,
+      "yaw": 0,
+      "clips": {
+       "jump": "Jump",
+       "walk": "Walk"
+      },
+      "jumpMs": 1600
+     }
+    }
+   },
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 8,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "hero",
+        "state": "jump"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [
+          {
+           "type": "draw-scene3d",
+           "id": "board3d",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 2
+           },
+           "width": 400,
+           "height": 300,
+           "hit": true,
+           "scene": {
+            "backgroundColor": "#20232b",
+            "shadows": true,
+            "post": {
+             "bloom": {
+              "intensity": 0,
+              "threshold": 0.55,
+              "smoothing": 0.4
+             }
+            },
+            "camera": {
+             "mode": "perspective",
+             "fov": 32,
+             "pos": {
+              "x": 0,
+              "y": 22.053755454491192,
+              "z": 10.931648037047843
+             },
+             "target": {
+              "x": 0,
+              "y": 0,
+              "z": 6
+             },
+             "controls": false
+            },
+            "lighting": {
+             "ambient": {
+              "color": "#ffffff",
+              "intensity": 0.6
+             },
+             "directional": {
+              "color": "#fff4e6",
+              "intensity": 1.4,
+              "position": [
+               6,
+               12,
+               12
+              ]
+             }
+            },
+            "drawables": [
+             {
+              "type": "draw-group",
+              "id": "board3d:hero",
+              "scale": 1,
+              "position": {
+               "x": 0,
+               "y": 0,
+               "z": 0.5
+              },
+              "items": [
+               {
+                "type": "draw-group",
+                "id": "board3d:hero:turn",
+                "position": {
+                 "x": 0,
+                 "y": 0,
+                 "z": 0
+                },
+                "rotation": [
+                 0,
+                 -0.45,
+                 0
+                ],
+                "items": [
+                 {
+                  "type": "draw-sprite",
+                  "id": "board3d:hero:mesh",
+                  "position": {
+                   "x": 0,
+                   "y": 0,
+                   "z": 0
+                  },
+                  "asset": {
+                   "url": "hero.glb",
+                   "dimension": "3d"
+                  },
+                  "width": 1,
+                  "rotation": 0,
+                  "animation": "Jump"
+                 }
+                ]
+               }
+              ],
+              "animation": {
+               "durationMs": 1600,
+               "loop": true,
+               "keyframes": [
+                {
+                 "at": 0,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.15,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 0.94,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.5,
+                 "offsetX": 0,
+                 "offsetZ": 0.5,
+                 "rotateZ": 0,
+                 "scale": 1.04,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.85,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 1,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                }
+               ]
+              }
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-walking-mesh-has-no-group-animation",
+   "config": {
+    "meshes": {
+     "hero": {
+      "url": "hero.glb",
+      "width": 1,
+      "yaw": 0,
+      "clips": {
+       "jump": "Jump",
+       "walk": "Walk"
+      },
+      "jumpMs": 1600
+     }
+    }
+   },
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 8,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "hero",
+        "state": "walk"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [
+          {
+           "type": "draw-scene3d",
+           "id": "board3d",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 2
+           },
+           "width": 400,
+           "height": 300,
+           "hit": true,
+           "scene": {
+            "backgroundColor": "#20232b",
+            "shadows": true,
+            "post": {
+             "bloom": {
+              "intensity": 0,
+              "threshold": 0.55,
+              "smoothing": 0.4
+             }
+            },
+            "camera": {
+             "mode": "perspective",
+             "fov": 32,
+             "pos": {
+              "x": 0,
+              "y": 22.053755454491192,
+              "z": 10.931648037047843
+             },
+             "target": {
+              "x": 0,
+              "y": 0,
+              "z": 6
+             },
+             "controls": false
+            },
+            "lighting": {
+             "ambient": {
+              "color": "#ffffff",
+              "intensity": 0.6
+             },
+             "directional": {
+              "color": "#fff4e6",
+              "intensity": 1.4,
+              "position": [
+               6,
+               12,
+               12
+              ]
+             }
+            },
+            "drawables": [
+             {
+              "type": "draw-group",
+              "id": "board3d:hero",
+              "scale": 1,
+              "position": {
+               "x": 0,
+               "y": 0,
+               "z": 0.5
+              },
+              "items": [
+               {
+                "type": "draw-group",
+                "id": "board3d:hero:turn",
+                "position": {
+                 "x": 0,
+                 "y": 0,
+                 "z": 0
+                },
+                "rotation": [
+                 0,
+                 -0.45,
+                 0
+                ],
+                "items": [
+                 {
+                  "type": "draw-sprite",
+                  "id": "board3d:hero:mesh",
+                  "position": {
+                   "x": 0,
+                   "y": 0,
+                   "z": 0
+                  },
+                  "asset": {
+                   "url": "hero.glb",
+                   "dimension": "3d"
+                  },
+                  "width": 1,
+                  "rotation": 0,
+                  "animation": "Walk"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-jumping-primitive-hops-for-1100",
+   "config": {
+    "meshes": {
+     "hero": {
+      "url": "hero.glb",
+      "width": 1,
+      "yaw": 0,
+      "clips": {
+       "jump": "Jump",
+       "walk": "Walk"
+      },
+      "jumpMs": 1600
+     }
+    }
+   },
+   "entity": {
+    "id": "c",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOARD",
+     "payload": {
+      "id": "board",
+      "actors": [
+       {
+        "id": "hero",
+        "x": 8,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "tone": "",
+        "art": "",
+        "state": "jump"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "nodes": [
+          {
+           "type": "draw-scene3d",
+           "id": "board3d",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 2
+           },
+           "width": 400,
+           "height": 300,
+           "hit": true,
+           "scene": {
+            "backgroundColor": "#20232b",
+            "shadows": true,
+            "post": {
+             "bloom": {
+              "intensity": 0,
+              "threshold": 0.55,
+              "smoothing": 0.4
+             }
+            },
+            "camera": {
+             "mode": "perspective",
+             "fov": 32,
+             "pos": {
+              "x": 0,
+              "y": 22.053755454491192,
+              "z": 10.931648037047843
+             },
+             "target": {
+              "x": 0,
+              "y": 0,
+              "z": 6
+             },
+             "controls": false
+            },
+            "lighting": {
+             "ambient": {
+              "color": "#ffffff",
+              "intensity": 0.6
+             },
+             "directional": {
+              "color": "#fff4e6",
+              "intensity": 1.4,
+              "position": [
+               6,
+               12,
+               12
+              ]
+             }
+            },
+            "drawables": [
+             {
+              "type": "draw-group",
+              "id": "board3d:hero",
+              "scale": 1,
+              "position": {
+               "x": 0,
+               "y": 0,
+               "z": 0.5
+              },
+              "items": [
+               {
+                "type": "draw-group",
+                "id": "board3d:hero:turn",
+                "position": {
+                 "x": 0,
+                 "y": 0,
+                 "z": 0
+                },
+                "rotation": [
+                 0,
+                 -0.45,
+                 0
+                ],
+                "items": [
+                 {
+                  "type": "draw-mesh",
+                  "shape": "cylinder",
+                  "position": {
+                   "x": 0,
+                   "y": 0,
+                   "z": 0.01
+                  },
+                  "radius": 0.36,
+                  "height": 0.02,
+                  "segments": 24,
+                  "rotation": [
+                   0,
+                   0,
+                   0
+                  ],
+                  "pivot": "center",
+                  "castShadow": true,
+                  "receiveShadow": true,
+                  "material": {
+                   "kind": "standard",
+                   "color": "#ff00ff",
+                   "opacity": 1,
+                   "roughness": 0.7,
+                   "metalness": 0,
+                   "flatShading": false
+                  }
+                 }
+                ]
+               }
+              ],
+              "animation": {
+               "durationMs": 1100,
+               "loop": true,
+               "keyframes": [
+                {
+                 "at": 0,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.15,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 0.94,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.5,
+                 "offsetX": 0,
+                 "offsetZ": 0.5,
+                 "rotateZ": 0,
+                 "scale": 1.04,
+                 "opacity": 1
+                },
+                {
+                 "at": 0.85,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                },
+                {
+                 "at": 1,
+                 "offsetX": 0,
+                 "offsetZ": 0,
+                 "rotateZ": 0,
+                 "scale": 1,
+                 "opacity": 1
+                }
+               ]
+              }
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
       ]
      }
     }

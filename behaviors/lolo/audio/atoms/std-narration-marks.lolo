@@ -1,0 +1,147 @@
+app std-narration-marks [
+  version: "1.0.0",
+  description: "std-narration-marks — reads a narration script written with eight marks for how a line is said, and compares a recording with it. One text line is one spoken line; blank lines are skipped. At the start of a line, ? marks a question and ! an excited line. Inside it, / is a short breath, // a full pause, *words* are leaned on, ~words~ are said slowly, ^ keeps the voice up after the word before it, and [event] is silence until that event is seen. Marks stand between spaces; * and ~ hug their words. NARRATION_READ { text, budgetMs } answers NARRATION_READY with the lines, their words and pauses, the estimated length and how far it runs over budgetMs (0 when it fits or no budget is given), or NARRATION_FAILED { line, message } for a mark that is never closed. NARRATION_COMPARE { parts, silences, durationMs } matches each marked pause, in order, to the recorded silence at the nearest share of the speech and answers NARRATION_COMPARED with a verdict per pause: missing, rushed, good or long. It judges pauses and length only, never which word was leaned on."
+]
+
+;; @capabilities "narration notation, script marks, teleprompter script, speaking time estimate, pause check, rushed pauses"
+;; @synonyms "voice-over marks, breath marks, read script, narration timing, rehearse narration"
+
+type NarrationPart = { kind : "word" | "breath" | "pause" | "cue"!, text : string!, lean : boolean!, slow : boolean!, up : boolean!, ms : number!, line : number! }
+type NarrationLine = { line : number!, tone : "plain" | "question" | "excited"!, parts : [NarrationPart]!, ms : number! }
+type NarrationScan = { parts : [NarrationPart]!, lean : boolean!, slow : boolean!, cue : boolean!, said : string! }
+type NarrationSilence = { start : number!, end : number! }
+type NarrationHeard = { at : number!, ms : number! }
+type NarrationVerdict = { line : number!, kind : "breath" | "pause" | "cue"!, text : string!, wantMs : number!, gotMs : number!, verdict : "missing" | "rushed" | "good" | "long"! }
+type NarrationMatch = { next : number!, verdicts : [NarrationVerdict]! }
+
+orbital NarrationMarksOrbital {
+  entity NarrationMarksRun [runtime] {
+    id : string!
+  }
+
+  trait NarrationMarks -> @rebindable NarrationMarksRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      NARRATION_READ -> idle
+        (let ((wordMs (default (/ 60000 (math/max 1 @config.wordsPerMinute)) 0))
+              (rows (str/split (str/replaceAll ?text "\r\n" "\n") "\n")))
+          (let ((scans (array/map (array/range 0 (array/len @rows)) (fn i
+                (let ((raw (str/trim (default (array/nth @rows @i) ""))) (ln (+ @i 1)))
+                  (let ((tone : "plain" | "question" | "excited" (if (str/startsWith @raw "?") "question" (if (str/startsWith @raw "!") "excited" "plain"))))
+                    (let ((tokens (array/filter (str/split (if (= @tone "plain") @raw (str/slice @raw 1 (str/len @raw))) " ") (fn t (!= @t ""))))
+                          (pace (if (= @tone "excited") @config.excitedPace 1))
+                          (none : NarrationScan { parts: [], lean: false, slow: false, cue: false, said: "" }))
+                      { line: @ln, tone: @tone, scan: (array/reduce @tokens @none (fn a t
+                        (if (or @a.cue (str/startsWith @t "["))
+                          (let ((said (str/trim (str/concat @a.said " " (str/replaceAll (str/replaceAll @t "[" "") "]" "")))))
+                            (if (str/includes @t "]")
+                              (object/merge @a { cue: false, said: "", parts: (array/append @a.parts { kind: "cue", text: @said, lean: false, slow: false, up: false, ms: @config.cueMs, line: @ln }) })
+                              (object/merge @a { cue: true, said: @said })))
+                        (if (= @t "/")
+                          (object/merge @a { parts: (array/append @a.parts { kind: "breath", text: "", lean: false, slow: false, up: false, ms: @config.breathMs, line: @ln }) })
+                        (if (= @t "//")
+                          (object/merge @a { parts: (array/append @a.parts { kind: "pause", text: "", lean: false, slow: false, up: false, ms: @config.pauseMs, line: @ln }) })
+                        (if (= @t "^")
+                          (let ((last (- (array/len @a.parts) 1)))
+                            (object/merge @a { parts: (array/map (array/range 0 (array/len @a.parts)) (fn k (let ((p (array/nth @a.parts @k))) (if (= @k @last) (object/merge @p { up: true }) @p)))) }))
+                          (let ((stars (- (array/len (str/split @t "*")) 1)) (waves (- (array/len (str/split @t "~")) 1)))
+                            (let ((slow (or @a.slow (> @waves 0))))
+                              (object/merge @a {
+                                lean: (if (= (math/mod @stars 2) 1) (not @a.lean) @a.lean),
+                                slow: (if (= (math/mod @waves 2) 1) (not @a.slow) @a.slow),
+                                parts: (array/append @a.parts { kind: "word", text: (str/replaceAll (str/replaceAll @t "*" "") "~" ""), lean: (or @a.lean (> @stars 0)), slow: @slow, up: false, ms: (math/round (* @wordMs @pace (if @slow @config.slowPace 1))), line: @ln }) }))))))))) })))))))
+            (let ((bad (array/first (array/filter @scans (fn s (or @s.scan.lean @s.scan.slow @s.scan.cue)))))
+                  (lines (array/map (array/filter @scans (fn s (> (array/len @s.scan.parts) 0))) (fn s
+                    { line: @s.line, tone: @s.tone, parts: @s.scan.parts, ms: (array/reduce @s.scan.parts 0 (fn n p (+ @n @p.ms))) }))))
+              (if (!= @bad null)
+                (emit NARRATION_FAILED { line: @bad.line, message: (if @bad.scan.cue "[ is never closed" (if @bad.scan.lean "* is never closed" "~ is never closed")) })
+                (let ((total (array/reduce @lines 0 (fn n l (+ @n @l.ms)))))
+                  (emit NARRATION_READY { lines: @lines, ms: @total, overMs: (if (> (default ?budgetMs 0) 0) (math/max 0 (- @total (default ?budgetMs 0))) 0) }))))))
+      NARRATION_COMPARE -> idle
+        (let ((spoken (math/max 1 (array/reduce ?parts 0 (fn n p (+ @n (if (= @p.kind "word") @p.ms 0))))))
+              (quiet (array/reduce ?silences 0 (fn n s (+ @n (- @s.end @s.start)))))
+              (first (default (array/nth (array/map (array/filter ?silences (fn s (<= @s.start 0))) (fn s @s.end)) 0) 0)))
+          (let ((voiced (math/max 1 (- ?durationMs @quiet))))
+            (let ((heard (array/map (array/filter ?silences (fn s (and (> @s.start 0) (< @s.end ?durationMs)))) (fn s
+                    { ms: (- @s.end @s.start), at: (default (/ (- @s.start (array/reduce ?silences 0 (fn n q (+ @n (if (< @q.start @s.start) (- @q.end @q.start) 0))))) @voiced) 0) })))
+                  (wanted (array/filter (array/map (array/range 0 (array/len ?parts)) (fn i
+                    (let ((p (array/nth ?parts @i)))
+                      { part: @p, at: (default (/ (array/reduce (array/take ?parts @i) 0 (fn n q (+ @n (if (= @q.kind "word") @q.ms 0)))) @spoken) 0) })))
+                    (fn w (and (!= @w.part.kind "word") (> @w.at 0) (< @w.at 1)))))
+                  (start : NarrationMatch { next: 0, verdicts: [] }))
+              (let ((result (array/reduce @wanted @start (fn a w
+                    (let ((best (array/reduce (array/range @a.next (array/len @heard)) -1 (fn b k
+                            (let ((d (math/abs (- (default (array/nth (array/map @heard (fn h @h.at)) @k) 0) @w.at))))
+                              (if (and (<= @d @config.reach) (or (< @b 0) (< @d (math/abs (- (default (array/nth (array/map @heard (fn h @h.at)) @b) 0) @w.at))))) @k @b))))))
+                      (let ((got (if (< @best 0) 0 (default (array/nth (array/map @heard (fn h @h.ms)) @best) 0))))
+                        { next: (if (< @best 0) @a.next (+ @best 1)),
+                          verdicts: (array/append @a.verdicts { line: @w.part.line, kind: @w.part.kind, text: @w.part.text, wantMs: @w.part.ms, gotMs: @got,
+                            verdict: (if (< @best 0) "missing" (if (< @got (* @w.part.ms @config.rushedBelow)) "rushed" (if (and (!= @w.part.kind "cue") (> @got (* @w.part.ms @config.longAbove))) "long" "good"))) }) }))))))
+                (emit NARRATION_COMPARED { pauses: @result.verdicts, kept: (array/len (array/filter @result.verdicts (fn v (or (= @v.verdict "good") (= @v.verdict "long"))))), speechMs: (- ?durationMs @first) })))))
+    }
+
+    emits {
+      NARRATION_READY -> external { lines : [NarrationLine]!, ms : number!, overMs : number! }
+        @description "The script's lines with their words and pauses in order, the estimated length, and how far it runs over the budget."
+        @tier "primary"
+      NARRATION_FAILED -> external { line : number!, message : string! }
+        @description "A mark is opened and never closed: the line and which mark."
+        @tier "primary"
+      NARRATION_COMPARED -> external { pauses : [NarrationVerdict]!, kept : number!, speechMs : number! }
+        @description "Each marked pause between spoken words with the silence heard there, how many were kept, and the recording's length after its opening silence."
+        @tier "primary"
+    }
+
+    listens {
+      NARRATION_READ -> input { text : string!, budgetMs : number? }
+        @description "Read this marked script; budgetMs is the length of the shot it must fit."
+        @synonyms "parse script, read narration, estimate speaking time"
+      NARRATION_COMPARE -> input { parts : [NarrationPart]!, silences : [NarrationSilence]!, durationMs : number! }
+        @description "Compare a recording's silences with the pauses among these parts."
+        @synonyms "check pauses, score take, review recording"
+    }
+
+    config {
+      wordsPerMinute : number = 135
+        @label "Words per minute"
+        @description "The speaking speed the estimate assumes for plain words."
+        @tier "policy"
+      slowPace : number = 1.5
+        @label "Slow pace"
+        @description "How many times longer a slow word takes."
+        @tier "policy"
+      excitedPace : number = 0.9
+        @label "Excited pace"
+        @description "How many times longer a word takes in an excited line."
+        @tier "policy"
+      breathMs : number = 500
+        @label "Breath (ms)"
+        @description "How long a short breath lasts."
+        @tier "policy"
+      pauseMs : number = 2000
+        @label "Pause (ms)"
+        @description "How long a full pause lasts."
+        @tier "policy"
+      cueMs : number = 1000
+        @label "Cue wait (ms)"
+        @description "How long the estimate assumes waiting for an event takes."
+        @tier "policy"
+      reach : number = 0.12
+        @label "Match reach"
+        @description "How far from its place in the speech, as a share of the whole, a silence may be and still count as the marked pause."
+        @tier "policy"
+      rushedBelow : number = 0.6
+        @label "Rushed below"
+        @description "A silence shorter than this share of the marked length is rushed."
+        @tier "policy"
+      longAbove : number = 2.5
+        @label "Long above"
+        @description "A silence longer than this many times the marked length is long; a cue is never long."
+        @tier "policy"
+    }
+  }
+
+  page boot as NarrationMarksPage -> NarrationMarks
+}

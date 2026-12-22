@@ -468,7 +468,7 @@ orbital GanttScheduleOrbital {
         (when (!= @config.stateId "")
           (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" }))
       GANTT_SCENE -> ready when (= ?scene.phase "chart")
-        (let ((epoch (default (as (str/concat @config.epoch "T00:00:00Z") GanttInstant) @now)) (grouped (!= @config.groupField null)))
+        (let ((epoch (default (as (str/concat @config.epoch "T00:00:00Z") GanttInstant) @now)) (grouped (validate/required @config.groupField)))
           (let ((today (time/diff @now @epoch "day")) (items : [GanttItem] ?scene.rows))
             (let ((mapped (array/map (array/filter @items (fn t (validate/required (as (object/get @t @config.startField) GanttInstant)))) (fn item
                   (let ((s (time/diff (default (as (object/get @item @config.startField) GanttInstant) (time/now)) @epoch "day")) (status (default (object/get @item @config.statusField) "")))

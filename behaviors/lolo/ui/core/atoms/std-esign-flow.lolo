@@ -420,7 +420,11 @@ orbital SignatureSessionOrbital {
         (persist update SignatureSession ?id {
           emit: { failure: SESSION_WRITE_FAILED, success: SESSION_RESENT }
         })
-      DO_DELETE -> idle
+      DO_DELETE -> idle when (not @config.guardedDelete)
+        (persist delete SignatureSession ?id {
+          emit: { failure: SESSION_WRITE_FAILED, success: SESSION_DELETED }
+        })
+      DO_DELETE -> idle when @config.guardedDelete
         (emit GUARDED_DELETE { entity: "SignatureSession", id: (default ?id "") })
       DELETED -> idle
         (emit SESSION_DELETED { id: ?id })
@@ -501,6 +505,13 @@ orbital SignatureSessionOrbital {
       SignatureSessionBrowse.RESEND_REQUEST -> DO_RESEND
       SignatureSessionDeleteModel.CONFIRM_DELETE -> DO_DELETE
     }
+
+    config {
+      guardedDelete : boolean = false
+        @label "Is a delete checked against dependent rows?"
+        @description "false deletes the request at once. true sends GUARDED_DELETE { entity, id } and deletes only when the std-relation-guard trait the app composes for this entity answers DELETED; DELETE_REFUSED shows an error."
+        @tier "policy"
+    }
   }
 
   ;; W5: the real e-sign wire. SEND_ENVELOPE dispatches a provider envelope —
@@ -563,6 +574,101 @@ orbital SignatureSessionOrbital {
         @tier "presentation"
       CLOSE
         @tier "presentation"
+    }
+  }
+
+  entity EnvelopeSendDraft [runtime] {
+    id : string!
+    pickId : string @intrinsic @description "The request whose document is being picked." = ""
+    pickRow : SignatureSession? @intrinsic @description "The row of that request." = null
+  }
+
+  ;; The send step for a view with its own file picker: draws nothing. A cancelled pick answers nothing, so REQUEST_SEND may ask again while picking.
+  trait EnvelopeSendPick -> EnvelopeSendDraft [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      REQUEST_SEND -> picking
+        (set @entity.pickId ?id)
+        (set @entity.pickRow ?row)
+        (emit ENVELOPE_PICK_REQUESTED)
+    }
+
+    state picking {
+      INIT -> idle
+      REQUEST_SEND -> picking
+        (set @entity.pickId ?id)
+        (set @entity.pickRow ?row)
+        (emit ENVELOPE_PICK_REQUESTED)
+      UPLOAD_PRESSED -> idle when (= (array/len ?files) 0)
+        (notify warning (i18n/t "noDocument"))
+      UPLOAD_PRESSED -> reading when (> (array/len ?files) 0)
+        (browser/read-file (array/first ?files) { emit: { success: DOCUMENT_READ, failure: DOCUMENT_UNREADABLE } })
+    }
+
+    state reading {
+      INIT -> idle
+      DOCUMENT_READ -> idle
+        (let ((row @entity.pickRow))
+          (if (= @row null)
+            (notify warning (i18n/t "sendFailed"))
+            (emit ENVELOPE_READY { id: @entity.pickId, row: @row, files: [{ name: ?name, size: ?size, type: ?type, content: (bytes/to-base64 ?data) }] })))
+      DOCUMENT_UNREADABLE -> idle
+        (notify error ?error)
+    }
+
+    emits {
+      ENVELOPE_PICK_REQUESTED -> external { }
+        @description "A send is waiting for its document; the view opens its file picker."
+        @tier "presentation"
+      ENVELOPE_READY -> external {
+        id : string!
+        row : SignatureSession!
+        files : [{ name : string, size : number, type : string, content : string }]!
+      }
+        @description "The picked document was read; EnvelopeDispatcher sends it."
+        @tier "domain"
+      DOCUMENT_READ {
+        data : bytes!
+        name : string!
+        size : number!
+        type : string!
+      }
+        @description "The picked file's content."
+        @tier "internal"
+      DOCUMENT_UNREADABLE {
+        error : string!
+        kind : string
+      }
+        @description "The picked file could not be read."
+        @tier "internal"
+    }
+
+    listens {
+      REQUEST_SEND {
+        id : string!
+        row : SignatureSession!
+      }
+        @description "Send this request's document for signature."
+        @tier "presentation"
+      UPLOAD_PRESSED {
+        files : [file]!
+      }
+        @description "The view's picker answered the document."
+        @tier "presentation"
+      DOCUMENT_READ {
+        data : bytes!
+        name : string!
+        size : number!
+        type : string!
+      }
+        @tier "internal"
+      DOCUMENT_UNREADABLE {
+        error : string!
+        kind : string
+      }
+        @tier "internal"
     }
   }
 
@@ -672,6 +778,7 @@ orbital SignatureSessionOrbital {
 
     listens {
       EnvelopeSendDialog.SEND_ENVELOPE -> SEND_ENVELOPE
+      EnvelopeSendPick.ENVELOPE_READY -> SEND_ENVELOPE
       SEND_ENVELOPE {
         id : string!
         row : SignatureSession!
@@ -796,5 +903,5 @@ orbital SignatureSessionOrbital {
     }
   }
 
-  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreateModel, SignatureSessionCreate, SignatureSessionDeleteModel, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
+  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreateModel, SignatureSessionCreate, SignatureSessionDeleteModel, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeSendPick, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
 }

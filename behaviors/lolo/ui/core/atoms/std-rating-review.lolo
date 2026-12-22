@@ -2176,7 +2176,10 @@ orbital RatingReviewOrbital {
         (set @entity.scene ?scene)
         (emit RASM_TEXT_SET { id: @config.averageId, text: (str/concat ?scene.averageRating) })
         (emit RASM_TEXT_SET { id: @config.countId, text: (str/concat ?scene.totalReviews) })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "returning")) "loading" (if (= ?scene.phase "error") "error" (if (or (= ?scene.phase "submitting") (= ?scene.phase "submitted")) "notice" (if (and (= ?scene.phase "viewing") (= (array/len ?scene.reviews) 0)) "empty" "hidden")))), title: (if (= ?scene.phase "submitting") @config.submittingLabel (if (= ?scene.phase "submitted") @config.thanksLabel "")), body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: "" })
+        (when (or (= ?scene.phase "submitting") (= ?scene.phase "submitted"))
+          (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", titleKey: (if (= ?scene.phase "submitting") @config.submittingLabel @config.thanksLabel), body: "", action: "" }))
+        (when (and (!= ?scene.phase "submitting") (!= ?scene.phase "submitted"))
+          (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "returning")) "loading" (if (= ?scene.phase "error") "error" (if (and (= ?scene.phase "viewing") (= (array/len ?scene.reviews) 0)) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: "" }))
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "viewing") (array/map ?scene.reviews (fn r { id: @r.id, title: (if (!= (default @r.authorName "") "") @r.authorName (default @r.comment "")), subtitle: (default @r.comment ""), mark: "", trailing: (str/concat (default @r.rating 0) @config.ratingSuffix), selected: false })) []) })
         (emit RASM_PRESS_SET { id: @config.recentId, selected: (= ?scene.currentSort "recent") })
         (emit RASM_PRESS_SET { id: @config.highestId, selected: (= ?scene.currentSort "highest") })
@@ -2255,6 +2258,7 @@ orbital RatingReviewOrbital {
         id : string!
         kind : "loading" | "empty" | "error" | "notice" | "hidden"
         title : string
+        titleKey : MessageKey?
         body : string
         action : string
       }
@@ -2350,13 +2354,13 @@ orbital RatingReviewOrbital {
         @label "Rating suffix"
         @description "Literal text after a review's rating in the list's trailing text."
         @tier "presentation"
-      submittingLabel : string = "Submitting your review…"
+      submittingLabel : MessageKey = "submitting"
         @label "Submitting title"
-        @description "The literal notice title while the review is being saved."
+        @description "The catalog key of the notice title while the review is being saved."
         @tier "presentation"
-      thanksLabel : string = "Thanks for your review!"
+      thanksLabel : MessageKey = "thanks"
         @label "Thanks title"
-        @description "The literal notice title after the review was saved."
+        @description "The catalog key of the notice title after the review was saved."
         @tier "presentation"
     }
   }
@@ -2923,9 +2927,15 @@ orbital RatingReviewOrbital {
       INIT -> shown
       REVIEW_SUBMIT_SCENE -> shown
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "error") "error" (if (= ?scene.phase "composing") "hidden" "notice")), title: (if (= ?scene.phase "submitting") @config.submittingLabel (if (= ?scene.phase "submitted") @config.thanksLabel "")), body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: (if (or (= ?scene.phase "submitted") (= ?scene.phase "error")) @config.restartLabel "") })
+        (when (or (= ?scene.phase "submitting") (= ?scene.phase "submitted"))
+          (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", titleKey: (if (= ?scene.phase "submitting") @config.submittingLabel @config.thanksLabel), body: "", action: (if (= ?scene.phase "submitted") @config.restartLabel "") }))
+        (when (and (!= ?scene.phase "submitting") (!= ?scene.phase "submitted"))
+          (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "error") "error" (if (= ?scene.phase "composing") "hidden" "notice")), title: "", body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: (if (= ?scene.phase "error") @config.restartLabel "") }))
         (emit RASM_CHOICE_SET { id: @config.ratingId, value: (str/concat ?scene.draftRating) })
-        (emit RASM_PRESS_SET { id: @config.submitId, label: (if (= ?scene.phase "submitting") @config.submittingLabel @config.submitLabel), disabled: (!= ?scene.phase "composing") })
+        (when (= ?scene.phase "submitting")
+          (emit RASM_PRESS_SET { id: @config.submitId, labelKey: @config.submittingLabel, disabled: true }))
+        (when (!= ?scene.phase "submitting")
+          (emit RASM_PRESS_SET { id: @config.submitId, label: @config.submitLabel, disabled: (!= ?scene.phase "composing") }))
         (emit RASM_PRESS_SET { id: @config.cancelId, disabled: (!= ?scene.phase "composing") })
         (when (= ?scene.phase "submitted")
           (set @entity.draftComment ""))
@@ -2982,6 +2992,7 @@ orbital RatingReviewOrbital {
         id : string!
         kind : "loading" | "empty" | "error" | "notice" | "hidden"
         title : string
+        titleKey : MessageKey?
         body : string
         action : string
       }
@@ -2996,6 +3007,7 @@ orbital RatingReviewOrbital {
       RASM_PRESS_SET -> external {
         id : string!
         label : string
+        labelKey : MessageKey?
         disabled : boolean
       }
         @description "Disables submit and cancel outside composing and shows the submitting label while busy."
@@ -3051,13 +3063,13 @@ orbital RatingReviewOrbital {
         @label "Submit label"
         @description "The submit button's text."
         @tier "presentation"
-      submittingLabel : string = "Submitting your review…"
+      submittingLabel : MessageKey = "submitting"
         @label "Submitting text"
-        @description "The submit button's text and the notice title while saving."
+        @description "The catalog key of the submit button's text and the notice title while saving."
         @tier "presentation"
-      thanksLabel : string = "Thanks for your review!"
+      thanksLabel : MessageKey = "thanks"
         @label "Thanks title"
-        @description "The notice title after the review was saved."
+        @description "The catalog key of the notice title after the review was saved."
         @tier "presentation"
       restartLabel : string = "Write another"
         @label "Write-another label"

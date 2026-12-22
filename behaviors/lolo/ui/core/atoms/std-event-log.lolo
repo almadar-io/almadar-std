@@ -144,7 +144,7 @@ orbital EventLogOrbital {
           label: All
         }))
         (set @entity.allEntries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
-          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
+          date: (default (as (object/get @row @config.dateField null) string) "")
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
@@ -152,7 +152,7 @@ orbital EventLogOrbital {
           title: (object/get @row title "")
         })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
-          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
+          date: (default (as (object/get @row @config.dateField null) string) "")
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
@@ -306,7 +306,7 @@ orbital EventLogOrbital {
           label: All
         }))
         (set @entity.allEntries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
-          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
+          date: (default (as (object/get @row @config.dateField null) string) "")
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
@@ -314,7 +314,7 @@ orbital EventLogOrbital {
           title: (object/get @row title "")
         })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
-          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
+          date: (default (as (object/get @row @config.dateField null) string) "")
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
@@ -672,7 +672,6 @@ orbital EventLogOrbital {
             variant: caption
           }, {
             entity: ?scene.rows
-            fields: [@config.titleField, @config.descriptionField, @config.dateField]
             tagFields: @config.tagFields
             titleField: @config.titleField
             descriptionField: @config.descriptionField
@@ -1075,7 +1074,7 @@ orbital EventLogOrbital {
                           (colIdx (- @index (* @cols @rowIdx)))
                           (lk (if (= @chip.id @sc.filterKind) @bSel (if (= @entity.pressed @cid) @bPress (if (or (= @entity.hover @cid) (= @entity.focus @cid)) @bHov @bIdle))))
                         )
-                        { id: (str/concat @cid ":label"), key: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) null (default (array/nth @config.kindLabels (- @index 1)) @config.allLabel))), text: (if (and (> @index 0) (= (array/len @config.kindLabels) 0)) @chip.label null), x:(+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), key: @config.prevLabel,x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextLabel,x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), key: @config.pageLabel, params: { page: (str/concat "" @sc.page), total: (str/concat "" @totalPages) },x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
+                        { id: (str/concat @cid ":label"), key: (if (= @index 0) @config.allLabel (array/nth @config.kindLabels (- @index 1))), text: (if (and (> @index 0) (= (array/nth @config.kindLabels (- @index 1)) null)) @chip.label null), x:(+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), key: @config.prevLabel,x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextLabel,x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), key: @config.pageLabel, params: { page: (str/concat "" @sc.page), total: (str/concat "" @totalPages) },x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
                     (if (= @sc.phase "backfilling")
                       [{ id: (str/concat @config.id ":title"), key: @config.backfillTitle,x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @backId ":label"), key: @config.backLabel,x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
                       (if (= @sc.phase "failed")
