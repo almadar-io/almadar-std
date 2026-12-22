@@ -5,7 +5,7 @@ app std-rasm-form [
 ]
 ;; @capabilities "record form, create form, edit form, assign form, typed form values, required fields, form validation, submit a form"
 
-type RasmChoiceRow = { value : string!, label : string! }
+type RasmChoiceRow = { value : string!, label : string!, labelKey : MessageKey? }
 type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number, picker : boolean, secret : boolean, dateFormat : string, clearable : boolean }
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
@@ -18,6 +18,7 @@ type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmK
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 orbital RasmFormOrbital {
   entity RasmFormRun [runtime] {
     id : string!
@@ -27,7 +28,7 @@ orbital RasmFormOrbital {
     numbers : Map string number @description "Each range field's value by field name." = {}
     flags : Map string boolean @description "Each toggle field's value by field name." = {}
     errors : Map string string @description "The program's error for each field by field name." = {}
-    errorKeys : Map string MessageKey @description "The program's error message key for each field by field name, from RASM_FORM_ERRORS." = {}
+    errorKeys : [ValueLabel] @description "The program's error message key (labelKey) for each field name (value), from RASM_FORM_ERRORS." = []
     choices :Map string [RasmChoiceRow] @description "The rows a choice field offers, by field name, from RASM_FORM_OPTIONS; a choice field without rows keeps its control's configured options." = {}
     pushes : number @description "Counts walks, so each walk in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
@@ -59,7 +60,7 @@ orbital RasmFormOrbital {
             (set @entity.raw {})
             (set @entity.flags (default ?flags {}))
             (set @entity.errors (default ?errors {}))
-            (set @entity.errorKeys {})
+            (set @entity.errorKeys [])
             (emit RASM_VISIBLE { owner: @config.id, shown: (array/unique (array/concat (array/map @next (fn f @f.control)) (array/map (array/filter @next (fn f (and (!= (default @f.errorId "") "") (!= (default (object/get (default ?errors {}) @f.name) "") "")))) (fn f (default @f.errorId ""))))), hidden: (array/unique (array/concat (array/map (array/filter @all (fn f (not (array/some @next (fn g (= @g.control @f.control)))))) (fn f @f.control)) (array/map (array/filter @all (fn f (and (!= (default @f.errorId "") "") (= (default (object/get (default ?errors {}) @f.name) "") "")))) (fn f (default @f.errorId ""))))) })
             (set @entity.pushes (+ @entity.pushes 1))
             (emit FORM_PUSH { i: 0, n: @entity.pushes })))
@@ -84,7 +85,8 @@ orbital RasmFormOrbital {
               (when (= @f.kind "toggle") (emit RASM_TOGGLE_SET { id: @f.control, checked: (default (object/get @entity.flags @f.name) false) }))
               (when (= @f.kind "range") (emit RASM_RANGE_SET { id: @f.control, value: (default (object/get @entity.numbers @f.name) 0) }))
               (when (and (!= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), text: (default (object/get @entity.errors @f.name) "") }))
-              (when (and (!= (default @f.errorId "") "") (object/has @entity.errorKeys @f.name)) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: (default (object/get @entity.errorKeys @f.name) @config.requiredKey) }))
+              (let ((hit (array/find @entity.errorKeys (fn l (= @l.value @f.name)))))
+                (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @hit.labelKey }))))
               (emit FORM_PUSH { i: (+ ?i 1), n: ?n }))))
       FORM_PUSH -> ready when (>= ?i (array/len @entity.fields))
       FORM_SHOW -> ready
@@ -102,14 +104,14 @@ orbital RasmFormOrbital {
           (do
             (set @entity.texts (object/set @entity.texts @f.name ?value))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
       RASM_TEXT_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "number"))))
         (let ((f (default (array/find @entity.fields (fn g (= @g.control ?id))) { name: "", control: "", kind: "text", required: false, errorId: "" })))
           (do
             (set @entity.raw (object/set @entity.raw @f.name ?value))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
       RASM_TEXT_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime"))))))
       RASM_CHOICE_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "choice"))))
@@ -117,7 +119,7 @@ orbital RasmFormOrbital {
           (do
             (set @entity.texts (object/set @entity.texts @f.name ?value))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
       RASM_CHOICE_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "choice")))))
       RASM_TOGGLE_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "toggle"))))
@@ -125,7 +127,7 @@ orbital RasmFormOrbital {
           (do
             (set @entity.flags (object/set @entity.flags @f.name ?checked))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
       RASM_TOGGLE_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "toggle")))))
       RASM_RANGE_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "range"))))
@@ -133,7 +135,7 @@ orbital RasmFormOrbital {
           (do
             (set @entity.numbers (object/set @entity.numbers @f.name ?value))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
       RASM_RANGE_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "range")))))
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some @entity.fields (fn f (and (default @f.picker false) (or (= @f.kind "date") (= @f.kind "datetime")) (or (= ?id @f.control) (= ?id (str/concat @f.control ":text")))))))
@@ -157,7 +159,7 @@ orbital RasmFormOrbital {
             (set @entity.texts (object/set @entity.texts @f.name ""))
             (set @entity.raw (object/set @entity.raw @f.name ""))
             (set @entity.errors (object/omit @entity.errors [@f.name]))
-            (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+            (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
             (when (and (default @f.picker false) (or (= @f.kind "date") (= @f.kind "datetime"))) (emit FORM_SHOW { name: @f.name }))
             (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: "", options: (object/get @entity.choices @f.name null) }))
             (when (and (!= @f.kind "choice") (not (and (default @f.picker false) (or (= @f.kind "date") (= @f.kind "datetime"))))) (emit RASM_TEXTFIELD_SET { id: @f.control, text: "" }))
@@ -166,14 +168,15 @@ orbital RasmFormOrbital {
       RASM_FORM_ERRORS -> ready when (= ?id @config.id)
         (set @entity.errors {})
         (set @entity.errorKeys ?errors)
-        (emit RASM_VISIBLE { owner: @config.id, shown: (array/map (array/filter @entity.fields (fn f (and (!= (default @f.errorId "") "") (object/has ?errors @f.name)))) (fn f (default @f.errorId ""))), hidden: (array/map (array/filter @entity.fields (fn f (and (!= (default @f.errorId "") "") (not (object/has ?errors @f.name))))) (fn f (default @f.errorId ""))) })
+        (emit RASM_VISIBLE { owner: @config.id, shown: (array/map (array/filter @entity.fields (fn f (and (!= (default @f.errorId "") "") (array/some ?errors (fn l (= @l.value @f.name)))))) (fn f (default @f.errorId ""))), hidden: (array/map (array/filter @entity.fields (fn f (and (!= (default @f.errorId "") "") (not (array/some ?errors (fn l (= @l.value @f.name))))))) (fn f (default @f.errorId ""))) })
         (set @entity.pushes (+ @entity.pushes 1))
         (emit FORM_KEY { i: 0, n: @entity.pushes })
       RASM_FORM_ERRORS -> ready when (!= ?id @config.id)
       FORM_KEY -> ready when (< ?i (array/len @entity.fields))
         (let ((f (default (array/nth @entity.fields ?i) { name: "", control: "", kind: "text", required: false, errorId: "" })))
           (do
-            (when (and (!= (default @f.errorId "") "") (object/has @entity.errorKeys @f.name)) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: (default (object/get @entity.errorKeys @f.name) @config.requiredKey) }))
+            (let ((hit (array/find @entity.errorKeys (fn l (= @l.value @f.name)))))
+              (when (!= @hit null) (when (!= (default @f.errorId "") "") (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @hit.labelKey }))))
             (emit FORM_KEY { i: (+ ?i 1), n: ?n })))
       FORM_KEY -> ready when (>= ?i (array/len @entity.fields))
       RASM_FORM_DATE_SET -> ready when (and (= ?id @config.id) (array/some @entity.fields (fn f (and (= @f.name ?field) (or (= @f.kind "date") (= @f.kind "datetime"))))))
@@ -183,7 +186,7 @@ orbital RasmFormOrbital {
               (do
                 (set @entity.texts (object/set @entity.texts @f.name @next))
                 (set @entity.errors (object/omit @entity.errors [@f.name]))
-                (set @entity.errorKeys (object/omit @entity.errorKeys [@f.name]))
+                (set @entity.errorKeys (array/filter @entity.errorKeys (fn l (!= @l.value @f.name))))
                 (when (default @f.picker false) (emit FORM_SHOW { name: @f.name }))
                 (when (not (default @f.picker false)) (emit RASM_TEXTFIELD_SET { id: @f.control, text: @next }))
                 (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))))
@@ -334,8 +337,8 @@ orbital RasmFormOrbital {
         @description "The picked date (YYYY-MM-DD, or ISO 8601 with a zone for a datetime) for this form's date or datetime field `field`: the form keeps it, sets the field's control and hides its error. Another form's id or a field that is not a date changes nothing."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold"!  id : string!  x : number!  y : number! }
         @description "A release on the control of a date or datetime field with picker emits RASM_FORM_DATE_ASKED."
-      RASM_FORM_ERRORS { id : string!  errors : Map string MessageKey! }
-        @description "The program's error message key for this form's fields by field name: each is shown in the field's error text and clears when that field changes; fields not named lose their error."
+      RASM_FORM_ERRORS { id : string!  errors : [ValueLabel]! }
+        @description "The program's error message key (labelKey) for this form's fields by field name (value): each is shown in the field's error text and clears when that field changes; fields not named lose their error."
       RASM_FORM_CLEAR { id : string!  field : string! }
         @description "Empty this form's clearable field `field`: the submitted event names it in cleared."
       RASM_ACTIVATE { id : string! }

@@ -34,6 +34,8 @@ orbital UploadedImageOrbital {
 
     type StoredImageItem = { id : string!, key : string, url : string!, name : string, sizeBytes : number, mimeType : string }
 
+    type UploadedImageTile = { id : string!, url : url!, name : string? }
+
     type UploadedImageLoaded = Event { data : [UploadedImage], totalCount : number! } "Fired when the uploaded-image collection finishes loading"
 
     type UploadedImageLoadFailed = Event { error : string, code : string } "Fired when the uploaded-image collection fails to load"
@@ -65,7 +67,7 @@ orbital UploadedImageOrbital {
   entity UploadedImageRasmView [runtime] {
     id : string!
     phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed" @description "The phase of the last scene." = "loading"
-    data : [UploadedImage] @description "The page of images of the last scene." = []
+    data : [UploadedImageTile] @description "The page of images of the last scene." = []
     totalCount : number @description "How many images exist in all." = 0
     totalPages : number @description "How many pages the images fill." = 1
     page : number @description "The page the scene shows." = 1
@@ -94,7 +96,7 @@ orbital UploadedImageOrbital {
         })
         (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageLoaded -> browsing
-        (emit IMAGES_SCENE { phase: "browsing", data: (default ?data []), totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
+        (emit IMAGES_SCENE { phase: "browsing", data: (array/map (default ?data []) (fn d { id: @d.id, url: @d.url, name: @d.name })), totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
       UploadedImageLoadFailed -> error
         (emit IMAGES_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: (default ?error "") })
     }
@@ -184,7 +186,7 @@ orbital UploadedImageOrbital {
         })
         (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageLoaded -> browsing
-        (emit IMAGES_SCENE { phase: "browsing", data: (default ?data []), totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
+        (emit IMAGES_SCENE { phase: "browsing", data: (array/map (default ?data []) (fn d { id: @d.id, url: @d.url, name: @d.name })), totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
     }
 
     emits {
@@ -204,7 +206,7 @@ orbital UploadedImageOrbital {
         @tier "internal"
       IMAGES_SCENE -> external {
         phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
-        data : [UploadedImage]!
+        data : [UploadedImageTile]!
         totalCount : number!
         totalPages : number!
         page : number!
@@ -212,12 +214,6 @@ orbital UploadedImageOrbital {
       }
         @description "The gallery changed: its phase, the page of images with their count, page count and page, and any error, for a view to draw."
         @tier "presentation"
-      UPLOAD {
-        files : [UploadBatchFile]!
-      }
-        @description "Signals that an image upload process has begun."
-        @synonyms "start, initiate, begin"
-        @tier "domain"
       UploadedImageLoaded {
         data : [UploadedImage]
         totalCount : number!
@@ -490,7 +486,7 @@ orbital UploadedImageOrbital {
       UploadedImageModel.IMAGES_SCENE -> IMAGES_SCENE
       IMAGES_SCENE {
         phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
-        data : [UploadedImage]!
+        data : [UploadedImageTile]!
         totalCount : number!
         totalPages : number!
         page : number!
@@ -544,7 +540,7 @@ orbital UploadedImageOrbital {
   }
 
   trait UploadedImageRasm -> UploadedImageRasmView [client] {
-    @description "The Rasm view of std-image-upload-multi: paints the scene UploadedImageModel announces on the Rasm canvas: the title, a grid of image tiles (the row's picture, its name and a Remove button each) and Previous and Next buttons when the images fill more than one page; a loading, uploading, completed or failed scene paints one caption. A Remove press is handed back as DELETE_PRESSED and a pager press as PAGE_PRESSED. With `pickable` on, a browsing gallery also paints a choose button (label key `chooseLabel`) that opens the host file picker for `accept` and hands the batch back as UPLOAD_PRESSED; dropping files stays on the web view. removeLabelKey, prevLabelKey and nextLabelKey, when set, replace the literal button labels with catalog keys. Looks (prefix `lookSet`, default gallery): gallery/tile/idle, gallery/caption/idle and gallery/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
+    @description "The Rasm view of std-image-upload-multi: paints the scene UploadedImageModel announces on the Rasm canvas: the title, a grid of image tiles (the row's picture, its name and a Remove button each) and Previous and Next buttons when the images fill more than one page; a loading, uploading, completed or failed scene paints one caption. A Remove press is handed back as DELETE_PRESSED and a pager press as PAGE_PRESSED. With `pickable` on, a browsing gallery also paints a choose button (label key `chooseLabel`) that opens the host file picker for `accept` and hands the batch back as UPLOAD_PRESSED; dropping files stays on the web view. titleKey and uploadingLabelKey (on by default), removeLabelKey, prevLabelKey and nextLabelKey, when set, replace the literal button labels with catalog keys. Looks (prefix `lookSet`, default gallery): gallery/tile/idle, gallery/caption/idle and gallery/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
     initial: ready
 
     state ready {
@@ -692,7 +688,7 @@ orbital UploadedImageOrbital {
                     [{ id: (str/concat @config.id ":tile:" @img.id ":name"), text: (default @img.name ""), x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw 4)), z: @config.z, align: "center", baseline: "top", width: @tw, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" },
                      { id: (str/concat @rid ":label"), key: @config.removeLabelKey, text: (if (= @config.removeLabelKey null) @config.removeLabel null), x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw (+ @config.capH (+ 8 (/ @config.btnH 2))))), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }])))) []))
                   (pagerTexts : [RasmText] (if @paged [{ id: (str/concat @prevId ":label"), key: @config.prevLabelKey, text: (if (= @config.prevLabelKey null) @config.prevLabel null), x: (+ @prevX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkPrev.textColor, font: @lkPrev.font, spring: @lkPrev.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextLabelKey, text: (if (= @config.nextLabelKey null) @config.nextLabel null), x: (+ @nextX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkNext.textColor, font: @lkNext.font, spring: @lkNext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat "" @entity.page " / " @entity.totalPages), x: @indX, y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))
-                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }] (array/concat (if @browsing [] [{ id: (str/concat @config.id ":status"), text: @status, x: (if @rtl (+ @r.x @r.w) @r.x), y: @y0, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (array/concat @pickTexts (array/concat @tileTexts @pagerTexts)))))
+                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), key: (if (= @config.title "") null @config.titleKey), text: (if (or (= @config.title "") (= @config.titleKey null)) @config.title null), x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }] (array/concat (if @browsing [] [{ id: (str/concat @config.id ":status"), key: (if (= @ph "uploading") @config.uploadingLabelKey null), text: (if (and (= @ph "uploading") (!= @config.uploadingLabelKey null)) null @status), x: (if @rtl (+ @r.x @r.w) @r.x), y: @y0, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (array/concat @pickTexts (array/concat @tileTexts @pagerTexts)))))
                 )
                 (do
                   (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @pickNodes (array/concat @tileNodes @pagerNodes)), texts: @texts })
@@ -703,7 +699,7 @@ orbital UploadedImageOrbital {
       UploadedImageModel.IMAGES_SCENE -> IMAGES_SCENE
       IMAGES_SCENE {
         phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
-        data : [UploadedImage]!
+        data : [UploadedImageTile]!
         totalCount : number!
         totalPages : number!
         page : number!
@@ -800,6 +796,14 @@ orbital UploadedImageOrbital {
       title : string = "Upload Images"
         @label "Section title"
         @description "Heading painted above the images"
+        @tier "presentation"
+      titleKey : MessageKey? = "images.title"
+        @label "Section title key"
+        @description "The catalog key of the heading; it replaces title. An empty title paints no heading; null paints title."
+        @tier "presentation"
+      uploadingLabelKey : MessageKey? = "images.uploading"
+        @label "Uploading caption key"
+        @description "The catalog key of the uploading caption; it replaces uploadingLabel. Null paints uploadingLabel."
         @tier "presentation"
       removeLabel : string = "Remove"
         @label "Remove label"

@@ -5,6 +5,7 @@ app std-approval-gate [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 uses Spec from "almadar-std/approval-gate"
 
 orbital ApprovalGateOrbital {
@@ -823,7 +824,7 @@ orbital ApprovalGateOrbital {
         (set @entity.selectedId "")
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (object/get @config.statusLabels @r.status null), selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.statusLabels)) (let ((hit (array/find @ls (fn l (= @l.value @r.status))))) (if (= @hit null) null @hit.labelKey))), selected: false })) })
         (emit RASM_PRESS_SET { id: @config.approveId, disabled: true, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.denyId, disabled: true, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.viewId, disabled: true, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
@@ -839,7 +840,7 @@ orbital ApprovalGateOrbital {
         (emit RASM_PRESS_SET { id: @config.cancelDenyId, disabled: false })
       APPROVAL_ROW_TAPPED -> ready
         (set @entity.selectedId ?id)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (object/get @config.statusLabels @r.status null), selected: (= @r.id ?id) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.statusLabels)) (let ((hit (array/find @ls (fn l (= @l.value @r.status))))) (if (= @hit null) null @hit.labelKey))), selected: (= @r.id ?id) })) })
         (emit RASM_PRESS_SET { id: @config.approveId, disabled: false, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.denyId, disabled: false, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.viewId, disabled: false, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
@@ -1043,7 +1044,7 @@ orbital ApprovalGateOrbital {
         @label "Viewer's role"
         @description "The signed-in viewer's role that viewRoles, approveRoles and denyRoles are checked against."
         @tier "policy"
-      statusLabels : Map string MessageKey = { pending: "statusPending", approved: "statusApproved", denied: "statusDenied", escalated: "statusEscalated" }
+      statusLabels : [ValueLabel] = [{ value: "pending", labelKey: "statusPending" }, { value: "approved", labelKey: "statusApproved" }, { value: "denied", labelKey: "statusDenied" }, { value: "escalated", labelKey: "statusEscalated" }]
         @label "Status words"
         @description "Catalog key of the word each row's trailing text shows for its status code."
         @tier "presentation"

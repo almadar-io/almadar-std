@@ -8,7 +8,8 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type EventLogRelatedRow = { id : string! }
 type EventLogRelationAnswer = { id : string!, label : string! }
 type EventLogFormOption = { value : string!, label : string! }
-type EventLogFilterSelection = { field : string!, value : string! }
+type EventLogRuleValue = string | number | boolean
+type EventLogFilterSelection = { field : string!, value : EventLogRuleValue! }
 type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "date"!, required : boolean, errorId : string, minLength : number }
 orbital EventLogOrbital {
   uses Skeleton from "std/behaviors/ui-skeleton"
@@ -27,6 +28,10 @@ orbital EventLogOrbital {
     type EventLogLoadFailed = Event { error : string, code : string } "Fired when fetch fails"
 
     type EventLogRelatedLoaded = Event { data : [EventLogRelatedRow]!, totalCount : number! } "Related rows whose text matches the query loaded"
+
+    type EventLogCell = string | number | boolean | [EventLogCell?] | Map string EventLogCell?
+
+    type EventLogRow = Map string EventLogCell?
 
     type EventLogSaved = Event @entity "Fired when an entry has been persisted"
 
@@ -145,7 +150,7 @@ orbital EventLogOrbital {
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
           date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
@@ -153,7 +158,7 @@ orbital EventLogOrbital {
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogLoadFailed -> error
         (set @entity.errorMessage ?error)
@@ -195,7 +200,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= ?tabId "") (= (object/get @entity @config.kindField) ?tabId)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= ?tabId "") (= (object/get @entity @config.kindField) ?tabId)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) EventLogRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
@@ -221,7 +226,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.eventLogFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) EventLogRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
@@ -239,7 +244,7 @@ orbital EventLogOrbital {
       EventLogRelatedLoaded -> viewing
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.eventLogFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) EventLogRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: (* (- @entity.eventLogPage 1) @config.pageSize)
           orderBy: (str/concat @config.dateField ":desc")
@@ -250,7 +255,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every (array/concat (array/filter @entity.eventLogFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every (array/concat (array/filter @entity.eventLogFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) EventLogRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
@@ -268,7 +273,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) EventLogRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
           orderBy: (str/concat @config.dateField ":desc")
@@ -307,7 +312,7 @@ orbital EventLogOrbital {
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
           date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
@@ -315,7 +320,7 @@ orbital EventLogOrbital {
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (let ((ps (str/split (default (object/get @config.displayPaths "actor" "") "") "."))) (let ((holder : EventLogRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row EventLogRow) {}) (fn m k (default (as (object/get @m @k) EventLogRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "") }))) @acted))))) date desc))
         (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       OPEN_BACKFILL -> backfilling
         (set @entity.backfillTitle "")

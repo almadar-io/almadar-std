@@ -22,6 +22,8 @@ type RasmMeasureItem = { id : string!, width : number!, height : number!, lines 
 type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number, picker : boolean, secret : boolean }
 type RasmModalAction = { action : string!, label : MessageKey! }
 type BrowseActionRule = { roles : [string]?, whenField : string?, whenIn : [string]?, whenNotIn : [string]?, ownerField : string? }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
+type FieldValueLabels = { field : string!, labels : [ValueLabel]! }
 
 ;;
 ;; Record form in a modal. Consumers configure icon/title/fields/mode at
@@ -175,7 +177,7 @@ orbital ModalRecordOrbital {
         (set @entity.sceneOverrides (default ?fieldOverrides []))
         (set @entity.sceneHidden (default ?hiddenActions []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.formRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
     }
 
     state open {
@@ -192,7 +194,7 @@ orbital ModalRecordOrbital {
         (set @entity.sceneOverrides (default ?fieldOverrides []))
         (set @entity.sceneHidden (default ?hiddenActions []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.formRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.formRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
       ModalOptionsLoaded -> open
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -229,7 +231,7 @@ orbital ModalRecordOrbital {
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))
-        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.pendingRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (object/set @m @f @s)))), error:(default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
+        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (let ((ps (str/split (default (object/get @config.displayPaths @f null) "") "."))) (let ((holder : ModalOptionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @entity.pendingRow ModalOptionRow) {}) (fn m k (default (as (object/get @m @k) ModalOptionRow) {}))))) (object/get @holder (default (array/last @ps) "") null))) string) ""))) (object/set @m @f @s)))), error:(default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides, hiddenActions: @entity.sceneHidden }))
     }
 
     emits {
@@ -580,7 +582,7 @@ orbital ModalRecordOrbital {
 
     state ready {
       INIT -> ready
-        (set @entity.actions @config.actions)
+        (let ((acts : [RasmModalAction] @config.actions)) (set @entity.actions @acts))
       MODAL_SCENE -> ready when ?open
         (set @entity.open true)
         (set @entity.error ?error)
@@ -598,7 +600,7 @@ orbital ModalRecordOrbital {
         (when (and (= ?error "") (= (default ?code "") ""))
           (set @entity.hidden (let ((r : Map string string (default ?rowText {})))
             (array/concat (default ?hiddenActions []) (array/filter (object/keys @config.actionRules) (fn aid (let ((rule : BrowseActionRule (default (object/get @config.actionRules @aid) {}))) (not (and (or (and (= @rule.roles null) (= @rule.ownerField null)) (and (!= @rule.roles null) (array/includes (default @rule.roles []) (default @user.role ""))) (and (!= @rule.ownerField null) (= (default (object/get @r (default @rule.ownerField "") "") "") @user.id))) (or (= @rule.whenField null) (let ((v (default (object/get @r (default @rule.whenField "") "") ""))) (and (or (= @rule.whenIn null) (array/includes (default @rule.whenIn []) @v)) (or (= @rule.whenNotIn null) (not (array/includes (default @rule.whenNotIn []) @v)))))))))))))))
-        (set @entity.actions (array/filter @config.actions (fn a (not (array/includes @entity.hidden @a.action)))))
+        (let ((acts : [RasmModalAction] @config.actions)) (set @entity.actions (array/filter @acts (fn a (not (array/includes @entity.hidden @a.action))))))
         (when (!= @config.scrollId "") (emit RASM_SCROLL_SET { id: @config.scrollId, offset: 0 }))
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_FOCUS_TRAP { owner: @config.id, order: (array/flatten [(array/map @config.formFields (fn f @f.control)), (if (= @config.pickerControl "") [] [@config.pickerControl]), (array/map (array/filter @config.actions (fn a (not (array/includes @entity.hidden @a.action)))) (fn a (str/concat @config.id ":action:" @a.action))), (if (> (array/len @config.formFields) 0) [(str/concat @config.id ":save")] []), [(str/concat @config.id ":cancel")]]) })
@@ -680,12 +682,12 @@ orbital ModalRecordOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit MODAL_RASM_PAINT { n: @entity.paints })
         (emit RASM_FORM_SUBMIT { id: @config.formId })
-      RASM_POINTER -> ready when (and (= ?kind "up") @entity.open (= @entity.pressed ?id) (array/includes (array/map (array/filter @config.actions (fn a (not (array/includes @entity.hidden @a.action)))) (fn a (str/concat @config.id ":action:" @a.action))) ?id))
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.open (= @entity.pressed ?id) (array/includes (array/map @entity.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id))
         (set @entity.pressed "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MODAL_RASM_PAINT { n: @entity.paints })
         (emit ACTION_PRESSED { id: @entity.rowId, action: (str/replace ?id (str/concat @config.id ":action:") "") })
-      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim")) (and (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0)) (array/includes (array/map (array/filter @config.actions (fn a (not (array/includes @entity.hidden @a.action)))) (fn a (str/concat @config.id ":action:" @a.action))) ?id)))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim")) (and (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0)) (array/includes (array/map @entity.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id)))))
         (set @entity.pressed "")
         (set @entity.paints (+ @entity.paints 1))
         (emit MODAL_RASM_PAINT { n: @entity.paints })
@@ -693,7 +695,7 @@ orbital ModalRecordOrbital {
         (emit CLOSE_PRESSED {})
       RASM_ACTIVATE -> ready when (and @entity.open (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0))
         (emit RASM_FORM_SUBMIT { id: @config.formId })
-      RASM_ACTIVATE -> ready when (and @entity.open (array/includes (array/map (array/filter @config.actions (fn a (not (array/includes @entity.hidden @a.action)))) (fn a (str/concat @config.id ":action:" @a.action))) ?id))
+      RASM_ACTIVATE -> ready when (and @entity.open (array/includes (array/map @entity.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id))
         (emit ACTION_PRESSED { id: @entity.rowId, action: (str/replace ?id (str/concat @config.id ":action:") "") })
       RASM_FORM_SUBMITTED -> ready when (and @entity.open (= ?id @config.formId) (> (array/len @config.formFields) 0))
         (emit SAVE_VALUES_PRESSED { rowId: @entity.rowId, texts: ?texts, numbers: ?numbers, flags: ?flags, cleared: ?cleared })
@@ -743,7 +745,7 @@ orbital ModalRecordOrbital {
             (al (if @rtl "right" "left"))
             (tw (math/max 0 (- @cw (* 2 @pad))))
             (titleY (+ @cy @pad))
-            (tkey : MessageKey? (if (object/has @config.titleByMode @entity.mode) (object/get @config.titleByMode @entity.mode null) @config.titleKey))
+            (tkey : MessageKey? (let ((modeLabels : [ValueLabel] @config.titleByMode)) (let ((modeHit (array/find @modeLabels (fn l (= @l.value @entity.mode))))) (if (!= @modeHit null) @modeHit.labelKey @config.titleKey))))
             (na (array/len @entity.actions))
             (ay (- @by (+ @bh @gap)))
             (aw (if (> @na 0) (math/max 0 (/ (- @bw (* @gap (- @na 1))) @na)) 0))
@@ -761,7 +763,7 @@ orbital ModalRecordOrbital {
             (actTx : [RasmText] (array/map (array/range 0 @na) (fn j (let ((a (default (array/nth @entity.actions @j) { action: "", label: @config.cancelLabel })) (aid (str/concat @pid ":action:" @a.action)) (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle"))) (look (default (object/get @lk (str/concat @ls "/action/" @ast) null) (default (object/get @lk (str/concat @ls "/action/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL)))) (ax (if @rtl (- (+ @xa @bw) (+ (* (+ @j 1) @aw) (* @j @gap))) (+ @xa (* @j (+ @aw @gap)))))) { id: (str/concat @aid ":label"), key: @a.label, text: null, x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @aw 16)), wrap: false, measure: false, color: (default @look.textColor @base.textColor), font: (default @look.font @base.font), spring: @look.spring, role: "text" }))))
             (errY (- (if (> @na 0) @ay @by) (+ @gap @lh)))
             (vals @entity.values)
-            (fieldTx : [RasmText] (if @form [] (array/flatten (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) (let ((k : MessageKey? (object/get @config.fieldLabels @v.name null)) (fy (+ @titleY (* (+ @lh @gap) (+ @i 1))))) (let ((lbls : Map string MessageKey (default (object/get @config.valueLabels @v.name null) {})) (shown : string (default (object/get @entity.displayText @v.name null) "")) (fmt : string (default (object/get @config.fieldFormats @v.name null) "")) (gone (and (object/has @entity.displayText @v.name) (= (default (object/get @entity.displayText @v.name null) "") "")))) (let ((vk : MessageKey? (if @gone (if (= @v.value "") null @config.displayFallback) (if (object/has @lbls @v.value) (object/get @lbls @v.value null) null))) (txt : string (if (or @gone (!= @shown "")) @shown (if(= @v.value "") @v.value (if (or (= @fmt "number") (= @fmt "currency") (= @fmt "percent")) (let ((num (str/to-number @v.value))) (if (= @num null) @v.value (let ((x (default @num 0))) (if (= @fmt "currency") (default (format/currency @x @config.currency) @v.value) (if (= @fmt "percent") (default (format/percent @x 0) @v.value) (default (format/number @x) @v.value)))))) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @v.value))) (if (= @d null) @v.value (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) @v.value) (default (time/format (default @d (time/now)) (str/concat @config.dateFormat " HH:mm")) @v.value)))) @v.value)))))) (let ((plain : [RasmText] [{ id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @txt), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) (if (and (= @k null) (= @vk null)) @plain (let ((pair : [RasmText] [{ id: (str/concat @pid ":field:" @v.name ":label"), key: @k, text: (if (= @k null) @v.name null), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }, { id: (str/concat @pid ":field:" @v.name), key: @vk, text: (if (= @vk null) @txt null), x: (if @rtl (+ @cx @pad) (- (+ @cx @cw) @pad)), y: @fy, z: (+ @config.z 1), align: (if @rtl "left" "right"), baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) @pair))))))))))))
+            (fieldTx : [RasmText] (if @form [] (array/flatten (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) (let ((k : MessageKey? (let ((nameLabels : [ValueLabel] @config.fieldLabels)) (let ((nameHit (array/find @nameLabels (fn l (= @l.value @v.name))))) (if (!= @nameHit null) @nameHit.labelKey null)))) (fy (+ @titleY (* (+ @lh @gap) (+ @i 1))))) (let ((lbls : [ValueLabel] (let ((fieldGroups : [FieldValueLabels] @config.valueLabels)) (let ((grp (array/find @fieldGroups (fn g (= @g.field @v.name))))) (if (= @grp null) [] @grp.labels)))) (shown : string (default (object/get @entity.displayText @v.name null) "")) (fmt : string (default (object/get @config.fieldFormats @v.name null) "")) (gone (and (object/has @entity.displayText @v.name) (= (default (object/get @entity.displayText @v.name null) "") "")))) (let ((vk : MessageKey? (if @gone (if (= @v.value "") null @config.displayFallback) (let ((valHit (array/find @lbls (fn l (= @l.value @v.value))))) (if (!= @valHit null) @valHit.labelKey null)))) (txt : string (if (or @gone (!= @shown "")) @shown (if(= @v.value "") @v.value (if (or (= @fmt "number") (= @fmt "currency") (= @fmt "percent")) (let ((num (str/to-number @v.value))) (if (= @num null) @v.value (let ((x (default @num 0))) (if (= @fmt "currency") (default (format/currency @x @config.currency) @v.value) (if (= @fmt "percent") (default (format/percent @x 0) @v.value) (default (format/number @x) @v.value)))))) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @v.value))) (if (= @d null) @v.value (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) @v.value) (default (time/format (default @d (time/now)) (str/concat @config.dateFormat " HH:mm")) @v.value)))) @v.value)))))) (let ((plain : [RasmText] [{ id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @txt), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) (if (and (= @k null) (= @vk null)) @plain (let ((pair : [RasmText] [{ id: (str/concat @pid ":field:" @v.name ":label"), key: @k, text: (if (= @k null) @v.name null), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }, { id: (str/concat @pid ":field:" @v.name), key: @vk, text: (if (= @vk null) @txt null), x: (if @rtl (+ @cx @pad) (- (+ @cx @cw) @pad)), y: @fy, z: (+ @config.z 1), align: (if @rtl "left" "right"), baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) @pair))))))))))))
             (errTx : [RasmText] (if (and (= @entity.error "") (= @entity.errorCode "")) [] [{ id: (str/concat @pid ":error"), key: (if @entity.errorDenied @config.deniedLabel (if (and (= @entity.errorCode "invalid") (!= @entity.errorReason null)) @entity.errorReason @config.saveFailedLabel)), text: null, x: @ex, y: @errY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @errL.textColor, font: @errL.font, spring: @errL.spring, role: "alert" }]))
             (tx : [RasmText] (array/flatten [
               [{ id: (str/concat @pid ":title"), key: @tkey, text: (if (= @tkey null) @config.title null), params: @config.titleParams, x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 }],
@@ -944,9 +946,9 @@ orbital ModalRecordOrbital {
         @label "Title key"
         @description "The catalog key of the heading, painted in the surface's locale in place of title; null paints title as written."
         @tier "presentation"
-      titleByMode : Map string MessageKey = {}
+      titleByMode : [ValueLabel] = []
         @label "Title by mode"
-        @description "The scene's mode (create, edit) to the catalog key of its heading; a mode with an entry wins over titleKey and title."
+        @description "Per scene mode (value: create, edit), the catalog key of its heading (labelKey); a mode with an entry wins over titleKey and title."
         @tier "presentation"
       actionRules : Map string BrowseActionRule = {}
         @label "Action rules"
@@ -968,13 +970,13 @@ orbital ModalRecordOrbital {
         @label "Form fields"
         @description "The editable fields of the std-rasm-form `formId`, each with its control id, kind (text, number, choice, toggle, range), required, error text id and minLength; the kind matches the entity field's type. Empty keeps the read-only lines and the single Cancel button."
         @tier "presentation"
-      fieldLabels : Map string MessageKey = {}
+      fieldLabels : [ValueLabel] = []
         @label "Field labels"
-        @description "Field name to the catalog key of its label, for the read-only lines: a listed field paints its label at the start of the line and its value at the end; an unlisted one paints 'name: value'."
+        @description "Per field name (value), the catalog key of its label (labelKey), for the read-only lines: a listed field paints its label at the start of the line and its value at the end; an unlisted one paints 'name: value'."
         @tier "presentation"
-      valueLabels : Map string (Map string MessageKey) = {}
+      valueLabels : [FieldValueLabels] = []
         @label "Value labels"
-        @description "For the read-only lines: field name to stored value to the catalog key painted in its place. An unlisted value paints as stored."
+        @description "For the read-only lines: per field name (field), the labels of its stored values (value) with the catalog key painted in their place (labelKey). An unlisted value paints as stored."
         @tier "presentation"
       fieldFormats : Map string string = {}
         @label "Field formats"

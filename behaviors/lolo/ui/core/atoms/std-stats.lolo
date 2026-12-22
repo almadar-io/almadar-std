@@ -2,6 +2,7 @@ app std-stats [
   version: "3.2.0",
   description: "std-stats — embeddable analytics-card atom, split into a model and two views: StatsItemModel aggregates and announces STATS_SCENE { cards }, StatsItemStats draws it as the web card grid and StatsItemRasm paints it as a Rasm card grid. ITEMS_LOADED aggregates @payload.data per @config.metrics (count|sum|avg|min|max|variance|distinct — distinct counts the distinct non-empty values of the metric's distinctField — with optional where, baselineWhere (typed MetricWhere AND lists: = != < <= > >= against value/bound or another column via otherField, `in` over values, relative windows within / older-than / older-than-ms over days), format, icon, max, target, trend, trendPolarity, sparkline) and renders one stat-display per entry. Variance metrics compute actual - baseline using the `where` and `baselineWhere` row conditions and report the signed delta as trend. When ITEMS_LOADED carries baseline (the comparison period's rows), every other metric runs the same where and aggregation over them and reports value - baseline as trend, or the percent change when its trendFormat is percent (no trend over a zero baseline). clickEvent emits UI:{clickEvent} { metricLabel } when a card is clicked. Drop into a dashboard alongside std-browse / std-search / std-filter. `config.statsLook` switches the whole body between the default per-metric card grid ('cards'), a Stripe-dashboard KPI tile row ('kpi-tiles'), a single hero metric card ('hero-metric'), and a chart-first sparkline tile grid ('sparkline-row')."
 ]
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 orbital StatsItemOrbital {
     type StatsNumber = number
     type StatsInstant = instant
@@ -694,11 +695,11 @@ orbital StatsItemOrbital {
                                         (labelW (if (= @icon "") @innerW (- @innerW (+ @config.iconSize 8))))
                                       )
                                       (let (
-                                          (labelKeys : Map string MessageKey @config.metricLabelKeys)
+                                          (labelKeys : [ValueLabel] @config.metricLabelKeys)
                                           (literalLabel : RasmText { id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" })
                                         )
                                       (let (
-                                          (labelEntry : RasmText (if (object/has @labelKeys @c.label) (object/merge @literalLabel { key: (object/get @labelKeys @c.label), text: null }) @literalLabel))
+                                          (labelEntry : RasmText (let ((hit (array/find @labelKeys (fn l (= @l.value @c.label))))) (if (!= @hit null) { id: (str/concat @pre ":label"), key: @hit.labelKey, text: null, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" } @literalLabel)))
                                         )
                                       (let (
                                           (entries : [RasmText] (array/concat
@@ -788,7 +789,7 @@ orbital StatsItemOrbital {
         @label "Metric labels"
         @description "In metric order: the label shown on each card, in place of the model's label. Empty uses the card labels."
         @tier "presentation"
-      metricLabelKeys : Map string MessageKey = {}
+      metricLabelKeys : [ValueLabel] = []
         @label "Metric label keys"
         @description "By metric label: a catalog key painted as that card's label in the viewer's language; a metric not named paints its literal label."
         @tier "presentation"

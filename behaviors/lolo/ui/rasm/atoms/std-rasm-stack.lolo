@@ -16,7 +16,7 @@ type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
 type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, uri : string? }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, role : string?, level : number? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
-type RasmChild = { id : string!, size : "fixed" | "fill" | "ratio" | "measure"!, main : number, cross : number, min : number, measureId : string }
+type RasmChild = { id : string!, size : "fixed" | "fill" | "ratio" | "measure"!, main : number, cross : number, min : number, measureId : string, roles : [string]? }
 type RasmStackShape = { axis : "vertical" | "horizontal" | "layer"!, gap : number!, padding : number!, look : string!, children : [RasmChild]!, gapBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" }
 type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
 type RasmSafe = { action : number!, title : number! }
@@ -50,6 +50,7 @@ orbital RasmStackOrbital {
     variant : string @description "The key of `variants` the announced style chose, empty for the configured shape." = ""
     shown : string @description "The layered child `shownBy` last saw shown, empty until one is; only it sizes a layer." = ""
     frame : number @description "The width of the frame the look draws inside its rect (its strokeWidth, or its inner line's gap and width), kept clear of the children like the padding." = 0
+    roleHidden : [string] @description "The ids of this stack's children whose roles leave the viewer out, read on INIT." = []
     hidden : [string] @description "The ids of this stack's children the surface hides (RASM_HIDDEN), kept only with collapseHidden; they take no room." = []
     space : Map string number @description "The spacing scale the theme last announced, empty before it did." = {}
     gapNow : number @description "The gap of the last layout in px." = 0
@@ -63,6 +64,8 @@ orbital RasmStackOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.roleHidden (array/map (array/filter (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (and (> (array/len (default @c.roles [])) 0) (not (array/includes (default @c.roles []) @config.viewerRole))))) (fn c @c.id)))
+        (set @entity.hidden (array/unique (array/concat @entity.roleHidden @entity.hidden)))
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
         (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit STACK_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "STACK_LAYOUT" }])))
@@ -70,8 +73,8 @@ orbital RasmStackOrbital {
         (set @entity.variant (if (= @config.variantBy "breakpoint") @entity.variant (let ((v (if (= @config.variantBy "hero") ?layout.hero (if (= @config.variantBy "ornament") ?layout.ornament (if (= @config.variantBy "align") ?layout.align (if (= @config.variantBy "imageTreatment") ?layout.imageTreatment "")))))) (if (object/has @config.variants @v) @v ""))))
         (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit STACK_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "STACK_LAYOUT" }])))
         (when (not @entity.paintDue) (do (set @entity.paintDue true) (set @entity.paints (+ @entity.paints 1)) (emit STACK_PAINT { n: @entity.paints }) (kernel/submit "self" [{ "queue-back": "STACK_PAINT" }])))
-      RASM_HIDDEN -> ready when (and @config.collapseHidden (let ((ids : [string] (default ?ids []))) (or (array/some @ids (fn i (and (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id @i))) (not (array/includes @entity.hidden @i))))) (array/some @entity.hidden (fn i (not (array/includes @ids @i)))))))
-        (set @entity.hidden (let ((ids : [string] (default ?ids []))) (array/filter @ids (fn i (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id @i)))))))
+      RASM_HIDDEN -> ready when (and @config.collapseHidden (let ((ids : [string] (default ?ids []))) (or (array/some @ids (fn i (and (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id @i))) (not (array/includes @entity.hidden @i))))) (array/some @entity.hidden (fn i (and (not (array/includes @ids @i)) (not (array/includes @entity.roleHidden @i))))))))
+        (set @entity.hidden (let ((ids : [string] (array/unique (array/concat @entity.roleHidden (default ?ids []))))) (array/filter @ids (fn i (array/some (array/concat @config.children (array/flatten (array/map (object/values @config.variants) (fn sh (default @sh.children []))))) (fn c (= @c.id @i)))))))
         (when (not @entity.due) (do (set @entity.due true) (set @entity.layouts (+ @entity.layouts 1)) (emit STACK_LAYOUT { n: @entity.layouts }) (kernel/submit "self" [{ "queue-back": "STACK_LAYOUT" }])))
       RASM_VISIBLE -> ready when (let ((pick (array/find (object/keys @config.shownBy) (fn k (array/includes ?shown (object/get @config.shownBy @k "")))))) (and (!= @pick null) (!= @pick @entity.shown)))
         (set @entity.shown (default (array/find (object/keys @config.shownBy) (fn k (array/includes ?shown (object/get @config.shownBy @k "")))) ""))
@@ -301,9 +304,13 @@ orbital RasmStackOrbital {
         @label "Children"
         @description "In order: fixed uses main px, measure uses the measured height (vertical) or width (horizontal) of a text (the text whose id is `measureId` when the child names one, else its own id: a pressable's wrapped label is `<id>:label`), or a child stack's reported extent, and is 0 until measured, fill shares the rest equally, ratio shares it with main as its weight (default 1; a fill sibling weighs 1). A cross of 0 or absent is the full cross extent minus padding."
         @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer role"
+        @description "The signed-in viewer's role (viewerRole: @user.role), matched against each child's roles; read with collapseHidden on."
+        @tier "domain"
       collapseHidden : boolean = false
         @label "Collapse hidden children"
-        @description "On, a child whose id the surface hides (RASM_HIDDEN) takes no room: no size and no gap, and the stack's height leaves it out, until the surface shows it again. Off, a hidden child keeps its slot."
+        @description "On, a child whose id the surface hides (RASM_HIDDEN) takes no room: no size and no gap, and the stack's height leaves it out, until the surface shows it again. A child with roles takes no room for a viewer whose role (viewerRole) is none of them. Off, a hidden child keeps its slot."
         @tier "presentation"
       shownBy : Map string string = {}
         @label "Shown by"

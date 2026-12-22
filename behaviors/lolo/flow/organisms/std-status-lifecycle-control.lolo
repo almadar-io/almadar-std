@@ -4,6 +4,7 @@ app std-status-lifecycle-control [
   description: "Status lifecycle control — infra molecule pairing std-status-lifecycle's StatusMachine, which deliberately surfaces no UI of its own. Pure presentational: shows the current status and one button per legal next move (config.transitions filtered on config.currentStatus), emitting ChangeStatusRequested with the picked move's id/from/to on click. Driven entirely by config (currentStatus/recordId/transitions) rather than a bound entity, so a host embeds it inline at the record it's viewing (currentStatus={@entity.status} recordId={@entity.id} transitions matching the paired StatusMachine's own config.transitions) and points that StatusMachine's `listens` at this trait's emit (`<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) instead of at a dead declared-only event. For a Rasm page, StatusLifecycleModel holds the record's status (config currentStatus/recordId, or STATUS_RECORD { id, status }), announces STATUS_SCENE { scene: { status, transitions, busy, error } } and turns STATUS_CHOOSE { to } into the same ChangeStatusRequested; StatusLifecycleRasm sets a kit list (one row per allowed move) and a badge or text from that scene. STATUS_CHANGED and STATUS_CHANGE_FAILED take the StatusMachine's answers when the composer routes them. transitionLabels keys \"<from>><event>\" word one move, else \"<event>\" words every move with that event."
 ]
 uses NotFound from "std/behaviors/std-not-found"
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 ;; @exposure both
 orbital StatusLifecycleControlOrbital {
   uses Badge from "std/behaviors/ui-badge"
@@ -135,11 +136,13 @@ orbital StatusLifecycleControlOrbital {
     state ready {
       INIT -> ready
       STATUS_SCENE -> ready
-        (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (object/get @config.transitionLabels (str/concat ?scene.status ">" (default @m.event @m.to)) (object/get @config.transitionLabels (default @m.event @m.to) null)), mark: "", trailing: "", selected: false })) })
-        (let ((word (object/get @config.statusLabels ?scene.status null)))
-          (if (!= @word null)
-            (emit RASM_BADGE_SET { id: @config.statusId, label: @word, tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false })
-            (emit RASM_TEXT_SET { id: @config.statusId, text: ?scene.status })))
+        (let ((tls : [ValueLabel] @config.transitionLabels))
+          (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m (let ((ev (default @m.event @m.to))) (let ((exact (array/find @tls (fn l (= @l.value (str/concat ?scene.status ">" @ev)))))) (let ((full (array/find @tls (fn l (= @l.value (str/concat ?scene.status ">" @ev ">" @m.to)))))) (let ((hit (if (!= @full null) @full (if (= @exact null) (array/find @tls (fn l (= @l.value @ev))) @exact)))) { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (if (= @hit null) null @hit.labelKey), mark: "", trailing: "", selected: false })))))) }))
+        (let ((sls : [ValueLabel] @config.statusLabels))
+          (let ((word (array/find @sls (fn l (= @l.value ?scene.status)))))
+            (if (!= @word null)
+              (emit RASM_BADGE_SET { id: @config.statusId, label: @word.labelKey, tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false })
+              (emit RASM_BADGE_SET { id: @config.statusId, text: ?scene.status, tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false }))))
       STATUS_MOVE_TAPPED -> ready
         (emit STATUS_CHOOSE_PRESSED { to: ?id })
     }
@@ -148,11 +151,8 @@ orbital StatusLifecycleControlOrbital {
       RASM_LIST_ROWS -> external { id : string!, rows : [RasmListRow]! }
         @description "One row per allowed move."
         @tier "presentation"
-      RASM_BADGE_SET -> external { id : string!, label : MessageKey!, tone : string!, hidden : boolean! }
-        @description "The status badge."
-        @tier "presentation"
-      RASM_TEXT_SET -> external { id : string!, text : string! }
-        @description "The status code as text when it has no catalog key."
+      RASM_BADGE_SET -> external { id : string!, label : MessageKey, text : string, tone : string!, hidden : boolean! }
+        @description "The status badge: its label key, or the status code as text when it has no catalog key."
         @tier "presentation"
       STATUS_CHOOSE_PRESSED -> external {
         to : string!
@@ -185,7 +185,7 @@ orbital StatusLifecycleControlOrbital {
         @label "Status id"
         @description "The std-rasm-badge (with statusLabels) or std-rasm-text that shows the status."
         @tier "presentation"
-      statusLabels : Map string MessageKey = {}
+      statusLabels : [ValueLabel] = []
         @label "Status words"
         @description "Catalog key of the word for each status code."
         @tier "presentation"
@@ -193,9 +193,9 @@ orbital StatusLifecycleControlOrbital {
         @label "Status tones"
         @description "Badge tone by status code; neutral when not listed."
         @tier "presentation"
-      transitionLabels : Map string MessageKey = {}
+      transitionLabels : [ValueLabel] = []
         @label "Move words"
-        @description "Catalog key of each move's button, keyed by the transition's event, or by its target status when the transition names no event; a key \"<from status>><event>\" is looked up first, so two moves sharing an event can be worded apart; unlisted moves show the transition's own label."
+        @description "Catalog key of each move's button, keyed by the transition's event, or by its target status when the transition names no event; a key \"<from status>><event>><to status>\" is looked up first, then \"<from status>><event>\", so moves sharing an event can be worded apart; unlisted moves show the transition's own label."
         @tier "presentation"
     }
   }

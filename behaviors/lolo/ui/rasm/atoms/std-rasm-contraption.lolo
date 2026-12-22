@@ -1,6 +1,6 @@
 app std-rasm-contraption [
   version: "0.1.0",
-  description: "std-rasm-contraption — one machine made of declared parts, drawn as a lit 3D scene on the Rasm surface and moved by the state machines of its page. Parts are primitive shapes in scene units (x right, y toward the viewer, z up), each with a role that gives its colour and matter (clay, stone, wood, metal, cloth, paper, gold, glow). A group holds parts that move together; its drives turn the value of a named channel into an offset and a turn. Liquids stand at the height a channel gives and streams fall while one is above 0. A machine reports each step with CONTRAPTION_SHOW { trait, state, moves, words }: the state lights on that machine's board, each move takes a channel to a value over its ms (0 puts it there at once, so two moves of one channel reset and then run it), and each word replaces the text of a label slot. A press on a part or group with a `press` name emits CONTRAPTION_PRESS { target }. The atom holds no rules of the machine it draws: it reads only the state names of the traits its boards name (program/self mounted).",
+  description: "std-rasm-contraption — one machine made of declared parts, drawn as a lit 3D scene on the Rasm surface and moved by the state machines of its page. Parts are primitive shapes in scene units (x right, y toward the viewer, z up), each with a role that gives its colour and matter (clay, stone, wood, metal, cloth, paper, gold, glow), or, when the role has a roughness, a lit surface with its texture and metalness. A `gear` part is an exact toothed ring (r to the tip, tooth height, bore, h thick) and a `mesh` part is a glb model by url, w wide. A group holds parts that move together; its drives turn the value of a named channel into an offset and a turn. Liquids stand at the height a channel gives and streams fall while one is above 0. A machine reports each step with CONTRAPTION_SHOW { trait, state, moves, words }: the state lights on that machine's board, each move takes a channel to a value over its ms (0 puts it there at once, so two moves of one channel reset and then run it), and each word replaces the text of a label slot. A press on a part or group with a `press` name emits CONTRAPTION_PRESS { target }. The atom holds no rules of the machine it draws: it reads only the state names of the traits its boards name (program/self mounted).",
   locales: [en, ar, sl]
 ]
 ;; @capabilities "draw a machine from parts, animate a mechanism from state machines, levers bowls wheels and cards in 3d, show a machine's states beside it"
@@ -18,8 +18,8 @@ type MountedInstance = { entityId : string!, state : string! }
 type MountedTrait = { trait : string!, instances : [MountedInstance]!, states : [MountedState]! }
 type MountedPage = { page : string!, traits : [MountedTrait]! }
 type ContraptionMatter = "clay" | "stone" | "wood" | "metal" | "cloth" | "paper" | "gold" | "glow"
-type ContraptionRole = { color : string!, matter : ContraptionMatter!, grain : number }
-type ContraptionPart = { id : string!, shape : "box" | "cylinder" | "cone" | "sphere" | "torus" | "capsule"!, role : string!, x : number, y : number, z : number, w : number, h : number, d : number, r : number, top : number, tube : number, rx : number, ry : number, rz : number, group : string, press : string }
+type ContraptionRole = { color : string!, matter : ContraptionMatter!, grain : number, texture : string, metalness : number, roughness : number }
+type ContraptionPart = { id : string!, shape : "box" | "cylinder" | "cone" | "sphere" | "torus" | "capsule" | "gear" | "mesh"!, teeth : number, tooth : number, bore : number, url : string, yaw : number, role : string!, x : number, y : number, z : number, w : number, h : number, d : number, r : number, top : number, tube : number, rx : number, ry : number, rz : number, group : string, press : string }
 type ContraptionDrive = { channel : string!, x : number, y : number, z : number, rx : number, ry : number, rz : number }
 type ContraptionGroup = { id : string!, x : number, y : number, z : number, drives : [ContraptionDrive]!, show : string, press : string }
 type ContraptionLiquid = { id : string!, role : string!, x : number, y : number, z : number!, r : number!, top : number, h : number!, channel : string!, group : string, glass : boolean, clear : boolean, press : string }
@@ -100,7 +100,7 @@ orbital RasmContraptionOrbital {
         (emit CONTRAPTION_PAINT { n: @entity.paints })
       CONTRAPTION_FRAME -> showing
         (let ((at (time/epoch-ms @now)))
-          (set @entity.moving (array/some (let ((all : [ContraptionGroup] @config.groups)) @all) (fn g (or (array/some @g.drives (fn d (let ((c (default (object/get @entity.channels @d.channel null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @c.from @c.to) (< @at (+ @c.at @c.ms)))))) (let ((s (default (object/get @entity.channels (default @g.show "") null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @s.from @s.to) (< @at (+ @s.at @s.ms)))))))))
+          (set @entity.moving (or (array/some ["camera-turn", "camera-near", "camera-x", "camera-z", "camera-tilt"] (fn n (let ((c (default (object/get @entity.channels @n null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @c.from @c.to) (< @at (+ @c.at @c.ms)))))) (array/some (let ((all : [ContraptionGroup] @config.groups)) @all) (fn g (or (array/some @g.drives (fn d (let ((c (default (object/get @entity.channels @d.channel null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @c.from @c.to) (< @at (+ @c.at @c.ms)))))) (let ((s (default (object/get @entity.channels (default @g.show "") null) { from: 0, to: 0, at: 0, ms: 1 }))) (and (!= @s.from @s.to) (< @at (+ @s.at @s.ms))))))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit CONTRAPTION_PAINT { n: @entity.paints })
       RASM_POINTER -> showing when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id "-press-")))
@@ -117,27 +117,40 @@ orbital RasmContraptionOrbital {
             (set @entity.bodies (array/reduce @ids {} (fn (acc gid)
               (object/set @acc @gid (array/map (array/filter @parts (fn p (= (default @p.group "") @gid))) (fn p
                 (let ((role (default (object/get @config.roles @p.role null) @plain)) (round (or (= @p.shape "cylinder") (= @p.shape "cone") (= @p.shape "capsule"))))
+                  (if (= @p.shape "mesh") { type: draw-sprite, id: (str/concat @config.id "-mesh-" @p.id), position: { x: (default @p.x 0), y: (default @p.y 0), z: (default @p.z 0) }, asset: { url: (default @p.url ""), dimension: "3d" }, width: (default @p.w 1), rotation: (default @p.yaw 0) }
+                    (if (= @p.shape "gear") (let ((n (math/max 3 (default @p.teeth 10))) (tip (default @p.r 0.5)) (root (- (default @p.r 0.5) (default @p.tooth 0.12))) (hole (default @p.bore 0.1)) (hh (/ (default @p.h 0.1) 2)))
+                      (let ((k (* 4 @n)))
+                        (let ((rim (array/map (array/range 0 @k) (fn i (let ((q (% @i 4))) { a: (* (default (/ 6.283185307 @n) 0) (+ (math/floor (default (/ @i 4) 0)) (if (= @q 0) -0.725 (if (= @q 1) -0.275 (if (= @q 2) -0.105 0.105))))), r: (if (< @q 2) @root @tip) })))))
+                          { type: draw-mesh, id: (if (= (default @p.press "") "") null (str/concat @config.id "-press-" (default @p.press "") ":" @p.id)), shape: "polyhedron",
+                            position: { x: (default @p.x 0), y: (default @p.y 0), z: (default @p.z 0) }, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center",
+                            vertices: (array/concat (array/concat (array/map @rim (fn v [(* @v.r (math/cos @v.a)), (* @v.r (math/sin @v.a)), @hh])) (array/map @rim (fn v [(* @v.r (math/cos @v.a)), (* @v.r (math/sin @v.a)), (- 0 @hh)])))
+                              (array/concat (array/map @rim (fn v [(* @hole (math/cos @v.a)), (* @hole (math/sin @v.a)), @hh])) (array/map @rim (fn v [(* @hole (math/cos @v.a)), (* @hole (math/sin @v.a)), (- 0 @hh)])))),
+                            uvs: (array/flatten (array/map [@hh, (- 0 @hh), @hh, (- 0 @hh)] (fn (z w) (array/map @rim (fn v (let ((rr (if (< @w 2) @v.r @hole))) [(+ 0.5 (* 0.4 @rr (math/cos @v.a)) (* 0.4 @z)), (+ 0.5 (* 0.4 @rr (math/sin @v.a)) (* 0.4 @z))])))))),
+                            faces: (array/flatten (array/map (array/range 0 @k) (fn i (let ((j (% (+ @i 1) @k)) (b @k) (c (* 2 @k)) (d (* 3 @k)))
+                              [[@i, @j, (+ @c @j)], [@i, (+ @c @j), (+ @c @i)], [(+ @b @i), (+ @d @j), (+ @b @j)], [(+ @b @i), (+ @d @i), (+ @d @j)], [(+ @b @i), (+ @b @j), @j], [(+ @b @i), @j, @i], [(+ @d @i), (+ @c @j), (+ @d @j)], [(+ @d @i), (+ @c @i), (+ @c @j)]])))),
+                            castShadow: true, receiveShadow: true, material: { kind: "standard", color: @role.color, map: @role.texture, metalness: (default @role.metalness 0), roughness: (default @role.roughness 0.7), flatShading: (= @p.shape "gear") } })))
                   { type: draw-mesh, id: (if (= (default @p.press "") "") null (str/concat @config.id "-press-" (default @p.press "") ":" @p.id)), shape: @p.shape,
                     position: { x: (default @p.x 0), y: (default @p.y 0), z: (default @p.z 0) }, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center",
                     width: (if (= @p.shape "box") (default @p.w 1) null), depth: (if (= @p.shape "box") (default @p.d 1) null),
                     height: (if (or @round (= @p.shape "box")) (default @p.h 1) null),
                     radius: (if (= @p.shape "box") null (default @p.r 0.5)), radiusTop: (if (= @p.shape "cylinder") (default @p.top (default @p.r 0.5)) null), tube: (if (= @p.shape "torus") (default @p.tube 0.05) null),
                     segments: (if (= @p.shape "box") null 40), castShadow: true, receiveShadow: true,
-                    material: { kind: "shader", wgsl: @config.matterWgsl, color: @role.color, uniforms: { a: [(array/indexOf @matters @role.matter), (default @role.grain 1), (if (and (= @p.shape "box") (> (default @p.h 1) (default @p.w 1))) 1 (if (= @p.shape "box") 0 1)), 0], b: [0, 0, 0, 0] } } })))))))))
+                    material: (if (= @role.roughness null) { kind: "shader", wgsl: @config.matterWgsl, color: @role.color, uniforms: { a: [(array/indexOf @matters @role.matter), (default @role.grain 1), (if (and (= @p.shape "box") (> (default @p.h 1) (default @p.w 1))) 1 (if (= @p.shape "box") 0 1)), 0], b: [0, 0, 0, 0] } } { kind: "standard", color: @role.color, map: @role.texture, metalness: (default @role.metalness 0), roughness: (default @role.roughness 0.7), flatShading: (= @p.shape "gear") }) })))))))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit CONTRAPTION_PAINT { n: @entity.paints })
       CONTRAPTION_PAINT -> showing when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (none : RasmLook {}) (z @config.z) (id @config.id) (tl @config.tilt) (at (time/epoch-ms @now)) (half (default (math/tan (* @config.fov 0.00872665)) 0.3))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 1, h: 1 })) (none : RasmLook {}) (z @config.z) (id @config.id) (at (time/epoch-ms @now))
+              (cam (array/map ["camera-turn", "camera-near", "camera-x", "camera-z", "camera-tilt"] (fn n (let ((c (default (object/get @entity.channels @n null) { from: 0, to: 0, at: 0, ms: 1 }))) (let ((k (math/min 1 (math/max 0 (default (/ (- (time/epoch-ms @now) @c.at) (math/max 1 @c.ms)) 1))))) (+ @c.from (* (- @c.to @c.from) (* @k @k (- 3 (* 2 @k)))))))))) (half (default (math/tan (* @config.fov 0.00872665)) 0.3))
               (groups : [ContraptionGroup] @config.groups) (liquids : [ContraptionLiquid] @config.liquids) (streams : [ContraptionStream] @config.streams) (labels : [ContraptionLabel] @config.labels) (boards : [ContraptionBoard] (array/map (let ((all : [ContraptionBoard] @config.boards)) @all) (fn b { trait: @b.trait, name: @b.name, x: @b.x, z: @b.z }))) (notes : [ContraptionNote] (array/map (let ((all : [ContraptionNote] @config.notes)) @all) (fn nt { trait: @nt.trait, state: @nt.state, text: @nt.text })))
               (rest : ContraptionChannel { from: 0, to: 0, at: 0, ms: 1 }) (plain : ContraptionRole { color: "#B98A44", matter: "clay", grain: 1 }))
-          (let ((need (math/max @config.tall (* @config.wide (/ @r.h (math/max 1 @r.w))))) (f (default (/ (/ @r.h 2) @half) 1)) (zc @config.centre) (ct (math/cos @tl)) (st (math/sin @tl)) (tight (< @r.w @r.h)) (under (+ @r.y (/ @r.h 2) 14 (default (/ (* @r.w @config.tall) (* 2 @config.wide)) 0)))
+          (let ((need (math/max @config.tall (* @config.wide (/ @r.h (math/max 1 @r.w))))) (f (default (/ (/ @r.h 2) @half) 1)) (zc (+ @config.centre (default (array/nth @cam 3) 0))) (ct (math/cos (+ @config.tilt (default (array/nth @cam 4) 0)))) (st (math/sin (+ @config.tilt (default (array/nth @cam 4) 0)))) (xc (default (array/nth @cam 2) 0)) (ca (math/cos (+ @config.turn (default (array/nth @cam 0) 0)))) (sa (math/sin (+ @config.turn (default (array/nth @cam 0) 0)))) (tight (< @r.w @r.h)) (under (+ @r.y (/ @r.h 2) 14 (default (/ (* @r.w @config.tall) (* 2 @config.wide)) 0)))
                 (poses (array/map @groups (fn g
                   (array/reduce @g.drives { id: @g.id, x: (default @g.x 0), y: (default @g.y 0), z: (default @g.z 0), rx: 0, ry: 0, rz: 0 } (fn (acc d)
                     (let ((c (default (object/get @entity.channels @d.channel null) @rest)))
                       (let ((k (math/min 1 (math/max 0 (default (/ (- @at @c.at) (math/max 1 @c.ms)) 1)))))
                         (let ((v (+ @c.from (* (- @c.to @c.from) (* @k @k (- 3 (* 2 @k)))))))
                           { id: @acc.id, x: (+ @acc.x (* @v (default @d.x 0))), y: (+ @acc.y (* @v (default @d.y 0))), z: (+ @acc.z (* @v (default @d.z 0))), rx: (+ @acc.rx (* @v (default @d.rx 0))), ry: (+ @acc.ry (* @v (default @d.ry 0))), rz: (+ @acc.rz (* @v (default @d.rz 0))) })))))))))
-            (let ((dist (default (/ (/ @need 2) @half) 10)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))
+            (let ((dist (* (default (/ (/ @need 2) @half) 10) (- 1 (math/min 0.9 (default (array/nth @cam 1) 0))))) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2)))
                   (titleL (default (object/get @entity.looks "contraption/title/idle" null) @none)) (hintL (default (object/get @entity.looks "contraption/hint/idle" null) @none)) (nameL (default (object/get @entity.looks "contraption/name/idle" null) @none)) (stIdle (default (object/get @entity.looks "contraption/state/idle" null) @none)) (stAct (default (object/get @entity.looks "contraption/state/active" null) @none))
                   (note : ContraptionNote? (array/find @notes (fn nt (= (default (object/get @entity.states @nt.trait null) "") @nt.state)))))
               (let ((moved : [node] (array/map (array/filter @groups (fn g (or (= (default @g.show "") "") (> (object/get (default (object/get @entity.channels (default @g.show "") null) @rest) "to") 0)))) (fn g
@@ -152,29 +165,29 @@ orbital RasmContraptionOrbital {
                     (falls : [node] (array/map (array/filter @streams (fn s (> (object/get (default (object/get @entity.channels @s.channel null) @rest) "to") 0))) (fn s
                       { type: draw-mesh, shape: "cylinder", position: { x: @s.x, y: (default @s.y 0), z: (/ (+ @s.from @s.to) 2) }, radius: @s.r, radiusTop: (* @s.r 0.7), height: (math/abs (- @s.from @s.to)), segments: 20, rotation: [0, 0, 0], pivot: "center", material: { kind: "shader", wgsl: @config.streamWgsl, color: (object/get (default (object/get @config.roles @s.role null) @plain) "color"), blend: "alpha", uniforms: { a: [(math/abs (- @s.from @s.to)), 0, 0, 0], b: [0, 0, 0, 0] } } })))
                     (stage : [node] [
-                      { type: draw-mesh, shape: "box", position: { x: 0, y: @config.backdropY, z: @config.backdropZ }, width: @config.backdropWide, height: @config.backdropTall, depth: 0.02, pivot: "center", material: { kind: "shader", wgsl: @config.backdropWgsl, color: "#FFFFFF", uniforms: { a: [@config.scene, @config.backdropWide, @config.backdropTall, 0], b: [0, 0, 0, 0] } } },
+                      { type: draw-mesh, shape: "box", position: { x: 0, y: @config.backdropY, z: @config.backdropZ }, width: @config.backdropWide, height: @config.backdropTall, depth: 0.02, pivot: "center", material: (if @config.exhibit { kind: "basic", color: @config.floorColor } { kind: "shader", wgsl: @config.backdropWgsl, color: "#FFFFFF", uniforms: { a: [@config.scene, @config.backdropWide, @config.backdropTall, 0], b: [0, 0, 0, 0] } }) },
                       { type: draw-mesh, shape: "box", position: { x: 0, y: 1, z: (- @config.floor 0.1) }, width: @config.backdropWide, height: 0.2, depth: 14, pivot: "center", receiveShadow: true, material: { kind: "standard", color: @config.floorColor, metalness: 0, roughness: 0.9 } }])
                     (words : [node] (array/flatten (array/map @labels (fn l
                       (let ((p (default (array/find @poses (fn q (= @q.id (default @l.group "")))) { id: "", x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 })) (text (if (= (default @l.slot "") "") (default @l.text "") (default (object/get @entity.words (default @l.slot "") null) (default @l.text "")))) (lk (default (object/get @entity.looks (str/concat "contraption/" @l.look "/idle") null) @none)))
-                        (let ((px (+ @p.x @l.x)) (py (+ @p.y (default @l.y 0))) (pz (- (+ @p.z @l.z) @zc)))
+                        (let ((px (- (* (- (+ @p.x @l.x) @xc) @ca) (* (+ @p.y (default @l.y 0)) @sa))) (py (+ (* (- (+ @p.x @l.x) @xc) @sa) (* (+ @p.y (default @l.y 0)) @ca))) (pz (- (+ @p.z @l.z) @zc)))
                           (let ((k (default (/ @f (- @dist (+ (* @pz @st) (* @py @ct)))) 1)))
                             (if (= @text "") [] [{ type: draw-text, id: (str/concat @id "-label-" @l.id), text: @text, anchor: "top-left", position: { x: (if (and @tight (= @l.edge "left")) (+ @r.x 24) (if (and @tight (= @l.edge "right")) (- (+ @r.x @r.w) 24) (+ @cx (* @k @px)))), y: (- @cy (* @k (- (* @pz @ct) (* @py @st)))), z: (+ @z 3) }, align: (if (and @tight (!= @l.edge null)) (default @l.edge "center") (default @l.align "center")), baseline: "middle", color: @lk.textColor, font: @lk.font, hit: false }]))))))))
                     (marks : [node] (array/flatten (array/map @boards (fn b
                       (let ((t (default (array/find @entity.traits (fn t (= @t.trait @b.trait))) { trait: @b.trait, instances: [], states: [] })) (current (default (object/get @entity.states @b.trait null) "")) (k (default (/ @f (- @dist (* (- @b.z @zc) @st))) 1)))
-                        (let ((left (if @tight (+ @r.x 24 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x)))) (top (if @tight @under (- @cy (* @k (- @b.z @zc) @ct)))) (count (array/len @t.states)))
+                        (let ((bs (default (/ @config.boardRow 22) 1)) (left (if @config.exhibit (- (+ @r.x @r.w) (+ 32 (* (- (array/len @boards) (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait)) (+ @config.boardWidth 12)))) (if @tight (+ @r.x 24 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x))))) (top (if @config.exhibit (+ @r.y 40) (if @tight @under (- @cy (* @k (- @b.z @zc) @ct))))) (count (array/len @t.states)))
                           (array/concat
-                            (let ((plate : [node] [{ type: draw-shape, id: (str/concat @id "-board-" @b.trait), shape: "rect", anchor: "top-left", position: { x: @left, y: @top, z: (+ @z 2) }, width: @config.boardWidth, height: (+ 36 (* 22 @count)), corners: { radius: [8, 8, 8, 8], kind: "round" }, fill: (default (object/get (default (object/get @entity.looks "contraption/board/idle" null) @none) "fill" null) "#14222699"), opacity: 1, hit: false }])) @plate)
+                            (let ((plate : [node] [{ type: draw-shape, id: (str/concat @id "-board-" @b.trait), shape: "rect", anchor: "top-left", position: { x: @left, y: @top, z: (+ @z 2) }, width: @config.boardWidth, height: (* @bs (+ 36 (* 22 @count))), corners: { radius: [8, 8, 8, 8], kind: "round" }, fill: (default (object/get (default (object/get @entity.looks "contraption/board/idle" null) @none) "fill" null) "#14222699"), opacity: 1, hit: false }])) @plate)
                             (array/map (array/range 0 @count) (fn i (let ((sn (object/get (default (array/nth @t.states @i) { name: "", isInitial: false, isTerminal: false }) "name")))
-                              { type: draw-text, id: (str/concat @id "-mark-" @b.trait "-" @i), text: @sn, anchor: "top-left", position: { x: (+ @left 12), y: (+ @top 42 (* 22 @i)), z: (+ @z 3) }, align: "left", baseline: "middle", color: (if (= @sn @current) @stAct.textColor @stIdle.textColor), font: (if (= @sn @current) @stAct.font @stIdle.font), hit: false })))))))))))
+                              { type: draw-text, id: (str/concat @id "-mark-" @b.trait "-" @i), text: @sn, anchor: "top-left", position: { x: (+ @left 12), y: (+ @top (* @bs (+ 42 (* 22 @i)))), z: (+ @z 3) }, align: "left", baseline: "middle", color: (if (= @sn @current) @stAct.textColor @stIdle.textColor), font: (if (= @sn @current) @stAct.font @stIdle.font), hit: false })))))))))))
                 (emit RASM_PAINT { n: ?n, id: @id, z: @z,
                   texts: (let ((head : [RasmText] (if (= @config.title null) [] [{ id: (str/concat @id "-title"), key: @config.title, x: (+ @r.x 24), y: (+ @r.y (if @tight 20 34)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @titleL.textColor, font: @titleL.font, width: (if @tight (- @r.w 48) null), wrap: @tight }]))
                                (line : [RasmText] (if (= @note null) (if (= @config.hint null) [] [{ id: (str/concat @id "-hint"), key: @config.hint, x: (+ @r.x 24), y: (+ @r.y (if @tight 92 68)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @hintL.textColor, font: @hintL.font, width: (if @tight (- @r.w 48) null), wrap: @tight, role: "status" }]) [{ id: (str/concat @id "-hint"), key: @note.text, x: (+ @r.x 24), y: (+ @r.y (if @tight 92 68)), z: (+ @z 4), align: "left", baseline: (if @tight "top" "middle"), color: @stAct.textColor, font: @hintL.font, width: (if @tight (- @r.w 48) null), wrap: @tight, role: "status" }]))
-                               (names : [RasmText] (array/map @boards (fn b (let ((k (default (/ @f (- @dist (* (- @b.z @zc) @st))) 1))) { id: (str/concat @id "-name-" @b.trait), key: @b.name, x: (if @tight (+ @r.x 36 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x) 12)), y: (if @tight (+ @under 18) (+ (- @cy (* @k (- @b.z @zc) @ct)) 18)), z: (+ @z 4), align: "left", baseline: "middle", color: @nameL.textColor, font: @nameL.font })))))
+                               (names : [RasmText] (array/map @boards (fn b (let ((k (default (/ @f (- @dist (* (- @b.z @zc) @st))) 1))) { id: (str/concat @id "-name-" @b.trait), key: @b.name, x: (if @config.exhibit (- (+ @r.x @r.w) (+ 20 (* (- (array/len @boards) (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait)) (+ @config.boardWidth 12)))) (if @tight (+ @r.x 36 (* (array/indexOf (array/map @boards (fn q @q.trait)) @b.trait) (+ @config.boardWidth 8))) (+ @cx (* @k @b.x) 12))), y: (if @config.exhibit (+ @r.y 40 (* 18 (default (/ @config.boardRow 22) 1))) (if @tight (+ @under 18) (+ (- @cy (* @k (- @b.z @zc) @ct)) 18))), z: (+ @z 4), align: "left", baseline: "middle", color: @nameL.textColor, font: @nameL.font })))))
                     (array/concat (array/concat @head @line) @names)),
                   nodes: (array/concat (array/concat [{ type: draw-scene3d, id: (str/concat @id "-scene"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), hit: true,
                     scene: { backgroundColor: @config.floorColor, shadows: true, post: { bloom: { intensity: 0.3, threshold: 0.85, smoothing: 0.35 }, vignette: { offset: 0.35, darkness: 0.5 } },
-                      camera: { mode: "perspective", fov: @config.fov, pos: { x: 0, y: (* @dist @ct), z: (+ @zc (* @dist @st)) }, target: { x: 0, y: 0, z: @zc }, controls: false },
-                      lighting: { ambient: { color: "#E8EEF2", intensity: 0.75 }, directional: { color: "#FFE7C2", intensity: 2.6, position: [-5, 8, 8] } },
+                      camera: { mode: "perspective", fov: @config.fov, pos: { x: (+ @xc (* @dist @ct @sa)), y: (* @dist @ct @ca), z: (+ @zc (* @dist @st)) }, target: { x: @xc, y: 0, z: @zc }, controls: false },
+                      lighting: (if @config.exhibit { environment: "room", ambient: { color: "#8FA0B4", intensity: 0.1 }, directional: { color: "#FFD9A0", intensity: 3.4, position: [-5, 9, 6] }, points: [{ position: [5, -2, 3.5], color: "#7FA2D8", intensity: 14, distance: 14 }] } { ambient: { color: "#E8EEF2", intensity: 0.75 }, directional: { color: "#FFE7C2", intensity: 2.6, position: [-5, 8, 8] } }),
                       drawables: (array/concat (array/concat @stage (default (object/get @entity.bodies "" null) [])) (array/concat (array/concat @moved @falls) @waters)) } }] @marks) @words) })))))
       CONTRAPTION_PAINT -> showing when (= @entity.rect null)
     }
@@ -297,6 +310,10 @@ orbital RasmContraptionOrbital {
         @label "Tilt"
         @description "How far above the machine the camera stands, in radians."
         @tier "presentation"
+      turn : number = 0
+        @label "Turn"
+        @description "How far around the machine the camera stands, in radians; positive is to the right. The channels camera-turn, camera-tilt, camera-x, camera-z and camera-near (0 to 0.9 of the distance) add to the camera, so a state machine can move it."
+        @tier "presentation"
       floor : number = -2.4
         @label "Floor"
         @description "The height of the floor."
@@ -305,6 +322,10 @@ orbital RasmContraptionOrbital {
         @label "Floor colour"
         @description "The colour of the floor."
         @tier "presentation"
+      exhibit : boolean = false
+        @label "Museum light"
+        @description "True lights the machine as an exhibit: one warm key light, a cool edge light, room reflections on metal, a plain dark wall in place of the painted backdrop, and the state boards in a row at the top right."
+        @tier "presentation"
       glass : string = "#E9E2CF"
         @label "Glass colour"
         @description "The tint of a vessel drawn see-through."
@@ -312,6 +333,10 @@ orbital RasmContraptionOrbital {
       boardWidth : number = 118
         @label "State board width"
         @description "In px."
+        @tier "presentation"
+      boardRow : number = 22
+        @label "State board row"
+        @description "The height of one state's row, in px; raise it with the fonts of the state looks."
         @tier "presentation"
       scene : number = 0
         @label "Scene"

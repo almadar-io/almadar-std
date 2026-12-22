@@ -121,6 +121,7 @@ type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners 
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type ProposalButton = { id : string!, key : MessageKey!, look : RasmLook!, x : number! }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 orbital AgentProposalOrbital {
   uses Loop from "std/behaviors/std-agent-tool-loop"
   uses Llm from "std/behaviors/std-llm"
@@ -1014,7 +1015,7 @@ orbital AgentProposalOrbital {
             (titleL (default (object/get @lk (str/concat @ls "/title/idle") null) @base))
             (bodyL (default (object/get @lk (str/concat @ls "/body/idle") null) @base))
             (names (if (= @ph "form") ["start"] (if (= @ph "working") ["cancel"] (if (= @ph "review") ["approve", "revise", "discard"] ["retry", "discard"]))))
-            (keys : Map string MessageKey { start: @config.startLabel, cancel: @config.cancelLabel, approve: @config.approveLabel, revise: @config.reviseLabel, discard: @config.discardLabel, retry: @config.retryLabel })
+            (keys : [ValueLabel] [{ value: "start", labelKey: @config.startLabel }, { value: "cancel", labelKey: @config.cancelLabel }, { value: "approve", labelKey: @config.approveLabel }, { value: "revise", labelKey: @config.reviseLabel }, { value: "discard", labelKey: @config.discardLabel }, { value: "retry", labelKey: @config.retryLabel }])
             (vw @entity.viewW)
             (vh @entity.viewH)
             (cw (math/min @config.width (math/max 0 (- @vw (* 2 @config.margin)))))
@@ -1040,7 +1041,7 @@ orbital AgentProposalOrbital {
             (bids : [string] (array/map @names (fn nm (str/concat @pid ":" @nm))))
             (sts : [string] (array/map @bids (fn b (if (= @entity.pressed @b) "pressed" (if (= @entity.hover @b) "hovered" "idle")))))
             (looksB : [RasmLook] (array/map (array/range @n) (fn i (default (object/get @lk (str/concat @ls "/" (default (array/nth @kinds @i) "secondary") "/" (default (array/nth @sts @i) "idle")) null) (default (object/get @lk (str/concat @ls "/" (default (array/nth @kinds @i) "secondary") "/idle") null) (default (object/get @lk (str/concat "pressable/" (default (array/nth @kinds @i) "secondary") "/idle") null) @cardL))))))
-            (btn : [ProposalButton] (array/map (array/range @n) (fn i { id: (default (array/nth @bids @i) ""), key: (default (object/get @keys (default (array/nth @names @i) "")) @config.cancelLabel), look: (default (array/nth @looksB @i) @cardL), x: (if @rtl (- (- (+ @cx @cw) @pad) (+ @bw (* @i (+ @bw @gap)))) (+ (+ @cx @pad) (* @i (+ @bw @gap)))) })))
+            (btn : [ProposalButton] (array/map (array/range @n) (fn i { id: (default (array/nth @bids @i) ""), key: (let ((hit (array/find @keys (fn k (= @k.value (default (array/nth @names @i) "")))))) (if (= @hit null) @config.cancelLabel @hit.labelKey)), look: (default (array/nth @looksB @i) @cardL), x: (if @rtl (- (- (+ @cx @cw) @pad) (+ @bw (* @i (+ @bw @gap)))) (+ (+ @cx @pad) (* @i (+ @bw @gap)))) })))
             (titleT : [RasmText] [
               { id: (str/concat @pid ":title"), key: @config.titleKey, text: null, x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 }
             ])

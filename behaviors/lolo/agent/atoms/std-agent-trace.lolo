@@ -52,6 +52,7 @@ type AgentUsage = {
   totalTokens : number!
   modelCalls : number!
 }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 
 orbital AgentTraceOrbital {
   type AgentRunsLoaded = Event { data : [AgentRun]!, totalCount : number! } "Fired when the run record finishes loading"
@@ -433,7 +434,7 @@ orbital AgentTraceOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> ready when (= ?phase "loaded")
         (set @entity.page ?page)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (object/get (default @config.outcomeLabels {}) (str/concat "" @r.outcome) null), selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (let ((ls : [ValueLabel] @config.outcomeLabels)) (let ((hit (array/find @ls (fn l (= @l.value (str/concat "" @r.outcome)))))) (if (= @hit null) null @hit.labelKey))), selected: false })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page ?pageCount) })
@@ -544,7 +545,7 @@ orbital AgentTraceOrbital {
         @label "Summary key"
         @description "The catalog key of each run's second line; it fills calls, tokens and steps."
         @tier "presentation"
-      outcomeLabels : Map string MessageKey = { answered: "outcomeAnswered", failed: "outcomeFailed" }
+      outcomeLabels : [ValueLabel] = [{ value: "answered", labelKey: "outcomeAnswered" }, { value: "failed", labelKey: "outcomeFailed" }]
         @label "Outcome labels"
         @description "Catalog key by stored outcome, painted as the row's trailing text; an unlisted outcome shows none."
         @tier "presentation"

@@ -5,7 +5,8 @@ app std-gantt-schedule [
 ]
 type GanttZoom = "week" | "month" | "quarter"
 type GanttLinkSpec = { from : string!, to : string! }
-type GanttFilterSelection = { field : string!, value : string! }
+type GanttRuleValue = string | number | boolean
+type GanttFilterSelection = { field : string!, value : GanttRuleValue! }
 type GanttInstant = instant
 type RasmGanttTask = { id : string!, title : string!, start : number!, end : number!, status : string, group : string?, tone : string?, progress : number?, milestone : boolean? }
 orbital GanttScheduleOrbital {
@@ -89,7 +90,7 @@ orbital GanttScheduleOrbital {
         (fetch GanttItem {
           limit: @config.maxRows
           emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
-          filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId)) (array/every ?selections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) GanttRuleValue) @s.value)))))
         })
       TaskLoadedFetched -> chart when @config.relationsIncluded
         (emit IncludeRows { rows: ?data })

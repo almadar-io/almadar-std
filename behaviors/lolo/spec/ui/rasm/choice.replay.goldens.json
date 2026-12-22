@@ -3,6 +3,70 @@
  "trait": "RasmChoice",
  "cases": [
   {
+   "id": "multiple-pressing-an-option-toggles-it-on-and-stays-open",
+   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
+   "entity": { "id": "c", "selected": -1, "active": 0, "values": ["a"], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "crew:option:1", "x": 0, "y": 0 },
+     "expect": {
+      "state": "open",
+      "entity": { "values": ["a", "b"] },
+      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "b", "values": ["a", "b"] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "multiple-enter-on-a-chosen-option-toggles-it-off",
+   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
+   "entity": { "id": "c", "selected": -1, "active": 0, "values": ["a", "b"], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "crew", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": {
+      "state": "open",
+      "entity": { "values": ["b"] },
+      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "a", "values": ["b"] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "multiple-set-from-outside-takes-the-values-without-a-changed-event",
+   "config": { "id": "crew", "multiple": true, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "" },
+   "entity": { "id": "c", "selected": -1, "active": 0, "values": [], "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_CHOICE_SET",
+     "payload": { "id": "crew", "value": "", "values": ["b", "a"] },
+     "expect": { "state": "idle", "entity": { "values": ["b", "a"] } }
+    }
+   ]
+  },
+  {
+   "id": "control-single-mode-pressing-an-option-closes-and-sends-no-values",
+   "config": { "id": "crew", "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }], "value": "a" },
+   "entity": { "id": "c", "selected": 0, "active": 0, "options": [{ "value": "a", "label": "spring" }, { "value": "b", "label": "summer" }] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "crew:option:1", "x": 0, "y": 0 },
+     "expect": {
+      "state": "focused",
+      "entity": { "selected": 1, "values": [] },
+      "emits": [{ "event": "RASM_CHOICE_CHANGED", "payload": { "id": "crew", "value": "b" } }]
+     }
+    }
+   ]
+  },
+  {
    "id": "enter-on-the-focused-choice-opens-it-and-arrows-then-enter-pick",
    "config": {
     "id": "season",
@@ -1934,6 +1998,28 @@
    ]
   },
   {
+   "id": "a-row-with-a-label-key-paints-by-key",
+   "config": { "id": "season", "label": "season", "value": "" },
+   "entity": { "id": "c", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 200, "h": 62 } },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_CHOICE_SET",
+     "payload": { "id": "season", "value": "open", "options": [{ "value": "open", "label": "Open", "labelKey": "statusOpen" }] },
+     "expect": { "state": "idle", "entity": { "selected": 0, "options": [{ "value": "open", "label": "statusOpen" }] } }
+    },
+    {
+     "from": "idle",
+     "event": "REPAINT",
+     "payload": { "n": 1 },
+     "expect": {
+      "state": "idle",
+      "emits": [{ "event": "RASM_PAINT", "payload": { "texts": [{ "id": "season:label", "key": "season", "x": 2, "y": 10, "z": 0, "align": "left", "baseline": "middle" }, { "id": "season:value", "key": "statusOpen", "x": 14, "y": 42, "z": 0, "align": "left", "baseline": "middle" }] } }]
+     }
+    }
+   ]
+  },
+  {
    "id": "data-with-no-matching-value-selects-none",
    "config": {
     "id": "season",
@@ -3049,7 +3135,7 @@
          "texts": [
           { "id": "season:label", "key": "season", "x": 12, "y": 30, "z": 0, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" },
           { "id": "season:query", "text": "zz", "x": 26, "y": 101, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" },
-          { "id": "season:no-match", "key": "choice.noMatch", "x": 26, "y": 135, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" }
+          { "id": "season:no-match", "key": "std-rasm-choice:choice.noMatch", "x": 26, "y": 135, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" }
          ]
         }
        }

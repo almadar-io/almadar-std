@@ -14,8 +14,8 @@
       "expect": { "state": "shown", "emits": [
         { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
         { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
-          { "title": "Card a", "body": "First", "badge": "To Do", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 },
-          { "title": "Card b", "body": "Second", "badge": "Done", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 }] } }] } },
+          { "title": "Card a", "body": "First", "badge": "To Do", "group": "To Do", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 },
+          { "title": "Card b", "body": "Second", "badge": "Done", "group": "Done", "meta": "","value": "", "avatar": "", "tone": "", "amount": 0 }] } }] } },
     { "from": "shown", "event": "LANE_CARD_PICKED", "payload": { "index": 1 },
       "expect": { "fired": true, "state": "shown", "emits": [{ "event": "CARD_OPENED", "payload": { "id": "b" } }] } },
     { "from": "shown", "event": "LANE_CARD_ACTION", "payload": { "index": 0, "action": "move" },
@@ -48,7 +48,7 @@
       "payload": { "phase": "card", "currentId": "a", "errorKind": "none", "errorMessage": "",
         "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "owner": "u1", "ownerRef": { "name": "Sam" }, "clientId": "c9" }] }] },
       "expect": { "state": "shown", "emits": [
-        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "rowText": { "owner": "Sam", "clientId": "" } } }] } }
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "rowText": { "id": "a", "owner": "Sam", "ownerRef": "{\"name\":\"Sam\"}", "clientId": "" } } }] } }
    ]
   },
   {
@@ -61,7 +61,7 @@
         "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First", "notes": "Soon", "position": 4 }] }] },
       "expect": { "state": "shown", "emits": [
         { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
-          { "title": "Card a", "body": "", "badge": "To Do", "meta": "Soon", "value": "", "avatar": "", "tone": "", "amount": 4 }] } }] } }
+          { "title": "Card a", "body": "", "badge": "To Do", "group": "To Do", "meta": "Soon", "value": "", "avatar": "", "tone": "", "amount": 4 }] } }] } }
    ]
   },
   {
@@ -73,7 +73,7 @@
       "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
         "boards": [{ "key": "todo", "label": "To Do", "labelKey": "board.todo", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "position": 4 }] }] },
       "expect": { "state": "shown", "emits": [
-        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "laneLabels": { "todo": "board.todo" }, "cards": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "laneLabels": [{ "value": "todo", "labelKey": "board.todo" }],"cards": [
           { "title": "Card a", "body": "", "badge": "To Do", "group": "todo", "meta": "", "value": "4 pt", "avatar": "", "tone": "", "amount": 4 }] } },
         { "event": "BOARD_LANES_SUMMARY", "payload": { "lanes": [{ "key": "todo", "label": "To Do", "labelKey": "board.todo", "count": 1, "total": 4 }] } }] } }
    ]
@@ -114,7 +114,7 @@
   },
   {
    "id": "title-labels-tones-badge-and-money-totals-match-the-board-view",
-   "config": { "titleField": "notes", "amountField": "position", "totalFormat": "currency", "currency": "USD", "badgeField": "stage", "valueLabels": { "stage": { "todo": "board.todo" }, "description": { "First": "board.first" } }, "valueTones": { "description": { "First": "warning" } } },
+   "config": { "titleField": "notes", "amountField": "position", "totalFormat": "currency", "currency": "USD", "badgeField": "stage", "valueLabels": [{ "field": "stage", "labels": [{ "value": "todo", "labelKey": "board.todo" }] }, { "field": "description", "labels": [{ "value": "First", "labelKey": "board.first" }] }], "valueTones": { "description": { "First": "warning" } } },
    "entity": { "id": "r" },
    "steps": [
     { "from": "shown", "event": "BOARD_SCENE",
@@ -127,7 +127,7 @@
   },
   {
    "id": "control-a-column-with-no-label-entry-keeps-the-column-label",
-   "config": { "badgeField": "stage", "valueLabels": { "stage": { "done": "board.done" } } },
+   "config": { "badgeField": "stage", "valueLabels": [{ "field": "stage", "labels": [{ "value": "done", "labelKey": "board.done" }] }] },
    "entity": { "id": "r" },
    "steps": [
     { "from": "shown", "event": "BOARD_SCENE",

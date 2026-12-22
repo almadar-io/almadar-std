@@ -114,7 +114,7 @@
   },
   {
    "id": "presses are handed back with the shown record's id",
-   "entity": { "id": "v", "recordId": "r1" },
+   "entity": { "id": "v", "recordId": "r1", "canEdit": true, "canDelete": true },
    "steps": [
     { "from": "idle", "event": "DETAIL_EDIT_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "EDIT_PRESSED", "payload": { "id": "r1" } }] } },
     { "from": "idle", "event": "DETAIL_DELETE_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "DELETE_PRESSED", "payload": { "id": "r1" } }] } },
@@ -176,7 +176,7 @@
        { "id": "name", "label": "Name", "value": "Aria", "tone": "", "section": "", "link": false }
       ] } },
       { "event": "RASM_AVATAR_SET", "payload": { "id": "av", "name": "Aria", "src": "", "status": "" } },
-      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "label": "Open", "tone": "success", "hidden": false } }
+      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "text": "Open", "tone": "success", "hidden": false } }
      ] }
     },
     {
@@ -185,7 +185,26 @@
      "payload": { "scene": { "phase": "loading", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
      "expect": { "fired": true, "emits": [
       { "event": "RASM_AVATAR_SET", "payload": { "id": "av", "name": "", "src": "", "status": "" } },
-      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "label": "", "tone": "", "hidden": true } }
+      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "tone": "", "hidden": true } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a status named by valueLabels feeds the chip its catalog key",
+   "config": {
+    "fields": [ { "key": "status", "header": "Status", "valueLabels": [{ "value": "open", "labelKey": "statusOpen" }] } ],
+    "statusId": "chip",
+    "statusField": "status"
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "status": "open" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "label": "statusOpen", "tone": "", "hidden": false } }
      ] }
     }
    ]
@@ -201,8 +220,8 @@
    "id": "valueLabels and valueTones paint a stored value as its catalog key and tone; a miss paints the value",
    "config": {
     "fields": [
-     { "key": "status", "header": "Status", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } },
-     { "key": "stage", "header": "Stage", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } }
+     { "key": "status", "header": "Status", "valueLabels": [{ "value": "open", "labelKey": "statusOpen" }], "valueTones": { "open": "success" } },
+     { "key": "stage", "header": "Stage", "valueLabels": [{ "value": "open", "labelKey": "statusOpen" }], "valueTones": { "open": "success" } }
     ]
    },
    "entity": { "id": "v" },
@@ -328,7 +347,7 @@
    "config": {
     "fields": [
      { "key": "name", "header": "Name" },
-     { "key": "status", "header": "Status", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } },
+     { "key": "status", "header": "Status", "valueLabels": [{ "value": "open", "labelKey": "statusOpen" }], "valueTones": { "open": "success" } },
      { "key": "total", "header": "Total", "format": "number" }
     ],
     "headId": "head",

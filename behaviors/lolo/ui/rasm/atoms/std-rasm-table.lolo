@@ -22,11 +22,11 @@ type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offset
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmKey = { k : MessageKey! }
 type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill" | "number" | "progress" | "avatar", wide : boolean, align : "start" | "end" | "center", sortable : boolean, priority : number, wrap : boolean, currency : string, currencyField : string }
-type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
+type RasmTableCell = { key : string!, text : MessageKey?, literal : string, tone : string, value : number }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]!, hiddenActions : [string] }
 type RasmTableRows = [RasmTableRow]
 type RasmTableStep = { on : string!, row : string!, key : string!, value : MessageKey!, tone : string }
-type RasmTableAction = { id : string!, labelKey : MessageKey!, tone : string }
+type RasmTableAction = { id : string!, labelKey : MessageKey!, tone : string, roles : [string] }
 type RasmTableShape = { form : "table" | "stacked", maxPriority : number }
 
 orbital RasmTableOrbital {
@@ -40,6 +40,7 @@ orbital RasmTableOrbital {
     rows : [RasmTableRow] @description "The rows RASM_TABLE_ROWS delivered; they replace the config rows once live." = []
     live : boolean @description "RASM_TABLE_ROWS or RASM_TABLE_LOADING has reached this table: the rows shown are the delivered ones, not the config rows." = false
     loading : boolean @description "RASM_TABLE_LOADING arrived and RASM_TABLE_ROWS has not: with `skeleton` on, placeholder rows paint." = false
+    acts : [RasmTableAction] @description "The row actions offered, read from the actions knob on INIT and whenever rows arrive." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     hotId : string @description "The row, header or action plate id the pointer is over, empty for none." = ""
     pressId : string @description "The plate id a pointer press began on, empty for none." = ""
@@ -58,6 +59,7 @@ orbital RasmTableOrbital {
 
     state ready {
       INIT -> ready
+        (let ((offered : [RasmTableAction] @config.actions)) (set @entity.acts (array/filter @offered (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole))))))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.space (default ?space @entity.space))
@@ -76,6 +78,7 @@ orbital RasmTableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_TABLE_ROWS -> ready when (= ?id @config.id)
+        (let ((offered : [RasmTableAction] @config.actions)) (set @entity.acts (array/filter @offered (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole))))))
         (set @entity.rows ?rows)
         (set @entity.live true)
         (set @entity.loading false)
@@ -102,11 +105,11 @@ orbital RasmTableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_TABLE_SELECT -> ready when (!= ?id @config.id)
-      RASM_POINTER -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
+      RASM_POINTER -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
                 (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
-                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @config.actions (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @entity.acts (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
             (let ((target (or (>= @i 0) (!= @col null) (!= @act null))))
               (let ((release (and @target (= ?kind "up") (= @entity.pressId ?id))) (down (and @target (= ?kind "down"))) (enter (and @target (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
                 (do
@@ -122,24 +125,24 @@ orbital RasmTableOrbital {
                       (set @entity.pressId (if @down ?id ""))
                       (set @entity.paints (+ @entity.paints 1))
                       (emit TABLE_PAINT { n: @entity.paints }))))))))
-      RASM_POINTER -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
-      RASM_FOCUS -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
+      RASM_POINTER -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0)))
+      RASM_FOCUS -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((target (or (and @config.pressable (>= (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) 0))
                             (array/some @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id))))
-                            (array/some @rws (fn rw (array/some @config.actions (fn a (and (= (str/concat @config.id ":act:" @a.id ":" @rw.id) ?id) (not (array/includes (default @rw.hiddenActions []) @a.id))))))))))
+                            (array/some @rws (fn rw (array/some @entity.acts (fn a (and (= (str/concat @config.id ":act:" @a.id ":" @rw.id) ?id) (not (array/includes (default @rw.hiddenActions []) @a.id))))))))))
             (let ((id (if @target ?id "")))
               (when (!= @id @entity.focusId)
                 (do
                   (set @entity.focusId @id)
                   (set @entity.paints (+ @entity.paints 1))
                   (emit TABLE_PAINT { n: @entity.paints }))))))
-      RASM_FOCUS -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
-      RASM_ACTIVATE -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
+      RASM_FOCUS -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0)))
+      RASM_ACTIVATE -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
                 (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
-                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @config.actions (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @entity.acts (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
             (do
               (when (>= @i 0)
                 (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))
@@ -147,7 +150,7 @@ orbital RasmTableOrbital {
                 (emit @config.sortEvent { id: @config.id, column: @col.key, direction: (if (and (= @entity.sortColumn @col.key) (= @entity.sortDirection "asc")) "desc" "asc") }))
               (when (!= @act null)
                 (emit @config.actionEvent { id: @act.id, action: @act.action })))))
-      RASM_ACTIVATE -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
+      RASM_ACTIVATE -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @entity.acts) 0)))
       RASM_ENTER -> ready when (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))
         (set @entity.applied [])
         (set @entity.changed "")
@@ -183,18 +186,19 @@ orbital RasmTableOrbital {
                 (stacked (= (default (if (= @sh null) null @sh.form) @config.form) "stacked"))
                 (maxP (default (if (= @sh null) null @sh.maxPriority) @config.maxPriority))
                 (mo (if (= @config.motionFrom "system") @entity.motion null))
-                (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))))
-            (let ((shown (array/filter @config.columns (fn cl (and (or (not (default @cl.wide false)) (>= @r.w @config.wideAt)) (<= (default @cl.priority 0) @maxP)))))
-                  (acts (array/filter @config.actions (fn a (and (not @stacked) (>= @r.w @config.wideAt)))))
-                  (footActs (and @stacked @config.stackedActions (> (array/len @config.actions) 0)))
+                (rws : [RasmTableRow] (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))))
+            (let ((offers : [RasmTableAction] @entity.acts)
+                  (shown (array/filter @config.columns (fn cl (and (or (not (default @cl.wide false)) (>= @r.w @config.wideAt)) (<= (default @cl.priority 0) @maxP)))))
+                  (acts : [RasmTableAction] (array/filter @offers (fn a (and (not @stacked) (>= @r.w @config.wideAt)))))
+                  (footActs (and @stacked @config.stackedActions (> (array/len @offers) 0)))
                   (stag (if @entity.reduced 0 (if (= @config.motionFrom "system") (if (= @mo null) 0 @mo.stagger) @config.staggerMs)))
                   (enterMs (default (if (= @mo null) null @mo.enterMs) 420)))
               (let ((inner (- (- @r.w (* 2 @pad)) (* (array/len @acts) @config.actionW)))
                     (total (math/max 1 (array/reduce @shown 0 (fn acc c (+ @acc @c.share)))))
                     (headH (if @stacked 0 @config.headerH))
                     (cardH (+ (* 2 @pad) (+ (* (array/len @shown) @config.stackLineH) (if @footActs @config.stackLineH 0))))
-                    (eacts (if @footActs @config.actions @acts))
-                    (actW (if @stacked (math/min @config.actionW (/ (- @r.w (* 2 @pad)) (math/max 1 (array/len @config.actions)))) @config.actionW))
+                    (eacts : [RasmTableAction] (if @footActs @offers @acts))
+                    (actW (if @stacked (math/min @config.actionW (/ (- @r.w (* 2 @pad)) (math/max 1 (array/len @offers)))) @config.actionW))
                     (actDy (if @stacked (+ @pad (+ (* (array/len @shown) @config.stackLineH) (/ @config.stackLineH 2))) (/ @config.rowH 2))))
                 (let ((rowSpan (if @stacked @cardH @config.rowH))
                       (step (if @stacked (+ @cardH @config.stackGap) @config.rowH))
@@ -524,9 +528,13 @@ orbital RasmTableOrbital {
         @label "Sort press"
         @description "The event a sortable header emits, with { id, column, direction }."
         @tier "domain"
+      viewerRole : string = ""
+        @label "Viewer role"
+        @description "The signed-in viewer's role (viewerRole: @user.role), matched against each action's roles."
+        @tier "domain"
       actions : [RasmTableAction] = []
         @label "Row actions"
-        @description "Buttons at each row's end on tables at least wideAt wide: an id, a message key label and a tone. A row whose hiddenActions names an id shows no button for it, neither drawn nor pressable; the others keep their places."
+        @description "Buttons at each row's end on tables at least wideAt wide: an id, a message key label and a tone. An action with `roles` is offered only while viewerRole is one of them. A row whose hiddenActions names an id shows no button for it, neither drawn nor pressable; the others keep their places."
         @tier "domain"
       actionW : number = 88
         @label "Action width"

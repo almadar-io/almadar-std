@@ -1138,9 +1138,27 @@
       ]
     },
     {
+      "id": "an-action-with-roles-is-offered-only-to-them",
+      "config": { "id": "tb", "viewerRole": "clerk", "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "actions": [ { "id": "open", "labelKey": "t.open", "roles": [ "clerk" ] }, { "id": "drop", "labelKey": "t.drop", "roles": [ "chief" ] } ] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_TABLE_ROWS", "payload": { "id": "tb", "rows": [ { "id": "r1", "cells": [] } ] }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ACTION" ] } },
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:drop:r1" }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ACTION" ] } },
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:open:r1" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_TABLE_ACTION", "payload": { "id": "r1", "action": "open" } } ] } }
+      ]
+    },
+    {
+      "id": "the-offered-actions-are-read-from-the-knob-when-rows-arrive",
+      "config": { "id": "tb", "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "actions": [ { "id": "open", "labelKey": "t.open" } ] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_TABLE_ROWS", "payload": { "id": "tb", "rows": [ { "id": "r1", "cells": [] } ] }, "expect": { "state": "ready", "entity": { "acts": [ { "id": "open", "labelKey": "t.open" } ] } } }
+      ]
+    },
+    {
       "id": "a-row-action-emits-the-action-and-not-the-row-press",
       "config": { "id": "tb", "pressable": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [] } ], "actions": [ { "id": "open", "labelKey": "t.open" } ] },
-      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "entity": { "id": "x", "acts": [ { "id": "open", "labelKey": "t.open" } ], "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
       "steps": [
         { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:open:r1" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_TABLE_ACTION", "payload": { "id": "r1", "action": "open" } } ], "neverEmits": [ "RASM_TABLE_ROW_PRESS" ] } }
       ]
@@ -1156,7 +1174,7 @@
     {
       "id": "stacked-actions-add-a-trailing-line-to-each-card",
       "config": { "id": "tb", "form": "stacked", "stackedActions": true, "actions": [ { "id": "open", "labelKey": "t.open" } ], "columns": [ { "key": "name", "label": "t.name", "share": 1, "kind": "text" }, { "key": "amt", "label": "t.amt", "share": 1, "kind": "number" } ], "rows": [ { "id": "r1", "cells": [] }, { "id": "r2", "cells": [] } ] },
-      "entity": { "id": "x" },
+      "entity": { "id": "x", "acts": [ { "id": "open", "labelKey": "t.open" } ] },
       "steps": [
         { "from": "ready", "event": "RASM_PLACE", "payload": { "n": 1, "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "tb", "w": 400, "h": 252 } } ] } }
       ]
@@ -1195,7 +1213,7 @@
     {
       "id": "a-rows-hidden-action-cannot-be-pressed-and-another-rows-can",
       "config": { "id": "tb", "columns": [ { "key": "name", "label": "t.name", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [], "hiddenActions": [ "publish" ] }, { "id": "r2", "cells": [] } ], "actions": [ { "id": "publish", "labelKey": "a.publish" } ] },
-      "entity": { "id": "x" },
+      "entity": { "id": "x", "acts": [ { "id": "publish", "labelKey": "a.publish" } ] },
       "steps": [
         { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:publish:r1" }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ACTION" ] } },
         { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:publish:r2" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_TABLE_ACTION", "payload": { "id": "r2", "action": "publish" } } ] } }

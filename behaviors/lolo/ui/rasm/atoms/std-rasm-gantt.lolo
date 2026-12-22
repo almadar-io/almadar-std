@@ -21,6 +21,7 @@ type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offset
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmGanttTask = { id : string!, title : string!, start : number!, end : number!, status : string, group : string?, tone : string?, progress : number?, milestone : boolean? }
 type RasmGanttLink = { from : string!, to : string! }
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 type RasmGanttShape = { labelWidth : number?, labelAbove : boolean?, rowHeight : number?, dayWidth : number? }
 
 orbital RasmGanttOrbital {
@@ -93,8 +94,9 @@ orbital RasmGanttOrbital {
                         id: @config.id,
                         z: @config.z,
                         texts: (array/flatten (array/map (array/range @n) (fn i (let ((g (default (let ((c (array/nth @rows @i))) @c.group) "")) (lx (if @rtl (+ @r.x (- @r.w 8)) (+ @r.x 8))) (top (default (array/nth @tops @i) @r.y)))
-                          (let ((gk (object/get (default @config.groupLabels {}) @g null)))
-                            (if (and (default (array/nth @heads @i) false) (!= @gk null)) [{ id: (str/concat @config.id ":group:" @i), key: @gk, x: @lx, y: (- @top (/ @rowH 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: (default @gh.textColor @tx.textColor), font: (default @gh.font @tx.font) }] []))))))
+                          (let ((gls : [ValueLabel] @config.groupLabels))
+                            (let ((gk (array/find @gls (fn l (= @l.value @g)))))
+                              (if (and (default (array/nth @heads @i) false) (!= @gk null)) [{ id: (str/concat @config.id ":group:" @i), key: @gk.labelKey, x: @lx, y: (- @top (/ @rowH 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: (default @gh.textColor @tx.textColor), font: (default @gh.font @tx.font) }] [])))))))
                         nodes: (array/concat
                           [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @totalH, fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, hit: false }]
                           (array/map @ticks (fn d { type: draw-shape, id: (str/concat @config.id ":grid:" @d), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @x0 (* (- @d @s0) @dw)) (+ @x0 (* (- @d @s0) @dw))), y: (+ @r.y @config.headerHeight), z: @config.z }, width: 1, height: (- @totalH @config.headerHeight), fill: (default @gl.fill (default @gl.stroke @fr.stroke)), hit: false }))
@@ -104,7 +106,7 @@ orbital RasmGanttOrbital {
                               (let ((bl (if (= @tone "") @byStatus (default (object/get @entity.looks (str/concat "gantt/bar-" @tone "/idle") null) @byStatus))) (bx (* (- @bs @s0) @dw)) (bw (* (math/max 2 (* (- @be @bs) @dw)) @grow)) (shown (if @ms (or (not @live) (and (>= @t.start @s0) (<= @t.start @s1))) (or (not @live) (> @be @bs)))) (prog (math/clamp (default @t.progress 0) 0 1)))
                                 (let ((spring (if @sys (let ((m @entity.motion)) { stiffness: @m.stiffness, damping: @m.damping }) @bl.spring)) (pw (* (math/max 0 (* (- (math/min @be (+ @t.start (* @prog (- @t.end @t.start)))) @bs) @dw)) @grow)) (mx (if @rtl (- @x0 (* (- @t.start @s0) @dw)) (+ @x0 (* (- @t.start @s0) @dw)))) (half (/ @barH 2)) (label { type: draw-text, id: (str/concat @config.id ":title:" @t.id), text: @t.title, anchor: "top-left", position: { x: @lx, y: (+ @top (if @above 9 (/ @rowH 2))), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: @tx.textColor, font: @tx.font, hit: false }))
                                   (array/concat
-                                    (if (and (default (array/nth @heads @i) false) (= (object/get (default @config.groupLabels {}) (default @t.group "") null) null)) [{ type: draw-text, id: (str/concat @config.id ":group:" @i), text: (default @t.group ""), anchor: "top-left", position: { x: @lx, y: (- @top (/ @rowH 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (default @gh.textColor @tx.textColor), font: (default @gh.font @tx.font), hit: false }] [])
+                                    (if (and (default (array/nth @heads @i) false) (= (let ((gls : [ValueLabel] @config.groupLabels)) (array/find @gls (fn l (= @l.value (default @t.group ""))))) null)) [{ type: draw-text, id: (str/concat @config.id ":group:" @i), text: (default @t.group ""), anchor: "top-left", position: { x: @lx, y: (- @top (/ @rowH 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: (default @gh.textColor @tx.textColor), font: (default @gh.font @tx.font), hit: false }] [])
                                     [@label]
                                     (if (and @shown (not @ms)) [{ type: draw-shape, id: (str/concat @config.id ":bar:" @t.id), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- @x0 @bx) @bw) (+ @x0 @bx)), y: @y, z: (+ @config.z 1) }, width: @bw, height: @barH, fill: @bl.fill, stroke: @bl.stroke, strokeWidth: @bl.strokeWidth, corners: @bl.corners, spring: @spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title:" @t.id), disabled: false, focused: false } }] [])
                                     (if (and @shown (and (not @ms) (> @prog 0))) [{ type: draw-shape, id: (str/concat @config.id ":progress:" @t.id), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- @x0 @bx) @pw) (+ @x0 @bx)), y: @y, z: (+ @config.z 2) }, width: @pw, height: @barH, fill: (default @pl.fill @fr.stroke), corners: @bl.corners, spring: @spring, hit: false }] [])
@@ -185,7 +187,7 @@ orbital RasmGanttOrbital {
         @label "Tasks"
         @description "The rows from the top: id, plain title, start and end day numbers (end exclusive), a status or tone naming the bar look, an optional group (consecutive rows of one group share a heading), progress 0 to 1, and milestone (a diamond at start)."
         @tier "domain"
-      groupLabels : Map string MessageKey = {}
+      groupLabels : [ValueLabel] = []
         @label "Group labels"
         @description "Catalog key by row group value, painted as that group's heading in place of the raw value; an unlisted group shows its value."
         @tier "presentation"

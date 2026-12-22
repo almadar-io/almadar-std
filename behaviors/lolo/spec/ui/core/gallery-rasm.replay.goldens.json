@@ -1,0 +1,70 @@
+{
+ "atom": "../ui/core/atoms/std-gallery.lolo",
+ "trait": "GalleryItemRasm",
+ "cases": [
+  {
+   "id": "a card press hands the row back, the viewing scene drives the viewer, its dismissal closes",
+   "config": { "viewerOverlayId": "viewer", "viewerImageId": "viewerImage", "viewerTitleId": "viewerTitle", "viewerBodyId": "viewerBody" },
+   "entity": { "id": "v", "scene": { "phase": "gallery", "rows": [{ "id": "a", "name": "A", "imageUrl": "u" }, { "id": "b", "name": "B", "description": "second", "imageUrl": "w" }], "page": 1, "totalPages": 1, "totalCount": 2, "searchTerm": "", "filterSelections": [], "error": "", "nameField": "name", "imageField": "imageUrl", "viewAlt": "", "viewSrc": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "GALLERY_CARD_TAPPED",
+     "payload": { "index": 1 },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "VIEW_PRESSED", "payload": { "id": "b", "row": { "id": "b", "name": "B", "description": "second", "imageUrl": "w" } } }]
+     }
+    },
+    {
+     "from": "shown",
+     "event": "GALLERY_SCENE",
+     "payload": { "scene": { "phase": "viewing", "rows": [], "page": 1, "totalPages": 1, "totalCount": 2, "searchTerm": "", "filterSelections": [], "error": "", "nameField": "name", "imageField": "imageUrl", "viewAlt": "B", "viewSrc": "w" } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "RASM_OVERLAY_OPEN", "payload": { "id": "viewer" } },
+       { "event": "RASM_IMAGE", "payload": { "id": "viewerImage", "url": "w" } },
+       { "event": "RASM_TEXT_SET", "payload": { "id": "viewerTitle", "text": "B" } },
+       { "event": "RASM_TEXT_SET", "payload": { "id": "viewerBody", "text": "second" } }
+      ]
+     }
+    },
+    {
+     "from": "shown",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": { "id": "viewer", "reason": "close" },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with no viewer overlay a card press does nothing",
+   "entity": { "id": "v", "scene": { "phase": "gallery", "rows": [{ "id": "a", "name": "A", "imageUrl": "u" }], "page": 1, "totalPages": 1, "totalCount": 1, "searchTerm": "", "filterSelections": [], "error": "", "nameField": "name", "imageField": "imageUrl", "viewAlt": "", "viewSrc": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "GALLERY_CARD_TAPPED",
+     "payload": { "index": 0 },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
+   "id": "control: another overlay's dismissal closes nothing",
+   "config": { "viewerOverlayId": "viewer" },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": { "id": "other", "reason": "close" },
+     "expect": { "fired": false }
+    }
+   ]
+  }
+ ]
+}

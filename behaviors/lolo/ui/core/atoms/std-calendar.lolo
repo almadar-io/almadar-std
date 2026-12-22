@@ -8,7 +8,8 @@ type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | body | caption | badge | small | progress, icon : string, format : date | currency | number | boolean | percent }
 type CalendarEventRelatedRow = { id : string! }
-type CalendarFilterSelection = { field : string!, value : string! }
+type CalendarRuleValue = string | number | boolean
+type CalendarFilterSelection = { field : string!, value : CalendarRuleValue! }
 type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
 type RasmAgendaRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 orbital CalendarEventOrbital {
@@ -133,7 +134,7 @@ orbital CalendarEventOrbital {
         (fetch CalendarEvent {
           emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
-          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (array/every (array/concat (array/filter @entity.calendarFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (array/every (array/concat (array/filter @entity.calendarFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) CalendarRuleValue) @s.value)))))
         })
     }
 

@@ -5,6 +5,7 @@ app std-version-history [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type RasmTextParams = Map string string
+type ValueLabel = { value : string!, labelKey : MessageKey! }
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean, actions : [RasmRowAction]? }
 type RasmHistoryItem = { id : string!, text : string!, meta : string, metaKey : MessageKey?, time : string? }
@@ -142,7 +143,7 @@ orbital RevisionOrbital {
             (set @entity.summary (default (object/get @rev summary) ""))
             (set @entity.createdAt (object/get @rev createdAt)))
             null))
-        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (str/concat (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") "Z") }, openedRow: @entity } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
         (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
@@ -186,7 +187,7 @@ orbital RevisionOrbital {
             (set @entity.summary (default (object/get @rev summary) ""))
             (set @entity.createdAt (object/get @rev createdAt)))
             null))
-        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (str/concat (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") "Z") }, openedRow: @entity } })
       INIT -> loading
         (set @entity.scopeKey (default ?id ""))
         (set @entity.page 1)
@@ -212,12 +213,12 @@ orbital RevisionOrbital {
         (set @entity.id ?id)
         (emit REVISION_SCENE { scene: {
           phase: "comparing"
-          opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }
+          opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (str/concat (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") "Z") }
           openedRow: @entity
           ;; no revisions leaves no anchor id
           afterId: (let ((newest (array/first @entity.revisions))) (if (= @newest null) "" (object/get @newest "id" "")))
           beforeId: @entity.id
-          diff: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: (default @r.authorName ""), timestamp: (time/format @r.createdAt "YYYY-MM-DDTHH:mm:ss"), content: (default @r.content "") }))
+          diff: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: (default @r.authorName ""), timestamp: (str/concat (time/format @r.createdAt "YYYY-MM-DDTHH:mm:ss") "Z"), content: (default @r.content "") }))
         } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
@@ -259,7 +260,7 @@ orbital RevisionOrbital {
             (set @entity.summary (default (object/get @rev summary) ""))
             (set @entity.createdAt (object/get @rev createdAt)))
             null))
-        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (str/concat (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") "Z") }, openedRow: @entity } })
       INIT -> loading
         (set @entity.scopeKey (default ?id ""))
         (set @entity.page 1)
@@ -1024,7 +1025,7 @@ orbital RevisionOrbital {
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r
           (let (
               (p : string (default (object/get @config.displayPaths "authorName" "") ""))
-              (who : string (if (= @p "") (default @r.authorName "") (default (as (object/get (default (as @r RevisionRow) {}) @p "") string) "")))
+              (who : string (if (= @p "") (default @r.authorName "") (default (as (let ((ps (str/split @p "."))) (let ((holder : RevisionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r RevisionRow) {}) (fn m k (default (as (object/get @m @k) RevisionRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "")))
               (acts : [RasmRowAction] [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }])
               (item : RasmListRow { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: @who, selected: false, actions: @acts })
             )
@@ -1036,7 +1037,7 @@ orbital RevisionOrbital {
           (emit RASM_TIMELINE_SET { id: @config.timelineId, items: (array/map (default ?scene.rows []) (fn r
             (let (
                 (p : string (default (object/get @config.displayPaths "authorName" "") ""))
-                (who : string (if (= @p "") (default @r.authorName "") (default (as (object/get (default (as @r RevisionRow) {}) @p "") string) "")))
+                (who : string (if (= @p "") (default @r.authorName "") (default (as (let ((ps (str/split @p "."))) (let ((holder : RevisionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @r RevisionRow) {}) (fn m k (default (as (object/get @m @k) RevisionRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "")))
                 (ver : string (str/concat "v" @r.versionNumber))
                 (line : RasmHistoryItem { id: @r.id, text: (default @r.summary ""), meta: (if (= @who "") @ver (str/concat @ver " · " @who)), time: (default (time/format @r.createdAt @config.timelineTimeFormat) "") })
               )
@@ -1069,12 +1070,12 @@ orbital RevisionOrbital {
           { id: "version", label: "", labelKey: @config.versionKey, value: (str/concat "v" (default ?scene.opened.versionNumber 0)), tone: "", section: "", link: false },
           (let ((p (default (object/get @config.displayPaths "authorName" "") ""))
                 (row (array/find @entity.revisions (fn r (= @r.id (default ?scene.opened.id ""))))))
-            (let ((who (if (= @p "") (default ?scene.opened.authorName "") (if (= @row null) "" (default (as (object/get @row @p "") string) "")))))
+            (let ((who (if (= @p "") (default ?scene.opened.authorName "") (if (= @row null) "" (default (as (let ((ps (str/split @p "."))) (let ((holder : RevisionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row RevisionRow) {}) (fn m k (default (as (object/get @m @k) RevisionRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "")))))
               (let ((a : RasmField { id: "author", label: "", labelKey: @config.authorKey, value: @who, tone: "", section: "", link: false }))
                 (if (and (!= @p "") (= @who "") (!= @config.displayFallback null)) (let ((fb : RasmField (object/merge @a { valueKey: @config.displayFallback }))) @fb) @a)))),
           (let ((t (default ?scene.opened.documentType "")))
             (let ((plain : RasmField { id: "type", label: "", labelKey: @config.typeKey, value: @t, tone: "", section: "", link: false }))
-              (if (object/has @config.typeLabels @t) (let ((keyed : RasmField (object/merge @plain { value: "", valueKey: (object/get @config.typeLabels @t) }))) @keyed) @plain))),
+              (let ((tls : [ValueLabel] @config.typeLabels)) (let ((hit (array/find @tls (fn l (= @l.value @t))))) (if (!= @hit null) (let ((keyed : RasmField { id: "type", label: "", labelKey: @config.typeKey, value: "", valueKey: @hit.labelKey, tone: "", section: "", link: false })) @keyed) @plain))))),
           { id: "saved", label: "", labelKey: @config.savedKey, value: (let ((s (default ?scene.opened.createdAt ""))) (if (= @config.dateFormat "") @s (let ((d (time/parse @s))) (if (= @d null) @s (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) ""))))), tone: "", section: "", link: false },
           { id: "summary", label: "", labelKey: @config.summaryKey, value: (default ?scene.opened.summary ""), tone: "", section: "", link: false },
           { id: "content", label: "", labelKey: @config.contentKey, value: (default ?scene.opened.content ""), tone: "", section: "", link: false }
@@ -1086,7 +1087,7 @@ orbital RevisionOrbital {
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/flatten (array/map (array/concat (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.beforeId "")))) (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.afterId ""))))) (fn e [
           (let ((p (default (object/get @config.displayPaths "authorName" "") ""))
                 (row (array/find @entity.revisions (fn r (= @r.id @e.id)))))
-            (let ((who (if (= @p "") @e.author (if (= @row null) "" (default (as (object/get @row @p "") string) "")))))
+            (let ((who (if (= @p "") @e.author (if (= @row null) "" (default (as (let ((ps (str/split @p "."))) (let ((holder : RevisionRow (array/reduce (array/take @ps (- (array/len @ps) 1)) (default (as @row RevisionRow) {}) (fn m k (default (as (object/get @m @k) RevisionRow) {}))))) (object/get @holder (default (array/last @ps) "") ""))) string) "")))))
               (let ((a : RasmField { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @who, tone: "", section: @e.label, link: false }))
                 (if (and (!= @p "") (= @who "") (!= @config.displayFallback null)) (let ((fb : RasmField (object/merge @a { valueKey: @config.displayFallback }))) @fb) @a)))),
           { id: (str/concat @e.id ":saved"), label: "", labelKey: @config.savedKey, value: (if (= @config.dateFormat "") @e.timestamp (let ((d (time/parse @e.timestamp))) (if (= @d null) @e.timestamp (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) "")))), tone: "", section: @e.label, link: false },
@@ -1282,7 +1283,7 @@ orbital RevisionOrbital {
         @label "Date format"
         @description "time/format pattern of the saved time; empty paints it as announced."
         @tier "presentation"
-      typeLabels : Map string MessageKey = {}
+      typeLabels : [ValueLabel] = []
         @label "Document type labels"
         @description "Document type value to the catalog key painted in its place."
         @tier "presentation"

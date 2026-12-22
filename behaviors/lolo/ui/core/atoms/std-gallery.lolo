@@ -1,11 +1,14 @@
 app std-gallery [
   version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-gallery as a Function: an image gallery split into a model and two views. GalleryItemModel loads the GalleryItems, applies the search, filter and page, answers an item pick and a close, and announces every change as GALLERY_SCENE { scene }. GalleryItemGallery draws the scene as the web media-gallery grid with its search box, filter bar, pager and lightbox modal; GalleryItemRasm drives the Rasm deck of cards, state block and previous and next buttons from it. The web view hands the person's inputs back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED, VIEW_PRESSED and CLOSE_PRESSED; the Rasm view hands back the search and page inputs."
+  description: "std-gallery as a Function: an image gallery split into a model and two views. GalleryItemModel loads the GalleryItems, applies the search, filter and page, answers an item pick and a close, and announces every change as GALLERY_SCENE { scene }. GalleryItemGallery draws the scene as the web media-gallery grid with its search box, filter bar, pager and lightbox modal; GalleryItemRasm drives the Rasm deck of cards, state block and previous and next buttons from it. The web view hands the person's inputs back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED, VIEW_PRESSED and CLOSE_PRESSED; the Rasm view hands back the search and page inputs, and, when viewerOverlayId names an overlay, a card press as VIEW_PRESSED and that overlay's dismissal as CLOSE_PRESSED, showing the picture, title and description by viewerImageId, viewerTitleId and viewerBodyId."
 ]
+type GalleryCell = string | number | boolean | [GalleryCell?] | Map string GalleryCell?
+type GalleryRow = Map string GalleryCell?
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type GalleryItemRelatedRow = { id : string! }
-type GalleryFilterSelection = { field : string!, value : string! }
+type GalleryRuleValue = string | number | boolean
+type GalleryFilterSelection = { field : string!, value : GalleryRuleValue! }
 type DeckCard = { title : string!, body : string, badge : string, image : string }
 orbital GalleryItemOrbital {
   uses Spinner from "std/behaviors/ui-spinner"
@@ -57,6 +60,7 @@ orbital GalleryItemOrbital {
 
   entity GalleryItemRasmView [runtime] {
     id : string!
+    viewedId : string = ""
     scene : GalleryItemSceneView = { phase: "loading", rows: [], page: 1, totalPages: 1, totalCount: 0, searchTerm: "", filterSelections: [], error: "", nameField: "", imageField: "", viewAlt: "", viewSrc: "" }
   }
 
@@ -149,7 +153,7 @@ orbital GalleryItemOrbital {
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.galleryFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) GalleryRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: 0
         })
@@ -166,7 +170,7 @@ orbital GalleryItemOrbital {
       GalleryItemRelatedLoaded -> browsing
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
-          filter: (and (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.galleryFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) GalleryRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: (* (- @entity.galleryPage 1) @config.pageSize)
         })
@@ -176,7 +180,7 @@ orbital GalleryItemOrbital {
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every (array/concat (array/filter @entity.galleryFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every (array/concat (array/filter @entity.galleryFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) GalleryRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: 0
         })
@@ -193,7 +197,7 @@ orbital GalleryItemOrbital {
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
+          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every @entity.galleryFilterSelections (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) GalleryRuleValue) @s.value)))))
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
         })
@@ -286,6 +290,8 @@ orbital GalleryItemOrbital {
       GalleryItemGallery.CLOSE_PRESSED -> CLOSE
       GalleryItemRasm.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
       GalleryItemRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      GalleryItemRasm.VIEW_PRESSED -> VIEW
+      GalleryItemRasm.CLOSE_PRESSED -> CLOSE
       REFETCH_QUERY {
         searchTerm : string!
       }
@@ -659,7 +665,7 @@ orbital GalleryItemOrbital {
   }
 
   trait GalleryItemRasm -> GalleryItemRasmView [client] {
-    @description "The Rasm view of std-gallery: it drives a std-rasm-deck of cards (title, body and picture read from GalleryItem's own name, description and imageUrl; a consumer that rebinds the entity with differently named fields, such as std-cms MediaAsset.url, gets no picture on Rasm because a field named by config has no typed read), a std-rasm-state block for loading, error and empty, and the pager (std-rasm-pager) by id from the scene GalleryItemModel announces, and hands the search and page taps back as REFETCH_QUERY_PRESSED and REFETCH_PAGE_PRESSED. A card tap opens nothing on Rasm: a view bound to its own entity cannot type a GalleryItem row in an emit. It paints nothing itself. While an item is open (the viewing scene) it leaves the cards as they are."
+    @description "The Rasm view of std-gallery: it drives a std-rasm-deck of cards (title and picture from the fields the scene names, the body from description), a std-rasm-state block for loading, error and empty, and the pager (std-rasm-pager) by id from the scene GalleryItemModel announces, and hands the search and page taps back as REFETCH_QUERY_PRESSED and REFETCH_PAGE_PRESSED. With viewerOverlayId set, a card press (GALLERY_CARD_TAPPED, routed from the deck or cards action) is handed back as VIEW_PRESSED with the pressed row, the viewing scene opens that std-rasm-overlay and drives the std-rasm-image and std-rasm-text atoms named by viewerImageId, viewerTitleId and viewerBodyId (an empty id skips that part), and the overlay's dismissal is handed back as CLOSE_PRESSED; with viewerOverlayId empty a card press does nothing, because nothing could close the item. It paints nothing itself. While an item is open (the viewing scene) it leaves the cards as they are."
     initial: shown
 
     state shown {
@@ -667,9 +673,18 @@ orbital GalleryItemOrbital {
       GALLERY_SCENE -> shown when (!= ?scene.phase "viewing")
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "reloading") (= ?scene.phase "retrying")) "loading" (if (= ?scene.phase "failed") "error" (if (= (array/len ?scene.rows) 0) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "failed") (default ?scene.error "") ""), action: "" })
-        (emit RASM_CARDS { id: @config.deckId, cards: (if (or (= ?scene.phase "gallery") (= ?scene.phase "paged")) (array/map ?scene.rows (fn r { title: @r.name, body: (default @r.description ""), badge: "", image: (default @r.imageUrl "") })) []) })
+        (emit RASM_CARDS { id: @config.deckId, cards: (if (or (= ?scene.phase "gallery") (= ?scene.phase "paged")) (array/map ?scene.rows (fn r { title: (if (= (default ?scene.nameField "") "") @r.name (default (as (object/get (default (as @r GalleryRow) {}) (default ?scene.nameField "") null) string) @r.name)), body: (default @r.description ""), badge: "", image: (if (= (default ?scene.imageField "") "") (default @r.imageUrl "") (default (as (object/get (default (as @r GalleryRow) {}) (default ?scene.imageField "") null) string) "")) })) []) })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: ?scene.totalPages })
       GALLERY_SCENE -> shown when (= ?scene.phase "viewing")
+        (when (!= @config.viewerOverlayId "") (emit RASM_OVERLAY_OPEN { id: @config.viewerOverlayId }))
+        (when (!= @config.viewerImageId "") (emit RASM_IMAGE { id: @config.viewerImageId, url: (default ?scene.viewSrc "") }))
+        (when (!= @config.viewerTitleId "") (emit RASM_TEXT_SET { id: @config.viewerTitleId, text: (default ?scene.viewAlt "") }))
+        (when (!= @config.viewerBodyId "") (emit RASM_TEXT_SET { id: @config.viewerBodyId, text: (default (array/nth (array/map (array/filter @entity.scene.rows (fn r (= @r.id @entity.viewedId))) (fn r (default @r.description ""))) 0) "") }))
+      GALLERY_CARD_TAPPED -> shown when (and (!= @config.viewerOverlayId "") (>= ?index 0) (< ?index (array/len @entity.scene.rows)))
+        (set @entity.viewedId (default (array/nth (array/map @entity.scene.rows (fn r @r.id)) ?index) ""))
+        (emit VIEW_PRESSED { id: @entity.viewedId, row: (array/find @entity.scene.rows (fn r (= @r.id @entity.viewedId))) })
+      RASM_OVERLAY_DISMISSED -> shown when (and (!= @config.viewerOverlayId "") (= ?id @config.viewerOverlayId))
+        (emit CLOSE_PRESSED {})
       GALLERY_SEARCH_CHANGED -> shown
         (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
       GALLERY_PAGE_TAPPED -> shown
@@ -693,6 +708,19 @@ orbital GalleryItemOrbital {
         page : number!
       }
         @description "The pager asked for this page."
+        @tier "presentation"
+      GALLERY_CARD_TAPPED {
+        index : number!
+        recordId : string
+      }
+        @description "A card was pressed, at this position in the rows; the composing Rasm page routes the std-rasm-deck or std-rasm-cards action to this event."
+        @tier "presentation"
+      *.RASM_OVERLAY_DISMISSED -> RASM_OVERLAY_DISMISSED
+      RASM_OVERLAY_DISMISSED {
+        id : string!
+        reason : "scrim" | "escape" | "swipe" | "close"!
+      }
+        @description "An overlay was dismissed; only the viewer's own id counts."
         @tier "presentation"
     }
 
@@ -729,9 +757,52 @@ orbital GalleryItemOrbital {
       }
         @description "The person asked for another page; GalleryItemModel fetches it."
         @tier "presentation"
+      VIEW_PRESSED -> external {
+        id : string!
+        row : GalleryItem?
+      }
+        @description "The person pressed a card; GalleryItemModel answers VIEW."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the viewer overlay; GalleryItemModel answers CLOSE."
+        @tier "presentation"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Opens the viewer overlay."
+        @tier "presentation"
+      RASM_IMAGE -> external {
+        id : string!
+        url : string!
+      }
+        @description "Shows the open item's picture in the viewer."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string
+      }
+        @description "Sets the viewer's title or description."
+        @tier "presentation"
     }
 
     config {
+      viewerOverlayId : string = ""
+        @label "Viewer overlay id"
+        @description "The std-rasm-overlay id opened for a pressed item; its dismissal closes the item. Empty means cards open nothing."
+        @tier "presentation"
+      viewerImageId : string = ""
+        @label "Viewer picture id"
+        @description "The std-rasm-image id that shows the open item's picture (imageField); empty skips it."
+        @tier "presentation"
+      viewerTitleId : string = ""
+        @label "Viewer title id"
+        @description "The std-rasm-text id that shows the open item's name (nameField); empty skips it."
+        @tier "presentation"
+      viewerBodyId : string = ""
+        @label "Viewer description id"
+        @description "The std-rasm-text id that shows the open item's description; empty skips it."
+        @tier "presentation"
       deckId : string = "galleryDeck"
         @label "Deck id"
         @description "The id of the std-rasm-deck that paints the cards."

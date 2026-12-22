@@ -5,7 +5,8 @@ app std-selection [
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type SelectableItemRelatedRow = { id : string! }
-type SelectionFilterSelection = { field : string!, value : string! }
+type SelectionRuleValue = string | number | boolean
+type SelectionFilterSelection = { field : string!, value : SelectionRuleValue! }
 orbital SelectableItemOrbital {
     type SelectableItemLoaded = Event { data : [SelectableItem], totalCount : number! } "Fired when one page of SelectableItem finishes loading; payload.data holds the page"
 
@@ -194,7 +195,7 @@ orbital SelectableItemOrbital {
         (set @entity.selectionPage 1)
         (fetch SelectableItem {
           emit: { failure: SelectableItemLoadFailed, success: SelectableItemLoaded }
-          filter: (array/every (array/concat (array/filter @entity.selectionFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value)))
+          filter: (array/every (array/concat (array/filter @entity.selectionFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (if (!= (as @s.value string) null) (= (object/get @entity @s.field) (as @s.value string)) (= (as (object/get @entity @s.field) SelectionRuleValue) @s.value))))
           limit: @config.pageSize
           offset: 0
         })

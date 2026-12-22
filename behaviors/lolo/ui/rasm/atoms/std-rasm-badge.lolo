@@ -11,7 +11,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 
 orbital RasmBadgeOrbital {
@@ -24,6 +24,7 @@ orbital RasmBadgeOrbital {
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     live : boolean @description "True once RASM_BADGE_SET gave the chip its data; the label knob is then not read." = false
     label : MessageKey? @description "The live label key." = null
+    text : string? @description "The live plain text, painted when there is no live label key." = null
     tone : string @description "The live tone, before the tones map." = ""
     hidden : boolean @description "True while the live data hides the chip." = false
   }
@@ -48,6 +49,7 @@ orbital RasmBadgeOrbital {
       RASM_BADGE_SET -> ready when (= ?id @config.id)
         (set @entity.live true)
         (set @entity.label ?label)
+        (set @entity.text ?text)
         (set @entity.tone ?tone)
         (set @entity.hidden ?hidden)
         (set @entity.paints (+ @entity.paints 1))
@@ -68,7 +70,7 @@ orbital RasmBadgeOrbital {
             (emit RASM_PAINT {
               id: @config.id,
               z: @config.z,
-              texts: (array/concat (let ((g0 : MessageKey? (if @entity.live @entity.label @config.label))) (if (and true (!= @g0 null)) [{ id: (str/concat @config.id ":label"), key: @g0, x: @tx, y: (+ (+ @r.y @config.padding) (* @config.lineHeight 0)), z: (+ @config.z 1), align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true }] [])) (let ((gd : MessageKey? @config.dismissLabel)) (if (and @config.dismissible (!= @gd null)) [{ id: (str/concat @config.id ":dismiss:label"), key: @gd, x: @dx, y: (+ @r.y @config.padding), z: (+ @config.z 2), align: "center", baseline: "top", color: @look.textColor, font: @look.font }] []))),
+              texts: (array/concat (let ((g0 : MessageKey? (if @entity.live @entity.label @config.label)) (gt : string? (if @entity.live @entity.text null))) (if (!= @g0 null) (let ((byKey : [RasmText] [{ id: (str/concat @config.id ":label"), key: @g0, x: @tx, y: (+ (+ @r.y @config.padding) (* @config.lineHeight 0)), z: (+ @config.z 1), align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true }])) @byKey) (if (!= @gt null) (let ((byText : [RasmText] [{ id: (str/concat @config.id ":label"), text: @gt, x: @tx, y: (+ (+ @r.y @config.padding) (* @config.lineHeight 0)), z: (+ @config.z 1), align: @al, baseline: "top", color: @look.textColor, font: @look.font, width: (math/max 1 (- @r.w (* 2 @config.padding))), wrap: true }])) @byText) []))) (let ((gd : MessageKey? @config.dismissLabel)) (if (and @config.dismissible (!= @gd null)) [{ id: (str/concat @config.id ":dismiss:label"), key: @gd, x: @dx, y: (+ @r.y @config.padding), z: (+ @config.z 2), align: "center", baseline: "top", color: @look.textColor, font: @look.font }] []))),
               nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, material: @look.material, spring: @look.spring, hit: @config.actionable, semantic: (if @config.actionable { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: false, focused: false } null) }] (if @config.dismissible [{ type: draw-shape, id: (str/concat @config.id ":dismiss"), shape: rect, anchor: "top-left", position: { x: (- @dx 12), y: @r.y, z: (+ @config.z 2) }, width: 24, height: 24, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":dismiss:label"), disabled: false, focused: false } }] []))
             })))
       BADGE_PAINT -> ready when (or (= @entity.rect null) @entity.dismissed @entity.hidden)
@@ -108,8 +110,8 @@ orbital RasmBadgeOrbital {
         @description "A pointer event from the surface; the plate acts on its own ids."
       RASM_ACTIVATE { id : string! }
         @description "Keyboard activation of the focused plate."
-      RASM_BADGE_SET { id : string!  label : MessageKey!  tone : string!  hidden : boolean! }
-        @description "Live data for the chip with this id: label, tone and whether it is hidden."
+      RASM_BADGE_SET { id : string!  label : MessageKey  text : string  tone : string!  hidden : boolean! }
+        @description "Live data for the chip with this id: the catalog key label, or the plain text when there is no key, the tone and whether it is hidden."
     }
 
     config {

@@ -51,6 +51,7 @@ orbital RasmStateOrbital {
     motion : RasmMotion? @description "The announced style's motion, null before a style." = null
     reduced : boolean @description "The viewer's reduced-motion preference carried on RASM_THEME: when set the system entry fade and the skeleton pulse rest." = false
     shownMs : number @description "The epoch-ms instant the current kind was taken, 0 before it." = 0
+    role : string @description "The viewer's role as the gate last read it, empty while nobody is known." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -64,12 +65,12 @@ orbital RasmStateOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
         (when (> (array/len @config.allowedRoles) 0)
-          (emit GATE_CHECK { }))
+          (do (set @entity.role (default @config.viewerRole "")) (emit GATE_CHECK { })))
       INIT -> ready when (!= @entity.kind "")
         (when (> (array/len @config.allowedRoles) 0)
-          (emit GATE_CHECK { }))
+          (do (set @entity.role (default @config.viewerRole "")) (emit GATE_CHECK { })))
       GATE_CHECK -> ready when (= (array/len @config.allowedRoles) 0)
-      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (= @config.viewerRole ""))
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (= @entity.role ""))
         (set @entity.kind "loading")
         (set @entity.titleKey null)
         (set @entity.bodyKey null)
@@ -77,7 +78,7 @@ orbital RasmStateOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [@config.covers] })
         (emit STATE_PAINT { n: @entity.paints })
-      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @config.viewerRole "") (not (array/includes @config.allowedRoles @config.viewerRole)))
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @entity.role "") (not (array/includes @config.allowedRoles @entity.role)))
         (set @entity.kind "notice")
         (set @entity.title "")
         (set @entity.body "")
@@ -88,7 +89,7 @@ orbital RasmStateOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [@config.covers] })
         (emit STATE_PAINT { n: @entity.paints })
-      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @config.viewerRole "") (array/includes @config.allowedRoles @config.viewerRole))
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @entity.role "") (array/includes @config.allowedRoles @entity.role))
         (set @entity.kind "hidden")
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_VISIBLE { owner: @config.id, shown: [@config.covers], hidden: [] })
@@ -110,7 +111,7 @@ orbital RasmStateOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
         (when (> (array/len @config.allowedRoles) 0)
-          (emit GATE_CHECK { }))
+          (do (set @entity.role (default @config.viewerRole "")) (emit GATE_CHECK { })))
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= ?kind null))
         (set @entity.kind ?kind)
