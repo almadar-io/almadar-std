@@ -15,6 +15,18 @@
    ]
   },
   {
+   "id": "a load failure paints its heading by catalog key, not the scene string",
+   "entity": { "id": "r", "rect": { "x": 0, "y": 0, "w": 400, "h": 0 }, "scene": { "phase": "failed", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "Failed to load", "errorMessage": "boom" } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "EVENT_LOG_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "event-log", "z": 0, "nodes": [], "texts": [{ "id": "event-log:title", "key": "failedToLoad", "x": 0, "y": 0, "z": 0, "align": "left", "baseline": "top", "width": 400, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 2 }, { "id": "event-log:error", "text": "boom", "x": 0, "y": 40, "z": 0, "align": "left", "baseline": "top", "width": 400, "wrap": true, "measure": true, "color": null, "font": null, "spring": null, "role": "text" }] } }] }
+    }
+   ]
+  },
+  {
    "id": "control: an unplaced log paints nothing",
    "entity": { "id": "r" },
    "steps": [
@@ -74,7 +86,7 @@
    "id": "a backfilling scene opens the log-an-event form empty",
    "entity": { "id": "r" },
    "steps": [
-    { "from": "ready", "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "event-log-form", "fields": [{ "name": "backfillTitle", "control": "event-log-title", "kind": "text" }, { "name": "backfillDescription", "control": "event-log-description", "kind": "text" }, { "name": "backfillKind", "control": "event-log-kind", "kind": "text" }], "texts": {} } }] } }
+    { "from": "ready", "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "event-log-form", "fields": [{ "name": "backfillTitle", "control": "event-log-title", "kind": "text" }, { "name": "backfillDescription", "control": "event-log-description", "kind": "text" }, { "name": "backfillKind", "control": "event-log-kind", "kind": "text" }, { "name": "backfillDate", "control": "event-log-date", "kind": "date" }], "texts": {} } }] } }
    ]
   },
   {
@@ -96,6 +108,13 @@
    "entity": { "id": "r", "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
    "steps": [
     { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "event-log-form", "texts": { "backfillTitle": "Call", "backfillDescription": "Talked", "backfillKind": "updated" }, "numbers": {}, "flags": {} }, "expect": { "fired": true, "exactEmits": [{ "event": "SAVE_BACKFILL_PRESSED", "payload": { "data": { "id": "", "backfillTitle": "Call", "backfillDescription": "Talked", "backfillKind": "updated" } } }] } }
+   ]
+  },
+  {
+   "id": "a form submit with a date hands it on as backfillDate",
+   "entity": { "id": "r", "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "event-log-form", "texts": { "backfillTitle": "Call", "backfillDate": "2026-12-01" }, "numbers": {}, "flags": {} }, "expect": { "fired": true, "exactEmits": [{ "event": "SAVE_BACKFILL_PRESSED", "payload": { "data": { "id": "", "backfillTitle": "Call", "backfillDescription": "", "backfillKind": "", "backfillDate": "2026-12-01" } } }] } }
    ]
   },
   {

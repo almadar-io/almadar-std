@@ -24,9 +24,10 @@ type SeLayer = { views : [string]!, inside : string!, after : string! }
 type SeGlow = { colour : SeColour!, holder : string!, inPart : string?, fallbackCentre : [number]!, defaultSide : number! }
 type SeAt = { views : [string]!, xy : [number]! }
 type SeRegion = { views : [string]!, box : [number]?, polygon : [[number]]? }
+type SePlace = { scale : number!, x : number!, y : number! }
 type SeJoint = { name : string!, parent : string?, at : [SeAt]!, region : [SeRegion]! }
 type SeForm = { height : number!, radius : number!, zStep : number!, slope : number!, keyDir : [number]!, keyStrength : number!, pointStrength : number!, pointRadius : number!, pointHeight : number!, rimStrength : number!, rimPower : number!, rimDir : [number]!, aoStrength : number!, aoReach : number!, inkWidth : number!, inkMinStep : number!, inkStrength : number!, inkColour : [number]!, depthGrids : boolean? }
-type ShapeCharacter = { name : string!, prefix : string!, skeleton : SeSkeleton!, dropHalo : boolean!, sideViews : [string]!, litWgsl : string!, poseWgsl : string!, shadeWgsl : string!, parts : [SePart]!, fallback : string!, rules : [SeRule]!, pivots : [SePivotSet]!, pin : SePin?, glow : SeGlow?, sceneHead : string?, sceneCall : string?, glowHead : string?, layers : [SeLayer]?, haloWithin : number?, reach : number?, regionOrder : [string]?, assign : [SeAssign]?, drop : [SeDrop]?, pre : string?, post : string?, bounds : [number]?, pulse : SeColour?, rig : SeRig?, joints : [SeJoint]?, lengthScale : boolean?, form : SeForm?, layout : string? }
+type ShapeCharacter = { name : string!, prefix : string!, skeleton : SeSkeleton!, dropHalo : boolean!, sideViews : [string]!, litWgsl : string!, poseWgsl : string!, shadeWgsl : string!, parts : [SePart]!, fallback : string!, rules : [SeRule]!, pivots : [SePivotSet]!, pin : SePin?, glow : SeGlow?, sceneHead : string?, sceneCall : string?, glowHead : string?, layers : [SeLayer]?, haloWithin : number?, reach : number?, regionOrder : [string]?, assign : [SeAssign]?, drop : [SeDrop]?, layoutPlace : SePlace?, pre : string?, post : string?, bounds : [number]?, pulse : SeColour?, rig : SeRig?, joints : [SeJoint]?, lengthScale : boolean?, form : SeForm?, layout : string? }
 type SeLayout = { name : string!, joints : [SeJoint]!, regionOrder : [string]?, poseWgsl : string!, shadeWgsl : string!, sceneHead : string?, sceneCall : string?, anchors : [[number]]?, unit : number?, ground : [number]?, boxes : [[number]]? }
 type SeRow = { t : string!, n : [number]! }
 type SeTagged = { t : string!, q : [number]!, c : number!, z : number!, k : number!, cx : number!, cy : number!, bb : [number]!, part : string! }
@@ -65,6 +66,12 @@ orbital SeOrbital {
         (set @entity.known (!= (array/find @config.characters (fn c (= @c.name ?tag))) null))
         (when (!= (array/find @config.characters (fn c (= @c.name ?tag))) null) (set @entity.ch (default (array/find @config.characters (fn c (= @c.name ?tag))) @entity.ch)))
         (set @entity.lay (default (array/find @config.layouts (fn l (= @l.name (default @entity.ch.layout "")))) { name: "", joints: [], poseWgsl: "", shadeWgsl: "" }))
+        (let ((place (default @entity.ch.layoutPlace { scale: 1, x: 0, y: 0 })))
+          (set @entity.lay (default (as (object/merge @entity.lay {
+            unit: (* (default @entity.lay.unit 1) @place.scale),
+            anchors: (array/map (default @entity.lay.anchors []) (fn p [(+ @place.x (* @place.scale (default (array/nth @p 0) 0))), (+ @place.y (* @place.scale (default (array/nth @p 1) 0)))])),
+            boxes: (array/map (default @entity.lay.boxes []) (fn b (if (< (array/len @b) 4) @b [(+ @place.x (* @place.scale (default (array/nth @b 0) 0))), (+ @place.y (* @place.scale (default (array/nth @b 1) 0))), (+ @place.x (* @place.scale (default (array/nth @b 2) 0))), (+ @place.y (* @place.scale (default (array/nth @b 3) 0)))])))
+          }) SeLayout) @entity.lay)))
         (set @entity.fault (if (or (not @entity.known) (= (default @entity.ch.layout "") "")) "" (if (= @entity.lay.name "") (str/concat "no layout is named " (default @entity.ch.layout "")) (let ((bare (array/find ?views (fn v (= @v.frame null))))) (if (and (> (array/len (default @entity.lay.anchors [])) 0) (!= @bare null)) (str/concat "layout " @entity.lay.name " has anchors, but view " (default (object/get @bare "view") "") " carries no fit frame") "")))))
         (when (and @entity.known (!= (default @entity.ch.layout "") ""))
           (let ((up (str/concat (str/upper @entity.ch.prefix) "_")) (own (default @entity.ch.joints [])))
@@ -147,7 +154,7 @@ orbital SeOrbital {
     config {
       layouts : [SeLayout] = []
         @label "Layouts"
-        @description "Ready bodies a character can name in its layout field: joints with their per-view places and regions, the region order, and the pose and shade WGSL written with the sf_, Sf and SF_ prefixes. What the character declares itself wins: a joint of the same name replaces the layout joint, a pose text is put before the layout pose, a shade or scene frame replaces it. anchors (one [x, y] per view, in the pixels the view was fitted at), unit (those pixels per unit of the cell) and ground (where the anchor stands in the cell) make the emitter write prefix_at(q, view), which undoes the scale and offset the fitter gave each view, so a figure keeps its size and its feet as it turns; the views then have to carry their frame { s, fx, fy }."
+        @description "Ready bodies a character can name in its layout field: joints with their per-view places and regions, the region order, and the pose and shade WGSL written with the sf_, Sf and SF_ prefixes. What the character declares itself wins: a joint of the same name replaces the layout joint, a pose text is put before the layout pose, a shade or scene frame replaces it. anchors (one [x, y] per view, in the pixels the view was fitted at), unit (those pixels per unit of the cell) and ground (where the anchor stands in the cell) make the emitter write prefix_at(q, view), which undoes the scale and offset the fitter gave each view, so a figure keeps its size and its feet as it turns; the views then have to carry their frame { s, fx, fy }. A character fitted from another crop than the layout names layoutPlace { scale, x, y }, from the layout's pixels to its own. A character can also name shapes to leave out (drop, by view and z) or to hang on another joint (assign)."
         @tier "domain"
       characters : [ShapeCharacter] = []
         @label "Characters"

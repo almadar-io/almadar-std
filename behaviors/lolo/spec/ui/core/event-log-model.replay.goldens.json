@@ -3,6 +3,52 @@
  "trait": "EventLogModel",
  "cases": [
   {
+   "id": "displayPaths actor reads the included row's name and is empty, never the id, when unreadable",
+   "config": { "displayPaths": { "actor": "author.name" } },
+   "entity": { "id": "e", "filterKind": "", "eventLogPage": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "EventLogLoaded",
+     "payload": { "data": [{ "id": "e1", "title": "T", "date": "2026-01-02", "kind": "created", "authorId": "u1", "author": { "id": "u1", "name": "Noor" } }, { "id": "e2", "title": "U", "date": "2026-01-01", "kind": "created", "authorId": "u2" }], "totalCount": 2 },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "EVENT_LOG_SCENE", "payload": { "scene": {
+         "phase": "viewing",
+         "rows": [
+          { "date": "2026-01-02", "description": "", "id": "e1", "kind": "created", "status": "active", "title": "T", "actor": "Noor" },
+          { "date": "2026-01-01", "description": "", "id": "e2", "kind": "created", "status": "active", "title": "U", "actor": "" }
+         ],
+         "chips": [
+          { "icon": "list", "id": "", "label": "All" },
+          { "icon": "plus-circle", "id": "created", "label": "Created" },
+          { "icon": "edit-3", "id": "updated", "label": "Updated" },
+          { "icon": "check-circle", "id": "approved", "label": "Approved" },
+          { "icon": "x-circle", "id": "rejected", "label": "Rejected" }
+         ],
+         "filterKind": "",
+         "totalCount": 2,
+         "page": 1,
+         "pageSize": 20,
+         "errorTitle": "",
+         "errorMessage": ""
+       } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "with relationsIncluded a load hands the rows to the includes first",
+   "config": { "relationsIncluded": true },
+   "entity": { "id": "e", "filterKind": "", "eventLogPage": 1 },
+   "steps": [
+    { "from": "loading", "event": "EventLogLoaded", "payload": { "data": [{ "id": "e1" }], "totalCount": 1 }, "expect": { "fired": true, "state": "loading", "exactEmits": [{ "event": "IncludeRows", "payload": { "rows": [{ "id": "e1" }] } }] } }
+   ]
+  },
+  {
    "id": "a load announces a viewing scene with the sorted rows, the kind chips and the total",
    "entity": { "id": "e", "filterKind": "", "eventLogPage": 1 },
    "steps": [

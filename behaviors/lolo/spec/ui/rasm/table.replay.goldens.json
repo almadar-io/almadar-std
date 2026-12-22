@@ -1200,6 +1200,29 @@
         { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:publish:r1" }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ACTION" ] } },
         { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:act:publish:r2" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_TABLE_ACTION", "payload": { "id": "r2", "action": "publish" } } ] } }
       ]
+    },
+    {
+      "id": "control-a-number-cell-of-a-column-with-no-currency-paints-its-literal",
+      "config": { "id": "tb", "padX": 0, "currency": "USD", "columns": [ { "key": "amt", "label": "t.amt", "share": 1, "kind": "number" } ], "rows": [ { "id": "r1", "cells": [ { "key": "amt", "value": 12.5, "literal": "raw" } ] } ] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "texts": [
+          { "id": "tb:head:amt", "key": "t.amt", "x": 400, "y": 20, "z": 4, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400 },
+          { "id": "tb:cell:r1:amt", "key": null, "text": "raw", "x": 400, "y": 66, "z": 6, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400, "animation": null }
+        ] } } ] } }
+      ]
+    },
+    {
+      "id": "a-rows-currency-wins-over-the-columns",
+      "config": { "id": "tb", "padX": 0, "columns": [ { "key": "amt", "label": "t.amt", "share": 1, "kind": "number", "currency": "USD", "currencyField": "cur" } ], "rows": [ { "id": "r1", "cells": [ { "key": "amt", "value": 12.5 }, { "key": "cur", "literal": "GBP" } ] }, { "id": "r2", "cells": [ { "key": "amt", "value": 3 } ] } ] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "texts": [
+          { "id": "tb:head:amt", "key": "t.amt", "x": 400, "y": 20, "z": 4, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400 },
+          { "id": "tb:cell:r1:amt", "key": null, "text": "£12.50", "x": 400, "y": 66, "z": 6, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400, "animation": null },
+          { "id": "tb:cell:r2:amt", "key": null, "text": "$3.00", "x": 400, "y": 118, "z": 6, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 400, "animation": null }
+        ] } } ] } }
+      ]
     }
   ]
 }

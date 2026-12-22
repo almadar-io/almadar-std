@@ -136,10 +136,10 @@ orbital StatusLifecycleControlOrbital {
       INIT -> ready
       STATUS_SCENE -> ready
         (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (object/get @config.transitionLabels (str/concat ?scene.status ">" (default @m.event @m.to)) (object/get @config.transitionLabels (default @m.event @m.to) null)), mark: "", trailing: "", selected: false })) })
-        (when (!= (object/get @config.statusLabels ?scene.status null) null)
-          (emit RASM_BADGE_SET { id: @config.statusId, label: (default (object/get @config.statusLabels ?scene.status null) "statusUnknown"), tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false }))
-        (when (= (object/get @config.statusLabels ?scene.status null) null)
-          (emit RASM_TEXT_SET { id: @config.statusId, text: ?scene.status }))
+        (let ((word (object/get @config.statusLabels ?scene.status null)))
+          (if (!= @word null)
+            (emit RASM_BADGE_SET { id: @config.statusId, label: @word, tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false })
+            (emit RASM_TEXT_SET { id: @config.statusId, text: ?scene.status })))
       STATUS_MOVE_TAPPED -> ready
         (emit STATUS_CHOOSE_PRESSED { to: ?id })
     }

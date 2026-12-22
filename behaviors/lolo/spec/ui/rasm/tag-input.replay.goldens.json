@@ -1,0 +1,51 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-tag-input.lolo",
+  "trait": "RasmTagInput",
+  "cases": [
+    {
+      "id": "tags-set-replaces-the-tags-without-emitting-add-or-remove",
+      "config": { "id": "t" },
+      "entity": { "id": "t", "tags": ["a"] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TAGS_SET",
+          "payload": { "id": "t", "tags": ["x", "y"] },
+          "expect": { "state": "ready", "entity": { "tags": ["x", "y"] }, "neverEmits": ["RASM_TAG_ADDED", "RASM_TAG_REMOVED"] }
+        }
+      ]
+    },
+    {
+      "id": "control-tags-set-for-another-id-is-ignored",
+      "config": { "id": "t" },
+      "entity": { "id": "t", "tags": ["a"] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TAGS_SET",
+          "payload": { "id": "other", "tags": ["x"] },
+          "expect": { "fired": false }
+        }
+      ]
+    },
+    {
+      "id": "add-and-remove-carry-the-full-list",
+      "config": { "id": "t" },
+      "entity": { "id": "t", "tags": ["a"] },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TEXT_SUBMITTED",
+          "payload": { "value": "b" },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_TAG_ADDED", "payload": { "tag": "b", "tags": ["a", "b"] } }] }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "t:remove:0", "x": 0, "y": 0 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_TAG_REMOVED", "payload": { "tag": "a", "tags": ["b"] } }] }
+        }
+      ]
+    }
+  ]
+}

@@ -23,7 +23,32 @@
     { "from": "shown", "event": "BOARD_MOVE_PICKED", "payload": { "id": "a", "to": "done" },
       "expect": { "fired": true, "state": "shown", "emits": [{ "event": "MOVE_CARD", "payload": { "id": "a", "targetGroup": "done" } }] } },
     { "from": "shown", "event": "LANE_ADD_PRESSED", "payload": { "group": "Done" },
-      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ADD_CARD" }] } }
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ADD_CARD", "payload": { "group": "done" } }] } }
+   ]
+  },
+  {
+   "id": "display-paths-dates-and-action-rules-shape-each-card",
+   "config": { "titleField": "owner", "subtitleField": "due", "subtitleFormat": "date", "dateFormat": "DD/MM/YYYY", "metaField": "clientId", "displayPaths": { "owner": "ownerRef.name", "clientId": "client.name" }, "displayFallback": "board.unknown", "actionRules": { "move": { "whenField": "locked", "whenNotIn": [true] } } },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "owner": "u1", "ownerRef": { "id": "u1", "name": "Sam" }, "clientId": "c9", "due": "2026-03-05", "locked": true }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Sam", "body": "05/03/2026", "badge": "To Do", "group": "To Do", "meta": "", "metaKey": "board.unknown", "value": "", "avatar": "", "tone": "", "amount": 0, "actions": [{ "id": "move", "hidden": true }] }] } }] } }
+   ]
+  },
+  {
+   "id": "the-card-sheet-reads-display-paths-and-never-the-raw-id",
+   "config": { "displayPaths": { "owner": "ownerRef.name", "clientId": "client.name" } },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "card", "currentId": "a", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "owner": "u1", "ownerRef": { "name": "Sam" }, "clientId": "c9" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "rowText": { "owner": "Sam", "clientId": "" } } }] } }
    ]
   },
   {

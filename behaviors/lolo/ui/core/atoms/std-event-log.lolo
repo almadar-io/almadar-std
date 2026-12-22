@@ -9,16 +9,20 @@ type EventLogRelatedRow = { id : string! }
 type EventLogRelationAnswer = { id : string!, label : string! }
 type EventLogFormOption = { value : string!, label : string! }
 type EventLogFilterSelection = { field : string!, value : string! }
-type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "date"!, required : boolean, errorId : string, minLength : number }
 orbital EventLogOrbital {
   uses Skeleton from "std/behaviors/ui-skeleton"
-    type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : string }
+    type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : string, actor : string? }
+
+    type IncludeRows = Event { rows : [@entity]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [@entity]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
 
     type KindOption = { key : string!, label : string!, icon : string, status : "complete" | "active" | "pending" | "error" }
 
     type FilterChip = { id : string!, label : string!, icon : string }
 
-    type EventLogLoaded = Event { data : [ObjectSpec]!, totalCount : number! } "Fired when one page of event entries finishes loading"
+    type EventLogLoaded = Event { data : [@entity]!, totalCount : number! } "Fired when one page of event entries finishes loading"
 
     type EventLogLoadFailed = Event { error : string, code : string } "Fired when fetch fails"
 
@@ -42,6 +46,7 @@ orbital EventLogOrbital {
       errorTitle : string!
       errorMessage : string!
       relations : Map string [EventLogFormOption]
+      saveFailed : boolean?
     }
 
     type EventLogRowsAcc = { i : number!, y : number!, nodes : [node]!, texts : [RasmText]! }
@@ -80,6 +85,8 @@ orbital EventLogOrbital {
     eventLogSearchTerm : string @intrinsic @description "The search query the log applies to every page." = ""
     eventLogFilterSelections : [EventLogFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
     backfillRelations : Map string [EventLogFormOption] @intrinsic @description "The options the log form offers for its relation field, field name to options, filled by RELATION_OPTIONS." = {}
+    includeDone : boolean @intrinsic @description "Scratch: the loaded rows already passed the relation includes." = false
+    fetchedTotal : number @intrinsic @description "Scratch: the total of the rows being passed through the relation includes." = 0
   }
 
   entity EventLogRasmRun [runtime] {
@@ -113,7 +120,14 @@ orbital EventLogOrbital {
           orderBy: (str/concat @config.dateField ":desc")
         })
         (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
-      EventLogLoaded -> viewing
+      EventLogLoaded -> loading when (and @config.relationsIncluded (not @entity.includeDone))
+        (set @entity.fetchedTotal ?totalCount)
+        (emit IncludeRows { rows: ?data })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (set @entity.includeDone true)
+        (emit EventLogLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+      EventLogLoaded -> viewing when (or (not @config.relationsIncluded) @entity.includeDone)
+        (set @entity.includeDone false)
         (set @entity.eventLogTotalCount ?totalCount)
         (set @entity.filterChips (array/prepend (array/map @config.kindOptions (fn k {
           icon: (object/get @k icon circle)
@@ -124,22 +138,22 @@ orbital EventLogOrbital {
           id: ""
           label: All
         }))
-        (set @entity.allEntries (array/sort (array/map ?data (fn row {
-          date: (object/get @row createdAt (object/get @row date ""))
+        (set @entity.allEntries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
+          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) date desc))
-        (set @entity.entries (array/sort (array/map ?data (fn row {
-          date: (object/get @row createdAt (object/get @row date ""))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
+          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
         (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogLoadFailed -> error
         (set @entity.errorMessage ?error)
@@ -158,7 +172,7 @@ orbital EventLogOrbital {
         (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (emit EVENT_LOG_SCENE { scene: { phase: "failed", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "Save failed", errorMessage: @entity.errorMessage } })
+        (emit EVENT_LOG_SCENE { scene: { phase: "failed", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "Save failed", errorMessage: @entity.errorMessage, saveFailed: true } })
     }
 
     state viewing {
@@ -268,7 +282,14 @@ orbital EventLogOrbital {
         })
       EventLogLoadFailed -> viewing
         (notify error (if (validate/required ?error) (str/concat "Couldn't refresh the event log — " ?error) "Couldn't refresh the event log"))
-      EventLogLoaded -> viewing
+      EventLogLoaded -> viewing when (and @config.relationsIncluded (not @entity.includeDone))
+        (set @entity.fetchedTotal ?totalCount)
+        (emit IncludeRows { rows: ?data })
+      RowsIncluded -> viewing when @config.relationsIncluded
+        (set @entity.includeDone true)
+        (emit EventLogLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+      EventLogLoaded -> viewing when (or (not @config.relationsIncluded) @entity.includeDone)
+        (set @entity.includeDone false)
         (set @entity.eventLogTotalCount ?totalCount)
         (set @entity.filterChips (array/prepend (array/map @config.kindOptions (fn k {
           icon: (object/get @k icon circle)
@@ -279,22 +300,22 @@ orbital EventLogOrbital {
           id: ""
           label: All
         }))
-        (set @entity.allEntries (array/sort (array/map ?data (fn row {
-          date: (object/get @row createdAt (object/get @row date ""))
+        (set @entity.allEntries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
+          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) date desc))
-        (set @entity.entries (array/sort (array/map ?data (fn row {
-          date: (object/get @row createdAt (object/get @row date ""))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
+        (set @entity.entries (array/sort (array/map ?data (fn row (let ((entry : EventLogEntry {
+          date: (default (as (object/get @row createdAt null) string) (default (as (object/get @row date null) string) ""))
           description: (object/get @row description "")
           id: (object/get @row id "")
           kind: (object/get @row kind "")
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
-        })) date desc))
+        })) (if (= (default (object/get @config.displayPaths "actor" "") "") "") @entry (let ((acted : EventLogEntry (object/merge @entry { actor: (default (as (object/get @row (default (object/get @config.displayPaths "actor" "") "") "") string) "") }))) @acted))))) date desc))
         (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       OPEN_BACKFILL -> backfilling
         (set @entity.backfillTitle "")
@@ -344,11 +365,16 @@ orbital EventLogOrbital {
         @synonyms "related loaded, relation matched"
         @tier "internal"
       EventLogLoaded {
-        data : [ObjectSpec]!
+        data : [@entity]!
         totalCount : number!
       }
         @description "Signals the event log has finished loading."
         @synonyms "loaded, ready, initialized"
+        @tier "internal"
+      IncludeRows -> external {
+        rows : [@entity]!
+      }
+        @description "With relationsIncluded: the fetched rows, for the relation includes the app composes."
         @tier "internal"
       EventLogLoadFailed {
         error : string
@@ -416,11 +442,16 @@ orbital EventLogOrbital {
         @synonyms "abort, stop, dismiss, undo"
         @tier "presentation"
       EventLogLoaded {
-        data : [ObjectSpec]!
+        data : [@entity]!
         totalCount : number!
       }
         @description "Signals the event log has finished loading."
         @synonyms "loaded, ready, initialized"
+        @tier "internal"
+      RowsIncluded {
+        rows : [@entity]!
+      }
+        @description "The loaded rows with their related rows attached, answered by the last std-relation-include of the chain."
         @tier "internal"
       EventLogLoadFailed {
         error : string
@@ -530,6 +561,14 @@ orbital EventLogOrbital {
         @label "Date field"
         @description "Entity field holding each event's date; the read is ordered by it, newest first."
         @tier "presentation"
+      displayPaths : Map string string = {}
+        @label "Display paths"
+        @description "{ \"actor\": <path> } reads each entry's actor from that path of the loaded row (e.g. author.name, attached through relationsIncluded); an unreadable path leaves the actor empty. Empty = entries carry no actor."
+        @tier "presentation"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "true hands every load to IncludeRows { rows } and builds the entries from what RowsIncluded { rows } answers; compose std-relation-include's RelationInclude once per relation."
+        @tier "presentation"
       pageSize : number = 20
         @label "How many entries per page?"
         @description "Entries shown per page, newest first. Every load, search and filter refetch reads the first page; the view renders its own page bar."
@@ -628,6 +667,7 @@ orbital EventLogOrbital {
             variant: caption
           }, {
             entity: ?scene.rows
+            fields: [@config.titleField, @config.descriptionField, @config.dateField]
             tagFields: @config.tagFields
             titleField: @config.titleField
             descriptionField: @config.descriptionField
@@ -858,7 +898,7 @@ orbital EventLogOrbital {
   }
 
   trait EventLogRasm -> EventLogRasmRun [client] {
-    @description "The Rasm view of std-event-log: paints the scene EventLogModel announces on the Rasm canvas as a heading, kind chips, an entry count, a vertical timeline of cards (time caption, title, description, a status dot on a rail) and Previous and Next page buttons; a Log event button in the header opens the log-an-event form, whose title, description and kind fields (the web form's default fields) are the std-rasm-form `formId` between the heading and Back and Save; with bodySearch the std-rasm-textfield searchFieldId shows above the chips and its edits search the feed. Loading and failure scenes paint a caption or the error text. It hands chip, page, Log event, Back, a valid Save and search edits back to the model as the same APPLY_FILTER_PRESSED, REFETCH_PAGE_PRESSED, OPEN_BACKFILL_PRESSED, CANCEL_BACKFILL_PRESSED, SAVE_BACKFILL_PRESSED and REFETCH_QUERY_PRESSED the web view sends. The form's date field waits on a date kind in the Rasm form kit, and a consumer's formFields override is not mirrored because the language has no typed conversion from the form's values to the entity."
+    @description "The Rasm view of std-event-log: paints the scene EventLogModel announces on the Rasm canvas as a heading, kind chips, an entry count, a vertical timeline of cards (time caption, title, description, a status dot on a rail) and Previous and Next page buttons; a Log event button in the header opens the log-an-event form, whose title, description, kind and date fields (the web form's default fields) are the std-rasm-form `formId` between the heading and Back and Save; with bodySearch the std-rasm-textfield searchFieldId shows above the chips and its edits search the feed. Loading and failure scenes paint a caption or the error text. It hands chip, page, Log event, Back, a valid Save and search edits back to the model as the same APPLY_FILTER_PRESSED, REFETCH_PAGE_PRESSED, OPEN_BACKFILL_PRESSED, CANCEL_BACKFILL_PRESSED, SAVE_BACKFILL_PRESSED and REFETCH_QUERY_PRESSED the web view sends. A consumer's formFields override is not mirrored because the language has no typed conversion from the form's values to the entity."
     initial: ready
 
     state ready {
@@ -883,7 +923,7 @@ orbital EventLogOrbital {
       RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
       EVENT_LOG_SCENE -> ready
         (if (= ?scene.phase "backfilling")
-          (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "backfillTitle", control: @config.titleFieldId, kind: "text" }, { name: "backfillDescription", control: @config.descriptionFieldId, kind: "text" }, { name: "backfillKind", control: @config.kindFieldId, kind: "text" }], texts: {} })
+          (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "backfillTitle", control: @config.titleFieldId, kind: "text" }, { name: "backfillDescription", control: @config.descriptionFieldId, kind: "text" }, { name: "backfillKind", control: @config.kindFieldId, kind: "text" }, { name: "backfillDate", control: @config.dateFieldId, kind: "date" }], texts: {} })
           (when (= @entity.scene.phase "backfilling") (emit RASM_FORM_SET { id: @config.formId, fields: [] })))
         (when @config.bodySearch (emit RASM_VISIBLE { owner: @config.id, shown: (if (= ?scene.phase "viewing") [@config.searchFieldId] []), hidden: (if (= ?scene.phase "viewing") [] [@config.searchFieldId]) }))
         (set @entity.scene ?scene)
@@ -936,7 +976,9 @@ orbital EventLogOrbital {
       EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":save")) (array/includes @entity.live ?id))
         (emit RASM_FORM_SUBMIT { id: @config.formId })
       RASM_FORM_SUBMITTED -> ready when (and (= @entity.scene.phase "backfilling") (= ?id @config.formId))
-        (emit SAVE_BACKFILL_PRESSED { data: { id: "", backfillTitle: (default (object/get ?texts "backfillTitle") ""), backfillDescription: (default (object/get ?texts "backfillDescription") ""), backfillKind: (default (object/get ?texts "backfillKind") "") } })
+        (if (= (default (object/get ?texts "backfillDate") "") "")
+          (emit SAVE_BACKFILL_PRESSED { data: { id: "", backfillTitle: (default (object/get ?texts "backfillTitle") ""), backfillDescription: (default (object/get ?texts "backfillDescription") ""), backfillKind: (default (object/get ?texts "backfillKind") "") } })
+          (emit SAVE_BACKFILL_PRESSED { data: { id: "", backfillTitle: (default (object/get ?texts "backfillTitle") ""), backfillDescription: (default (object/get ?texts "backfillDescription") ""), backfillKind: (default (object/get ?texts "backfillKind") ""), backfillDate: (default (object/get ?texts "backfillDate") "") } }))
       RASM_TEXT_CHANGED -> ready when (and @config.bodySearch (= @entity.scene.phase "viewing") (= ?id @config.searchFieldId))
         (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
 
@@ -984,12 +1026,16 @@ orbital EventLogOrbital {
                       (cardH (+ (* 2 @config.pad) (+ @config.capH (+ 4 (+ @th (if (> @dh 0) (+ 4 @dh) 0))))))
                       (dot (default (object/get @entity.looks (str/concat @config.lookSet "/dot/" (default @row.status "created")) null) @fil))
                       (more (< (+ @i 1) @nRows))
+                      (stored : string (default @row.date ""))
+                      (when : string (if (= @config.dateFormat "") @stored (let ((d (time/parse @stored))) (if (= @d null) @stored (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) "")))))
+                      (who : string (default @row.actor ""))
+                      (unread (and (= @row.actor "") (!= @config.displayFallback null)))
                     )
                     {
                       i: (+ @i 1)
                       y: (+ @rowY (+ @cardH @config.gap))
                       nodes: (array/concat @acc.nodes (array/concat [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @cardX, y: @rowY, z: @config.z }, width: @cardW, height: @cardH, fill: @pan.fill, stroke: @pan.stroke, strokeWidth: (default @pan.strokeWidth 0), corners: (default @pan.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @pan.shadow, backdrop: @pan.backdrop, spring: @pan.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":dot:" (str/concat "" @i)), shape: ellipse, anchor: center, position: { x: @dotX, y: (+ @rowY @config.pad), z: @config.z }, radiusX: @config.dotR, radiusY: @config.dotR, fill: @dot.fill, stroke: @dot.stroke, strokeWidth: (default @dot.strokeWidth 0), shadow: @dot.shadow, spring: @dot.spring, hit: false }] (if @more [{ type: draw-shape, id: (str/concat @config.id ":rail:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: (- @dotX 1), y: (+ @rowY (+ @config.pad @config.dotR)), z: @config.z }, width: 2, height: (- (+ @cardH @config.gap) (+ @config.pad @config.dotR)), fill: @trk.fill, corners: @trk.corners, spring: @trk.spring, hit: false }] [])))
-                      texts: (array/concat @acc.texts (array/concat [{ id: (str/concat @config.id ":date:" (str/concat "" @i)), text: @row.date, x: @textX, y: (+ @rowY @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":title:" (str/concat "" @i)), text: @row.title, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH 4))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }] (if (= @row.description "") [] [{ id: (str/concat @config.id ":desc:" (str/concat "" @i)), text: @row.description, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH (+ 4 (+ @th 4))))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }])))
+                      texts: (array/concat @acc.texts (array/concat [{ id: (str/concat @config.id ":date:" (str/concat "" @i)), text: (if (= @who "") @when (str/concat @when " · " @who)), x: @textX, y: (+ @rowY @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":title:" (str/concat "" @i)), text: @row.title, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH 4))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }] (array/concat (if (= @row.description "") [] [{ id: (str/concat @config.id ":desc:" (str/concat "" @i)), text: @row.description, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH (+ 4 (+ @th 4))))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (if @unread [{ id: (str/concat @config.id ":actor:" (str/concat "" @i)), key: @config.displayFallback, x: (if @rtl (- @textX @innerW) (+ @textX @innerW)), y: (+ @rowY @config.pad), z: @config.z, align: (if @rtl "left" "right"), baseline: "top", width: @innerW, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
                     }))))
                 (yP @acc.y)
                 (prevId (str/concat @config.id ":prev"))
@@ -1017,19 +1063,19 @@ orbital EventLogOrbital {
                         { type: draw-shape, id: @cid, shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))), y: (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))), z: @config.z }, width: @config.chipW, height: @config.chipH, fill: (default @lk.fill null), stroke: (default @lk.stroke null), strokeWidth: (default @lk.strokeWidth 0), corners: (default @lk.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lk.shadow, spring: @lk.spring, backdrop: @lk.backdrop, hit: (array/includes @entity.live @cid), semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: (not (array/includes @entity.live @cid)), order: @index, focused: (= @entity.focus @cid) } }))) (array/concat @acc.nodes (if (> @totalPages 1) [{ type: draw-shape, id: @prevId, shape: rect, anchor: "top-left", position: { x: @x0, y: @yP, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkprev.fill null), stroke: (default @lkprev.stroke null), strokeWidth: (default @lkprev.strokeWidth 0), corners: (default @lkprev.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkprev.shadow, spring: @lkprev.spring, backdrop: @lkprev.backdrop, hit: (array/includes @entity.live @prevId), semantic: { role: "button", labelledBy: (str/concat @prevId ":label"), disabled: (not (array/includes @entity.live @prevId)), order: 0, focused: (= @entity.focus @prevId) } }, { type: draw-shape, id: @nextId, shape: rect, anchor: "top-left", position: { x: @x1, y: @yP, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lknext.fill null), stroke: (default @lknext.stroke null), strokeWidth: (default @lknext.strokeWidth 0), corners: (default @lknext.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lknext.shadow, spring: @lknext.spring, backdrop: @lknext.backdrop, hit: (array/includes @entity.live @nextId), semantic: { role: "button", labelledBy: (str/concat @nextId ":label"), disabled: (not (array/includes @entity.live @nextId)), order: 1, focused: (= @entity.focus @nextId) } }] [])))
                     (if (= @sc.phase "backfilling") [{ type: draw-shape, id: @backId, shape: rect, anchor: "top-left", position: { x: @x0, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkback.fill null), stroke: (default @lkback.stroke null), strokeWidth: (default @lkback.strokeWidth 0), corners: (default @lkback.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkback.shadow, spring: @lkback.spring, backdrop: @lkback.backdrop, hit: (array/includes @entity.live @backId), semantic: { role: "button", labelledBy: (str/concat @backId ":label"), disabled: (not (array/includes @entity.live @backId)), order: 0, focused: (= @entity.focus @backId) } }] [])))
                   (texts : [RasmText] (if (= @sc.phase "viewing")
-                    (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":count"), text: (str/concat "" @sc.totalCount @config.countSuffix), x: @ex, y: @yCount, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] (array/concat (array/map @sc.chips (fn (chip index)
+                    (array/concat [{ id: (str/concat @config.id ":title"), key: @config.title, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":count"), key: @config.countSuffix, params: { count: (str/concat "" @sc.totalCount) }, x: @ex, y: @yCount, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] (array/concat (array/map @sc.chips (fn (chip index)
                       (let (
                           (cid (str/concat @config.id ":chip:" @chip.id))
                           (rowIdx (math/floor (/ @index @cols)))
                           (colIdx (- @index (* @cols @rowIdx)))
                           (lk (if (= @chip.id @sc.filterKind) @bSel (if (= @entity.pressed @cid) @bPress (if (or (= @entity.hover @cid) (= @entity.focus @cid)) @bHov @bIdle))))
                         )
-                        { id: (str/concat @cid ":label"), text: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) @chip.label (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) @chip.label)))), x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), text: @config.prevLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), text: @config.nextLabel, x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat @config.pageLabel " " (str/concat "" @sc.page) " / " (str/concat "" @totalPages)), x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
+                        { id: (str/concat @cid ":label"), key: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) null (default (array/nth @config.kindLabels (- @index 1)) @config.allLabel))), text: (if (and (> @index 0) (= (array/len @config.kindLabels) 0)) @chip.label null), x:(+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), key: @config.prevLabel,x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextLabel,x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), key: @config.pageLabel, params: { page: (str/concat "" @sc.page), total: (str/concat "" @totalPages) },x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
                     (if (= @sc.phase "backfilling")
-                      [{ id: (str/concat @config.id ":title"), text: @config.backfillTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @backId ":label"), text: @config.backLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
+                      [{ id: (str/concat @config.id ":title"), key: @config.backfillTitle,x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @backId ":label"), key: @config.backLabel,x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
                       (if (= @sc.phase "failed")
-                        [{ id: (str/concat @config.id ":title"), text: @sc.errorTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":error"), text: @sc.errorMessage, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]
-                        [{ id: (str/concat @config.id ":loading"), text: @config.loadingLabel, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]))))
+                        [{ id: (str/concat @config.id ":title"), key: (if (= @sc.saveFailed true) @config.saveErrorTitleKey @config.errorTitleKey), x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":error"), text: @sc.errorMessage, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]
+                        [{ id: (str/concat @config.id ":loading"), key: @config.loadingLabel,x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]))))
                   (logId (str/concat @config.id ":log"))
                   (saveId (str/concat @config.id ":save"))
                   (lklog (if (= @entity.pressed @logId) @bPress (if (or (= @entity.hover @logId) (= @entity.focus @logId)) @bHov @bIdle)))
@@ -1041,9 +1087,9 @@ orbital EventLogOrbital {
                       [{ type: draw-shape, id: @saveId, shape: rect, anchor: "top-left", position: { x: @x1, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lksave.fill null), stroke: (default @lksave.stroke null), strokeWidth: (default @lksave.strokeWidth 0), corners: (default @lksave.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lksave.shadow, spring: @lksave.spring, backdrop: @lksave.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @saveId ":label"), disabled: false, order: 1, focused: (= @entity.focus @saveId) } }]
                       [])))
                   (extraTexts : [RasmText] (if (= @sc.phase "viewing")
-                    [{ id: (str/concat @logId ":label"), text: @config.logLabel, x: (+ @xLog (/ @config.btnW 2)), y: (+ @r.y (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lklog.textColor, font: @lklog.font, spring: @lklog.spring, role: "text" }]
+                    [{ id: (str/concat @logId ":label"), key: @config.logLabel,x: (+ @xLog (/ @config.btnW 2)), y: (+ @r.y (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lklog.textColor, font: @lklog.font, spring: @lklog.spring, role: "text" }]
                     (if (array/includes @entity.live @saveId)
-                      [{ id: (str/concat @saveId ":label"), text: @config.saveLabel, x: (+ @x1 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lksave.textColor, font: @lksave.font, spring: @lksave.spring, role: "text" }]
+                      [{ id: (str/concat @saveId ":label"), key: @config.saveLabel,x: (+ @x1 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lksave.textColor, font: @lksave.font, spring: @lksave.spring, role: "text" }]
                       [])))
                   (h (if (= @sc.phase "viewing") (- (if (> @totalPages 1) (+ @yP @config.btnH) (- @yP @config.gap)) @r.y) (if (= @sc.phase "backfilling") (- (+ @yBtn @config.btnH) @r.y) (if (= @sc.phase "failed") (+ @config.titleH (+ @config.gap @eh)) @config.capH))))
                 )
@@ -1173,45 +1219,57 @@ orbital EventLogOrbital {
       z : number = 0
         @label "Z"
         @tier "presentation"
-      title : string = Activity
+      title : MessageKey = "activity"
         @label "Section title"
-        @description "Heading painted above the timeline"
+        @description "The catalog key of the heading painted above the timeline"
         @tier "presentation"
-      allLabel : string = "All"
+      allLabel : MessageKey = "all"
         @label "All label"
-        @description "Label of the chip that shows every kind"
+        @description "The catalog key of the chip that shows every kind"
         @tier "presentation"
-      kindLabels : [string] = []
+      kindLabels : [MessageKey] = []
         @label "Kind labels"
-        @description "In kindOptions order: the label painted on each kind's chip, in place of its kindOptions label"
+        @description "In kindOptions order: the catalog key painted on each kind's chip, in place of its kindOptions label"
         @tier "presentation"
-      countSuffix : string = " entries"
+      countSuffix : MessageKey = "entriesSuffix"
         @label "Count suffix"
-        @description "Text after the entry count"
+        @description "The catalog key of the text after the entry count"
         @tier "presentation"
-      prevLabel : string = "Previous"
+      prevLabel : MessageKey = "previous"
         @label "Previous label"
         @tier "presentation"
-      nextLabel : string = "Next"
+      nextLabel : MessageKey = "next"
         @label "Next label"
         @tier "presentation"
-      pageLabel : string = "Page"
+      pageLabel : MessageKey = "page"
         @label "Page label"
         @tier "presentation"
-      backLabel : string = "Back"
+      backLabel : MessageKey = "back"
         @label "Back label"
         @tier "presentation"
-      backfillTitle : string = "Log event"
+      backfillTitle : MessageKey = "logEvent"
         @label "Log event title"
-        @description "Heading painted while the log-an-event form is open in the web view"
+        @description "The catalog key of the heading painted while the log-an-event form is open"
         @tier "presentation"
-      logLabel : string = "Log event"
+      logLabel : MessageKey = "logEvent"
         @label "Log event label"
-        @description "Label of the header button that opens the log-an-event form"
+        @description "The catalog key of the header button that opens the log-an-event form"
         @tier "presentation"
-      saveLabel : string = "Save"
+      saveLabel : MessageKey = "save"
         @label "Save label"
-        @description "Label of the button that submits the log-an-event form"
+        @description "The catalog key of the button that submits the log-an-event form"
+        @tier "presentation"
+      dateFormat : string = ""
+        @label "Date format"
+        @description "time/format pattern of each entry's time; empty paints the stored value."
+        @tier "presentation"
+      displayFallback : MessageKey? = null
+        @label "Unreadable actor label"
+        @description "The catalog key painted when an entry's actor path (the model's displayPaths) cannot be read; unset paints no actor."
+        @tier "presentation"
+      dateFieldId : string = "event-log-date"
+        @label "Date field id"
+        @description "The std-rasm-textfield of the logged event's date"
         @tier "presentation"
       formId : string = "event-log-form"
         @label "Log event form id"
@@ -1229,7 +1287,7 @@ orbital EventLogOrbital {
         @label "Kind field id"
         @description "The std-rasm-textfield of the logged event's kind"
         @tier "presentation"
-      formH : number = 160
+      formH : number = 212
         @label "Log event form height"
         @description "The px kept between the heading and the Back and Save buttons for the form's fields"
         @tier "presentation"
@@ -1245,8 +1303,16 @@ orbital EventLogOrbital {
         @label "Search box height"
         @description "The px kept above the kind chips for the search box"
         @tier "presentation"
-      loadingLabel : string = "Loading…"
+      loadingLabel : MessageKey = "loading"
         @label "Loading label"
+        @tier "presentation"
+      errorTitleKey : MessageKey = "failedToLoad"
+        @label "Load failure heading"
+        @description "The catalog key of the heading painted when the entries fail to load"
+        @tier "presentation"
+      saveErrorTitleKey : MessageKey = "saveFailed"
+        @label "Save failure heading"
+        @description "The catalog key of the heading painted when a logged event fails to save"
         @tier "presentation"
       pad : number = 12
         @label "Card padding"

@@ -273,7 +273,7 @@
    ]
   },
   {
-   "id": "displayPath reads the included record's name, keeps the id when nothing is attached, and a link press carries the stored id",
+   "id": "displayPath reads the included record's name, paints empty (never the id) when nothing is attached, and a link press carries the stored id",
    "config": {
     "fields": [
      { "key": "assigneeId", "header": "Assignee", "displayPath": "assignee.name" },
@@ -290,7 +290,7 @@
      "expect": { "fired": true, "emits": [
       { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
        { "id": "assigneeId", "label": "Assignee", "labelKey": null, "value": "Noor", "valueKey": null, "tone": "", "section": "", "sectionKey": null, "link": false, "kind": "link", "amount": null },
-       { "id": "ownerId", "label": "Owner", "value": "u2", "tone": "", "section": "", "link": false }
+       { "id": "ownerId", "label": "Owner", "value": "", "tone": "", "section": "", "link": false }
       ] } }
      ] }
     },
@@ -300,6 +300,26 @@
      "event": "FIELDS_LINK_PICKED",
      "payload": { "key": "assigneeId", "value": "Noor" },
      "expect": { "fired": true, "exactEmits": [{ "event": "LINK_PRESSED", "payload": { "field": "assigneeId", "value": "u1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "an unreadable displayPath paints displayFallback, even for a boolean field",
+   "config": {
+    "fields": [{ "key": "ownerId", "header": "Owner", "displayPath": "owner.active", "format": "boolean" }],
+    "displayFallback": "unknownOwner"
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "ownerId": "u2" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "ownerId", "label": "Owner", "value": "", "valueKey": "unknownOwner", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
     }
    ]
   },

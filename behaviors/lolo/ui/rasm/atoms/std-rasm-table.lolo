@@ -21,7 +21,7 @@ type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "pos
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmKey = { k : MessageKey! }
-type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill" | "number" | "progress" | "avatar", wide : boolean, align : "start" | "end" | "center", sortable : boolean, priority : number, wrap : boolean }
+type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill" | "number" | "progress" | "avatar", wide : boolean, align : "start" | "end" | "center", sortable : boolean, priority : number, wrap : boolean, currency : string, currencyField : string }
 type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]!, hiddenActions : [string] }
 type RasmTableRows = [RasmTableRow]
@@ -242,7 +242,11 @@ orbital RasmTableOrbital {
                                       (cell (array/find @row.cells (fn c (= @c.key @k.c.key))))
                                       (last (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key)))))
                                       (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") ""))))))
-                                  (let ((lit (if (or @ph (not (= @last null)) (= @cell null)) "" (default @cell.literal "")))
+                                  (let ((lit (if (or @ph (not (= @last null)) (= @cell null)) ""
+                                               (if (or (= (default @cell.value null) null) (and (= (default @k.c.currency "") "") (= (default @k.c.currencyField "") ""))) (default @cell.literal "")
+                                                 (let ((own (array/find @row.cells (fn c (= @c.key (default @k.c.currencyField ""))))))
+                                                   (let ((rowCur (if (= @own null) "" (default @own.literal ""))))
+                                                     (default (format/currency (default @cell.value 0) (if (!= @rowCur "") @rowCur (if (!= (default @k.c.currency "") "") (default @k.c.currency "") @config.currency))) (default @cell.literal "")))))))
                                         (tone (if (= @lastT null) (if (= @cell null) "neutral" (default @cell.tone "neutral")) @lastT.tone)))
                                     (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))
                                           (pw (math/min @config.pillW (- @k.w 4))))
@@ -414,7 +418,7 @@ orbital RasmTableOrbital {
         @tier "presentation"
       columns : [RasmTableColumn] = []
         @label "Columns"
-        @description "The columns from the reading start: the key cells use, the header label, a share of the width, the kind (text, number, pill, progress, avatar), and optionally wide, align, sortable, priority (higher is dropped first; default 0) and wrap (text cells wrap inside the column)."
+        @description "The columns from the reading start: the key cells use, the header label, a share of the width, the kind (text, number, pill, progress, avatar), and optionally wide, align, sortable, priority (higher is dropped first; default 0), wrap (text cells wrap inside the column), and currency or currencyField (a money column, see `currency`)."
         @tier "domain"
       rows : [RasmTableRow] = []
         @label "Rows"
@@ -423,6 +427,10 @@ orbital RasmTableOrbital {
       steps : [RasmTableStep] = []
         @label "Steps"
         @description "Changes over time: when an entry names `on`, the cell `key` of row `row` becomes `value`, with `tone` for a pill when given."
+        @tier "domain"
+      currency : string = ""
+        @label "Currency"
+        @description "The ISO code of a money column's cell when neither its row nor its column names one. A column is money when it declares `currency` or `currencyField` (the key of the row's cell whose literal is the ISO code); a cell of it with a `value` paints as money, the row's code first, then the column's, then this one. Without a usable code the cell paints its literal. Money is written in English."
         @tier "domain"
       headerH : number = 40
         @label "Header height"

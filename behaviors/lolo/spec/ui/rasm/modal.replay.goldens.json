@@ -383,11 +383,68 @@
           "name": "New"
          },
          "numbers": {},
-         "flags": {}
+         "flags": {},
+         "cleared": null
         }
        }
       ]
      }
+    }
+   ]
+  },
+  {
+   "id": "a submit with cleared fields passes their names on SAVE_VALUES_PRESSED",
+   "config": { "formFields": [{ "name": "name", "control": "m-name", "kind": "text", "clearable": true }] },
+   "entity": { "id": "r", "open": true, "rowId": "r1" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FORM_SUBMITTED",
+     "payload": { "id": "modal-form", "texts": { "name": "" }, "numbers": {}, "flags": {}, "cleared": ["name"] },
+     "expect": { "fired": true, "emits": [{ "event": "SAVE_VALUES_PRESSED", "payload": { "rowId": "r1", "texts": { "name": "" }, "numbers": {}, "flags": {}, "cleared": ["name"] } }] }
+    }
+   ]
+  },
+  {
+   "id": "a control another owner hides takes no row: the next field moves up and it gets an empty rect",
+   "config": { "formFields": [{ "name": "a", "control": "f1", "kind": "text" }, { "name": "b", "control": "f2", "kind": "text" }, { "name": "c", "control": "f3", "kind": "text" }] },
+   "entity": { "id": "r", "open": true, "collapsed": ["f2"] },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_RASM_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "fired": true, "emits": [{ "event": "RASM_PLACE", "payload": { "placed": [
+      { "id": "f1", "rect": { "x": 140, "y": 136, "w": 440, "h": 44 } },
+      { "id": "f3", "rect": { "x": 140, "y": 192, "w": 440, "h": 44 } },
+      { "id": "f2", "rect": { "x": 0, "y": 0, "w": 0, "h": 0 } }
+     ] } }] }
+    }
+   ]
+  },
+  {
+   "id": "another owner hiding a form control repaints",
+   "config": { "formFields": [{ "name": "b", "control": "f2", "kind": "text" }] },
+   "entity": { "id": "r", "open": true },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VISIBLE",
+     "payload": { "owner": "page", "shown": [], "hidden": ["f2"] },
+     "expect": { "fired": true, "emits": [{ "event": "MODAL_RASM_PAINT", "payload": { "n": 1 } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: the view's own scroll hide collapses nothing",
+   "config": { "formFields": [{ "name": "b", "control": "f2", "kind": "text" }] },
+   "entity": { "id": "r", "open": true },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VISIBLE",
+     "payload": { "owner": "modal:fields", "shown": [], "hidden": ["f2"] },
+     "expect": { "fired": false }
     }
    ]
   },
@@ -1987,6 +2044,114 @@
         }
        }
       ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "titleByMode wins over titleKey for the scene's mode",
+   "config": { "titleKey": "cancel", "titleByMode": { "edit": "save" } },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "r1" }, "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "texts": [
+       { "id": "modal:title", "key": "save", "text": null, "params": {}, "x": 140, "y": 100, "z": 101, "align": "left", "baseline": "top", "width": 440, "wrap": true, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 3 },
+       { "id": "modal:cancel:label", "key": "cancel", "text": null, "x": 360, "y": 398, "z": 101, "align": "center", "baseline": "middle", "width": 424, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" }
+      ] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a mode without a titleByMode entry keeps titleKey",
+   "config": { "titleKey": "cancel", "titleByMode": { "create": "save" } },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "r1" }, "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "texts": [
+       { "id": "modal:title", "key": "cancel", "text": null, "params": {}, "x": 140, "y": 100, "z": 101, "align": "left", "baseline": "top", "width": 440, "wrap": true, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 3 },
+       { "id": "modal:cancel:label", "key": "cancel", "text": null, "x": 360, "y": 398, "z": 101, "align": "center", "baseline": "middle", "width": 424, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" }
+      ] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "actionRules match boolean and number fields of the open row and OPEN's hiddenActions hide too; a hidden action cannot be pressed",
+   "config": {
+    "actions": [
+     { "action": "delete", "label": "delete" },
+     { "action": "archive", "label": "archive" },
+     { "action": "restore", "label": "save" },
+     { "action": "close", "label": "cancel" }
+    ],
+    "actionRules": { "delete": { "whenField": "locked", "whenNotIn": ["true"] }, "archive": { "whenField": "stage", "whenIn": ["2"] } }
+   },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "r1", "locked": "true", "stage": "3" }, "hiddenActions": ["close"], "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["modal:action:restore", "modal:cancel"] } }]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": { "id": "modal:action:delete" },
+     "expect": { "neverEmits": ["ACTION_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: rules that pass show every action",
+   "config": {
+    "actions": [{ "action": "delete", "label": "delete" }, { "action": "archive", "label": "archive" }],
+    "actionRules": { "delete": { "whenField": "locked", "whenNotIn": ["true"] }, "archive": { "whenField": "stage", "whenIn": ["2"] } }
+   },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "r1", "locked": "false", "stage": "2" }, "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["modal:action:delete", "modal:action:archive", "modal:cancel"] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an unreadable display path paints displayFallback, never the id",
+   "config": { "fields": ["assignee"], "displayFallback": "notAllowed" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "r1", "assignee": "u1" }, "displayText": { "assignee": "" }, "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "modal", "texts": [
+       { "id": "modal:title", "key": null, "text": "", "params": {}, "x": 140, "y": 100, "z": 101, "align": "left", "baseline": "top", "width": 440, "wrap": true, "measure": false, "color": null, "font": null, "spring": null, "role": "heading", "level": 3 },
+       { "id": "modal:field:assignee:label", "key": null, "text": "assignee", "x": 140, "y": 136, "z": 101, "align": "left", "baseline": "top", "width": 220, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" },
+       { "id": "modal:field:assignee", "key": "notAllowed", "text": null, "x": 580, "y": 136, "z": 101, "align": "right", "baseline": "top", "width": 220, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" },
+       { "id": "modal:cancel:label", "key": "cancel", "text": null, "x": 360, "y": 398, "z": 101, "align": "center", "baseline": "middle", "width": 424, "wrap": false, "measure": false, "color": null, "font": null, "spring": null, "role": "text" }
+      ] } }]
      }
     }
    ]

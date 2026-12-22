@@ -54,7 +54,7 @@
       ]
     },
     {
-      "id": "a-display-path-column-prints-the-related-value-and-a-row-without-it-keeps-its-own",
+      "id": "a-display-path-column-prints-the-related-value-and-an-unreadable-one-is-empty",
       "config": { "columns": [{ "key": "owner", "field": "owner", "kind": "text", "displayPath": "ownerRef.name" }] },
       "steps": [
         {
@@ -64,7 +64,23 @@
           "event": "BROWSE_SCENE",
           "payload": { "phase": "loaded", "data": [{ "id": "r0", "owner": "u1", "ownerRef": { "name": "Ada" } }, { "id": "r1", "owner": "u2" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
           "expect": { "fired": true, "state": "shown", "emits": [
-            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "owner", "literal": "Ada", "tone": "default", "value": 0 }] }, { "id": "r1", "cells": [{ "key": "owner", "literal": "u2", "tone": "default", "value": 0 }] }] } }
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "owner", "literal": "Ada", "tone": "default", "value": 0 }] }, { "id": "r1", "cells": [{ "key": "owner", "literal": "", "tone": "default", "value": 0 }] }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-currency-column-sends-and-formats-each-cells-currency-and-a-boolean-rule-matches",
+      "config": { "currency": "EUR", "columns": [{ "key": "total", "field": "total", "kind": "text", "format": "money", "currencyField": "cur" }], "actionRules": { "pin": { "whenField": "pinned", "whenNotIn": [true] } } },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "total": 3, "cur": "USD", "pinned": true }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "total", "literal": "$3.00", "tone": "default", "value": 0, "currency": "USD" }], "hiddenActions": ["pin"] }] } }
           ] }
         }
       ]

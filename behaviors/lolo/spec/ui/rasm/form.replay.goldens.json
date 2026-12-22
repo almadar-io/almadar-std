@@ -272,7 +272,55 @@
       ], "texts": { "born": "2026-01-02" } },
       "steps": [
         { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "f-born:text", "x": 1, "y": 1 }, "expect": { "exactEmits": [ { "event": "RASM_FORM_DATE_ASKED", "payload": { "id": "f", "field": "born", "value": "2026-01-02", "kind": "date" } } ] } },
-        { "from": "ready", "event": "RASM_FORM_DATE_SET", "payload": { "id": "f", "field": "born", "value": "2026-03-04" }, "expect": { "entity": { "texts": { "born": "2026-03-04" } }, "exactEmits": [ { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-born", "text": "2026-03-04" } } ] } }
+        { "from": "ready", "event": "RASM_FORM_DATE_SET", "payload": { "id": "f", "field": "born", "value": "2026-03-04" }, "expect": { "entity": { "texts": { "born": "2026-03-04" } }, "exactEmits": [ { "event": "FORM_SHOW", "payload": { "name": "born" } }, { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-born", "text": "Mar 4, 2026" } } ] } }
+      ]
+    },
+    {
+      "id": "a picker date shows formatted by its dateFormat and typing does not replace the stored value",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "born", "control": "f-born", "kind": "date", "errorId": "", "picker": true, "dateFormat": "D MMMM YYYY" }
+      ], "texts": { "born": "2026-01-02" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "f-born", "value": "2 January 2026x" }, "expect": { "entity": { "texts": { "born": "2026-01-02" } }, "exactEmits": [ { "event": "FORM_SHOW", "payload": { "name": "born" } }, { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-born", "text": "2 January 2026" } } ] } },
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "emits": [ { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "born": "2026-01-02" }, "numbers": {}, "flags": {} } } ] } }
+      ]
+    },
+    {
+      "id": "a clearable field is emptied and named in cleared",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "born", "control": "f-born", "kind": "date", "errorId": "", "picker": true, "clearable": true }
+      ], "texts": { "born": "2026-01-02" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "f-born", "key": "Backspace" }, "expect": { "entity": { "texts": { "born": "" } }, "emits": [ { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-born", "text": "" } } ] } },
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "emits": [ { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "born": "" }, "numbers": {}, "flags": {}, "cleared": ["born"] } } ] } }
+      ]
+    },
+    {
+      "id": "control a field that is not clearable is not emptied",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "title", "control": "f-title", "kind": "text", "errorId": "" }], "texts": { "title": "Pump" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_CLEAR", "payload": { "id": "f", "field": "title" }, "expect": { "entity": { "texts": { "title": "Pump" } }, "neverEmits": ["RASM_TEXTFIELD_SET"] } }
+      ]
+    },
+    {
+      "id": "the program's error keys show under their fields and clear when the field changes",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "errorId": "f-title-err" },
+        { "name": "qty", "control": "f-qty", "kind": "number", "errorId": "f-qty-err" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_ERRORS", "payload": { "id": "f", "errors": { "title": "page:taken" } }, "expect": { "exactEmits": [
+          { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": ["f-title-err"], "hidden": ["f-qty-err"] } },
+          { "event": "FORM_KEY", "payload": { "i": 0, "n": 1 } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-title-err", "key": "page:taken" } },
+          { "event": "FORM_KEY", "payload": { "i": 1, "n": 1 } },
+          { "event": "FORM_KEY", "payload": { "i": 2, "n": 1 } }
+        ] } },
+        { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "f-title", "value": "Valve" }, "expect": { "entity": { "errorKeys": {} }, "exactEmits": [ { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": [], "hidden": ["f-title-err"] } } ] } }
       ]
     },
     {

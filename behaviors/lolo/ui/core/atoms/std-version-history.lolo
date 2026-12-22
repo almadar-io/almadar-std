@@ -6,8 +6,8 @@ app std-version-history [
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type RasmTextParams = Map string string
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
-type RasmHistoryItem = { id : string!, text : string!, meta : string, time : string? }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean, actions : [RasmRowAction]? }
+type RasmHistoryItem = { id : string!, text : string!, meta : string, metaKey : MessageKey?, time : string? }
 type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
 orbital RevisionOrbital {
     type RevisionLoaded = Event { data : [Revision]!, totalCount : number! } "Fired when the revision collection finishes loading"
@@ -16,7 +16,14 @@ orbital RevisionOrbital {
 
     type RevisionRolledBack = Event { row : Revision! } "The revision to roll back to: the consumer restores row.content onto its source document (listen for it)"
 
-  type RevisionDiffEntry = { id : string!, label : string!, author : string!, timestamp : string!, content : string! }
+    type IncludeRows = Event { rows : [Revision]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [Revision]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
+  type RevisionCell = string | number | boolean | [RevisionCell?] | Map string RevisionCell?
+  type RevisionRow = Map string RevisionCell?
+
+  type RevisionDiffEntry ={ id : string!, label : string!, author : string!, timestamp : string!, content : string! }
 
   type RevisionOpenedView = { id : string!, documentType : string?, versionNumber : number!, authorName : string?, content : string?, summary : string?, createdAt : string? }
 
@@ -53,6 +60,8 @@ orbital RevisionOrbital {
     scopeKey : string @intrinsic @description "The parent document id the feed is currently scoped to, set by SHOW_HISTORY. Empty when browsing the unfiltered global feed." @synonyms "scope, filter key, document scope" = ""
     revisions : [Revision] @intrinsic @description "The loaded revisions, newest first — what Compare diffs against." @synonyms "versions, history" = []
     rasmOpenedId : string @intrinsic @description "The id of the revision the Rasm view last showed opened or compared." = ""
+    includeDone : boolean @intrinsic @description "Scratch: the loaded rows already passed the relation includes." = false
+    fetchedTotal : number @intrinsic @description "Scratch: the total of the rows being passed through the relation includes." = 0
   }
 
   trait RevisionModel -> @rebindable Revision {
@@ -71,7 +80,14 @@ orbital RevisionOrbital {
           orderBy: "versionNumber:desc"
         })
         (emit REVISION_SCENE { scene: { phase: "loading" } })
-      RevisionLoaded -> browsing
+      RevisionLoaded -> loading when (and @config.relationsIncluded (not @entity.includeDone))
+        (set @entity.fetchedTotal ?totalCount)
+        (emit IncludeRows { rows: ?data })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (set @entity.includeDone true)
+        (emit RevisionLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+      RevisionLoaded -> browsing when (or (not @config.relationsIncluded) @entity.includeDone)
+        (set @entity.includeDone false)
         (set @entity.revisions (array/sort ?data "versionNumber" "desc"))
         (emit REVISION_SCENE { scene: { phase: "browsing", rows: ?data, totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page } })
       RevisionLoadFailed -> error
@@ -156,6 +172,21 @@ orbital RevisionOrbital {
     }
 
     state viewing_single {
+      OPEN_REVISION -> viewing_single when (!= (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row) null)
+        (let ((rev (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row)))
+          (if (!= @rev null)
+          (do
+            (set @entity.id (object/get @rev id))
+            (set @entity.documentId (object/get @rev documentId))
+            (set @entity.documentType (object/get @rev documentType))
+            (set @entity.versionNumber (object/get @rev versionNumber))
+            (set @entity.authorId (default (object/get @rev authorId) ""))
+            (set @entity.authorName (default (object/get @rev authorName) ""))
+            (set @entity.content (default (object/get @rev content) ""))
+            (set @entity.summary (default (object/get @rev summary) ""))
+            (set @entity.createdAt (object/get @rev createdAt)))
+            null))
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
       INIT -> loading
         (set @entity.scopeKey (default ?id ""))
         (set @entity.page 1)
@@ -214,6 +245,21 @@ orbital RevisionOrbital {
     }
 
     state comparing {
+      OPEN_REVISION -> viewing_single when (!= (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row) null)
+        (let ((rev (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row)))
+          (if (!= @rev null)
+          (do
+            (set @entity.id (object/get @rev id))
+            (set @entity.documentId (object/get @rev documentId))
+            (set @entity.documentType (object/get @rev documentType))
+            (set @entity.versionNumber (object/get @rev versionNumber))
+            (set @entity.authorId (default (object/get @rev authorId) ""))
+            (set @entity.authorName (default (object/get @rev authorName) ""))
+            (set @entity.content (default (object/get @rev content) ""))
+            (set @entity.summary (default (object/get @rev summary) ""))
+            (set @entity.createdAt (object/get @rev createdAt)))
+            null))
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
       INIT -> loading
         (set @entity.scopeKey (default ?id ""))
         (set @entity.page 1)
@@ -296,6 +342,11 @@ orbital RevisionOrbital {
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [Revision]!
+      }
+        @description "With relationsIncluded: the fetched rows, for the relation includes the app composes."
+        @tier "internal"
       RevisionLoaded {
         data : [Revision]!
         totalCount : number!
@@ -377,6 +428,11 @@ orbital RevisionOrbital {
         @description "Indicates a failure to retrieve revision data."
         @synonyms "error, failure, problem, fetch failed"
         @tier "internal"
+      RowsIncluded {
+        rows : [Revision]!
+      }
+        @description "The loaded rows with their related rows attached, answered by the last std-relation-include of the chain."
+        @tier "internal"
       REFETCH_PAGE {
         page : number!
       }
@@ -396,6 +452,10 @@ orbital RevisionOrbital {
         @label "How many revisions to fetch per page?"
         @description "Revisions fetched from the server per page request, newest version first; the list's own pager loads later pages through REFETCH_PAGE. Compare diffs against the newest revision of the loaded page."
         @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "true hands every load to IncludeRows { rows } and browses what RowsIncluded { rows } answers; compose std-relation-include's RelationInclude once per relation."
         @tier "presentation"
       scopeField : (field @entity)?
         @label "Scope field"
@@ -961,10 +1021,28 @@ orbital RevisionOrbital {
       REVISION_SCENE -> shown when (= ?scene.phase "browsing")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len (default ?scene.rows [])) 0) "empty" "hidden"), title: "", body: "", action: "" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: (default @r.authorName ""), selected: false, actions: [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }] })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r
+          (let (
+              (p : string (default (object/get @config.displayPaths "authorName" "") ""))
+              (who : string (if (= @p "") (default @r.authorName "") (default (as (object/get (default (as @r RevisionRow) {}) @p "") string) "")))
+              (acts : [RasmRowAction] [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }])
+              (item : RasmListRow { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: @who, selected: false, actions: @acts })
+            )
+            (if (and (!= @p "") (= @who "") (!= @config.displayFallback null))
+              (let ((keyed : RasmListRow (object/merge @item { trailKey: @config.displayFallback }))) @keyed)
+              @item)))) })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: (default ?scene.page 1), pages: (default ?scene.totalPages 1) })
         (when (!= @config.timelineId "")
-          (emit RASM_TIMELINE_SET { id: @config.timelineId, items: (array/map (default ?scene.rows []) (fn r { id: @r.id, text: (default @r.summary ""), meta: (str/concat "v" @r.versionNumber (if (= (default @r.authorName "") "") "" (str/concat " · " (default @r.authorName "")))), time: (default (time/format @r.createdAt @config.timelineTimeFormat) "") })) }))
+          (emit RASM_TIMELINE_SET { id: @config.timelineId, items: (array/map (default ?scene.rows []) (fn r
+            (let (
+                (p : string (default (object/get @config.displayPaths "authorName" "") ""))
+                (who : string (if (= @p "") (default @r.authorName "") (default (as (object/get (default (as @r RevisionRow) {}) @p "") string) "")))
+                (ver : string (str/concat "v" @r.versionNumber))
+                (line : RasmHistoryItem { id: @r.id, text: (default @r.summary ""), meta: (if (= @who "") @ver (str/concat @ver " · " @who)), time: (default (time/format @r.createdAt @config.timelineTimeFormat) "") })
+              )
+              (if (and (!= @p "") (= @who "") (!= @config.displayFallback null))
+                (let ((keyed : RasmHistoryItem (object/merge @line { text: (str/concat @ver " · " (default @r.summary "")), metaKey: @config.displayFallback }))) @keyed)
+                @line)))) }))
       REVISION_SCENE -> shown when (= ?scene.phase "loading")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
@@ -985,23 +1063,33 @@ orbital RevisionOrbital {
           (emit RASM_TIMELINE_SET { id: @config.timelineId, items: [] }))
       REVISION_SCENE -> shown when (= ?scene.phase "single")
         (set @entity.rasmOpenedId (default ?scene.opened.id ""))
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId], hidden: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])) })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] (if (and @config.keepTimeline (!= @config.timelineId "")) [@config.timelineId] [])), hidden: (array/concat [@config.listId, @config.pagerId] (if (or (= @config.timelineId "") @config.keepTimeline) [] [@config.timelineId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [
           { id: "version", label: "", labelKey: @config.versionKey, value: (str/concat "v" (default ?scene.opened.versionNumber 0)), tone: "", section: "", link: false },
-          { id: "author", label: "", labelKey: @config.authorKey, value: (default ?scene.opened.authorName ""), tone: "", section: "", link: false },
-          { id: "type", label: "", labelKey: @config.typeKey, value: (default ?scene.opened.documentType ""), tone: "", section: "", link: false },
-          { id: "saved", label: "", labelKey: @config.savedKey, value: (default ?scene.opened.createdAt ""), tone: "", section: "", link: false },
+          (let ((p (default (object/get @config.displayPaths "authorName" "") ""))
+                (row (array/find @entity.revisions (fn r (= @r.id (default ?scene.opened.id ""))))))
+            (let ((who (if (= @p "") (default ?scene.opened.authorName "") (if (= @row null) "" (default (as (object/get @row @p "") string) "")))))
+              (let ((a : RasmField { id: "author", label: "", labelKey: @config.authorKey, value: @who, tone: "", section: "", link: false }))
+                (if (and (!= @p "") (= @who "") (!= @config.displayFallback null)) (let ((fb : RasmField (object/merge @a { valueKey: @config.displayFallback }))) @fb) @a)))),
+          (let ((t (default ?scene.opened.documentType "")))
+            (let ((plain : RasmField { id: "type", label: "", labelKey: @config.typeKey, value: @t, tone: "", section: "", link: false }))
+              (if (object/has @config.typeLabels @t) (let ((keyed : RasmField (object/merge @plain { value: "", valueKey: (object/get @config.typeLabels @t) }))) @keyed) @plain))),
+          { id: "saved", label: "", labelKey: @config.savedKey, value: (let ((s (default ?scene.opened.createdAt ""))) (if (= @config.dateFormat "") @s (let ((d (time/parse @s))) (if (= @d null) @s (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) ""))))), tone: "", section: "", link: false },
           { id: "summary", label: "", labelKey: @config.summaryKey, value: (default ?scene.opened.summary ""), tone: "", section: "", link: false },
           { id: "content", label: "", labelKey: @config.contentKey, value: (default ?scene.opened.content ""), tone: "", section: "", link: false }
         ] })
       REVISION_SCENE -> shown when (= ?scene.phase "comparing")
         (set @entity.rasmOpenedId (default ?scene.opened.id ""))
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.restoreId], hidden: (array/concat [@config.listId, @config.pagerId, @config.compareId] (if (= @config.timelineId "") [] [@config.timelineId])) })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.fieldsId, @config.backId, @config.restoreId] (if (and @config.keepTimeline (!= @config.timelineId "")) [@config.timelineId] [])), hidden: (array/concat [@config.listId, @config.pagerId, @config.compareId] (if (or (= @config.timelineId "") @config.keepTimeline) [] [@config.timelineId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/flatten (array/map (array/concat (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.beforeId "")))) (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.afterId ""))))) (fn e [
-          { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @e.author, tone: "", section: @e.label, link: false },
-          { id: (str/concat @e.id ":saved"), label: "", labelKey: @config.savedKey, value: @e.timestamp, tone: "", section: @e.label, link: false },
+          (let ((p (default (object/get @config.displayPaths "authorName" "") ""))
+                (row (array/find @entity.revisions (fn r (= @r.id @e.id)))))
+            (let ((who (if (= @p "") @e.author (if (= @row null) "" (default (as (object/get @row @p "") string) "")))))
+              (let ((a : RasmField { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @who, tone: "", section: @e.label, link: false }))
+                (if (and (!= @p "") (= @who "") (!= @config.displayFallback null)) (let ((fb : RasmField (object/merge @a { valueKey: @config.displayFallback }))) @fb) @a)))),
+          { id: (str/concat @e.id ":saved"), label: "", labelKey: @config.savedKey, value: (if (= @config.dateFormat "") @e.timestamp (let ((d (time/parse @e.timestamp))) (if (= @d null) @e.timestamp (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) "")))), tone: "", section: @e.label, link: false },
           { id: (str/concat @e.id ":content"), label: "", labelKey: @config.contentKey, value: @e.content, tone: "", section: @e.label, link: false }
         ]))) })
       REVISION_ROW_PICKED -> shown
@@ -1189,6 +1277,26 @@ orbital RevisionOrbital {
       restoreId : string = "revisionRestore"
         @label "Restore id"
         @description "The id of the Restore pressable."
+        @tier "presentation"
+      dateFormat : string = ""
+        @label "Date format"
+        @description "time/format pattern of the saved time; empty paints it as announced."
+        @tier "presentation"
+      typeLabels : Map string MessageKey = {}
+        @label "Document type labels"
+        @description "Document type value to the catalog key painted in its place."
+        @tier "presentation"
+      displayPaths : Map string string = {}
+        @label "Display paths"
+        @description "{ \"authorName\": <path> } paints the author from that path of the loaded revision (attached through the model's relationsIncluded); an unreadable path paints nothing, or displayFallback."
+        @tier "presentation"
+      displayFallback : MessageKey? = null
+        @label "Unreadable author label"
+        @description "The catalog key painted when the author path cannot be read."
+        @tier "presentation"
+      keepTimeline : boolean = false
+        @label "Keep the timeline beside an opened revision?"
+        @description "true leaves the named timeline shown while a revision is opened or compared."
         @tier "presentation"
       rollbackShown : boolean = true
         @label "Offer rollback?"

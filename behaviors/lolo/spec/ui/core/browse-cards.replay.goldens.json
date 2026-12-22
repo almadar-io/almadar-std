@@ -100,7 +100,39 @@
           "event": "BROWSE_SCENE",
           "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "owner": "u1", "ownerRef": { "name": "Ada" }, "due": "2026-03-04T10:00:00Z" }, { "id": "r1", "name": "Row 1", "owner": "u2", "due": "2026-01-02T10:00:00Z" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
           "expect": { "fired": true, "state": "shown", "emits": [
-            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "Ada", "badge": "", "meta": "04/03/2026" }, { "title": "Row 1", "body": "u2", "badge": "", "meta": "02/01/2026" }] } }
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "Ada", "badge": "", "meta": "04/03/2026" }, { "title": "Row 1", "body": "", "badge": "", "meta": "02/01/2026" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "an-unreadable-value-path-shows-the-fallback-without-prefix",
+      "config": { "titleField": "name", "valueField": "owner", "valuePrefix": "#", "displayPaths": { "owner": "ownerRef.name" }, "displayFallback": "emptyTitle" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "owner": "u2" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "value": "", "valueKey": "emptyTitle" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "an-image-path-reads-the-address-out-of-a-stored-file",
+      "config": { "titleField": "name", "imageField": "photo", "imagePath": "photo.url", "actionRules": { "pin": { "whenField": "pinned", "whenNotIn": [true] } } },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "pinned": true, "photo": { "url": "p.png" } }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "image": "p.png", "actions": [{ "id": "pin", "hidden": true }] }] } }
           ] }
         }
       ]
