@@ -1,10 +1,10 @@
 app std-approval-gate [
   version: "1.2.0",
   locales: [en, ar, sl],
-  description: "std-approval-gate — generic approval gate / approver workflow, split into a model, a web view and a Rasm view. Use when a user voices that an action must be reviewed, approved, signed off, or authorized by a privileged role before it proceeds (admin approval, supervisor sign-off, manager approval, gatekeeper review, editor approval, senior editor approval, reviewer approval, publishing approval, draft approval, content review, submit drafts then editors review and approve or reject, needs approval before going live, requires sign-off before publish). ApprovalGateModel persists ApprovalRequest rows, reads the PENDING ones and announces every change as APPROVAL_SCENE { scene }; ApprovalGateReview draws the scene as the web review queue (what is being approved and who asked, with Approve / Deny actions, Deny capturing a written reason); ApprovalGateRasm paints it on the Rasm canvas through the Rasm kit's data events (an overlay holding a state block, a selectable row list, Approve / Deny / View buttons, a pager and the deny form). approverRoles is ENFORCED by the model's review transitions themselves: an APPROVE/DENY from a viewer whose role is not listed does not fire, whichever view sent it. blockSelfApproval additionally stops a reviewer approving their own request (four-eyes) — DENY stays allowed as self-withdrawal. On approval emits ApprovalGranted; on denial emits ApprovalDenied (with the reason). Hosts that replay the gated action MUST route a failed replay back via APPROVAL_REPLAY_FAILED so the request reopens instead of being silently consumed. Compose onto any orbital whose action you want to gate: the target orbital emits an external event, an ApprovalRequest row is created (stamp subjectLabel/subjectId/requestedBy so reviewers see what they are judging), and downstream effects wait on ApprovalGranted. Differs from std-mod-queue, which is content-moderation-specific."
+  description: "std-approval-gate — generic approval gate / approver workflow, split into a model, a web view and a Rasm view. Use when a user voices that an action must be reviewed, approved, signed off, or authorized by a privileged role before it proceeds (admin approval, supervisor sign-off, manager approval, gatekeeper review, editor approval, senior editor approval, reviewer approval, publishing approval, draft approval, content review, submit drafts then editors review and approve or reject, needs approval before going live, requires sign-off before publish). ApprovalGateModel persists ApprovalRequest rows, reads the PENDING ones and announces every change as APPROVAL_SCENE { scene }; ApprovalGateReview draws the scene as the web review queue (what is being approved and who asked, with Approve / Deny actions, Deny capturing a written reason); ApprovalGateRasm paints it on the Rasm canvas through the Rasm kit's data events (an overlay holding a state block, a selectable row list, Approve / Deny / View buttons, a pager and the deny form; each row shows its status through statusLabels and a dot in the tone statusTones names). approverRoles is ENFORCED by the model's review transitions themselves: an APPROVE/DENY from a viewer whose role is not listed does not fire, whichever view sent it. blockSelfApproval additionally stops a reviewer approving their own request (four-eyes) — DENY stays allowed as self-withdrawal. On approval emits ApprovalGranted; on denial emits ApprovalDenied (with the reason). Hosts that replay the gated action MUST route a failed replay back via APPROVAL_REPLAY_FAILED so the request reopens instead of being silently consumed. Compose onto any orbital whose action you want to gate: the target orbital emits an external event, an ApprovalRequest row is created (stamp subjectLabel/subjectId/requestedBy so reviewers see what they are judging), and downstream effects wait on ApprovalGranted. Differs from std-mod-queue, which is content-moderation-specific."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
 uses Spec from "almadar-std/approval-gate"
 
 orbital ApprovalGateOrbital {
@@ -823,7 +823,7 @@ orbital ApprovalGateOrbital {
         (set @entity.selectedId "")
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (object/get @config.statusLabels @r.status null), selected: false })) })
         (emit RASM_PRESS_SET { id: @config.approveId, disabled: true, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.denyId, disabled: true, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.viewId, disabled: true, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
@@ -839,7 +839,7 @@ orbital ApprovalGateOrbital {
         (emit RASM_PRESS_SET { id: @config.cancelDenyId, disabled: false })
       APPROVAL_ROW_TAPPED -> ready
         (set @entity.selectedId ?id)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: (= @r.id ?id) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: (default (object/get @config.statusTones @r.status null) @r.status), trailing: "", trailKey: (object/get @config.statusLabels @r.status null), selected: (= @r.id ?id) })) })
         (emit RASM_PRESS_SET { id: @config.approveId, disabled: false, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.denyId, disabled: false, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
         (emit RASM_PRESS_SET { id: @config.viewId, disabled: false, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
@@ -1043,6 +1043,14 @@ orbital ApprovalGateOrbital {
         @label "Viewer's role"
         @description "The signed-in viewer's role that viewRoles, approveRoles and denyRoles are checked against."
         @tier "policy"
+      statusLabels : Map string MessageKey = { pending: "statusPending", approved: "statusApproved", denied: "statusDenied", escalated: "statusEscalated" }
+        @label "Status words"
+        @description "Catalog key of the word each row's trailing text shows for its status code."
+        @tier "presentation"
+      statusTones : Map string string = { pending: "warning", approved: "success", denied: "danger", escalated: "info" }
+        @label "Status tones"
+        @description "Tone of each row's status dot by status code; a status not listed is its own tone."
+        @tier "presentation"
     }
   }
 

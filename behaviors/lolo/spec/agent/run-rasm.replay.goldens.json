@@ -35,12 +35,47 @@
                 "payload": {
                   "id": "runs",
                   "rows": [
-                    { "id": "a", "title": "Done", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "2", "tokens": "30", "steps": "3" }, "mark": "answered", "trailing": "", "selected": false },
-                    { "id": "b", "title": "Timed out", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "1", "tokens": "5", "steps": "0" }, "mark": "failed", "trailing": "", "selected": false }
+                    { "id": "a", "title": "Done", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "2", "tokens": "30", "steps": "3" }, "mark": "success", "trailing": "", "trailKey": "std-agent-trace:outcomeAnswered", "selected": false },
+                    { "id": "b", "title": "Timed out", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "1", "tokens": "5", "steps": "0" }, "mark": "danger", "trailing": "", "trailKey": "std-agent-trace:outcomeFailed", "selected": false }
                   ]
                 }
               },
               { "event": "RASM_TEXT_SET", "payload": { "id": "runsPages", "text": "2 / 3" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with no outcome labels or tones the stored outcome is the mark",
+      "config": { "outcomeLabels": {}, "outcomeTones": {} },
+      "steps": [
+        {
+          "trait": "AgentRunRasm",
+          "event": "BROWSE_SCENE",
+          "from": "ready",
+          "entity": { "id": "r", "page": 1 },
+          "payload": {
+            "phase": "loaded",
+            "data": [{ "id": "a", "reply": "Done", "outcome": "answered", "modelCalls": 2, "totalTokens": 30, "stepCount": 3 }],
+            "totalCount": 1,
+            "page": 1,
+            "pageCount": 1,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_LIST_ROWS",
+                "payload": {
+                  "id": "runs",
+                  "rows": [{ "id": "a", "title": "Done", "subtitle": "", "subtitleKey": "std-agent-trace:runSummary", "subtitleParams": { "calls": "2", "tokens": "30", "steps": "3" }, "mark": "answered", "trailing": "", "trailKey": null, "selected": false }]
+                }
+              }
             ]
           }
         }

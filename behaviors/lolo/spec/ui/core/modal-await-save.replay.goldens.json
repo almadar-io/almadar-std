@@ -456,6 +456,57 @@
           }
         }
       ]
+    },
+    {
+      "id": "displaypaths-puts-the-included-name-in-the-scenes-displaytext",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit",
+        "displayPaths": { "assignee": "assignee.name", "owner": "owner.name" }
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": { "id": "r1", "assignee": { "id": "u1", "name": "Sam" }, "owner": "u2" },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": { "error": "no" },
+          "expect": {
+            "fired": true,
+            "emits": [
+              { "event": "MODAL_SCENE", "payload": { "open": true, "displayText": { "assignee": "Sam" } } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-displaypaths-the-displaytext-is-empty",
+      "config": {
+        "awaitSave": true,
+        "mode": "edit"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": "",
+            "pendingRow": { "id": "r1", "assignee": "u1" },
+            "saveInFlight": true
+          },
+          "event": "SAVE_REJECTED",
+          "payload": { "error": "no" },
+          "expect": {
+            "fired": true,
+            "emits": [
+              { "event": "MODAL_SCENE", "payload": { "open": true, "displayText": {} } }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -1,7 +1,7 @@
 app std-orb-disk [
   version: "1.0.0",
   inbound: ["cli-disk"],
-  exec: ["df", "du", "find", "id", "date", "rm", "pnpm", "brew", "xcrun"],
+  exec: ["df", "du", "find", "id", "date", "rm", "pnpm", "brew", "xcrun", "pgrep"],
   env: ["HOME", "PATH"],
   sys: [identity],
   description: "std-orb-disk — the `orb disk` command (port of tools/almadar-disk; spec/cli/orb-disk.lolo). It reports what fills the disk on a machine working the monorepo: the volume line from `df -k /System/Volumes/Data`, then one row per registry item, largest first, each `<size> <tag> <id> <label>` with tag safe, cost, danger or keep, and the closing `safe batch: ~<size>` footer (status 200, exit 0). Items are sized with `du -sk`: fixed home or working-directory paths in one call, and the items that need a directory walk (node_modules, Rust target/debug and target/release, .turbo, .venv, orbital-verify-* temp apps, idle Claude Code session temp) from one `find` walk of the working directory and two of /private/tmp, one `du` per group. Rust targets are found by their Cargo.toml, so a target/ that is a symlink is measured through the link. `--json` answers the report as one JSON document tagged by kind. `--safe` and `--clear <id>` are dry runs that list what would be cleared; adding `--yes` clears it (the safe batch is the batch items; a clear item must be clearable). Clearing removes only paths strictly below HOME (two levels deep) or inside /tmp or /private/tmp, runs the pnpm, brew and xcrun commands of the TS tool, and reports freed bytes from a second df. `--top [<folder>] [--min <size>]` finds what fills the whole disk instead of the registry: one `du -xk -d <topDepth> -t <min>` over the folder (the whole disk when none is given: the Data volume on macOS, shown from / because its folders are firmlinked there, and / on Linux), answered as a tree of every folder of at least the min size (default 1G), each folder's children largest first, then where the space is: the largest folders with nothing of the min size inside, by full path (topLeaves of them), with the folders du could not read; `--json` answers { kind: top, root, min, depth, df, rows: [{ path, bytes, depth }], unreadable, scannedAt } with the rows in the tree's order. `--delete <folder>` sizes that one folder and runs it through the clear plan as a one-item rm target, so it is a dry run without `--yes`, removes it with `--yes`, and is refused (status 400) when the safety rule does not allow it. Any other argument answers the usage (status 400, exit 2); a probe that cannot run answers `<code>: <message>` (status 500, exit 1). Probes and clear actions are std-cli runners (df, du, find, id, date, rm, pnpm, brew, xcrun); no fs grant is declared because the children, not the program, touch the paths."
@@ -178,6 +178,16 @@ orbital OrbDiskOrbital {
     }
     config {
       commands: ["xcrun"]
+      passEnv: ["PATH", "HOME"]
+    }
+  }
+
+  trait DiskPgrep = Cli.traits.CliRunner {
+    listens {
+      OrbDisk.DISK_PGREP_RUN -> CLI_RUN
+    }
+    config {
+      commands: ["pgrep"]
       passEnv: ["PATH", "HOME"]
     }
   }
@@ -376,7 +386,18 @@ orbital OrbDiskOrbital {
         (emit DISK_ANSWERED { status: 200, body: (json/stringify { kind: "preview", bytes: (array/sum (array/map @entity.plan (fn r (if (< (object/get @r "bytes") 0) 0 (object/get @r "bytes"))))), targets: (array/map @entity.plan (fn r { id: (object/get @r "id"), bytes: (if (< (object/get @r "bytes") 0) null (object/get @r "bytes")), paths: (if (= (object/get @r "act") "rm") (object/get @r "paths") []) })) }) })
       DISK_LISTED -> ready when (and (not @entity.yes) (not @entity.json))
         (emit DISK_ANSWERED { status: 200, body: (str/concat (str/join @entity.listing "\n") "\n\ndry run: ~" (default (array/first (array/map [(array/sum (array/map @entity.plan (fn r (if (< (object/get @r "bytes") 0) 0 (object/get @r "bytes")))))] (fn b (if (< @b 0) "—" (let ((i (array/len (array/filter [1024, 1048576, 1073741824, 1099511627776] (fn t (>= @b @t)))))) (let ((v (if (= @i 0) @b (if (= @i 1) (/ @b 1024) (if (= @i 2) (/ @b 1048576) (if (= @i 3) (/ @b 1073741824) (/ @b 1099511627776))))))) (let ((s (str/concat (if (or (= @i 0) (>= @v 10)) (math/round @v) (/ (math/round (* @v 10)) 10))))) (str/concat @s (if (and (> @i 0) (< @v 10) (not (str/includes @s "."))) ".0" "") (default (array/nth ["B", "K", "M", "G", "T"] @i) ""))))))))) "") " would be cleared. Add --yes to clear.") })
-      DISK_LISTED -> clearing when @entity.yes
+      DISK_LISTED -> measuring when (and @entity.yes (array/some @entity.plan (fn r (str/endsWith (object/get @r "act") "-no-build"))))
+        (emit DISK_PGREP_RUN { stage: "build", argv: ["-x", "cargo|rustc"] })
+      DiskPgrep_DONE -> clearing
+        (set @entity.plan (array/map @entity.plan (fn r (if (str/endsWith (object/get @r "act") "-no-build") (object/set @r "act" (if (= (str/trim @payload.stdout) "") (str/replace (object/get @r "act") "-no-build" "") "busy")) @r))))
+        (set @entity.cursor 0)
+        (set @entity.logs [])
+        (set @entity.cleared [])
+        (set @entity.failed [])
+        (emit DISK_CLEAR_NEXT { })
+      DiskPgrep_FAILED -> ready
+        (emit DISK_ANSWERED { status: 500, body: (str/concat @payload.code ": " (default @payload.error "")) })
+      DISK_LISTED -> clearing when (and @entity.yes (not (array/some @entity.plan (fn r (str/endsWith (object/get @r "act") "-no-build")))))
         (set @entity.cursor 0)
         (set @entity.logs [])
         (set @entity.cleared [])
@@ -415,6 +436,14 @@ orbital OrbDiskOrbital {
       DISK_CLEAR_NEXT -> clearing when (and (< @entity.cursor (array/len @entity.plan)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "act") "contents") (= (array/len (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "safe")) 0))
         (set @entity.logs (array/append @entity.logs (str/concat "disk: clearing " (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "id"))))
         (emit DISK_TARGET_DONE { ok: true, error: "" })
+      DISK_CLEAR_NEXT -> clearing when (and (< @entity.cursor (array/len @entity.plan)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "act") "idle") (> (array/len (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "safe")) 0))
+        (set @entity.logs (array/append @entity.logs (str/concat "disk: clearing " (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "id"))))
+        (emit DISK_FIND_RUN { stage: "clear", argv: (array/concat (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "safe") ["-mindepth", "1", "-maxdepth", "1", "-mmin", (str/concat "+" (* @config.idleDays 1440)), "-exec", "rm", "-rf", "--", "{}", "+"]) })
+      DISK_CLEAR_NEXT -> clearing when (and (< @entity.cursor (array/len @entity.plan)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "act") "idle") (= (array/len (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "safe")) 0))
+        (set @entity.logs (array/append @entity.logs (str/concat "disk: clearing " (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "id"))))
+        (emit DISK_TARGET_DONE { ok: true, error: "" })
+      DISK_CLEAR_NEXT -> clearing when (and (< @entity.cursor (array/len @entity.plan)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "act") "busy"))
+        (emit DISK_TARGET_DONE { ok: false, error: "a cargo or rustc build is running; run it again when the build ends" })
       DISK_CLEAR_NEXT -> clearing when (and (< @entity.cursor (array/len @entity.plan)) (= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "act") "tree"))
         (set @entity.logs (array/append @entity.logs (str/concat "disk: clearing " (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.plan @entity.cursor) null) { id: "", act: "", note: "", cmd: [], bytes: 0, dir: "", paths: [], safe: [], unsafe: [] }) "id"))))
         (emit DISK_FIND_RUN { stage: "clear", argv: [@entity.root, "-type", "d", "-name", "node_modules", "-prune", "-exec", "rm", "-rf", "--", "{}", "+"] })
@@ -510,6 +539,9 @@ orbital OrbDiskOrbital {
       DISK_XCRUN_RUN { stage : string!  argv : [string]! }
         @description "Internal: run xcrun."
         @tier "internal"
+      DISK_PGREP_RUN { stage : string!  argv : [string]! }
+        @description "Internal: ask pgrep whether a cargo or rustc build is running."
+        @tier "internal"
       DISK_UNAME { value : { sysname : string! }! }
         @description "Internal: the os/uname answer, which picks the Linux or macOS registry."
         @tier "internal"
@@ -592,6 +624,9 @@ orbital OrbDiskOrbital {
       macDataRoot : string = "/System/Volumes/Data"
         @label "macOS data volume"
         @description "Where `--top` scans the whole disk on macOS: the Data volume, whose folders are shown from / because they are firmlinked there (a root of / scans it too)."
+      idleDays : number = 1
+        @label "Idle days"
+        @description "An item whose act is idle loses only the entries directly inside its folders that nothing has written for this many days."
       topDepth : number = 7
         @label "Top depth"
         @description "How many folder levels below the scanned folder `--top` lists."
@@ -623,10 +658,11 @@ orbital OrbDiskOrbital {
         { id: "trash", label: "Trash", category: "cache", note: "Empties ~/.Trash — gone for good.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["~/.Trash"], walk: "", act: "contents", cmd: [], os: "darwin", linuxPaths: [] },
         { id: "overlay-stage", label: "Cascade overlay staging (.overlay/stage)", category: "build", note: "Local-verify staging — clear only if not mid cascade-verify.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["./.overlay/stage"], walk: "", act: "rm", cmd: [], os: "", linuxPaths: [] },
         { id: "fleet-stage-builds", label: "Fleet deploy stage builds (apps/central-orb/dist/fleet)", category: "build", note: "Staged apps, runtimes and previews, rebuilt by the next fleet deploy. The *-srv folders (a box's own data) are not touched.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["./apps/central-orb/dist/fleet/local", "./apps/central-orb/dist/fleet/local-runtime", "./apps/central-orb/dist/fleet/local-public", "./apps/central-orb/dist/fleet/box", "./apps/central-orb/dist/fleet/box-runtime", "./apps/central-orb/dist/fleet/erlang", "./apps/central-orb/dist/fleet/erlang-runtime", "./apps/central-orb/dist/fleet/preview", "./apps/central-orb/dist/fleet/erlang-preview"], walk: "", act: "rm", cmd: [], os: "", linuxPaths: [] },
-        { id: "orb-derived-cache", label: "orb derived caches (~/.almadar/derived)", category: "cache", note: "Resolved programs, lazy pages and behavior indexes orb keeps between runs. The next resolve, validate or serve of each program rebuilds its entry, so the first run after is slow.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["~/.almadar/derived"], walk: "", act: "contents", cmd: [], os: "", linuxPaths: [] },
-        { id: "served-web-clients", label: "Served web clients (~/.almadar/serve)", category: "build", note: "One built client per program orb serve has run, rebuilt when it is served again. Restart any server still running afterwards.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["~/.almadar/serve"], walk: "", act: "contents", cmd: [], os: "", linuxPaths: [] },
-        { id: "orbital-scaffolding", label: "Scaffolding and bakes (.orbital)", category: "build", note: "Generated apps, e2e runs and bakes, rebuilt by the run that needs them.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["./.orbital"], walk: "", act: "contents", cmd: [], os: "", linuxPaths: [] },
-        { id: "rust-incremental", label: "Rust incremental caches (lane and side targets)", category: "build", note: "Per-crate incremental compile state. Nothing is lost: the next build of each target recompiles the workspace crates once (dependencies stay built). Clear only while no cargo build runs in that target.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["./orbital-rust/target/debug/incremental", "./orbital-rust/target/dev-install/incremental", "./orbital-rust/target/aarch64-unknown-linux-gnu/dev-install/incremental", "~/.almadar/orbital-target/p097/debug/incremental", "~/.almadar/orbital-target/p097b/debug/incremental"], walk: "", act: "rm", cmd: [], os: "", linuxPaths: [] },
+                { id: "orb-derived-cache", label: "orb derived caches, idle a day (~/.almadar/derived)", category: "cache", note: "Resolved programs, lazy pages, verdicts and indexes orb keeps between runs. Only entries nothing wrote for a day are removed; the next run of such a program rebuilds its entry.", batch: true, clearable: true, danger: false, sizeless: false, paths: ["~/.almadar/derived/programs", "~/.almadar/derived/registry", "~/.almadar/derived/source-verdicts", "~/.almadar/derived/lazy", "~/.almadar/derived/behavior-index", "~/.almadar/derived/embed-index", "~/.almadar/derived/organism-expects"], walk: "", act: "idle", cmd: [], os: "", linuxPaths: [] },
+        { id: "served-web-clients", label: "Served web clients, idle a day (~/.almadar/serve)", category: "build", note: "The compiled server and web client orb serve keeps per program. Only programs nothing wrote for a day are removed; the next serve of one rebuilds it.", batch: true, clearable: true, danger: false, sizeless: false, paths: ["~/.almadar/serve"], walk: "", act: "idle", cmd: [], os: "", linuxPaths: [] },
+        { id: "orbital-scaffolding", label: "Scaffolding and bakes, idle a day (.orbital)", category: "build", note: "Generated apps, e2e runs and bakes. Only entries nothing wrote for a day are removed; the run that needs one rebuilds it.", batch: true, clearable: true, danger: false, sizeless: false, paths: ["./.orbital"], walk: "", act: "idle", cmd: [], os: "", linuxPaths: [] },
+        { id: "rust-incremental", label: "Rust incremental caches (lane and side targets)", category: "build", note: "Per-crate incremental compile state. Nothing is lost: the next build of each target recompiles the workspace crates once (dependencies stay built). Clear only while no cargo build runs in that target.", batch: true, clearable: true, danger: false, sizeless: false, paths: ["./orbital-rust/target/debug/incremental", "./orbital-rust/target/dev-install/incremental", "./orbital-rust/target/aarch64-unknown-linux-gnu/dev-install/incremental", "~/.almadar/orbital-target/p097/debug/incremental", "~/.almadar/orbital-target/p097b/debug/incremental"], walk: "", act: "rm-no-build", cmd: [], os: "", linuxPaths: [] },
+        { id: "rust-stale-artifacts", label: "Rust build artifacts, idle a day (deps)", category: "build", note: "Compiled crates in each target's deps folder that no build wrote for a day: mostly superseded hashes. Refused while cargo or rustc runs; the next build recompiles any it still needs.", batch: false, clearable: true, danger: false, sizeless: false, paths: ["./orbital-rust/target/debug/deps", "./orbital-rust/target/dev-install/deps", "./orbital-rust/target/aarch64-unknown-linux-gnu/dev-install/deps", "~/.almadar/orbital-target/p097/debug/deps", "~/.almadar/orbital-target/p097b/debug/deps"], walk: "", act: "idle-no-build", cmd: [], os: "", linuxPaths: [] },
         { id: "rust-lane-targets", label: "Rust lane targets (~/.almadar/lane-targets)", category: "heavy", note: "Every profile of each worktree lane (debug, dev-install, cross, wasm). Clearing makes the next test, install and deploy of every session on that lane build from scratch; see what is inside with --top first.", batch: false, clearable: true, danger: true, sizeless: false, paths: ["~/.almadar/lane-targets"], walk: "", act: "contents", cmd: [], os: "", linuxPaths: [] },
         { id: "rust-side-targets", label: "Rust side targets (~/.almadar/orbital-target)", category: "heavy", note: "One folder per plan or experiment build. A folder whose session still runs is in use: clear the others by hand, or all of them only when no session builds.", batch: false, clearable: true, danger: true, sizeless: false, paths: ["~/.almadar/orbital-target"], walk: "", act: "contents", cmd: [], os: "", linuxPaths: [] },
         { id: "node-modules", label: "node_modules (all, grouped)", category: "heavy", note: "Reinstall required (pnpm install). Post-dedupe these are mostly hardlinks to the store, so real reclaim is low; clearing blocks every build until reinstalled.", batch: false, clearable: true, danger: true, sizeless: false, paths: [], walk: "node-modules", act: "tree", cmd: [], os: "", linuxPaths: [] },
@@ -673,6 +709,8 @@ orbital OrbDiskOrbital {
       DiskBrew.CLI_FAILED -> DiskBrew_FAILED
       DiskXcrun.CLI_DONE -> DiskXcrun_DONE
       DiskXcrun.CLI_FAILED -> DiskXcrun_FAILED
+      DiskPgrep.CLI_DONE -> DiskPgrep_DONE
+      DiskPgrep.CLI_FAILED -> DiskPgrep_FAILED
       DiskDf_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @description "std-cli's CLI_DONE for df."
       DiskDf_FAILED { stage : string!  error : string!  code : string! }
@@ -709,6 +747,10 @@ orbital OrbDiskOrbital {
         @description "std-cli's CLI_DONE for xcrun."
       DiskXcrun_FAILED { stage : string!  error : string!  code : string! }
         @description "std-cli's CLI_FAILED for xcrun."
+      DiskPgrep_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
+        @description "std-cli's CLI_DONE for pgrep."
+      DiskPgrep_FAILED { stage : string!  error : string!  code : string! }
+        @description "std-cli's CLI_FAILED for pgrep."
       DISK_ARGS_DONE {
         stage : string!
         flags : Map string [string]!
@@ -721,5 +763,5 @@ orbital OrbDiskOrbital {
     }
   }
 
-  page boot as OrbDiskOrbitalStart -> OrbDisk, ArgsCli, DiskDf, DiskDu, DiskFind, DiskId, DiskDate, DiskRm, DiskPnpm, DiskBrew, DiskXcrun
+  page boot as OrbDiskOrbitalStart -> OrbDisk, ArgsCli, DiskDf, DiskDu, DiskFind, DiskId, DiskDate, DiskRm, DiskPnpm, DiskBrew, DiskXcrun, DiskPgrep
 }

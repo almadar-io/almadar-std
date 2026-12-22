@@ -8,7 +8,7 @@ app std-record-detail [
 orbital RecordItemOrbital {
   type RecordAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger, roles : [string], when : SExpr }
   type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
-  type RecordFieldSpec = { key : string!, header : string, headerKey : MessageKey?, format : date | currency | number | boolean | percent, variant : h3 | h4 | body | caption | badge | small | progress, colorMap : Map string BadgeColor, labels : Map string string }
+  type RecordFieldSpec = { key : string!, header : string, headerKey : MessageKey?, format : date | datetime | currency | money | number | boolean | percent, variant : h3 | h4 | body | caption | badge | small | progress, colorMap : Map string BadgeColor, labels : Map string string, valueLabels : Map string MessageKey, valueTones : Map string string, displayPath : string }
   type MetaFieldSpec = { key : string!, label : string, kind : text | boolean | select | readonly, options : [string], icon : string, format : date | currency | number | boolean | percent }
   type RecordSection = { title : string!, titleKey : MessageKey?, fields : [string] }
   type RecordStage = { value : string!, label : string! }
@@ -77,6 +77,7 @@ orbital RecordItemOrbital {
   entity RecordItemDetailRasmView [runtime] {
     id : string!
     recordId : string @description "The id of the record the Rasm view last drew, which its Edit and Delete presses carry." = ""
+    linkIds : Map string string @description "For fields with a displayPath, field name to the stored value, which LINK_PRESSED carries in place of the shown name." = {}
   }
 
   entity RecordItemDetailView [runtime] {
@@ -1307,7 +1308,7 @@ orbital RecordItemOrbital {
   }
 
   trait RecordItemDetailRasm -> RecordItemDetailRasmView [client] {
-    @description "The Rasm view of std-record-detail: from the scene RecordItemDetailModel announces it drives, by id, a std-rasm-text title and subtitle, a std-rasm-state block (loading, not readable, not found, the load error with retry) and a std-rasm-fields list of the record's configured fields (each labelled by its header, formatted by its format: number, currency and percent as numbers, date as YYYY-MM-DD, boolean as the yes or no key, other values through the field's labels map; a badge field's colorMap colour as its tone; a field's section from the sections that list it), and hides or shows the Edit, Delete and Close pressables. It hands their presses back as EDIT_PRESSED and DELETE_PRESSED { id } for the composer, CLOSE_PRESSED and RETRY_PRESSED for the model. The document, workspace and other record looks and the configured action list are drawn by the web view only. Opt-in: fieldKinds, fieldTones and progressMax shape the fields; avatarId and statusId feed a std-rasm-avatar and a std-rasm-badge; FIELDS_LINK_PICKED becomes LINK_PRESSED { field, value }. It paints nothing itself."
+    @description "The Rasm view of std-record-detail: from the scene RecordItemDetailModel announces it drives, by id, a std-rasm-text title and subtitle, a std-rasm-state block (loading, not readable, not found, the load error with retry) and a std-rasm-fields list of the record's configured fields (each labelled by its header, formatted by its format: number, currency and percent as numbers, date as YYYY-MM-DD, boolean as the yes or no key, other values through the field's labels map; a badge field's colorMap colour as its tone; a field's section from the sections that list it), and hides or shows the Edit, Delete and Close pressables. It hands their presses back as EDIT_PRESSED and DELETE_PRESSED { id } for the composer, CLOSE_PRESSED and RETRY_PRESSED for the model. The document, workspace and other record looks and the configured action list are drawn by the web view only. Opt-in: fieldKinds, fieldTones and progressMax shape the fields; avatarId and statusId feed a std-rasm-avatar and a std-rasm-badge; FIELDS_LINK_PICKED becomes LINK_PRESSED { field, value }. A field may also carry valueLabels, valueTones, the datetime or money format (with dateFormat and currency) and a displayPath into an included related record; headId feeds a second std-rasm-fields list as an identity head (headTitleField, headStatusField, headFigureFields). It paints nothing itself."
     initial: idle
 
     state idle {
@@ -1318,7 +1319,12 @@ orbital RecordItemOrbital {
         (emit RASM_TEXT_SET { id: @config.titleId, text: ?scene.name })
         (emit RASM_TEXT_SET { id: @config.subtitleId, text: ?scene.description })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
-        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/map @config.fields (fn f (let ((v (object/get (default ?scene.row {}) @f.key)))
+        (let ((none : Map string string {}))
+          (set @entity.linkIds (array/reduce @config.fields @none (fn m f (let ((r (object/get (default ?scene.row {}) @f.key))) (if (and (!= (default @f.displayPath "") "") (validate/string @r)) (object/set @m @f.key (default (as @r string) "")) @m))))))
+        (let ((shown : [RasmField] (array/map @config.fields (fn f (let ((dp : string (default @f.displayPath "")) (raw (object/get (default ?scene.row {}) @f.key)))
+          (let ((parts (str/split @dp ".")))
+          (let ((holder : RecordRow (array/reduce (array/take @parts (- (array/len @parts) 1)) (default ?scene.row {}) (fn m k (default (as (object/get @m @k) RecordRow) {})))))
+          (let ((v (if (= @dp "") @raw (default (object/get @holder (default (array/last @parts) "")) @raw))))
           (let ((s : string (if (validate/string @v) (default (as @v string) "") (if (validate/number @v) (default (format/number (default (as @v number) 0)) "") ""))))
             (let ((secRow : RecordSection (default (array/find @config.sections (fn c (array/includes (default @c.fields []) @f.key))) { title: "", fields: [] })))
             (let ((sec (default @secRow.title "")) (secKey @secRow.titleKey))
@@ -1326,14 +1332,21 @@ orbital RecordItemOrbital {
                 (if (= (as @v boolean) true)
                   (let ((yes : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: "", valueKey: @config.yesKey, tone: "", section: @sec, sectionKey: @secKey, link: false })) @yes)
                   (let ((no : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: "", valueKey: @config.noKey, tone: "", section: @sec, sectionKey: @secKey, link: false })) @no))
-                (let ((val : string (if (or (= @f.format "number") (= @f.format "currency")) (if (validate/number @v) (default (format/number (default (as @v number) 0)) @s) @s) (if (= @f.format "percent") (if (validate/number @v) (default (format/percent (default (as @v number) 0) 0) @s) @s) (if (= @f.format "date") (let ((d (time/parse @s))) (if (= @d null) @s (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") ""))) (default (object/get (default @f.labels {}) @s) @s)))))
+                (let ((val : string (if (and (!= @config.currency "") (or (= @f.format "currency") (= @f.format "money"))) (if (validate/number @v) (default (format/currency (default (as @v number) 0) @config.currency) @s) @s) (if (or (= @f.format "number") (or (= @f.format "currency") (= @f.format "money"))) (if (validate/number @v) (default (format/number (default (as @v number) 0)) @s) @s) (if (= @f.format "percent") (if (validate/number @v) (default (format/percent (default (as @v number) 0) 0) @s) @s) (if (= @f.format "date") (let ((d (time/parse @s))) (if (= @d null) @s (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) ""))) (if (= @f.format "datetime") (let ((dt (time/parse @s))) (if (= @dt null) @s (default (time/format (default @dt (time/now)) (str/concat @config.dateFormat " HH:mm")) ""))) (default (object/get (default @f.labels {}) @s) @s)))))))
                       (tn : string (if (= @f.variant "badge") (default (object/get (default @f.colorMap {}) @s) "") "")))
-                  (let ((plain : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: @val, tone: @tn, section: @sec, sectionKey: @secKey, link: false })) @plain)))))
+                  (let ((plain : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: @val, tone: @tn, section: @sec, sectionKey: @secKey, link: false })) (if (object/has (default @f.valueLabels {}) @s) (let ((keyed : RasmField (object/merge @plain { value: "", valueKey: (object/get (default @f.valueLabels {}) @s) }))) @keyed) @plain))))))
                 (let ((k (object/get @config.fieldKinds @f.key ""))
-                      (ft (object/get (default (object/get @config.fieldTones @f.key) {}) @s "")))
+                      (ft (object/get (default @f.valueTones {}) @s (object/get (default (object/get @config.fieldTones @f.key) {}) @s ""))))
                   (if (and (= @k "") (= @ft ""))
                     @base
-                    (let ((toned : RasmField (object/merge @base { tone: (if (= @ft "") (default @base.tone "") @ft), link: false, kind: (if (= @k "") "text" (default (as @k RasmFieldKind) "text")) }))) (if (and (= @k "progress") (validate/number @v)) (let ((full : RasmField (object/merge @toned { amount: (math/max 0 (math/min 1 (default (/ (default (as @v number) 0) (object/get @config.progressMax @f.key 1)) 0))) }))) @full) @toned))))))))))) })
+                    (let ((toned : RasmField (object/merge @base { tone: (if (= @ft "") (default @base.tone "") @ft), link: false, kind: (if (= @k "") "text" (default (as @k RasmFieldKind) "text")) }))) (if (and (= @k "progress") (validate/number @v)) (let ((full : RasmField (object/merge @toned { amount: (math/max 0 (math/min 1 (default (/ (default (as @v number) 0) (object/get @config.progressMax @f.key 1)) 0))) }))) @full) @toned))))))))))))))))
+          (do
+            (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: @shown })
+            (when (!= @config.headId "")
+              (emit RASM_FIELDS_SET { id: @config.headId, fields: (array/concat
+                (array/map (array/filter @shown (fn x (= @x.id @config.headTitleField))) (fn x (let ((t : RasmField (object/merge @x { label: "", labelKey: null, section: "", sectionKey: null, kind: "long" }))) @t)))
+                (array/map (array/filter @shown (fn x (= @x.id @config.headStatusField))) (fn x (let ((st : RasmField (object/merge @x { section: "", sectionKey: null, kind: "pill" }))) @st)))
+                (array/map (array/flatten (array/map (array/take @config.headFigureFields 3) (fn k (array/filter @shown (fn x (= @x.id @k)))))) (fn x (let ((g : RasmField (object/merge @x { section: "", sectionKey: null }))) @g)))) }))))
         (when (and (!= @config.avatarId "") (!= @config.avatarField ""))
           (let ((av (object/get (default ?scene.row {}) @config.avatarField)))
             (emit RASM_AVATAR_SET { id: @config.avatarId, name: (if (validate/string @av) (default (as @av string) "") ""), src: "", status: "" })))
@@ -1341,36 +1354,41 @@ orbital RecordItemOrbital {
           (let ((sv (object/get (default ?scene.row {}) @config.statusField)))
             (let ((st : string (if (validate/string @sv) (default (as @sv string) "") (if (validate/number @sv) (default (format/number (default (as @sv number) 0)) "") "")))
                   (spec : RecordFieldSpec (default (array/find @config.fields (fn c (= @c.key @config.statusField))) { key: "", header: "" })))
-              (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: (object/get (default @spec.labels {}) @st @st) } RecordRasmKey))) @kk.k), tone: (object/get @config.statusTones @st ""), hidden: (= @st "") }))))
+              (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: (object/get (default @spec.labels {}) @st @st) } RecordRasmKey))) (default (object/get (default @spec.valueLabels {}) @st) @kk.k)), tone: (object/get @config.statusTones @st (object/get (default @spec.valueTones {}) @st "")), hidden: (= @st "") }))))
       DETAIL_SCENE -> idle when (= ?scene.phase "blank")
         (set @entity.recordId "")
         (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.fieldsId, @config.closeId, @config.editId, @config.deleteId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+        (when (!= @config.headId "") (emit RASM_FIELDS_SET { id: @config.headId, fields: [] }))
         (when (!= @config.avatarId "") (emit RASM_AVATAR_SET { id: @config.avatarId, name: "", src: "", status: "" }))
         (when (!= @config.statusId "") (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: "" } RecordRasmKey))) @kk.k), tone: "", hidden: true }))
       DETAIL_SCENE -> idle when (= ?scene.phase "loading")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+        (when (!= @config.headId "") (emit RASM_FIELDS_SET { id: @config.headId, fields: [] }))
         (when (!= @config.avatarId "") (emit RASM_AVATAR_SET { id: @config.avatarId, name: "", src: "", status: "" }))
         (when (!= @config.statusId "") (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: "" } RecordRasmKey))) @kk.k), tone: "", hidden: true }))
       DETAIL_SCENE -> idle when (= ?scene.phase "unreadable")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.loadFailedKey, bodyKey: @config.notReadableKey })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+        (when (!= @config.headId "") (emit RASM_FIELDS_SET { id: @config.headId, fields: [] }))
         (when (!= @config.avatarId "") (emit RASM_AVATAR_SET { id: @config.avatarId, name: "", src: "", status: "" }))
         (when (!= @config.statusId "") (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: "" } RecordRasmKey))) @kk.k), tone: "", hidden: true }))
       DETAIL_SCENE -> idle when (= ?scene.phase "notFound")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "empty", titleKey: @config.notFoundTitleKey, bodyKey: @config.notFoundBodyKey })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+        (when (!= @config.headId "") (emit RASM_FIELDS_SET { id: @config.headId, fields: [] }))
         (when (!= @config.avatarId "") (emit RASM_AVATAR_SET { id: @config.avatarId, name: "", src: "", status: "" }))
         (when (!= @config.statusId "") (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: "" } RecordRasmKey))) @kk.k), tone: "", hidden: true }))
       DETAIL_SCENE -> idle when (= ?scene.phase "failed")
         (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.loadFailedKey, body: ?scene.error, actionLabelKey: @config.retryKey })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+        (when (!= @config.headId "") (emit RASM_FIELDS_SET { id: @config.headId, fields: [] }))
         (when (!= @config.avatarId "") (emit RASM_AVATAR_SET { id: @config.avatarId, name: "", src: "", status: "" }))
         (when (!= @config.statusId "") (emit RASM_BADGE_SET { id: @config.statusId, label: (let ((kk (as { k: "" } RecordRasmKey))) @kk.k), tone: "", hidden: true }))
       DETAIL_EDIT_TAPPED -> idle when (and @config.editShown (!= @entity.recordId ""))
@@ -1382,7 +1400,7 @@ orbital RecordItemOrbital {
       DETAIL_RETRY -> idle
         (emit RETRY_PRESSED {})
       FIELDS_LINK_PICKED -> idle
-        (emit LINK_PRESSED { field: ?key, value: ?value })
+        (emit LINK_PRESSED { field: ?key, value: (object/get @entity.linkIds ?key ?value) })
     }
 
     listens {
@@ -1585,7 +1603,31 @@ orbital RecordItemOrbital {
         key: createdAt
       }]
         @label "Which fields appear?"
-        @description "Each entry maps one field of the record to a labelled row, as the web view's fields do; set it to the same list. An entry's headerKey is the catalog key of its label, shown translated over the literal header."
+        @description "Each entry maps one field of the record to a labelled row, as the web view's fields do; set it to the same list. An entry's headerKey is the catalog key of its label, shown translated over the literal header. format: date (written as `dateFormat`), datetime (`dateFormat` HH:mm), number, currency or money (in `currency` when set, else a plain number), percent, boolean. valueLabels and valueTones by stored value are the catalog key painted in its place and the value's tone; a value in neither paints as before. displayPath (e.g. assignee.name) reads the shown value from a related record the load attached (relationsIncluded with std-relation-include), and keeps the stored value when nothing is attached."
+        @tier "presentation"
+      dateFormat : string = "YYYY-MM-DD"
+        @label "Date format"
+        @description "The pattern date fields are written with; datetime fields add HH:mm."
+        @tier "presentation"
+      currency : string = ""
+        @label "Currency"
+        @description "The currency code currency and money fields are written in; empty writes a plain number."
+        @tier "presentation"
+      headId : string = ""
+        @label "Head id"
+        @description "The id of a second std-rasm-fields list fed as the record's identity head: the title field (spanning, unlabelled), the status field (as a pill) and up to three figure fields, each picked from `fields` and written the same way. Empty feeds none."
+        @tier "presentation"
+      headTitleField : string = ""
+        @label "Head title field"
+        @description "The key in `fields` shown as the head's title; empty shows none."
+        @tier "presentation"
+      headStatusField : string = ""
+        @label "Head status field"
+        @description "The key in `fields` shown as the head's status pill; empty shows none."
+        @tier "presentation"
+      headFigureFields : [string] = []
+        @label "Head figure fields"
+        @description "Up to three keys in `fields` shown as the head's figures, in this order."
         @tier "presentation"
       sections : [RecordSection] = []
         @label "Field sections"

@@ -45,7 +45,7 @@ type AgentLlmResponseActivity = {
 }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
 type AgentCrumb = { label : string!, href : string }
-type AgentRunRasmRow = { id : string!, title : string!, subtitle : string, subtitleKey : MessageKey?, subtitleParams : Map string string, mark : string, trailing : string, selected : boolean }
+type AgentRunRasmRow = { id : string!, title : string!, subtitle : string, subtitleKey : MessageKey?, subtitleParams : Map string string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
 type AgentUsage = {
   promptTokens : number!
   completionTokens : number!
@@ -424,7 +424,7 @@ orbital AgentTraceOrbital {
   }
 
   trait AgentRunRasm -> AgentRunRasmView [client] {
-    @description "The Rasm view of the run list: drives, by id, a std-rasm-list of the runs AgentRunModel announces (the reply as the title, the run summary as the second line, the outcome as the mark; a failed run shows its error), a std-rasm-state block and the pager (previous and next pressables, a page counter). It holds the page the list shows in the run row's page field: a next or previous press asks AgentRunModel for the neighbouring page through REFETCH_PAGE_PRESSED. A row press emits RUN_OPENED { id }."
+    @description "The Rasm view of the run list: drives, by id, a std-rasm-list of the runs AgentRunModel announces (the reply as the title, the run summary as the second line, the outcome as the mark's tone by outcomeTones and as the trailing label by outcomeLabels; a failed run shows its error), a std-rasm-state block and the pager (previous and next pressables, a page counter). It holds the page the list shows in the run row's page field: a next or previous press asks AgentRunModel for the neighbouring page through REFETCH_PAGE_PRESSED. A row press emits RUN_OPENED { id }."
     initial: ready
 
     state ready {
@@ -433,7 +433,7 @@ orbital AgentTraceOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> ready when (= ?phase "loaded")
         (set @entity.page ?page)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (str/concat "" @r.outcome), trailing: "", selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (if (= (default @r.reply "") "") (default @r.error "") @r.reply), subtitle: "", subtitleKey: @config.summaryKey, subtitleParams: { calls: (str/concat "" @r.modelCalls), tokens: (str/concat "" @r.totalTokens), steps: (str/concat "" @r.stepCount) }, mark: (default (object/get (default @config.outcomeTones {}) (str/concat "" @r.outcome) null) (str/concat "" @r.outcome)), trailing: "", trailKey: (object/get (default @config.outcomeLabels {}) (str/concat "" @r.outcome) null), selected: false })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page ?pageCount) })
@@ -543,6 +543,14 @@ orbital AgentTraceOrbital {
       summaryKey : MessageKey = "runSummary"
         @label "Summary key"
         @description "The catalog key of each run's second line; it fills calls, tokens and steps."
+        @tier "presentation"
+      outcomeLabels : Map string MessageKey = { answered: "outcomeAnswered", failed: "outcomeFailed" }
+        @label "Outcome labels"
+        @description "Catalog key by stored outcome, painted as the row's trailing text; an unlisted outcome shows none."
+        @tier "presentation"
+      outcomeTones : Map string string = { answered: "success", failed: "danger" }
+        @label "Outcome tones"
+        @description "Badge tone of the row mark by stored outcome; an unlisted outcome passes through as the mark."
         @tier "presentation"
       emptyKey : MessageKey = "noRunsYet"
         @label "Empty title key"

@@ -1,7 +1,7 @@
 app std-modal [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-modal as a Function: a record form in a modal split into a model and two views. ModalRecordModel holds the open and close, the row to show, the save handshake and the notifications, and announces every change as MODAL_SCENE; ModalRecordModal draws the scene as the web form; ModalRecordRasm paints it on the Rasm canvas, editable through a std-rasm-form when formFields is set and read-only otherwise. The web view hands its presses back as SAVE_PRESSED and CLOSE_PRESSED; the Rasm view hands CLOSE_PRESSED and, for its form, SAVE_VALUES_PRESSED, which the consumer maps to its entity and sends as SUBMIT."
+  description: "std-modal as a Function: a record form in a modal split into a model and two views. ModalRecordModel holds the open and close, the row to show, the save handshake and the notifications, and announces every change as MODAL_SCENE; ModalRecordModal draws the scene as the web form; ModalRecordRasm paints it on the Rasm canvas, editable through a std-rasm-form when formFields is set and read-only otherwise. The web view hands its presses back as SAVE_PRESSED and CLOSE_PRESSED; the Rasm view hands CLOSE_PRESSED and, for its form, SAVE_VALUES_PRESSED, which the consumer maps to its entity and sends as SUBMIT. Read-only Rasm lines can translate values (valueLabels), format them (fieldFormats, dateFormat, currency) and, through the model's displayPaths, paint an included name instead of an id."
 ]
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
@@ -19,7 +19,7 @@ type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate", uri : string? }
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
-type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number, picker : boolean }
 type RasmModalAction = { action : string!, label : MessageKey! }
 
 ;;
@@ -103,6 +103,7 @@ orbital ModalRecordOrbital {
     title : string @description "The heading the scene was announced under." = ""
     values : [ModalFieldValue] @description "One name and value per configured field, read from the scene's row; empty while closed." = []
     rowText : Map string string @description "The open scene row's fields as text by name; empty while closed." = {}
+    displayText : Map string string @description "The open scene's text per field that replaces its value in a read-only line (the model's displayPaths); empty while closed." = {}
     rowId : string @description "The open scene row's id, empty in create mode; a form Save hands it with the values, so an edit keeps it." = ""
     looks : Map string RasmLook @description "The announced look table." = {}
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
@@ -113,6 +114,7 @@ orbital ModalRecordOrbital {
     focus : string @description "The control id with keyboard focus, empty when none." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     actions : [RasmModalAction] @description "The extra buttons painted above Cancel: config.actions from INIT." = []
+    scrollY : number @description "How far the field area is scrolled in px, as the std-rasm-scroll `scrollId` last reported it." = 0
   }
 
   trait ModalRecordModel -> @rebindable ModalRecord {
@@ -168,7 +170,7 @@ orbital ModalRecordOrbital {
         ;; no stashed seed row pre-fills nothing
         (set @entity.sceneOverrides (default ?fieldOverrides []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.formRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (if (= @s "") @m (object/set @m @f @s))))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
     }
 
     state open {
@@ -184,7 +186,7 @@ orbital ModalRecordOrbital {
         (when (validate/required ?id) (set @entity.id ?id))
         (set @entity.sceneOverrides (default ?fieldOverrides []))
         (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
-        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.formRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (if (= @s "") @m (object/set @m @f @s))))), error: "", mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
       ModalOptionsLoaded -> open
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -221,7 +223,7 @@ orbital ModalRecordOrbital {
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))
-        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
+        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), displayText: (array/reduce (object/keys @config.displayPaths) {} (fn m f (let ((s (default (as (object/get @entity.pendingRow (default (object/get @config.displayPaths @f null) "")) string) ""))) (if (= @s "") @m (object/set @m @f @s))))), error:(default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), code: (default ?code ""), reasonKey: ?reasonKey, denied: (= ?code "denied"), mode: @config.mode, relations: @entity.relationsData, fieldOverrides: @entity.sceneOverrides }))
     }
 
     emits {
@@ -235,6 +237,7 @@ orbital ModalRecordOrbital {
         open : boolean!
         row : ModalRecord?
         rowText : Map string string
+        displayText : Map string string
         error : string!
         code : string
         reasonKey : MessageKey?
@@ -379,6 +382,11 @@ orbital ModalRecordOrbital {
         @label "Most rows per load"
         @description "Most rows one load reads."
         @tier "policy"
+      displayPaths : Map string string = {}
+        @label "Which included names stand in for ids?"
+        @description "Field name to a dotted path into the row (assignee -> assignee.name). The scene's displayText carries the path's text for a read-only view to paint in place of the field's value; a row without it keeps the value."
+        @synonyms "relation name, included record, display value, lookup name"
+        @tier "presentation"
     }
   }
 
@@ -559,7 +567,7 @@ orbital ModalRecordOrbital {
   }
 
   trait ModalRecordRasm -> ModalRecordRasmView [client] {
-    @description "The Rasm view of std-modal: paints the scene ModalRecordModel announces on the Rasm canvas. It binds no domain entity: the scene's row arrives as rowText, its fields as text by name. Closed it paints nothing. Open it paints a dimmed backdrop and a centered card with the title (titleKey from the catalog with titleParams, else the config literal), the refusal reason in the error look when there is one, and a Cancel button (catalog key, hit rect with the button role). Without formFields it paints one read-only 'name: value' line per configured field and Cancel alone. With formFields it opens the std-rasm-form `formId` with the row's values, places each field's control (RASM_PLACE) in a full-width row of fieldH below the title, with the field's errorId text in a line of errorH under it, paints Save beside Cancel, and a Save press asks the form to submit; a valid submit is SAVE_VALUES_PRESSED with the row's id and the typed values, which the consumer maps to its entity's fields and sends to the model as SUBMIT, the input the web form feeds. With `actions` it paints one row of extra buttons above Cancel, each pressed as ACTION_PRESSED with the row's id and its action name (a board card's Delete); with `pickerControl` it places that std-rasm-choice below the fields (a board card's move-to-stage; the consumer sets its value from the scene). A press on the backdrop, the Cancel button or Escape is CLOSE_PRESSED; Tab stays inside the dialog (the form's controls, the picker, the actions, Save, Cancel) while it is open; rtl mirrors the layout. Looks (prefix `lookSet`, default modal): modal/scrim/idle, modal/card/idle, modal/title/idle, modal/body/idle, modal/error/idle, modal/cancel/<idle|hovered|pressed> and modal/save/<idle|hovered|pressed>, each falling back to overlay/scrim/idle, overlay/dialog/idle, text/body/idle, text/danger/idle, pressable/secondary/idle and pressable/primary/idle."
+    @description "The Rasm view of std-modal: paints the scene ModalRecordModel announces on the Rasm canvas. It binds no domain entity: the scene's row arrives as rowText, its fields as text by name. Closed it paints nothing. Open it paints a dimmed backdrop and a centered card with the title (titleKey from the catalog with titleParams, else the config literal), the refusal reason in the error look when there is one, and a Cancel button (catalog key, hit rect with the button role). Without formFields it paints one read-only 'name: value' line per configured field and Cancel alone. With formFields it opens the std-rasm-form `formId` with the row's values, places each field's control (RASM_PLACE) in a full-width row of fieldH below the title, with the field's errorId text in a line of errorH under it, paints Save beside Cancel, and a Save press asks the form to submit; a valid submit is SAVE_VALUES_PRESSED with the row's id and the typed values, which the consumer maps to its entity's fields and sends to the model as SUBMIT, the input the web form feeds. With `actions` it paints one row of extra buttons above Cancel, each pressed as ACTION_PRESSED with the row's id and its action name (a board card's Delete); with `pickerControl` it places that std-rasm-choice below the fields (a board card's move-to-stage; the consumer sets its value from the scene). `fieldHeights` gives a field its own row height (a multiline std-rasm-textfield); a formFields entry with picker is passed to the std-rasm-form, which asks for a date picker; `fieldLabels` paints a read-only line as a catalog label and its value. A read-only value paints the scene's displayText for its field when it has one (the model's displayPaths); else a `valueLabels` hit paints its catalog key in the value's place; else `fieldFormats` writes it (date, datetime, currency, number, percent), a value that does not parse staying as stored.With `scrollId` (a composed std-rasm-scroll with that id and extentOf <id>:fields) fields taller than the card's field area scroll between the title and the buttons, a row outside the area being hidden. A press on the backdrop, the Cancel button or Escape is CLOSE_PRESSED; Tab stays inside the dialog (the form's controls, the picker, the actions, Save, Cancel) while it is open; rtl mirrors the layout. Looks (prefix `lookSet`, default modal): modal/scrim/idle, modal/card/idle, modal/title/idle, modal/body/idle, modal/error/idle, modal/cancel/<idle|hovered|pressed> and modal/save/<idle|hovered|pressed>, each falling back to overlay/scrim/idle, overlay/dialog/idle, text/body/idle, text/danger/idle, pressable/secondary/idle and pressable/primary/idle."
     initial: ready
 
     state ready {
@@ -575,8 +583,11 @@ orbital ModalRecordOrbital {
         (set @entity.title @config.title)
         (set @entity.values (array/map @config.fields (fn n (let ((nm @n)) { name: @nm, value: (default (object/get (default ?rowText {}) @nm) "") }))))
         (set @entity.rowText (default ?rowText {}))
+        (set @entity.displayText (default ?displayText {}))
         (set @entity.rowId (default (object/get (default ?rowText {}) "id") ""))
         (set @entity.pressed "")
+        (set @entity.scrollY 0)
+        (when (!= @config.scrollId "") (emit RASM_SCROLL_SET { id: @config.scrollId, offset: 0 }))
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_FOCUS_TRAP { owner: @config.id, order: (array/flatten [(array/map @config.formFields (fn f @f.control)), (if (= @config.pickerControl "") [] [@config.pickerControl]), (array/map @config.actions (fn a (str/concat @config.id ":action:" @a.action))), (if (> (array/len @config.formFields) 0) [(str/concat @config.id ":save")] []), [(str/concat @config.id ":cancel")]]) })
         (when (> (array/len @config.formFields) 0)
@@ -598,12 +609,17 @@ orbital ModalRecordOrbital {
         (set @entity.mode ?mode)
         (set @entity.values [])
         (set @entity.rowText {})
+        (set @entity.displayText {})
         (set @entity.rowId "")
         (set @entity.pressed "")
         (set @entity.hover "")
         (set @entity.paints (+ @entity.paints 1))
         (emit RASM_FOCUS_RELEASE { owner: @config.id })
         (when (> (array/len @config.formFields) 0) (emit RASM_FORM_SET { id: @config.formId, fields: [] }))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_SCROLLED -> ready when (and (= ?id @config.scrollId) (!= ?offset @entity.scrollY))
+        (set @entity.scrollY ?offset)
+        (set @entity.paints (+ @entity.paints 1))
         (emit MODAL_RASM_PAINT { n: @entity.paints })
       RASM_THEME -> ready
         (set @entity.looks ?looks)
@@ -669,7 +685,8 @@ orbital ModalRecordOrbital {
         (emit CLOSE_PRESSED {})
       MODAL_RASM_PAINT -> ready when (not @entity.open)
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
-        (when (or (> (array/len @config.formFields) 0) (!= @config.pickerControl "")) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map @config.formFields (fn f (array/concat [{ id: @f.control, rect: { x: 0, y: 0, w: 0, h: 0 } }] (if (= (default @f.errorId "") "") [] [{ id: (default @f.errorId ""), rect: { x: 0, y: 0, w: 0, h: 0 } }]))))) (if (= @config.pickerControl "") [] [{ id: @config.pickerControl, rect: { x: 0, y: 0, w: 0, h: 0 } }])) }))
+        (when (or (> (array/len @config.formFields) 0) (!= @config.pickerControl "")) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/concat (array/flatten (array/map @config.formFields (fn f (array/concat [{ id: @f.control, rect: { x: 0, y: 0, w: 0, h: 0 } }] (if (= (default @f.errorId "") "") [] [{ id: (default @f.errorId ""), rect: { x: 0, y: 0, w: 0, h: 0 } }]))))) (if (= @config.pickerControl "") [] [{ id: @config.pickerControl, rect: { x: 0, y: 0, w: 0, h: 0 } }])) (if (= @config.scrollId "") [] [{ id: @config.scrollId, rect: { x: 0, y: 0, w: 0, h: 0 } }])) }))
+        (when (!= @config.scrollId "") (emit RASM_VISIBLE { owner: (str/concat @config.id ":fields"), shown: [], hidden: (array/flatten (array/map @config.formFields (fn f (array/concat [@f.control] (if (= (default @f.errorId "") "") [] [(default @f.errorId "")]))))) }))
       MODAL_RASM_PAINT -> ready
         (let (
             (pid @config.id)
@@ -714,12 +731,20 @@ orbital ModalRecordOrbital {
             (ay (- @by (+ @bh @gap)))
             (aw (if (> @na 0) (math/max 0 (/ (- @bw (* @gap (- @na 1))) @na)) 0))
             (pk (!= @config.pickerControl ""))
-            (py (if @form (+ (+ @titleY (+ @lh @gap)) (+ (* (array/len @config.formFields) (+ @config.fieldH @gap)) (* @config.errorH (array/len (array/filter @config.formFields (fn g (!= (default @g.errorId "") ""))))))) (+ @titleY (* (+ @lh @gap) (+ (array/len @entity.values) 1)))))
+            (top (+ @titleY (+ @lh @gap)))
+            (rows (array/reduce @config.formFields { at: @top, out: [] } (fn a f (let ((h (object/get @config.fieldHeights @f.name @config.fieldH)) (er (default @f.errorId ""))) (let ((span (+ @h (if (= @er "") 0 @config.errorH)))) { at: (+ (+ @a.at @span) @gap), out: (array/append @a.out { id: @f.control, er: @er, y: @a.at, h: @h, span: @span }) })))))
+            (py (if @form @rows.at (+ @titleY (* (+ @lh @gap) (+ (array/len @entity.values) 1)))))
+            (hasErr (not (and (= @entity.error "") (= @entity.errorCode ""))))
+            (content (if @form (if @pk (- (+ @py @config.pickerH) @top) (- (- @py @gap) @top)) 0))
+            (areaH (math/max 0 (- (- (if (> @na 0) @ay @by) @gap) (+ @top (if @hasErr (+ @lh @gap) 0)))))
+            (sc (and (!= @config.scrollId "") (and @form (> @content @areaH))))
+            (off (if @sc @entity.scrollY 0))
+            (spots (array/map (if @pk (array/append @rows.out { id: @config.pickerControl, er: "", y: @py, h: @config.pickerH, span: @config.pickerH }) @rows.out) (fn s (let ((sy (- @s.y @off))) { id: @s.id, er: @s.er, y: @sy, h: @s.h, on: (or (not @sc) (and (>= @sy @top) (<= (+ @sy @s.span) (+ @top @areaH)))) }))))
             (acts (array/map (array/range 0 @na) (fn j (let ((a (default (array/nth @entity.actions @j) { action: "", label: @config.cancelLabel })) (aid (str/concat @pid ":action:" @a.action)) (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle")))) { id: @aid, ax: (if @rtl (- (+ @xa @bw) (+ (* (+ @j 1) @aw) (* @j @gap))) (+ @xa (* @j (+ @aw @gap)))), a: @a, look: (default (object/get @lk (str/concat @ls "/action/" @ast) null) (default (object/get @lk (str/concat @ls "/action/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))), j: @j }))))
             (actTx : [RasmText] (array/map (array/range 0 @na) (fn j (let ((a (default (array/nth @entity.actions @j) { action: "", label: @config.cancelLabel })) (aid (str/concat @pid ":action:" @a.action)) (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle"))) (look (default (object/get @lk (str/concat @ls "/action/" @ast) null) (default (object/get @lk (str/concat @ls "/action/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL)))) (ax (if @rtl (- (+ @xa @bw) (+ (* (+ @j 1) @aw) (* @j @gap))) (+ @xa (* @j (+ @aw @gap)))))) { id: (str/concat @aid ":label"), key: @a.label, text: null, x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @aw 16)), wrap: false, measure: false, color: (default @look.textColor @base.textColor), font: (default @look.font @base.font), spring: @look.spring, role: "text" }))))
             (errY (- (if (> @na 0) @ay @by) (+ @gap @lh)))
             (vals @entity.values)
-            (fieldTx : [RasmText] (if @form [] (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) { id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @v.value), x: @ex, y: (+ @titleY (* (+ @lh @gap) (+ @i 1))), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" })))))
+            (fieldTx : [RasmText] (if @form [] (array/flatten (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) (let ((k : MessageKey? (object/get @config.fieldLabels @v.name null)) (fy (+ @titleY (* (+ @lh @gap) (+ @i 1))))) (let ((lbls : Map string MessageKey (default (object/get @config.valueLabels @v.name null) {})) (shown : string (default (object/get @entity.displayText @v.name null) "")) (fmt : string (default (object/get @config.fieldFormats @v.name null) ""))) (let ((vk : MessageKey? (if (object/has @lbls @v.value) (object/get @lbls @v.value null) null)) (txt : string (if (!= @shown "") @shown (if (= @v.value "") @v.value (if (or (= @fmt "number") (= @fmt "currency") (= @fmt "percent")) (let ((num (str/to-number @v.value))) (if (= @num null) @v.value (let ((x (default @num 0))) (if (= @fmt "currency") (default (format/currency @x @config.currency) @v.value) (if (= @fmt "percent") (default (format/percent @x 0) @v.value) (default (format/number @x) @v.value)))))) (if (or (= @fmt "date") (= @fmt "datetime")) (let ((d (time/parse @v.value))) (if (= @d null) @v.value (if (= @fmt "date") (default (time/format (time/toDate (default @d (time/now))) @config.dateFormat) @v.value) (default (time/format (default @d (time/now)) (str/concat @config.dateFormat " HH:mm")) @v.value)))) @v.value)))))) (let ((plain : [RasmText] [{ id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @txt), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) (if (and (= @k null) (= @vk null)) @plain (let ((pair : [RasmText] [{ id: (str/concat @pid ":field:" @v.name ":label"), key: @k, text: (if (= @k null) @v.name null), x: @ex, y: @fy, z: (+ @config.z 1), align: @al, baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }, { id: (str/concat @pid ":field:" @v.name), key: @vk, text: (if (= @vk null) @txt null), x: (if @rtl (+ @cx @pad) (- (+ @cx @cw) @pad)), y: @fy, z: (+ @config.z 1), align: (if @rtl "left" "right"), baseline: "top", width: (/ @tw 2), wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])) @pair))))))))))))
             (errTx : [RasmText] (if (and (= @entity.error "") (= @entity.errorCode "")) [] [{ id: (str/concat @pid ":error"), key: (if @entity.errorDenied @config.deniedLabel (if (and (= @entity.errorCode "invalid") (!= @entity.errorReason null)) @entity.errorReason @config.saveFailedLabel)), text: null, x: @ex, y: @errY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @errL.textColor, font: @errL.font, spring: @errL.spring, role: "alert" }]))
             (tx : [RasmText] (array/flatten [
               [{ id: (str/concat @pid ":title"), key: @config.titleKey, text: (if (= @config.titleKey null) @config.title null), params: @config.titleParams, x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 }],
@@ -731,7 +756,11 @@ orbital ModalRecordOrbital {
             ]))
           )
           (do
-          (when (or @form @pk) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map (array/range 0 (array/len @config.formFields)) (fn i (let ((f (default (array/nth @config.formFields @i) { name: "", control: "", kind: "text" })) (fy (+ (+ @titleY (+ @lh @gap)) (+ (* @i (+ @config.fieldH @gap)) (* @config.errorH (array/len (array/filter (array/take @config.formFields @i) (fn g (!= (default @g.errorId "") "")))))))) (er (default @f.errorId ""))) (array/concat [{ id: @f.control, rect: { x: @xa, y: @fy, w: @bw, h: @config.fieldH } }] (if (= @er "") [] [{ id: @er, rect: { x: @xa, y: (+ @fy @config.fieldH), w: @bw, h: @config.errorH } }])))))) (if @pk [{ id: @config.pickerControl, rect: { x: @xa, y: @py, w: @bw, h: @config.pickerH } }] [])) }))
+          (when (or @form @pk) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map @spots (fn s (array/concat [{ id: @s.id, rect: (if @s.on { x: @xa, y: @s.y, w: @bw, h: @s.h } { x: 0, y: 0, w: 0, h: 0 }) }] (if (= @s.er "") [] [{ id: @s.er, rect: (if @s.on { x: @xa, y: (+ @s.y @s.h), w: @bw, h: @config.errorH } { x: 0, y: 0, w: 0, h: 0 }) }]))))) (if (= @config.scrollId "") [] [{ id: @config.scrollId, rect: (if @sc { x: (if @rtl (- @xa 8) @xa), y: @top, w: (+ @bw 8), h: @areaH } { x: 0, y: 0, w: 0, h: 0 }) }])) }))
+          (when (!= @config.scrollId "")
+            (do
+              (emit RASM_VISIBLE { owner: (str/concat @pid ":fields"), shown: (array/flatten (array/map (array/filter @spots (fn s @s.on)) (fn s (array/concat [@s.id] (if (= @s.er "") [] [@s.er]))))), hidden: (array/flatten (array/map (array/filter @spots (fn s (not @s.on))) (fn s (array/concat [@s.id] (if (= @s.er "") [] [@s.er]))))) })
+              (emit RASM_EXTENT { id: (str/concat @pid ":fields"), w: @bw, h: @content })))
           (emit RASM_PAINT {
             n: ?n
             id: @config.id
@@ -779,6 +808,26 @@ orbital ModalRecordOrbital {
       }
         @description "Closed: the focus order before the trap returns."
         @tier "domain"
+      RASM_SCROLL_SET -> external {
+        id : string!
+        offset : number!
+      }
+        @description "With scrollId: an opening form starts the std-rasm-scroll at the top."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "With scrollId: the field controls inside the field area and the ones scrolled out, owner <id>:fields."
+        @tier "presentation"
+      RASM_EXTENT -> external {
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "With scrollId: the height the fields need, id <id>:fields, for the std-rasm-scroll whose extentOf names it."
+        @tier "presentation"
       CLOSE_PRESSED -> external {
       }
         @description "The person pressed Cancel, pressed the backdrop or pressed Escape; ModalRecordModel closes."
@@ -827,6 +876,7 @@ orbital ModalRecordOrbital {
       MODAL_SCENE {
         open : boolean!
         rowText : Map string string
+        displayText : Map string string
         error : string!
         code : string
         reasonKey : MessageKey?
@@ -836,6 +886,8 @@ orbital ModalRecordOrbital {
       }
         @description "The scene to paint, its row read as text by field name so the view binds no domain entity; a closed scene paints nothing."
         @tier "presentation"
+      RASM_SCROLLED { id : string!  offset : number!  max : number! }
+        @description "With scrollId: the field area scrolled; the controls are placed again."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
@@ -880,6 +932,34 @@ orbital ModalRecordOrbital {
       formFields : [RasmFormField] = []
         @label "Form fields"
         @description "The editable fields of the std-rasm-form `formId`, each with its control id, kind (text, number, choice, toggle, range), required, error text id and minLength; the kind matches the entity field's type. Empty keeps the read-only lines and the single Cancel button."
+        @tier "presentation"
+      fieldLabels : Map string MessageKey = {}
+        @label "Field labels"
+        @description "Field name to the catalog key of its label, for the read-only lines: a listed field paints its label at the start of the line and its value at the end; an unlisted one paints 'name: value'."
+        @tier "presentation"
+      valueLabels : Map string (Map string MessageKey) = {}
+        @label "Value labels"
+        @description "For the read-only lines: field name to stored value to the catalog key painted in its place. An unlisted value paints as stored."
+        @tier "presentation"
+      fieldFormats : Map string string = {}
+        @label "Field formats"
+        @description "For the read-only lines: field name to how its value is written: date (dateFormat), datetime (dateFormat HH:mm), currency (in `currency`), number, or percent of a 0 to 1 number. An unlisted field, or a value that does not parse, paints as stored."
+        @tier "presentation"
+      dateFormat : string = "YYYY-MM-DD"
+        @label "Date format"
+        @description "The pattern date and datetime fieldFormats write."
+        @tier "presentation"
+      currency : string = "USD"
+        @label "Currency"
+        @description "The currency code currency fieldFormats use."
+        @tier "presentation"
+      fieldHeights : Map string number = {}
+        @label "Field heights"
+        @description "Field name to the height in px of its formFields row, in place of fieldH (a multiline std-rasm-textfield needs a taller row)."
+        @tier "presentation"
+      scrollId : string = ""
+        @label "Scroll id"
+        @description "The id of a composed std-rasm-scroll (extentOf <id>:fields, z above this view's and below the controls') that scrolls fields taller than the field area; the title and buttons stay. Empty does not scroll."
         @tier "presentation"
       formId : string = "modal-form"
         @label "Form id"

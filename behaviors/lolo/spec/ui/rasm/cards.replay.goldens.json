@@ -12914,6 +12914,19 @@
    ]
   },
   {
+   "id": "lane-totals-and-meta-keys-arrive-with-the-cards",
+   "config": { "id": "menu" },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS",
+      "payload": { "id": "menu", "cards": [{ "title": "A", "meta": "high", "metaKey": "priority.high" }], "laneTotals": { "todo": "$5.00" } },
+      "expect": { "state": "ready", "entity": { "laneTotals": { "todo": "$5.00" }, "cards": [{ "title": "A", "meta": "high", "metaKey": "priority.high" }] } } },
+    { "from": "ready", "event": "RASM_CARDS",
+      "payload": { "id": "menu", "cards": [{ "title": "A" }] },
+      "expect": { "state": "ready", "entity": { "laneTotals": {} } } }
+   ]
+  },
+  {
    "id": "control-cards-with-no-anchor-report-no-focus-group",
    "config": {
     "id": "menu",
@@ -12939,6 +12952,33 @@
       "emits": []
      }
     }
+   ]
+  },
+  {
+   "id": "a-pressed-card-reports-its-record-id-and-one-without-reports-its-index-only",
+   "config": { "id": "menu", "interactive": true },
+   "entity": { "id": "c", "cards": [ { "title": "A", "recordId": "r1" }, { "title": "B" } ] },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:0:plate" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_ACTION", "payload": { "index": 0, "recordId": "r1" } } ] } },
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:1:plate" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_ACTION", "payload": { "index": 1 } } ] } }
+   ]
+  },
+  {
+   "id": "a-grouped-board-reports-the-record-id-of-the-card-shown-at-that-place",
+   "config": { "id": "menu", "interactive": true, "groupBy": "group", "groups": [ "todo" ] },
+   "entity": { "id": "c", "cards": [ { "title": "X", "group": "other", "recordId": "r1" }, { "title": "A", "group": "todo", "recordId": "r2" } ] },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:0:plate" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_ACTION", "payload": { "index": 0, "recordId": "r2" } } ] } }
+   ]
+  },
+  {
+   "id": "a-hidden-card-action-cannot-be-pressed-and-the-others-still-can",
+   "config": { "id": "menu", "actions": [ { "id": "publish", "labelKey": "a.publish" }, { "id": "edit", "labelKey": "a.edit" } ] },
+   "entity": { "id": "c", "cards": [ { "title": "A", "recordId": "r1", "actions": [ { "id": "publish", "hidden": true } ] }, { "title": "B" } ] },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:0:action:publish" }, "expect": { "state": "ready", "neverEmits": [ "RASM_CARD_ACTION" ] } },
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:0:action:edit" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_CARD_ACTION", "payload": { "index": 0, "action": "edit", "recordId": "r1" } } ] } },
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:1:action:publish" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_CARD_ACTION", "payload": { "index": 1, "action": "publish" } } ] } }
    ]
   }
  ]

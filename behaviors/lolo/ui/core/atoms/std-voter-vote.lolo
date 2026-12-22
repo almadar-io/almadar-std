@@ -1,6 +1,7 @@
 app std-voter-vote [
   version: "1.1.0",
-  description: "std-voter-vote — an up/down vote stack that stores one row per voter and target, split into a model and two views. VoterVoteModel holds the mechanism and announces every change as VOTE_SCENE { scene }; VoterVote draws the scene as the web vote stack and VoterVoteRasm paints it on the Rasm canvas as an up button, the label and a down button in its placed rect; both hand the press back as VOTE_PRESSED. The row id is the voter's id, a colon, then the target id, so a voter holds at most one vote per target. SET_VOTE_TARGET names the target and reads this voter's own row by id: a stored row shows its direction, and no row yet shows the neutral stack. VOTE toggles (clicking the active direction clears it to none) and writes with an update; when the update answers not-found the first vote creates the row, and any other failure shows the error and writes nothing. VoteCasted -> external fires after either write so sibling traits can react. Voters who are not signed in all share the id prefix `anonymous`, so they share one row per target; compose it behind sign-in when each visitor needs a vote of their own. For a vote kept on the voted item itself, use std-vote."
+  locales: [en, ar, sl],
+  description: "std-voter-vote — an up/down vote stack that stores one row per voter and target, split into a model and two views. VoterVoteModel holds the mechanism and announces every change as VOTE_SCENE { scene }; VoterVote draws the scene as the web vote stack and VoterVoteRasm paints it on the Rasm canvas as an up button, the label (labelKey, or the literal label when set) and a down button in its placed rect; both hand the press back as VOTE_PRESSED. The row id is the voter's id, a colon, then the target id, so a voter holds at most one vote per target. SET_VOTE_TARGET names the target and reads this voter's own row by id: a stored row shows its direction, and no row yet shows the neutral stack. VOTE toggles (clicking the active direction clears it to none) and writes with an update; when the update answers not-found the first vote creates the row, and any other failure shows the error and writes nothing. VoteCasted -> external fires after either write so sibling traits can react. Voters who are not signed in all share the id prefix `anonymous`, so they share one row per target; compose it behind sign-in when each visitor needs a vote of their own. For a vote kept on the voted item itself, use std-vote."
 ]
 ;; @capabilities "one vote per voter and target, upvote, downvote, clear a vote, change a vote, per-user voting"
 ;; @synonyms "upvote, downvote, vote, voting, thumbs up, thumbs down, my vote"
@@ -426,7 +427,7 @@ orbital VoterVoteOrbital {
             (midY (+ @r.y (/ @r.h 2)))
             (tx : [RasmText] [
               { id: (str/concat @uid ":label"), key: null, text: "▲", x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: @r.w, wrap: false, measure: false, color: (default @uL.textColor @base.textColor), font: (default @uL.font @base.font), spring: @uL.spring, role: "text" },
-              { id: (str/concat @pid ":label"), key: null, text: (if (= @sc.phase "error") @sc.error @config.label), x: (if (= @entity.dir "rtl") (+ @r.x @r.w) (+ @r.x (/ @r.w 2))), y: @midY, z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "center"), baseline: "middle", width: @r.w, wrap: true, measure: false, color: @labelL.textColor, font: @labelL.font, spring: @labelL.spring, role: (if (= @sc.phase "error") "alert" "text") },
+              { id: (str/concat @pid ":label"), key: (if (and (!= @sc.phase "error") (= @config.label "")) @config.labelKey null), text: (if (= @sc.phase "error") @sc.error (if (= @config.label "") null @config.label)), x: (if (= @entity.dir "rtl") (+ @r.x @r.w) (+ @r.x (/ @r.w 2))), y: @midY, z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "center"), baseline: "middle", width: @r.w, wrap: true, measure: false, color: @labelL.textColor, font: @labelL.font, spring: @labelL.spring, role: (if (= @sc.phase "error") "alert" "text") },
               { id: (str/concat @did ":label"), key: null, text: "▼", x: (+ @r.x (/ @r.w 2)), y: (+ @downY (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: @r.w, wrap: false, measure: false, color: (default @dL.textColor @base.textColor), font: (default @dL.font @base.font), spring: @dL.spring, role: "text" }
             ])
           )
@@ -435,8 +436,8 @@ orbital VoterVoteOrbital {
             id: @config.id
             z: @config.z
             nodes: [
-              { type: draw-shape, id: @uid, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @bh, fill: @uL.fill, stroke: @uL.stroke, strokeWidth: @uL.strokeWidth, corners: @uL.corners, shadow: @uL.shadow, backdrop: @uL.backdrop, material: @uL.material, spring: @uL.spring, hit: true, semantic: { role: "button", name: (str/concat @config.label " up"), disabled: (not @live), order: @config.order, focused: (= @entity.focus @uid) } },
-              { type: draw-shape, id: @did, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @downY, z: @config.z }, width: @r.w, height: @bh, fill: @dL.fill, stroke: @dL.stroke, strokeWidth: @dL.strokeWidth, corners: @dL.corners, shadow: @dL.shadow, backdrop: @dL.backdrop, material: @dL.material, spring: @dL.spring, hit: true, semantic: { role: "button", name: (str/concat @config.label " down"), disabled: (not @live), order: (+ @config.order 1), focused: (= @entity.focus @did) } }
+              { type: draw-shape, id: @uid, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @bh, fill: @uL.fill, stroke: @uL.stroke, strokeWidth: @uL.strokeWidth, corners: @uL.corners, shadow: @uL.shadow, backdrop: @uL.backdrop, material: @uL.material, spring: @uL.spring, hit: true, semantic: { role: "button", name: (if (= @config.label "") null (str/concat @config.label " up")), labelledBy: (if (= @config.label "") (str/concat @pid ":label") null), disabled: (not @live), order: @config.order, focused: (= @entity.focus @uid) } },
+              { type: draw-shape, id: @did, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @downY, z: @config.z }, width: @r.w, height: @bh, fill: @dL.fill, stroke: @dL.stroke, strokeWidth: @dL.strokeWidth, corners: @dL.corners, shadow: @dL.shadow, backdrop: @dL.backdrop, material: @dL.material, spring: @dL.spring, hit: true, semantic: { role: "button", name: (if (= @config.label "") null (str/concat @config.label " down")), labelledBy: (if (= @config.label "") (str/concat @pid ":label") null), disabled: (not @live), order: (+ @config.order 1), focused: (= @entity.focus @did) } }
             ]
             texts: @tx
           }))
@@ -494,9 +495,13 @@ orbital VoterVoteOrbital {
         @label "Look set"
         @description "The look prefix: <lookSet>/up/<state>, <lookSet>/down/<state> and <lookSet>/label/idle, falling back to the pressable and text looks."
         @tier "presentation"
-      label : string = "Vote"
+      label : string = ""
         @label "Stack label"
-        @description "The literal label painted between the arrows and the buttons' accessible name."
+        @description "A literal label painted between the arrows and naming the buttons (with up and down); it wins over labelKey. Empty uses labelKey."
+        @tier "presentation"
+      labelKey : MessageKey? = "voteStackLabel"
+        @label "Stack label key"
+        @description "The catalog key painted between the arrows and naming both buttons when label is empty."
         @tier "presentation"
       z : number = 0
         @label "Z"

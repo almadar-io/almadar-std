@@ -175,6 +175,58 @@
       "expect": { "state": "shown", "emits": [
         { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } }] } }
    ]
+  },
+  {
+   "id": "title-field-names-the-card-title",
+   "config": { "lanes": true, "titleField": "name" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "name": "Named a" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Named a", "body": "", "badge": "To Do", "group": "todo", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 }] } }] } }
+   ]
+  },
+  {
+   "id": "total-format-currency-sends-each-lane-total-as-money",
+   "config": { "lanes": true, "amountField": "position", "totalFormat": "currency", "currency": "USD" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 2, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "position": 2 }, { "id": "b", "title": "Card b", "position": 3 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "laneTotals": { "todo": "$5.00" } } }] } }
+   ]
+  },
+  {
+   "id": "value-labels-and-tones-key-a-meta-code-and-a-miss-stays-raw",
+   "config": { "lanes": true, "metaField": "priority", "valueLabels": { "priority": { "high": "priority.high" } }, "valueTones": { "priority": { "high": "error" } } },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 2, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "priority": "high" }, { "id": "b", "title": "Card b", "priority": "low" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Card a", "body": "", "badge": "To Do", "group": "todo", "meta": "high", "metaKey": "priority.high", "value": "", "avatar": "", "tone": "error", "amount": 0 },
+          { "title": "Card b", "body": "", "badge": "To Do", "group": "todo", "meta": "low", "value": "", "avatar": "", "tone": "", "amount": 0 }] } }] } }
+   ]
+  },
+  {
+   "id": "control-without-the-new-knobs-title-and-codes-stay-raw-and-no-money-total-is-sent",
+   "config": { "lanes": true, "amountField": "position", "metaField": "priority" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "name": "Named a", "priority": "high", "position": 2 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "laneTotals": {}, "cards": [
+          { "title": "Card a", "body": "", "badge": "To Do", "group": "todo", "meta": "high", "value": "", "avatar": "", "tone": "", "amount": 2 }] } }] } }
+   ]
   }
  ]
 }

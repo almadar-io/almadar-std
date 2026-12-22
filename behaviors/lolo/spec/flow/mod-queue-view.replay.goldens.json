@@ -27,6 +27,34 @@
     { "from": "idle", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "closed", "rows": [], "totalCount": 0, "page": 1, "error": "" } },
       "expect": { "fired": true, "state": "idle" } }
    ]
+  },
+  {
+   "id": "the Rasm rows carry the configured label keys and status tone",
+   "config": {
+     "targetTypeLabels": { "post": "std-mod-queue:emptyTitle" },
+     "reasonLabels": { "spam": "std-mod-queue:reject" },
+     "statusLabels": { "pending": "std-mod-queue:escalate" },
+     "statusTones": { "pending": "warning" }
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    { "trait": "ModQueueItemRasm", "from": "shown", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "reviewing", "rows": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1, "page": 1, "error": "" } },
+      "expect": { "fired": true, "emits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "modQueueList", "rows": [{ "id": "m1", "title": "post", "titleKey": "std-mod-queue:emptyTitle", "subtitle": "spam", "subtitleKey": "std-mod-queue:reject", "mark": "warning", "trailing": "2", "trailKey": "std-mod-queue:escalate", "trailParams": { "count": "2" }, "selected": false, "actions": [
+        { "id": "approve", "label": "", "labelKey": "std-mod-queue:approve", "intent": "primary", "disabled": false, "hidden": false },
+        { "id": "reject", "label": "", "labelKey": "std-mod-queue:reject", "intent": "danger", "disabled": false, "hidden": false },
+        { "id": "escalate", "label": "", "labelKey": "std-mod-queue:escalate", "intent": "secondary", "disabled": false, "hidden": false } ] }] } }] } }
+   ]
+  },
+  {
+   "id": "control: with no label maps the Rasm row shows the stored values",
+   "entity": { "id": "v" },
+   "steps": [
+    { "trait": "ModQueueItemRasm", "from": "shown", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "reviewing", "rows": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1, "page": 1, "error": "" } },
+      "expect": { "fired": true, "emits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "modQueueList", "rows": [{ "id": "m1", "title": "post", "titleKey": null, "subtitle": "spam", "subtitleKey": null, "mark": "pending", "trailing": "2", "trailKey": null, "trailParams": { "count": "2" }, "selected": false, "actions": [
+        { "id": "approve", "label": "", "labelKey": "std-mod-queue:approve", "intent": "primary", "disabled": false, "hidden": false },
+        { "id": "reject", "label": "", "labelKey": "std-mod-queue:reject", "intent": "danger", "disabled": false, "hidden": false },
+        { "id": "escalate", "label": "", "labelKey": "std-mod-queue:escalate", "intent": "secondary", "disabled": false, "hidden": false } ] }] } }] } }
+   ]
   }
  ]
 }

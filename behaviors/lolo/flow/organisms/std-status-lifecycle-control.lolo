@@ -1,7 +1,7 @@
 app std-status-lifecycle-control [
   locales: [en, ar, sl],
   version: "1.0.0",
-  description: "Status lifecycle control — infra molecule pairing std-status-lifecycle's StatusMachine, which deliberately surfaces no UI of its own. Pure presentational: shows the current status and one button per legal next move (config.transitions filtered on config.currentStatus), emitting ChangeStatusRequested with the picked move's id/from/to on click. Driven entirely by config (currentStatus/recordId/transitions) rather than a bound entity, so a host embeds it inline at the record it's viewing (currentStatus={@entity.status} recordId={@entity.id} transitions matching the paired StatusMachine's own config.transitions) and points that StatusMachine's `listens` at this trait's emit (`<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) instead of at a dead declared-only event."
+  description: "Status lifecycle control — infra molecule pairing std-status-lifecycle's StatusMachine, which deliberately surfaces no UI of its own. Pure presentational: shows the current status and one button per legal next move (config.transitions filtered on config.currentStatus), emitting ChangeStatusRequested with the picked move's id/from/to on click. Driven entirely by config (currentStatus/recordId/transitions) rather than a bound entity, so a host embeds it inline at the record it's viewing (currentStatus={@entity.status} recordId={@entity.id} transitions matching the paired StatusMachine's own config.transitions) and points that StatusMachine's `listens` at this trait's emit (`<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) instead of at a dead declared-only event. For a Rasm page, StatusLifecycleModel holds the record's status (config currentStatus/recordId, or STATUS_RECORD { id, status }), announces STATUS_SCENE { scene: { status, transitions, busy, error } } and turns STATUS_CHOOSE { to } into the same ChangeStatusRequested; StatusLifecycleRasm sets a kit list (one row per allowed move) and a badge or text from that scene. STATUS_CHANGED and STATUS_CHANGE_FAILED take the StatusMachine's answers when the composer routes them."
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @exposure both
@@ -12,8 +12,192 @@ orbital StatusLifecycleControlOrbital {
 
     type ChangeStatusRequested = Event { id : string, from : string, to : string } "The viewer picked a legal next status. Point the paired StatusMachine's listens at this trait (e.g. `<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) — same payload shape the atom's own ChangeStatusRequested listen already expects."
 
+  type StatusMove = { to : string!, event : string, label : string, allowed : boolean! }
+
+  type StatusLifecycleScene = { status : string!, transitions : [StatusMove]!, busy : boolean!, error : string! }
+
+  type RasmListRow = { id : string!, title : string!, subtitle : string, titleKey : MessageKey?, mark : string, trailing : string, selected : boolean }
+
   entity StatusControlItem [runtime] {
     id : string!
+  }
+
+  entity StatusLifecycleState [runtime] {
+    id : string!
+    recordId : string = ""
+    status : string = ""
+    busy : boolean = false
+    error : string = ""
+  }
+
+  entity StatusLifecycleRasmView [runtime] {
+    id : string!
+  }
+
+  trait StatusLifecycleModel -> StatusLifecycleState {
+    @description "The control with no drawing: it holds the record's id and status, lists the moves the table allows from it, announces STATUS_SCENE and turns STATUS_CHOOSE into ChangeStatusRequested for a listed move."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.recordId @config.recordId)
+        (set @entity.status @config.currentStatus)
+        (set @entity.busy false)
+        (set @entity.error "")
+        (emit STATUS_SCENE { scene: { status: @entity.status, transitions: (array/map (array/filter @config.transitions (fn t (= (object/get @t from) @entity.status))) (fn t { to: (object/get @t to), event: (object/get @t event), label: (object/get @t label), allowed: (not @entity.busy) })), busy: @entity.busy, error: @entity.error } })
+      STATUS_RECORD -> idle
+        (set @entity.recordId ?id)
+        (set @entity.status ?status)
+        (set @entity.busy false)
+        (set @entity.error "")
+        (emit STATUS_SCENE { scene: { status: @entity.status, transitions: (array/map (array/filter @config.transitions (fn t (= (object/get @t from) @entity.status))) (fn t { to: (object/get @t to), event: (object/get @t event), label: (object/get @t label), allowed: (not @entity.busy) })), busy: @entity.busy, error: @entity.error } })
+      STATUS_CHOOSE -> idle when (and (not @entity.busy) (!= @entity.recordId "") (array/some @config.transitions (fn t (and (= (object/get @t from) @entity.status) (= (object/get @t to) ?to)))))
+        (set @entity.busy @config.awaitResult)
+        (set @entity.error "")
+        (emit ChangeStatusRequested { id: @entity.recordId, from: @entity.status, to: ?to })
+        (emit STATUS_SCENE { scene: { status: @entity.status, transitions: (array/map (array/filter @config.transitions (fn t (= (object/get @t from) @entity.status))) (fn t { to: (object/get @t to), event: (object/get @t event), label: (object/get @t label), allowed: (not @entity.busy) })), busy: @entity.busy, error: @entity.error } })
+      STATUS_CHANGED -> idle when (= ?entityId @entity.recordId)
+        (set @entity.status ?status)
+        (set @entity.busy false)
+        (set @entity.error "")
+        (emit STATUS_SCENE { scene: { status: @entity.status, transitions: (array/map (array/filter @config.transitions (fn t (= (object/get @t from) @entity.status))) (fn t { to: (object/get @t to), event: (object/get @t event), label: (object/get @t label), allowed: (not @entity.busy) })), busy: @entity.busy, error: @entity.error } })
+      STATUS_CHANGE_FAILED -> idle
+        (set @entity.busy false)
+        (set @entity.error ?error)
+        (emit STATUS_SCENE { scene: { status: @entity.status, transitions: (array/map (array/filter @config.transitions (fn t (= (object/get @t from) @entity.status))) (fn t { to: (object/get @t to), event: (object/get @t event), label: (object/get @t label), allowed: (not @entity.busy) })), busy: @entity.busy, error: @entity.error } })
+    }
+
+    emits {
+      STATUS_SCENE -> external {
+        scene : StatusLifecycleScene!
+      }
+        @description "The status, the moves allowed from it, whether a move is in flight and the last error, for a view to draw."
+        @tier "presentation"
+      ChangeStatusRequested -> external {
+        id : string
+        from : string
+        to : string
+      }
+        @description "The viewer picked an allowed move; point the StatusMachine's listens here."
+        @tier "primary"
+    }
+
+    listens {
+      StatusLifecycleRasm.STATUS_CHOOSE_PRESSED -> STATUS_CHOOSE
+      STATUS_CHOOSE {
+        to : string!
+      }
+        @description "A view reports the picked target status."
+        @tier "presentation"
+      STATUS_RECORD {
+        id : string!
+        status : string!
+      }
+        @description "The record to control and its current status."
+        @tier "domain"
+      STATUS_CHANGED {
+        entityId : string!
+        status : string!
+      }
+        @description "The status was written (route StatusMachine.StatusChanged here)."
+        @tier "domain"
+      STATUS_CHANGE_FAILED {
+        error : string!
+      }
+        @description "The write failed (route StatusMachine.StatusChangeFailed here)."
+        @tier "domain"
+    }
+
+    config {
+      recordId : string = ""
+        @label "Record id"
+        @description "id of the record at INIT; STATUS_RECORD replaces it."
+        @tier "internal"
+      currentStatus : string = ""
+        @label "Current status"
+        @description "The record's status at INIT; STATUS_RECORD replaces it."
+        @tier "internal"
+      transitions : [TransitionSpec] = []
+        @label "Which status moves are allowed?"
+        @description "Legal transitions as { from, to, event, label }, the same table as the StatusMachine's."
+        @tier "domain"
+      awaitResult : boolean = false
+        @label "Wait for the write?"
+        @description "When on, a pick holds every move back until STATUS_CHANGED, STATUS_CHANGE_FAILED or STATUS_RECORD arrives; turn it on only where one of those is routed here."
+        @tier "policy"
+    }
+  }
+
+  trait StatusLifecycleRasm -> StatusLifecycleRasmView [client] {
+    @description "The Rasm view of std-status-lifecycle-control: paints nothing. From STATUS_SCENE it gives the list buttonsId one row per allowed move and shows the status on statusId, as a badge when statusLabels names it and as literal text otherwise. A row press sends STATUS_CHOOSE_PRESSED { to }."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STATUS_SCENE -> ready
+        (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (object/get @config.transitionLabels (default @m.event @m.to) null), mark: "", trailing: "", selected: false })) })
+        (when (!= (object/get @config.statusLabels ?scene.status null) null)
+          (emit RASM_BADGE_SET { id: @config.statusId, label: (default (object/get @config.statusLabels ?scene.status null) "statusUnknown"), tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false }))
+        (when (= (object/get @config.statusLabels ?scene.status null) null)
+          (emit RASM_TEXT_SET { id: @config.statusId, text: ?scene.status }))
+      STATUS_MOVE_TAPPED -> ready
+        (emit STATUS_CHOOSE_PRESSED { to: ?id })
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external { id : string!, rows : [RasmListRow]! }
+        @description "One row per allowed move."
+        @tier "presentation"
+      RASM_BADGE_SET -> external { id : string!, label : MessageKey!, tone : string!, hidden : boolean! }
+        @description "The status badge."
+        @tier "presentation"
+      RASM_TEXT_SET -> external { id : string!, text : string! }
+        @description "The status code as text when it has no catalog key."
+        @tier "presentation"
+      STATUS_CHOOSE_PRESSED -> external {
+        to : string!
+      }
+        @description "The person pressed a move; StatusLifecycleModel answers STATUS_CHOOSE."
+        @tier "presentation"
+    }
+
+    listens {
+      StatusLifecycleModel.STATUS_SCENE -> STATUS_SCENE
+      STATUS_SCENE {
+        scene : StatusLifecycleScene!
+      }
+        @description "The scene to show."
+        @tier "presentation"
+      STATUS_MOVE_TAPPED {
+        index : number!
+        id : string!
+      }
+        @description "A row of the move list was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      buttonsId : string = "status-moves"
+        @label "Move list id"
+        @description "The std-rasm-list that shows one row per allowed move; set its action to STATUS_MOVE_TAPPED."
+        @tier "presentation"
+      statusId : string = "status-badge"
+        @label "Status id"
+        @description "The std-rasm-badge (with statusLabels) or std-rasm-text that shows the status."
+        @tier "presentation"
+      statusLabels : Map string MessageKey = {}
+        @label "Status words"
+        @description "Catalog key of the word for each status code."
+        @tier "presentation"
+      statusTones : Map string string = {}
+        @label "Status tones"
+        @description "Badge tone by status code; neutral when not listed."
+        @tier "presentation"
+      transitionLabels : Map string MessageKey = {}
+        @label "Move words"
+        @description "Catalog key of each move's button, keyed by the transition's event, or by its target status when the transition names no event; unlisted moves show the transition's own label."
+        @tier "presentation"
+    }
   }
 
   trait StatusLifecycleControl -> @rebindable StatusControlItem {
@@ -91,7 +275,7 @@ orbital StatusLifecycleControlOrbital {
     }
   }
 
-  page "/status-lifecycle-control" as StatusLifecycleControlPage -> StatusLifecycleControl
+  page "/status-lifecycle-control" as StatusLifecycleControlPage -> StatusLifecycleControl, StatusLifecycleModel, StatusLifecycleRasm
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

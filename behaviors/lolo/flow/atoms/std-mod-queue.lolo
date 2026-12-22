@@ -5,7 +5,8 @@ app std-mod-queue [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmTextParams = Map string string
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, subtitle : string, subtitleKey : MessageKey?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, actions : [RasmRowAction]? }
 type ModQueueRasmAction = { action : string!, labelKey : MessageKey!, intent : string, roles : [string] }
 orbital ModQueueItemOrbital {
     uses Spinner from "std/behaviors/ui-spinner"
@@ -570,7 +571,7 @@ orbital ModQueueItemOrbital {
   }
 
   trait ModQueueItemRasm -> ModQueueRasmView [client] {
-    @description "The Rasm view of std-mod-queue: draws the scene ModQueueItemModel announces into a std-rasm-list (title = target type, subtitle = reason, mark = status, trailing = flag count) and a std-rasm-state block, each row carrying the Approve / Reject / Escalate buttons the viewer's role allows; a press is handed back to the model as APPROVE, REJECT or ESCALATE { id, row }. It asks the model to open the queue when the page loads."
+    @description "The Rasm view of std-mod-queue: draws the scene ModQueueItemModel announces into a std-rasm-list (title = target type, subtitle = reason, mark = status, trailing = flag count; targetTypeLabels, reasonLabels, statusLabels and statusTones replace the raw stored values) and a std-rasm-state block, each row carrying the Approve / Reject / Escalate buttons the viewer's role allows; a press is handed back to the model as APPROVE, REJECT or ESCALATE { id, row }. It asks the model to open the queue when the page loads."
     initial: shown
 
     state shown {
@@ -589,7 +590,7 @@ orbital ModQueueItemOrbital {
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?scene.page (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
         (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?scene.page " / " (math/max 1 (math/ceil (/ ?scene.totalCount @config.pageSize)))) })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: (default (as @r.targetType string) ""), subtitle: (default (as @r.reason string) ""), mark: (default (as @r.status string) ""), trailing: (str/concat "" (default @r.flagCount 0)), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: (default (as @r.targetType string) ""), titleKey: (object/get (default @config.targetTypeLabels {}) (default (as @r.targetType string) "") null), subtitle: (default (as @r.reason string) ""), subtitleKey: (object/get (default @config.reasonLabels {}) (default (as @r.reason string) "") null), mark: (default (object/get (default @config.statusTones {}) (default (as @r.status string) "") null) (default (as @r.status string) "")), trailing: (str/concat "" (default @r.flagCount 0)), trailKey: (object/get (default @config.statusLabels {}) (default (as @r.status string) "") null), trailParams: { count: (str/concat "" (default @r.flagCount 0)) }, selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: false })) })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?scene.rows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
       QUEUE_PREV -> shown when (> @entity.queuePage 1)
         (emit REFETCH_PAGE { page: (- @entity.queuePage 1) })
@@ -726,6 +727,22 @@ orbital ModQueueItemOrbital {
         @label "Viewer's role"
         @description "The signed-in viewer's role that each action's `roles` is checked against. Bind it explicitly at the call site."
         @tier "policy"
+      targetTypeLabels : Map string MessageKey = {}
+        @label "Target type labels"
+        @description "Catalog key by stored target type, painted as the row title in place of the raw value; an unlisted value shows as stored."
+        @tier "presentation"
+      reasonLabels : Map string MessageKey = {}
+        @label "Reason labels"
+        @description "Catalog key by stored reason, painted as the row subtitle in place of the raw value; an unlisted value shows as stored."
+        @tier "presentation"
+      statusLabels : Map string MessageKey = {}
+        @label "Status labels"
+        @description "Catalog key by stored status, painted as the row's trailing text in place of the flag count; the key may use {{count}} for the count. An unlisted status shows the count."
+        @tier "presentation"
+      statusTones : Map string string = {}
+        @label "Status tones"
+        @description "Badge tone of the row mark by stored status; an unlisted status passes through as the mark."
+        @tier "presentation"
     }
   }
 

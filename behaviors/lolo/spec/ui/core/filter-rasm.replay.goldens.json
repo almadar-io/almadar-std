@@ -26,6 +26,29 @@
    ]
   },
   {
+   "id": "an option with a catalog key carries labelKey and its count, one without stays literal, the heading takes its key",
+   "config": { "optionLabels": { "status": { "open": "all" } }, "fieldLabels": { "status": "couldntLoadTheFilter" } },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "FILTER_SCENE",
+     "payload": { "scene": { "filters": [
+      { "field": "status", "label": "Status", "filterType": "select", "options": ["open", "closed"], "optionCounts": { "open": 3, "closed": 2 } }
+     ], "allCount": "5", "selections": [], "entity": "Task" } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "RASM_FACETS_SET", "payload": { "id": "filterFacets", "chips": [
+        { "id": "status=open", "label": "open", "labelKey": "all", "count": 3, "selected": false, "group": "Status", "groupKey": "couldntLoadTheFilter", "disabled": false },
+        { "id": "status=closed", "label": "closed", "count": 2, "selected": false, "group": "Status", "groupKey": "couldntLoadTheFilter", "disabled": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "a toggled chip is handed back as FILTER_PRESSED with its facet and option",
    "defaults": ["FilterTargetModel"],
    "entity": { "id": "v", "scene": { "filters": [], "allCount": "", "selections": [], "entity": "Task" }, "chipKeys": [{ "id": "status=open", "field": "status", "value": "open" }] },

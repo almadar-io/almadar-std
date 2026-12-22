@@ -63,6 +63,41 @@
    ]
   },
   {
+   "id": "a queue row carries its status word key and tone",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_SCENE",
+     "payload": { "scene": { "phase": "queue", "rows": [{ "id": "r1", "subjectLabel": "Page", "requestedByName": "Ada", "status": "pending" }], "totalCount": 1, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "approval-list", "rows": [{ "id": "r1", "title": "Page", "subtitle": "Ada", "mark": "warning", "trailing": "", "trailKey": "statusPending", "selected": false }] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a status with no word or tone keeps its own mark and no key",
+   "config": { "statusLabels": {}, "statusTones": {} },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_SCENE",
+     "payload": { "scene": { "phase": "queue", "rows": [{ "id": "r1", "subjectLabel": "Page", "requestedByName": "Ada", "status": "pending" }], "totalCount": 1, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "approval-list", "rows": [{ "id": "r1", "title": "Page", "subtitle": "Ada", "mark": "pending", "trailing": "", "trailKey": null, "selected": false }] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
    "id": "the pager's page request is handed to the model",
    "entity": { "id": "v" },
    "steps": [

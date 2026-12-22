@@ -1,6 +1,6 @@
 app std-rasm-table [
   version: "0.1.0",
-  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text, as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved), as a progress bar (the cell's `value`, 0 to 1) or as an initials disc beside a name (avatar). The composer declares the columns (a key, a message key label, a share of the width, a kind, whether it is a wide column shown only from `wideAt`, an optional `priority`, and whether it is sortable) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. A cell may carry literal text (`literal`, the programs own data) instead of a message key; a step still overrides it. RASM_TABLE_ROWS {id, rows} replaces the rows with delivered ones, repaints and reports the new height by RASM_EXTENT; RASM_TABLE_LOADING {id} drops the rows and, with `skeleton` on, paints placeholder rows until they arrive. Columns lay out from the reading start (mirrored under rtl); a column's `align` (start, end or center; default start, end for number columns) places its header and text cells, so money and date columns (the program formats the literal with format/number, format/currency or a date format) can sit at the end. A sortable column shows a sort mark in its header and pressing the header emits `sortEvent` with { id, column, direction }; the table never reorders rows, the data owner does, and RASM_TABLE_SORT sets the mark shown. With `actions` each row carries buttons at its end on wide tables, emitting `actionEvent` with { id, action }; with `stackedActions` each stacked card also carries them on a trailing line. A column with `wrap` wraps its text cells inside the column, centred on the row (the composer sets rowH or stackLineH to fit the lines). With variantBy breakpoint and `variants`, a breakpoint can drop columns above `maxPriority` or switch to `form` stacked, which paints each row as a card: the first column as its title and the other kept columns as label and value lines. With `pressable` each row is a focusable button plate whose release or keyboard activation emits `rowPress` with { index, id }. Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/row/hovered, table/row/selected, table/row/zebra, table/cell/idle, table/title/idle (stacked titles), table/pill-<tone>/idle (pill fill, text colour and font; no tone is neutral), table/action-<tone>/<idle|hovered>, meter/track/idle and meter/fill/idle (progress cells), avatar/disc/idle, state/skeleton/idle and table/changed/idle.",
+  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text, as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved), as a progress bar (the cell's `value`, 0 to 1) or as an initials disc beside a name (avatar). The composer declares the columns (a key, a message key label, a share of the width, a kind, whether it is a wide column shown only from `wideAt`, an optional `priority`, and whether it is sortable) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. A cell may carry literal text (`literal`, the programs own data) instead of a message key; a step still overrides it. RASM_TABLE_ROWS {id, rows} replaces the rows with delivered ones, repaints and reports the new height by RASM_EXTENT; RASM_TABLE_LOADING {id} drops the rows and, with `skeleton` on, paints placeholder rows until they arrive. Columns lay out from the reading start (mirrored under rtl); a column's `align` (start, end or center; default start, end for number columns) places its header and text cells, so money and date columns (the program formats the literal with format/number, format/currency or a date format) can sit at the end. A sortable column shows a sort mark in its header and pressing the header emits `sortEvent` with { id, column, direction }; the table never reorders rows, the data owner does, and RASM_TABLE_SORT sets the mark shown. With `actions` each row carries buttons at its end on wide tables, emitting `actionEvent` with { id, action } (a row's `hiddenActions` lists the action ids it does not show); with `stackedActions` each stacked card also carries them on a trailing line. A column with `wrap` wraps its text cells inside the column, centred on the row (the composer sets rowH or stackLineH to fit the lines). With variantBy breakpoint and `variants`, a breakpoint can drop columns above `maxPriority` or switch to `form` stacked, which paints each row as a card: the first column as its title and the other kept columns as label and value lines. With `pressable` each row is a focusable button plate whose release or keyboard activation emits `rowPress` with { index, id }. Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/row/hovered, table/row/selected, table/row/zebra, table/cell/idle, table/title/idle (stacked titles), table/pill-<tone>/idle (pill fill, text colour and font; no tone is neutral), table/action-<tone>/<idle|hovered>, meter/track/idle and meter/fill/idle (progress cells), avatar/disc/idle, state/skeleton/idle and table/changed/idle.",
   locales: [en, ar, sl]
 ]
 
@@ -23,7 +23,7 @@ type RasmMotion = { signature : string!, stiffness : number!, damping : number!,
 type RasmKey = { k : MessageKey! }
 type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill" | "number" | "progress" | "avatar", wide : boolean, align : "start" | "end" | "center", sortable : boolean, priority : number, wrap : boolean }
 type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
-type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
+type RasmTableRow = { id : string!, cells : [RasmTableCell]!, hiddenActions : [string] }
 type RasmTableRows = [RasmTableRow]
 type RasmTableStep = { on : string!, row : string!, key : string!, value : MessageKey!, tone : string }
 type RasmTableAction = { id : string!, labelKey : MessageKey!, tone : string }
@@ -106,7 +106,7 @@ orbital RasmTableOrbital {
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
                 (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
-                (act (array/find (array/flatten (array/map @rws (fn rw (array/map @config.actions (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @config.actions (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
             (let ((target (or (>= @i 0) (!= @col null) (!= @act null))))
               (let ((release (and @target (= ?kind "up") (= @entity.pressId ?id))) (down (and @target (= ?kind "down"))) (enter (and @target (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
                 (do
@@ -127,7 +127,7 @@ orbital RasmTableOrbital {
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((target (or (and @config.pressable (>= (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) 0))
                             (array/some @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id))))
-                            (array/some @rws (fn rw (array/some @config.actions (fn a (= (str/concat @config.id ":act:" @a.id ":" @rw.id) ?id))))))))
+                            (array/some @rws (fn rw (array/some @config.actions (fn a (and (= (str/concat @config.id ":act:" @a.id ":" @rw.id) ?id) (not (array/includes (default @rw.hiddenActions []) @a.id))))))))))
             (let ((id (if @target ?id "")))
               (when (!= @id @entity.focusId)
                 (do
@@ -139,7 +139,7 @@ orbital RasmTableOrbital {
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
           (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
                 (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
-                (act (array/find (array/flatten (array/map @rws (fn rw (array/map @config.actions (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map (array/filter @config.actions (fn a (not (array/includes (default @rw.hiddenActions []) @a.id)))) (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
             (do
               (when (>= @i 0)
                 (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))
@@ -272,7 +272,7 @@ orbital RasmTableOrbital {
                         (let ((a (array/nth @eacts @ai)))
                           (let ((al (default (object/get @entity.looks (str/concat @config.lookSet "/action-" (default @a.tone "neutral") "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" (default @a.tone "neutral") "/idle") null) {})))
                                 (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))
-                            (array/map (array/range (array/len @rws)) (fn ri
+                            (array/map (array/filter (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (not (array/includes (default @row.hiddenActions []) @a.id))))) (fn ri
                               (let ((row (array/nth @rws @ri)))
                                 { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ @ax (/ @actW 2)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) @actDy), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @actW 16) })))))))))),
                     nodes: (array/concat
@@ -314,7 +314,7 @@ orbital RasmTableOrbital {
                                        { type: draw-shape, id: (str/concat @config.id ":bar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) @bw) @k.x), y: (+ @ry (- @k.dy 3)), z: (+ @config.z 4) }, width: @bw, height: 6, fill: (default @pg.fill (default @ch.stroke @rw.textColor)), corners: @pg.corners, hit: false }]))))))
                               (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
                                 { type: draw-shape, id: (str/concat @config.id ":avatar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) 28) @k.x), y: (+ @ry (- @k.dy 14)), z: (+ @config.z 3) }, width: 28, height: 28, fill: @av.fill, stroke: @av.stroke, strokeWidth: @av.strokeWidth, corners: (default @av.corners { radius: [14, 14, 14, 14], kind: "round" }), hit: false }))
-                              (if @ph [] (array/map (array/range (array/len @eacts)) (fn ai
+                              (if @ph [] (array/map (array/filter (array/range (array/len @eacts)) (fn ai (let ((a (array/nth @eacts @ai))) (not (array/includes (default @row.hiddenActions []) @a.id))))) (fn ai
                                 (let ((a (array/nth @eacts @ai)))
                                   (let ((pid (str/concat @config.id ":act:" @a.id ":" @row.id))
                                         (tone (default @a.tone "neutral"))
@@ -380,7 +380,7 @@ orbital RasmTableOrbital {
       RASM_ENTER { order : [string]!  staggerMs : number }
         @description "An entry naming a step's `on` id applies that step: one cell (and tone) of one row changes and the row is washed."
       RASM_TABLE_ROWS { id : string!  rows : [RasmTableRow]! }
-        @description "The table with this id takes these rows in place of its config rows, each cell carrying literal text (`literal`) or a catalog key (`text`), and repaints and reports its new height."
+        @description "The table with this id takes these rows in place of its config rows, each cell carrying literal text (`literal`) or a catalog key (`text`), and repaints and reports its new height. A row's hiddenActions lists action ids it does not show."
       RASM_TABLE_LOADING { id : string! }
         @description "The table with this id is loading its rows: it drops them and, with `skeleton` on, paints placeholder rows until RASM_TABLE_ROWS arrives."
       RASM_TABLE_SORT { id : string!  column : string!  direction : "asc" | "desc"! }
@@ -518,7 +518,7 @@ orbital RasmTableOrbital {
         @tier "domain"
       actions : [RasmTableAction] = []
         @label "Row actions"
-        @description "Buttons at each row's end on tables at least wideAt wide: an id, a message key label and a tone."
+        @description "Buttons at each row's end on tables at least wideAt wide: an id, a message key label and a tone. A row whose hiddenActions names an id shows no button for it, neither drawn nor pressable; the others keep their places."
         @tier "domain"
       actionW : number = 88
         @label "Action width"

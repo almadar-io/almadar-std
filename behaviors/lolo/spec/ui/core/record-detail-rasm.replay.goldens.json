@@ -198,6 +198,149 @@
    ]
   },
   {
+   "id": "valueLabels and valueTones paint a stored value as its catalog key and tone; a miss paints the value",
+   "config": {
+    "fields": [
+     { "key": "status", "header": "Status", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } },
+     { "key": "stage", "header": "Stage", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } }
+    ]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "status": "open", "stage": "late" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "status", "label": "Status", "labelKey": null, "value": "", "valueKey": "statusOpen", "tone": "success", "section": "", "sectionKey": null, "link": false, "kind": "text", "amount": null },
+       { "id": "stage", "label": "Stage", "value": "late", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "date, datetime, currency and money follow dateFormat and currency",
+   "config": {
+    "fields": [
+     { "key": "due", "header": "Due", "format": "date" },
+     { "key": "seen", "header": "Seen", "format": "datetime" },
+     { "key": "total", "header": "Total", "format": "currency" },
+     { "key": "paid", "header": "Paid", "format": "money" }
+    ],
+    "dateFormat": "DD/MM/YYYY",
+    "currency": "USD"
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "due": "2026-12-01T10:00:00Z", "seen": "2026-12-01T10:00:00Z", "total": 1234.5, "paid": 0 }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "due", "label": "Due", "value": "01/12/2026", "tone": "", "section": "", "link": false },
+       { "id": "seen", "label": "Seen", "value": "01/12/2026 10:00", "tone": "", "section": "", "link": false },
+       { "id": "total", "label": "Total", "value": "$1,234.50", "tone": "", "section": "", "link": false },
+       { "id": "paid", "label": "Paid", "value": "$0.00", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "control: without currency or dateFormat a currency field is a plain number and a date is YYYY-MM-DD",
+   "config": {
+    "fields": [
+     { "key": "total", "header": "Total", "format": "currency" },
+     { "key": "seen", "header": "Seen", "format": "datetime" }
+    ]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "total": 1234.5, "seen": "2026-12-01T10:00:00Z" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "total", "label": "Total", "value": "1,234.5", "tone": "", "section": "", "link": false },
+       { "id": "seen", "label": "Seen", "value": "2026-12-01 10:00", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "displayPath reads the included record's name, keeps the id when nothing is attached, and a link press carries the stored id",
+   "config": {
+    "fields": [
+     { "key": "assigneeId", "header": "Assignee", "displayPath": "assignee.name" },
+     { "key": "ownerId", "header": "Owner", "displayPath": "owner.name" }
+    ],
+    "fieldKinds": { "assigneeId": "link" }
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "assigneeId": "u1", "assignee": { "id": "u1", "name": "Noor" }, "ownerId": "u2" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "assigneeId", "label": "Assignee", "labelKey": null, "value": "Noor", "valueKey": null, "tone": "", "section": "", "sectionKey": null, "link": false, "kind": "link", "amount": null },
+       { "id": "ownerId", "label": "Owner", "value": "u2", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    },
+    {
+     "from": "idle",
+     "entity": { "id": "v", "linkIds": { "assigneeId": "u1" } },
+     "event": "FIELDS_LINK_PICKED",
+     "payload": { "key": "assigneeId", "value": "Noor" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "LINK_PRESSED", "payload": { "field": "assigneeId", "value": "u1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "headId feeds the identity head with the title, status pill and figures picked from fields",
+   "config": {
+    "fields": [
+     { "key": "name", "header": "Name" },
+     { "key": "status", "header": "Status", "valueLabels": { "open": "statusOpen" }, "valueTones": { "open": "success" } },
+     { "key": "total", "header": "Total", "format": "number" }
+    ],
+    "headId": "head",
+    "headTitleField": "name",
+    "headStatusField": "status",
+    "headFigureFields": ["total", "absent"]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "name": "Aria", "status": "open", "total": 7 }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "head", "fields": [
+       { "id": "name", "label": "", "labelKey": null, "value": "Aria", "tone": "", "section": "", "sectionKey": null, "link": false, "kind": "long" },
+       { "id": "status", "label": "Status", "labelKey": null, "value": "", "valueKey": "statusOpen", "tone": "success", "section": "", "sectionKey": null, "link": false, "kind": "pill", "amount": null },
+       { "id": "total", "label": "Total", "value": "7", "tone": "", "section": "", "sectionKey": null, "link": false }
+      ] } }
+     ] }
+    },
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "loading", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "head", "fields": [] } }
+     ] }
+    }
+   ]
+  },
+  {
    "id": "control: without the avatar and status knobs no avatar or chip is fed",
    "entity": { "id": "v" },
    "steps": [
