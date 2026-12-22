@@ -1,12 +1,12 @@
 app std-rasm-form [
   version: "0.1.0",
   locales: [en, ar, sl],
-  description: "std-rasm-form — a record form on the Rasm canvas, composed of the kit's own controls: it paints nothing. It keeps the form's field list (each field names the std-rasm-textfield, std-rasm-choice, std-rasm-toggle or std-rasm-range that edits it, its kind, whether it is required, and the std-rasm-text that shows its error), the values typed into those controls (each control's changed event carries its id), and the form's validity. RASM_FORM_SET for its id replaces the field list (absent keeps it), the values and the errors from the program's data: it sets each control's value (RASM_TEXTFIELD_SET, RASM_CHOICE_SET, RASM_TOGGLE_SET, RASM_RANGE_SET), shows the active fields' controls and hides the rest (RASM_VISIBLE, owner the form's id), and shows each error the program gave. RASM_FORM_SUBMIT for its id, or Enter in one of its single-line text fields, checks the form: a required text, choice, email, date, datetime or number left empty, a text shorter than its field's minLength, a number that does not read as one, an email that is not an address, a date that is not a YYYY-MM-DD calendar date, a datetime that is not an ISO 8601 date-time with a zone, or a required toggle left off marks that field's error (the requiredKey, numberKey, emailKey, dateKey or datetimeKey catalog message) and emits the invalid event with the names; a valid form emits the submitted event with the active fields' values typed by kind: texts (text, choice, email, and date and datetime as their ISO text, which time/parse reads), numbers (number, range) and flags (toggle). An enum field is a choice whose std-rasm-choice lists the entity's declared values; a relation field is a choice whose rows the program gives with RASM_FORM_OPTIONS ({ value, label } with a plain-text label), sent to its std-rasm-choice with the field's value; a money field is a number. An edit hides that field's error. A date or datetime field with `picker: true` also asks for a date picker: a release on its control (id <control> or <control>:text) emits RASM_FORM_DATE_ASKED { id, field, value }, and RASM_FORM_DATE_SET { id, field, value } writes the picked text into the field. The form paints nothing, so the page places the picker (std-rasm-calendar: its dayPress carries { day }). RasmFormPlate is the painted layout variant: an optional title, the field atoms listed in `children` placed one per row with RASM_PLACE, and submit and cancel buttons at the foot that emit submitEvent and cancelEvent; it holds no values and does no validation."
+  description: "std-rasm-form — a record form on the Rasm canvas, composed of the kit's own controls: it paints nothing. It keeps the form's field list (each field names the std-rasm-textfield, std-rasm-choice, std-rasm-toggle or std-rasm-range that edits it, its kind, whether it is required, and the std-rasm-text that shows its error), the values typed into those controls (each control's changed event carries its id), and the form's validity. RASM_FORM_SET for its id replaces the field list (absent keeps it), the values and the errors from the program's data: it sets each control's value (RASM_TEXTFIELD_SET, RASM_CHOICE_SET, RASM_TOGGLE_SET, RASM_RANGE_SET), shows the active fields' controls and hides the rest (RASM_VISIBLE, owner the form's id), and shows each error the program gave. RASM_FORM_SUBMIT for its id, or Enter in one of its single-line text fields, checks the form: a required text, choice, email, date, datetime or number left empty, a text shorter than its field's minLength, a number that does not read as one, an email that is not an address, a date that is not a YYYY-MM-DD calendar date, a datetime that is not an ISO 8601 date-time with a zone, or a required toggle left off marks that field's error (the requiredKey, numberKey, emailKey, dateKey or datetimeKey catalog message) and emits the invalid event with the names; a valid form emits the submitted event with the active fields' values typed by kind: texts (text, choice, email, and date and datetime as their ISO text, which time/parse reads), numbers (number, range) and flags (toggle). An enum field is a choice whose std-rasm-choice lists the entity's declared values; a relation field is a choice whose rows the program gives with RASM_FORM_OPTIONS ({ value, label } with a plain-text label), sent to its std-rasm-choice with the field's value; a money field is a number. An edit hides that field's error. A field with `secret: true` sets its text field masked. A date or datetime field with `picker: true` also asks for a date picker: a release on its control (id <control> or <control>:text) emits RASM_FORM_DATE_ASKED { id, field, value, kind }, and RASM_FORM_DATE_SET { id, field, value } writes the picked text into the field (a bare date set on a datetime field keeps the stored time). The form paints nothing, so the page places the picker (std-rasm-calendar: its dayPress carries { day }, and { day, value } with withTime, which the page turns on for kind datetime). RasmFormPlate is the painted layout variant: an optional title, the field atoms listed in `children` placed one per row with RASM_PLACE, and submit and cancel buttons at the foot that emit submitEvent and cancelEvent; it holds no values and does no validation."
 ]
 ;; @capabilities "record form, create form, edit form, assign form, typed form values, required fields, form validation, submit a form"
 
 type RasmChoiceRow = { value : string!, label : string! }
-type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number, picker : boolean }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number, picker : boolean, secret : boolean }
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -72,8 +72,10 @@ orbital RasmFormOrbital {
         (let ((none : RasmFormField { name: "", control: "", kind: "text", required: false, errorId: "" }))
           (let ((f (default (array/nth @entity.fields ?i) @none)))
             (do
-              (when (or (= @f.kind "text") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) "") }))
-              (when (= @f.kind "number") (emit RASM_TEXTFIELD_SET { id: @f.control, text: (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) "") }))
+              (when (and (not (default @f.secret false)) (or (= @f.kind "text") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime"))) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) "") }))
+              (when (and (default @f.secret false) (or (= @f.kind "text") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime"))) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) ""), secret: true }))
+              (when (and (not (default @f.secret false)) (= @f.kind "number")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) "") }))
+              (when (and (default @f.secret false) (= @f.kind "number")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) ""), secret: true }))
               (when (= @f.kind "number") (set @entity.raw (object/set @entity.raw @f.name (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) ""))))
               (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) ""), options: (object/get @entity.choices @f.name null) }))
               (when (= @f.kind "toggle") (emit RASM_TOGGLE_SET { id: @f.control, checked: (default (object/get @entity.flags @f.name) false) }))
@@ -110,14 +112,16 @@ orbital RasmFormOrbital {
       RASM_RANGE_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "range")))))
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some @entity.fields (fn f (and (default @f.picker false) (or (= @f.kind "date") (= @f.kind "datetime")) (or (= ?id @f.control) (= ?id (str/concat @f.control ":text")))))))
         (let ((f (default (array/find @entity.fields (fn g (and (default @g.picker false) (or (= @g.kind "date") (= @g.kind "datetime")) (or (= ?id @g.control) (= ?id (str/concat @g.control ":text")))))) { name: "", control: "", kind: "date", required: false, errorId: "" })))
-          (emit RASM_FORM_DATE_ASKED { id: @config.id, field: @f.name, value: (default (object/get @entity.texts @f.name) "") }))
+          (emit RASM_FORM_DATE_ASKED { id: @config.id, field: @f.name, value: (default (object/get @entity.texts @f.name) ""), kind: @f.kind }))
       RASM_POINTER -> ready when (not (and (= ?kind "up") (array/some @entity.fields (fn f (and (default @f.picker false) (or (= @f.kind "date") (= @f.kind "datetime")) (or (= ?id @f.control) (= ?id (str/concat @f.control ":text"))))))))
       RASM_FORM_DATE_SET -> ready when (and (= ?id @config.id) (array/some @entity.fields (fn f (and (= @f.name ?field) (or (= @f.kind "date") (= @f.kind "datetime"))))))
         (let ((f (default (array/find @entity.fields (fn g (and (= @g.name ?field) (or (= @g.kind "date") (= @g.kind "datetime"))))) { name: "", control: "", kind: "date", required: false, errorId: "" })))
-          (do
-            (set @entity.texts (object/set @entity.texts @f.name ?value))
-            (emit RASM_TEXTFIELD_SET { id: @f.control, text: ?value })
-            (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
+          (let ((prev (default (object/get @entity.texts @f.name) "")))
+            (let ((next (if (and (= @f.kind "datetime") (validate/pattern ?value "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (validate/pattern @prev "^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) (str/concat ?value (str/slice @prev 10 (str/len @prev))) ?value)))
+              (do
+                (set @entity.texts (object/set @entity.texts @f.name @next))
+                (emit RASM_TEXTFIELD_SET { id: @f.control, text: @next })
+                (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))))
       RASM_FORM_DATE_SET -> ready when (not (and (= ?id @config.id) (array/some @entity.fields (fn f (and (= @f.name ?field) (or (= @f.kind "date") (= @f.kind "datetime")))))))
       RASM_FORM_SUBMIT -> ready when (= ?id @config.id)
         (emit FORM_CHECK {})
@@ -174,6 +178,7 @@ orbital RasmFormOrbital {
       RASM_TEXTFIELD_SET -> external {
         id : string!
         text : string!
+        secret : boolean
       }
         @description "A text or number field's value from the program's data."
         @tier "domain"
@@ -215,8 +220,9 @@ orbital RasmFormOrbital {
         id : string!
         field : string!
         value : string!
+        kind : string!
       }
-        @description "A date or datetime field with picker was pressed: the form id, the field name and its current text. The page shows its date picker."
+        @description "A date or datetime field with picker was pressed: the form id, the field name, its current text and its kind (date or datetime). The page shows its date picker, with time for datetime."
         @tier "domain"
       @config.submitted -> external {
         id : string!
@@ -266,7 +272,7 @@ orbital RasmFormOrbital {
         @tier "domain"
       fields : [RasmFormField] = []
         @label "Fields"
-        @description "The fields the form starts with, in order: each the field name in the values, the id of the kit control that edits it, its kind (text, number, email, date and datetime edit in a std-rasm-textfield, choice in a std-rasm-choice (an enum: its options are the entity's declared values; a relation: its rows come from RASM_FORM_OPTIONS), toggle in a std-rasm-toggle, range in a std-rasm-range), whether it is required, the shortest text a text field takes (minLength, 0 or absent for none), and the id of the std-rasm-text that shows its error (empty for none); picker (date and datetime only, default off) makes a release on the control emit RASM_FORM_DATE_ASKED. Every control a RASM_FORM_SET may name should be listed here, so the form can hide it when inactive."
+        @description "The fields the form starts with, in order: each the field name in the values, the id of the kit control that edits it, its kind (text, number, email, date and datetime edit in a std-rasm-textfield, choice in a std-rasm-choice (an enum: its options are the entity's declared values; a relation: its rows come from RASM_FORM_OPTIONS), toggle in a std-rasm-toggle, range in a std-rasm-range), whether it is required, the shortest text a text field takes (minLength, 0 or absent for none), and the id of the std-rasm-text that shows its error (empty for none); picker (date and datetime only, default off) makes a release on the control emit RASM_FORM_DATE_ASKED; secret (text-field kinds, default off) sends secret: true with the control's value so the field paints bullets.Every control a RASM_FORM_SET may name should be listed here, so the form can hide it when inactive."
         @tier "domain"
       requiredKey : MessageKey = "form.required"
         @label "Required message"

@@ -12980,6 +12980,74 @@
     { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:0:action:edit" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_CARD_ACTION", "payload": { "index": 0, "action": "edit", "recordId": "r1" } } ] } },
     { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "menu:card:1:action:publish" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_CARD_ACTION", "payload": { "index": 1, "action": "publish" } } ] } }
    ]
+  },
+  {
+   "id": "lanes-from-data-are-the-distinct-groups-in-arrival-order",
+   "config": { "id": "menu", "groupBy": "group", "lanesFrom": "data", "laneHeader": true },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "group": "b", "groupLabel": "Bee" }, { "title": "B", "group": "a" }, { "title": "C", "group": "b" } ] }, "expect": { "state": "ready", "entity": { "dataGroups": [ "b", "a" ] } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_LANE", "payload": { "group": "a" } } ] } }
+   ]
+  },
+  {
+   "id": "control-lanes-from-config-keep-the-configured-groups",
+   "config": { "id": "menu", "groupBy": "group", "groups": [ "a", "b" ], "laneHeader": true },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "group": "b" }, { "title": "B", "group": "a" } ] }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_LANE", "payload": { "group": "b" } } ] } }
+   ]
+  },
+  {
+   "id": "a-card-without-media-takes-no-media-slot-when-collapsed",
+   "config": { "id": "menu", "cardH": 10, "media": "image", "collapseEmptyMedia": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A" } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 112 } } ] } }
+   ]
+  },
+  {
+   "id": "control-a-card-without-media-keeps-the-media-slot",
+   "config": { "id": "menu", "cardH": 10, "media": "image" },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A" } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 208 } } ] } }
+   ]
+  },
+  {
+   "id": "a-progress-label-takes-its-own-line-height",
+   "config": { "id": "menu", "cardH": 10, "progressMax": 100, "progressLabel": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "progress": 50 } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 134 } } ] } }
+   ]
+  },
+  {
+   "id": "control-a-progress-bar-without-a-label-stays-thin",
+   "config": { "id": "menu", "cardH": 10 },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "progress": 0.5 } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 124 } } ] } }
+   ]
+  },
+  {
+   "id": "an-amount-with-a-record-currency-takes-a-value-line",
+   "config": { "id": "menu", "cardH": 10 },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "amount": 10, "currency": "USD" } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 142 } } ] } }
+   ]
+  },
+  {
+   "id": "control-an-amount-without-a-currency-paints-no-value-line",
+   "config": { "id": "menu", "cardH": 10 },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [ { "title": "A", "amount": 10 } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "menu", "w": 900, "h": 112 } } ] } }
+   ]
   }
  ]
 }

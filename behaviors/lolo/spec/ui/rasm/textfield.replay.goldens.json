@@ -3,6 +3,51 @@
  "trait": "RasmTextField",
  "cases": [
   {
+   "id": "control-without-settle-ms-an-edit-and-a-blur-emit-no-settled",
+   "now": 1760531400000,
+   "config": { "id": "name", "label": "Name" },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "focused", "event": "BUFFER_EDITED", "payload": { "editorId": "name", "path": "", "version": 1, "text": "a", "dirty": true }, "expect": { "state": "focused", "exactEmits": [{ "event": "RASM_TEXT_CHANGED", "payload": { "id": "name", "value": "a" } }] } },
+    { "from": "focused", "event": "TEXT_SETTLE_DUE", "payload": {}, "expect": { "exactEmits": [] } },
+    { "from": "focused", "event": "RASM_FOCUS", "payload": { "id": "other" }, "expect": { "state": "idle", "neverEmits": ["RASM_TEXT_SETTLED"] } }
+   ]
+  },
+  {
+   "id": "two-edits-then-quiet-settle-once-with-the-last-text",
+   "now": 1760531400000,
+   "config": { "id": "name", "label": "Name", "settleMs": 800 },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "focused", "event": "BUFFER_EDITED", "payload": { "editorId": "name", "path": "", "version": 1, "text": "a", "dirty": true }, "expect": { "state": "focused", "neverEmits": ["RASM_TEXT_SETTLED"] } },
+    { "from": "focused", "event": "BUFFER_EDITED", "payload": { "editorId": "name", "path": "", "version": 2, "text": "ab", "dirty": true }, "expect": { "state": "focused", "neverEmits": ["RASM_TEXT_SETTLED"] } },
+    { "from": "focused", "event": "TEXT_SETTLE_DUE", "payload": {}, "expect": { "state": "focused", "exactEmits": [{ "event": "RASM_TEXT_SETTLED", "payload": { "id": "name", "value": "ab" } }] } },
+    { "from": "focused", "event": "TEXT_SETTLE_DUE", "payload": {}, "expect": { "exactEmits": [] } }
+   ]
+  },
+  {
+   "id": "a-blur-while-waiting-settles-at-once",
+   "now": 1760531400000,
+   "config": { "id": "name", "label": "Name", "settleMs": 800 },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "focused", "event": "BUFFER_EDITED", "payload": { "editorId": "name", "path": "", "version": 1, "text": "a", "dirty": true } },
+    { "from": "focused", "event": "RASM_FOCUS", "payload": { "id": "other" }, "expect": { "state": "idle", "emits": [{ "event": "RASM_TEXT_SETTLED", "payload": { "id": "name", "value": "a" } }] } },
+    { "from": "idle", "event": "TEXT_SETTLE_DUE", "payload": {}, "expect": { "exactEmits": [] } }
+   ]
+  },
+  {
+   "id": "a-submit-while-waiting-settles-at-once",
+   "now": 1760531400000,
+   "config": { "id": "name", "label": "Name", "settleMs": 800 },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "focused", "event": "BUFFER_EDITED", "payload": { "editorId": "name", "path": "", "version": 1, "text": "a", "dirty": true } },
+    { "from": "focused", "event": "RASM_KEYPRESS", "payload": { "target": "name", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "emits": [{ "event": "RASM_TEXT_SETTLED", "payload": { "id": "name", "value": "a" } }, { "event": "RASM_TEXT_SUBMITTED", "payload": { "id": "name", "value": "a" } }] } },
+    { "from": "focused", "event": "TEXT_SETTLE_DUE", "payload": {}, "expect": { "exactEmits": [] } }
+   ]
+  },
+  {
    "id": "an-edit-paints-once-on-the-cursor-announcement-that-follows-it",
    "config": {
     "id": "name",
@@ -121,6 +166,75 @@
        }
       ]
      }
+    }
+   ]
+  },
+  {
+   "id": "control-a-plain-field-paints-the-typed-text",
+   "config": { "id": "name", "label": "Name" },
+   "entity": { "id": "t", "hasLooks": true, "hasRect": true, "text": "abc", "lines": ["abc"], "rect": { "x": 0, "y": 0, "w": 200, "h": 60 } },
+   "steps": [
+    {
+     "from": "focused",
+     "event": "CURSOR_MOVED",
+     "payload": { "editorId": "name", "row": 0, "col": 3, "mode": "INSERT" },
+     "expect": { "emits": [{ "event": "RASM_PAINT", "payload": { "nodes": [
+      { "type": "draw-shape", "id": "name", "semantic": { "value": "abc", "caret": 3 } },
+      { "type": "draw-text", "id": "name:text", "text": "abc", "caret": 3 }
+     ] } }] }
+    }
+   ]
+  },
+  {
+   "id": "a-secret-field-paints-bullets-and-changes-with-the-clear-value",
+   "config": { "id": "name", "label": "Name", "secret": true },
+   "entity": { "id": "t", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 200, "h": 60 } },
+   "steps": [
+    {
+     "from": "focused",
+     "event": "BUFFER_EDITED",
+     "payload": { "editorId": "name", "path": "", "version": 1, "text": "abc", "dirty": true },
+     "expect": { "exactEmits": [{ "event": "RASM_TEXT_CHANGED", "payload": { "id": "name", "value": "abc" } }] }
+    },
+    {
+     "from": "focused",
+     "event": "CURSOR_MOVED",
+     "payload": { "editorId": "name", "row": 0, "col": 3, "mode": "INSERT" },
+     "expect": { "emits": [{ "event": "RASM_PAINT", "payload": { "nodes": [
+      { "type": "draw-shape", "id": "name", "semantic": { "value": "•••", "caret": 3 } },
+      { "type": "draw-text", "id": "name:text", "text": "•••", "caret": 3 }
+     ] } }] }
+    }
+   ]
+  },
+  {
+   "id": "the-reveal-toggle-shows-the-secret-text",
+   "config": { "id": "name", "label": "Name", "secret": true, "revealable": true },
+   "entity": { "id": "t", "hasLooks": true, "hasRect": true, "text": "abc", "lines": ["abc"], "col": 3, "rect": { "x": 0, "y": 0, "w": 200, "h": 60 } },
+   "steps": [
+    {
+     "from": "focused",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "name:reveal", "x": 180, "y": 40 },
+     "expect": { "state": "focused", "entity": { "revealed": true }, "emits": [{ "event": "RASM_PAINT", "payload": { "nodes": [
+      { "type": "draw-shape", "id": "name", "semantic": { "value": "abc" } },
+      { "type": "draw-text", "id": "name:text", "text": "abc" },
+      { "type": "draw-shape", "id": "name:reveal" },
+      { "type": "draw-shape", "id": "name:reveal:icon" }
+     ] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-field-that-is-not-revealable-ignores-the-toggle-id",
+   "config": { "id": "name", "label": "Name", "secret": true },
+   "entity": { "id": "t", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 200, "h": 60 } },
+   "steps": [
+    {
+     "from": "focused",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "name:reveal", "x": 180, "y": 40 },
+     "expect": { "fired": false }
     }
    ]
   },

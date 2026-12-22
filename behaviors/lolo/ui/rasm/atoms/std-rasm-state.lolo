@@ -1,6 +1,6 @@
 app std-rasm-state [
   version: "0.1.0",
-  description: "std-rasm-state — the Rasm kit's page state block: what a page paints in place of its content while it loads, when it has nothing to show, when something failed and when it has a notice. One `kind` (loading, empty, error, notice or hidden) set by the knob and, at runtime, by RASM_STATE_SET {id, kind, title, body, action}. loading paints pulsing skeleton bars in the state/skeleton/idle look. empty, error and notice paint an icon mark (state/mark-<kind>/idle), a title (text/title/idle), a body (text/body/idle) and an optional action button (pressable/primary/idle, pressable/primary/focused). hidden paints nothing and reports a height of 0. The title, the body and the action label RASM_STATE_SET carries are the program's own literal text; one it leaves empty falls back to the kind's catalog key (emptyTitle, errorBody, noticeTitle and so on, loadingLabel for the loading status) and the action button shows only when a literal action label exists or the `actionShown` knob is on (labelled by `actionKey`). Pressing the button (pointer release, or RASM_ACTIVATE from the keyboard) emits the `action` event (for example RETRY); RASM_FOCUS gives it the focused look and the focused flag. The region is announced to assistive technology as `status`, or `alert` for an error. RASM_MEASURED hands back the title, body and label sizes, so the block reports its whole height on RASM_EXTENT after every paint and its parent stack can size it. `align` center centres the block, start puts it on the reading edge; under rtl the bars, the mark, the text and the button mirror. RASM_ENTER plays its entry choreography. `skeleton` rows, cards or tiles fills the rect with placeholder shapes while loading; `iconByKind` with `iconId` sends RASM_ICON_SET in place of the built-in mark; the looks state/empty/idle, state/error/idle, state/notice/idle and state/loading/idle style the region; `motionFrom` system fades a new kind in.",
+  description: "std-rasm-state — the Rasm kit's page state block: what a page paints in place of its content while it loads, when it has nothing to show, when something failed and when it has a notice. One `kind` (loading, empty, error, notice or hidden) set by the knob and, at runtime, by RASM_STATE_SET {id, kind, title, body, action}. loading paints pulsing skeleton bars in the state/skeleton/idle look. empty, error and notice paint an icon mark (state/mark-<kind>/idle), a title (text/title/idle), a body (text/body/idle) and an optional action button (pressable/primary/idle, pressable/primary/focused). hidden paints nothing and reports a height of 0. The title, the body and the action label RASM_STATE_SET carries are the program's own literal text; one it leaves empty falls back to the kind's catalog key (emptyTitle, errorBody, noticeTitle and so on, loadingLabel for the loading status) and the action button shows only when a literal action label exists or the `actionShown` knob is on (labelled by `actionKey`). Pressing the button (pointer release, or RASM_ACTIVATE from the keyboard) emits the `action` event (for example RETRY); RASM_FOCUS gives it the focused look and the focused flag. The region is announced to assistive technology as `status`, or `alert` for an error. With `allowedRoles` set the block is a role gate over the `covers` id: while `viewerRole` is empty it hides that id (RASM_VISIBLE) and shows loading, a role not listed hides it and shows the denied notice (deniedTitle, deniedBody, and a deniedAction button that opens deniedHref), a listed role shows the id and paints nothing; it decides at INIT and again when placed. RASM_MEASURED hands back the title, body and label sizes, so the block reports its whole height on RASM_EXTENT after every paint and its parent stack can size it. `align` center centres the block, start puts it on the reading edge; under rtl the bars, the mark, the text and the button mirror. RASM_ENTER plays its entry choreography. `skeleton` rows, cards or tiles fills the rect with placeholder shapes while loading; `iconByKind` with `iconId` sends RASM_ICON_SET in place of the built-in mark; the looks state/empty/idle, state/error/idle, state/notice/idle and state/loading/idle style the region; `motionFrom` system fades a new kind in.",
   locales: [en, ar, sl]
 ]
 
@@ -63,7 +63,36 @@ orbital RasmStateOrbital {
         (set @entity.shownMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
+        (when (> (array/len @config.allowedRoles) 0)
+          (emit GATE_CHECK { }))
       INIT -> ready when (!= @entity.kind "")
+        (when (> (array/len @config.allowedRoles) 0)
+          (emit GATE_CHECK { }))
+      GATE_CHECK -> ready when (= (array/len @config.allowedRoles) 0)
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (= @config.viewerRole ""))
+        (set @entity.kind "loading")
+        (set @entity.titleKey null)
+        (set @entity.bodyKey null)
+        (set @entity.actionLabelKey null)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [@config.covers] })
+        (emit STATE_PAINT { n: @entity.paints })
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @config.viewerRole "") (not (array/includes @config.allowedRoles @config.viewerRole)))
+        (set @entity.kind "notice")
+        (set @entity.title "")
+        (set @entity.body "")
+        (set @entity.action "")
+        (set @entity.titleKey @config.deniedTitle)
+        (set @entity.bodyKey @config.deniedBody)
+        (set @entity.actionLabelKey @config.deniedAction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [@config.covers] })
+        (emit STATE_PAINT { n: @entity.paints })
+      GATE_CHECK -> ready when (and (> (array/len @config.allowedRoles) 0) (!= @config.viewerRole "") (array/includes @config.allowedRoles @config.viewerRole))
+        (set @entity.kind "hidden")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_VISIBLE { owner: @config.id, shown: [@config.covers], hidden: [] })
+        (emit STATE_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -80,6 +109,8 @@ orbital RasmStateOrbital {
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
+        (when (> (array/len @config.allowedRoles) 0)
+          (emit GATE_CHECK { }))
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= ?kind null))
         (set @entity.kind ?kind)
@@ -122,9 +153,13 @@ orbital RasmStateOrbital {
         (emit STATE_PAINT { n: @entity.paints })
       RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown))
         (emit @config.action { })
+        (when (and (> (array/len @config.allowedRoles) 0) (= @entity.kind "notice"))
+          (navigate (str/concat "/" (str/slice @config.deniedHref 1))))
       RASM_ACTIVATE -> ready when (not (and (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)))
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown))
         (emit @config.action { })
+        (when (and (> (array/len @config.allowedRoles) 0) (= @entity.kind "notice"))
+          (navigate (str/concat "/" (str/slice @config.deniedHref 1))))
       RASM_POINTER -> ready when (not (and (= ?kind "up") (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)))
       RASM_MEASURED -> ready when (or (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":title")))))) (if (= @m null) @entity.titleH @m.height)) @entity.titleH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":body")))))) (if (= @m null) @entity.bodyH @m.height)) @entity.bodyH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":action:label")))))) (if (= @m null) @entity.actionW @m.width)) @entity.actionW))
         (set @entity.titleH (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":title")))))) (if (= @m null) @entity.titleH @m.height)))
@@ -190,6 +225,16 @@ orbital RasmStateOrbital {
       }
         @description "Repaint the block from the stored rect, kind, texts and looks."
         @tier "internal"
+      GATE_CHECK -> internal { }
+        @description "Decide the role gate from allowedRoles and viewerRole."
+        @tier "internal"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "The role gate hid or showed the covered id."
+        @tier "primary"
       RASM_PAINT -> external {
         n : number!
         id : string!
@@ -355,6 +400,35 @@ orbital RasmStateOrbital {
       z : number = 0
         @label "Z"
         @description "Paint order on the surface."
+        @tier "presentation"
+      allowedRoles : [string] = []
+        @label "Who may open this page?"
+        @description "Roles (matched against viewerRole) allowed to see the covered id. Empty = no gate."
+        @synonyms "access, permission, restrict, only for, roles allowed, who can see"
+        @tier "policy"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The signed-in viewer's role (viewerRole: @user.role); while empty a gated page shows loading."
+        @tier "policy"
+      covers : string = ""
+        @label "Covered id"
+        @description "The placed id the role gate hides, with everything placed inside it."
+        @tier "domain"
+      deniedTitle : MessageKey = "state.denied.title"
+        @label "Access-denied title"
+        @description "The catalog key of the denied title."
+        @tier "presentation"
+      deniedBody : MessageKey = "state.denied.body"
+        @label "Access-denied message"
+        @description "The catalog key of the denied body."
+        @tier "presentation"
+      deniedAction : MessageKey = "state.denied.action"
+        @label "Access-denied button"
+        @description "The catalog key of the denied button."
+        @tier "presentation"
+      deniedHref : string = "/"
+        @label "Access-denied destination"
+        @description "The path the denied button opens."
         @tier "presentation"
     }
   }

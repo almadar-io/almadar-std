@@ -13,7 +13,7 @@ type FeedAction = { label : string!, event : event!, icon : string, variant : pr
 type DirectUnread = { channel : string!, unread : number! }
 type RasmTextParams = Map string string
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
 type RasmChatRecord = { id : string!, side : "user" | "agent"!, text : string!, sender : string, at : string, image : string, ticks : string, audio : string, levels : [number], durationMs : number, playing : boolean, playAt : number, rate : number, status : "sent" | "sending" | "failed", batch : string, reactionSummary : string, avatar : string, replyCount : number, repliers : [string], pinned : boolean, linkLabel : string, linkHref : string, attachmentName : string }
 type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
 
@@ -103,6 +103,11 @@ orbital ChatWorkspaceOrbital {
     rasmThreadRows : [WorkspaceMessage] @intrinsic @description "The thread or pinned messages the Rasm thread panel last drew, which a message press is read from." = []
     rasmSearchOpen : boolean @intrinsic @description "Whether the Rasm search panel is open." = false
     rasmSearchRows : [WorkspaceMessage] @intrinsic @description "The search results the Rasm search panel last drew, which a result press is read from." = []
+    rasmFeedRows : [WorkspaceMessage] @intrinsic @description "The messages the Rasm feed last drew, which a message press is read from." = []
+    rasmFeedModerator : boolean @intrinsic @description "Whether the viewer moderates, as the Rasm feed last heard it." = false
+    rasmActionRow : WorkspaceMessage? @intrinsic @description "The message the Rasm feed's action list is about." = null
+    rasmAttachmentUrl : string @intrinsic @description "The file attached to the Rasm composer's draft, sent with the message." = ""
+    rasmAttachmentName : string @intrinsic @description "That file's name." = ""
   }
 
   entity WorkspaceAnswerRun [runtime] {
@@ -3956,7 +3961,7 @@ orbital ChatWorkspaceOrbital {
   }
 
   trait MessageFeedRasm -> @rebindable WorkspaceMessage {
-    @description "The Rasm view of MessageFeed: when a conversation opens (ChannelRailRasm's CONVERSATION_PICKED or WorkspaceShell's CONVERSATION_OPENED) it shows the std-rasm-chat loading and draws MessageFeedData's FEED_FED for that conversation as bubbles, oldest first (the viewer's on the reading end, others with their name, the time and reactions), with a std-rasm-state block for an empty conversation and the read error with retry (REFRESH). A pressed message opens its thread: THREAD_OPEN { id } for ThreadPanelRasm. It paints nothing itself."
+    @description "The Rasm view of MessageFeed: when a conversation opens (ChannelRailRasm's CONVERSATION_PICKED or WorkspaceShell's CONVERSATION_OPENED) it shows the std-rasm-chat loading and draws MessageFeedData's FEED_FED for that conversation as bubbles, oldest first (the viewer's on the reading end, others with their name, the time and reactions), with a std-rasm-state block for an empty conversation and the read error with retry (REFRESH). A pressed message opens its thread: THREAD_OPEN { id } for ThreadPanelRasm. With `actionsId` set, a press also lists the message's actions in that std-rasm-list: React (opens the `reactSheetId` overlay on the std-rasm-emoji-picker `reactPickerId`; the pick emits REACT_PICKED { id, emoji, row }), Delete (moderators only; DELETE_ROW { id, row }) and, for a message with a file, Open attachment (OPEN_ATTACHMENT { id, row }). It paints nothing itself."
     initial: ready
 
     state ready {
@@ -3965,7 +3970,13 @@ orbital ChatWorkspaceOrbital {
         (set @entity.rasmFeedChannel ?channel)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (when (!= @entity.rasmActionRow null)
+          (do
+            (set @entity.rasmActionRow null)
+            (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [], hidden: [@config.actionsId] })))
       FEED_FED -> ready when (= ?channel @entity.rasmFeedChannel)
+        (set @entity.rasmFeedRows ?rows)
+        (set @entity.rasmFeedModerator (default ?moderator false))
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?rows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: (array/map (array/sort ?rows "timestamp" "asc") (fn m { id: @m.id, side: (if (= (default @m.sender "") @user.id) "user" "agent"), text: @m.content, sender: (default @m.senderName ""), at: (default (if (validate/required @m.timestamp) (default (time/format @m.timestamp "YYYY-MM-DD HH:mm") "") "") ""), reactionSummary: (default @m.reactionSummary ""), avatar: (default @m.senderAvatar ""), replyCount: (default @m.replyCount 0), repliers: (default @m.repliers []), pinned: (default @m.pinned false), linkLabel: (default @m.linkLabel ""), linkHref: (default @m.linkHref ""), attachmentName: (default @m.attachmentName "") })) })
       FEED_FAILED -> ready when (= ?channel @entity.rasmFeedChannel)
@@ -3980,9 +3991,49 @@ orbital ChatWorkspaceOrbital {
         (emit REFRESH { channel: @entity.rasmFeedChannel, threadRootId: "" })
       MESSAGE_PRESSED -> ready
         (emit THREAD_OPEN { id: ?id })
+        (when (!= @config.actionsId "")
+          (do
+            (set @entity.rasmActionRow (array/find @entity.rasmFeedRows (fn m (= @m.id ?id))))
+            (emit ACTIONS_PAINT { })))
+      ACTIONS_PAINT -> ready when (!= @entity.rasmActionRow null)
+        (let ((file (default (object/get @entity.rasmActionRow "attachmentName") "")))
+          (emit RASM_LIST_ROWS { id: @config.actionsId, rows: (array/concat
+            [{ id: "react", title: "", titleKey: @config.reactKey, subtitle: "", mark: "", trailing: "", selected: false }]
+            (if @entity.rasmFeedModerator [{ id: "delete", title: "", titleKey: @config.deleteKey, subtitle: "", mark: "", trailing: "", selected: false }] [])
+            (if (= @file "") [] [{ id: "attachment", title: "", titleKey: @config.openAttachmentKey, subtitle: @file, mark: "", trailing: "", selected: false }])) }))
+        (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [@config.actionsId], hidden: [] })
+      ACTIONS_PAINT -> ready when (= @entity.rasmActionRow null)
+        (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [], hidden: [@config.actionsId] })
+      ACTION_PICKED -> ready when (and (= ?id "react") (!= @entity.rasmActionRow null))
+        (emit RASM_EMOJI_TARGET { id: @config.reactPickerId, target: (default (object/get @entity.rasmActionRow "id") "") })
+        (emit RASM_OVERLAY_OPEN { id: @config.reactSheetId })
+        (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [], hidden: [@config.actionsId] })
+      ACTION_PICKED -> ready when (and (= ?id "delete") @entity.rasmFeedModerator (!= @entity.rasmActionRow null))
+        (emit DELETE_ROW { id: (default (object/get @entity.rasmActionRow "id") ""), row: @entity.rasmActionRow })
+        (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [], hidden: [@config.actionsId] })
+      ACTION_PICKED -> ready when (and (= ?id "attachment") (!= @entity.rasmActionRow null))
+        (emit OPEN_ATTACHMENT { id: (default (object/get @entity.rasmActionRow "id") ""), row: @entity.rasmActionRow })
+        (emit RASM_VISIBLE { owner: @config.actionsOwner, shown: [], hidden: [@config.actionsId] })
+      EMOJI_PICKED -> ready when (and (= ?id @config.reactPickerId) (!= ?target "") (!= @entity.rasmActionRow null) (= (default (object/get @entity.rasmActionRow "id") "") ?target))
+        (emit REACT_PICKED { id: ?target, emoji: ?emoji, row: @entity.rasmActionRow })
+        (emit RASM_OVERLAY_CLOSE { id: @config.reactSheetId })
+      EMOJI_PICKED -> ready
     }
 
     listens {
+      ACTION_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "An action row was picked; the composing Rasm page routes the actions list's row action here (ids react, delete, attachment)."
+        @tier "presentation"
+      EMOJI_PICKED {
+        id : string!
+        emoji : string!
+        target : string!
+      }
+        @description "The composing Rasm page routes the std-rasm-emoji-picker's pick here; only one from `reactPickerId` for the pressed message is a reaction."
+        @tier "presentation"
       ChannelRailRasm.CONVERSATION_PICKED -> SHOW
       WorkspaceShell.CONVERSATION_OPENED -> SHOW
       MessageFeedData.FEED_FED -> FEED_FED
@@ -4071,9 +4122,89 @@ orbital ChatWorkspaceOrbital {
         @description "Pin or unpin this message: pinned is the state to save, the opposite of what was pressed."
         @synonyms "pin, unpin"
         @tier "presentation"
+      ACTIONS_PAINT -> internal {
+      }
+        @description "Internal: list the pressed message's actions."
+        @tier "internal"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "The pressed message's actions, as list rows."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the action list."
+        @tier "presentation"
+      RASM_EMOJI_TARGET -> external {
+        id : string!
+        target : string!
+      }
+        @description "Tells the reaction picker which message its next pick is for."
+        @tier "presentation"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Opens the reaction picker's overlay."
+        @tier "presentation"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Closes the reaction picker's overlay."
+        @tier "presentation"
+      REACT_PICKED -> external {
+        id : string!
+        emoji : string!
+        row : WorkspaceMessage!
+      }
+        @description "An emoji was picked for a message; toggle it."
+        @synonyms "react, add reaction"
+        @tier "domain"
+      DELETE_ROW -> external {
+        id : string!
+        row : WorkspaceMessage!
+      }
+        @description "A moderator pressed Delete on a message."
+        @synonyms "delete, remove"
+        @tier "presentation"
+      OPEN_ATTACHMENT -> external {
+        id : string!
+        row : WorkspaceMessage!
+      }
+        @description "The viewer asked to open the file attached to a message."
+        @synonyms "open attachment, download"
+        @tier "presentation"
     }
 
     config {
+      actionsId : string = ""
+        @label "Actions list id"
+        @description "The id of the std-rasm-list that lists a pressed message's actions; blank leaves a press opening the thread only."
+        @tier "presentation"
+      actionsOwner : string = "feedActions"
+        @label "Actions owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      reactPickerId : string = "feedEmoji"
+        @label "Reaction picker id"
+        @description "The id of the std-rasm-emoji-picker reactions are picked from; not the composer's."
+        @tier "presentation"
+      reactSheetId : string = "feedEmojiSheet"
+        @label "Reaction overlay id"
+        @description "The id of the std-rasm-overlay holding the reaction picker."
+        @tier "presentation"
+      reactKey : MessageKey = "react"
+        @label "React label"
+        @tier "presentation"
+      deleteKey : MessageKey = "delete"
+        @label "Delete label"
+        @tier "presentation"
+      openAttachmentKey : MessageKey = "openAttachment"
+        @label "Open attachment label"
+        @tier "presentation"
       chatId : string = "feedChat"
         @label "Chat id"
         @description "The id of the std-rasm-chat that paints the conversation."
@@ -4098,7 +4229,7 @@ orbital ChatWorkspaceOrbital {
   }
 
   trait MessageComposerRasm -> @rebindable WorkspaceMessage {
-    @description "The Rasm view of MessageComposer: when a conversation opens it shows the composer group and opens a std-rasm-form with one required text field; the send pressable submits it, and a non-blank message is announced as SEND_MESSAGE in the shape MessageComposer sends, with the @-tags still in the text (no attachment), then the form is cleared. An @ being typed lists what it can name (TagSource's TAGS_LOADED) in a std-rasm-list; a picked row completes the @ in the draft, as MessageComposer does. A std-rasm-emoji-picker's pick for the composer (empty target) is added to the draft. It paints nothing itself."
+    @description "The Rasm view of MessageComposer: when a conversation opens it shows the composer group and opens a std-rasm-form with one required text field; the send pressable submits it, and a non-blank message is announced as SEND_MESSAGE in the shape MessageComposer sends, with the @-tags still in the text and any attached file, then the form is cleared. ATTACH_TAPPED asks the upload view for a file (FILE_UPLOAD_PICK, routed to std-file-upload's FileUploadRasm); ATTACHED { url, name } adds the stored file to the draft, listed in `attachmentId` with DETACH to remove it. An @ being typed lists what it can name (TagSource's TAGS_LOADED) in a std-rasm-list; a picked row completes the @ in the draft, as MessageComposer does. A std-rasm-emoji-picker's pick for the composer (empty target) is added to the draft. It paints nothing itself."
     initial: ready
 
     state ready {
@@ -4111,6 +4242,24 @@ orbital ChatWorkspaceOrbital {
         (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.composerId], hidden: [] })
         (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "content", control: @config.messageControlId, kind: "text", required: true }], texts: { content: "" } })
         (emit SUGGESTIONS_PAINT { })
+        (when (!= @entity.rasmAttachmentUrl "")
+          (do
+            (set @entity.rasmAttachmentUrl "")
+            (set @entity.rasmAttachmentName "")
+            (emit ATTACHMENT_PAINT { })))
+      ATTACH_TAPPED -> ready when (validate/required @entity.rasmComposeChannel)
+        (emit FILE_UPLOAD_PICK { })
+      ATTACHED -> ready
+        (set @entity.rasmAttachmentUrl ?url)
+        (set @entity.rasmAttachmentName (default ?name ""))
+        (emit ATTACHMENT_PAINT { })
+      DETACH -> ready
+        (set @entity.rasmAttachmentUrl "")
+        (set @entity.rasmAttachmentName "")
+        (emit ATTACHMENT_PAINT { })
+      ATTACHMENT_PAINT -> ready
+        (emit RASM_LIST_ROWS { id: @config.attachmentId, rows: (if (= @entity.rasmAttachmentUrl "") [] [{ id: "attachment", title: @entity.rasmAttachmentName, subtitle: "", mark: "", trailing: "", selected: false }]) })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if (= @entity.rasmAttachmentUrl "") [] [@config.attachmentId]), hidden: (if (= @entity.rasmAttachmentUrl "") [@config.attachmentId] []) })
       DRAFT_TYPED -> ready when (= ?id @config.messageControlId)
         (set @entity.rasmDraft ?value)
         (let ((d ?value))
@@ -4147,7 +4296,12 @@ orbital ChatWorkspaceOrbital {
         (emit RASM_FORM_SUBMIT { id: @config.formId })
       MESSAGE_SUBMITTED -> ready when (and (validate/required @entity.rasmComposeChannel) (!= (str/trim (default (object/get ?texts "content") "")) ""))
         (let ((content (default (object/get ?texts "content") "")))
-          (emit SEND_MESSAGE { data: { content: @content, channel: @entity.rasmComposeChannel, threadRootId: "", isReply: false, tags: (array/filter @entity.rasmTags (fn t (str/includes @content (str/concat (quote "@") @t.label)))), attachment: "", attachmentName: "" } }))
+          (emit SEND_MESSAGE { data: { content: @content, channel: @entity.rasmComposeChannel, threadRootId: "", isReply: false, tags: (array/filter @entity.rasmTags (fn t (str/includes @content (str/concat (quote "@") @t.label)))), attachment: @entity.rasmAttachmentUrl, attachmentName: @entity.rasmAttachmentName } }))
+        (when (!= @entity.rasmAttachmentUrl "")
+          (do
+            (set @entity.rasmAttachmentUrl "")
+            (set @entity.rasmAttachmentName "")
+            (emit ATTACHMENT_PAINT { })))
         (set @entity.rasmDraft "")
         (set @entity.rasmTags [])
         (set @entity.rasmSuggestions [])
@@ -4178,6 +4332,21 @@ orbital ChatWorkspaceOrbital {
         @description "The message form submitted valid; the composing Rasm page routes std-rasm-form's submitted event here."
         @tier "presentation"
       TagSource.TAGS_LOADED -> TAGS_LOADED
+      ATTACH_TAPPED {
+      }
+        @description "The attach pressable was pressed."
+        @tier "presentation"
+      ATTACHED {
+        url : string!
+        name : string
+      }
+        @description "A file was stored for the draft; the composing Rasm page routes its uploader's result here."
+        @synonyms "attachment uploaded, file attached"
+        @tier "presentation"
+      DETACH {
+      }
+        @description "Remove the attached file from the draft; the attachment list's row action is routed here."
+        @tier "presentation"
       DRAFT_TYPED {
         id : string!
         value : string!
@@ -4238,6 +4407,15 @@ orbital ChatWorkspaceOrbital {
         @description "The viewer named a record with @ in the draft, as MessageComposer's TAG_PICKED."
         @synonyms "mention, link"
         @tier "domain"
+      FILE_UPLOAD_PICK -> external {
+      }
+        @description "Ask std-file-upload's FileUploadRasm to open the file picker."
+        @synonyms "attach, choose file"
+        @tier "presentation"
+      ATTACHMENT_PAINT -> internal {
+      }
+        @description "Internal: list the draft's attached file."
+        @tier "internal"
       SUGGESTIONS_PAINT -> internal {
       }
         @description "Repaint the @ suggestions list."
@@ -4266,6 +4444,10 @@ orbital ChatWorkspaceOrbital {
       messageControlId : string = "composerMessage"
         @label "Message field id"
         @description "The id of the std-rasm-textfield the message is typed in."
+        @tier "presentation"
+      attachmentId : string = "composerAttachment"
+        @label "Attachment list id"
+        @description "The id of the std-rasm-list that shows the draft's attached file."
         @tier "presentation"
       suggestionsId : string = "composerSuggestions"
         @label "Suggestions id"

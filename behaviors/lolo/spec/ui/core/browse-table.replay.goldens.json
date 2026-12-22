@@ -54,6 +54,22 @@
       ]
     },
     {
+      "id": "a-display-path-column-prints-the-related-value-and-a-row-without-it-keeps-its-own",
+      "config": { "columns": [{ "key": "owner", "field": "owner", "kind": "text", "displayPath": "ownerRef.name" }] },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "owner": "u1", "ownerRef": { "name": "Ada" } }, { "id": "r1", "owner": "u2" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "owner", "literal": "Ada", "tone": "default", "value": 0 }] }, { "id": "r1", "cells": [{ "key": "owner", "literal": "u2", "tone": "default", "value": 0 }] }] } }
+          ] }
+        }
+      ]
+    },
+    {
       "id": "control-a-value-not-named-stays-literal",
       "config": { "columns": [{ "key": "state", "field": "status", "kind": "pill", "valueLabels": { "pending": "emptyTitle" }, "valueTones": { "pending": "warning" } }] },
       "steps": [
@@ -65,6 +81,79 @@
           "payload": { "phase": "loaded", "data": [{ "id": "r0", "status": "active" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
           "expect": { "fired": true, "state": "shown", "emits": [
             { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "state", "literal": "active", "tone": "default", "value": 0 }] }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "action-rules-hide-by-role",
+      "config": { "columns": [{ "key": "title", "field": "name", "kind": "text" }], "actionRules": { "remove": { "roles": ["manager"] } } },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "title", "literal": "Row 0", "tone": "default", "value": 0 }], "hiddenActions": ["remove"] }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "action-rules-hide-by-row-value",
+      "config": { "columns": [{ "key": "title", "field": "name", "kind": "text" }], "actionRules": { "publish": { "whenField": "status", "whenIn": ["draft"] }, "archive": { "whenField": "status", "whenNotIn": ["draft"] } } },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "status": "draft" }, { "id": "r1", "name": "Row 1", "status": "live" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [
+              { "id": "r0", "cells": [{ "key": "title", "literal": "Row 0", "tone": "default", "value": 0 }], "hiddenActions": ["archive"] },
+              { "id": "r1", "cells": [{ "key": "title", "literal": "Row 1", "tone": "default", "value": 0 }], "hiddenActions": ["publish"] }
+            ] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "action-rules-show-the-owner-and-the-named-role",
+      "config": { "columns": [{ "key": "title", "field": "name", "kind": "text" }], "actionRules": { "edit": { "roles": ["manager"], "ownerField": "author" } } },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "author": "u1" }, { "id": "r1", "name": "Row 1", "author": "u2" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [
+              { "id": "r0", "cells": [{ "key": "title", "literal": "Row 0", "tone": "default", "value": 0 }], "hiddenActions": [] },
+              { "id": "r1", "cells": [{ "key": "title", "literal": "Row 1", "tone": "default", "value": 0 }], "hiddenActions": ["edit"] }
+            ] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-no-action-rules-sends-no-hidden-actions",
+      "config": { "columns": [{ "key": "title", "field": "name", "kind": "text" }] },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "status": "draft", "author": "u2" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "title", "literal": "Row 0", "tone": "default", "value": 0 }] }] } }
           ] }
         }
       ]

@@ -1171,6 +1171,58 @@
    ]
   },
   {
+   "id": "control-no-allowed-roles-gates-nothing",
+   "config": { "id": "access", "kind": "hidden", "covers": "content" },
+   "entity": { "id": "access" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "neverEmits": ["GATE_CHECK", "RASM_VISIBLE"] }
+    }
+   ]
+  },
+  {
+   "id": "an-allowed-role-sees-the-covered-id",
+   "config": { "id": "access", "covers": "content", "allowedRoles": ["admin"], "viewerRole": "admin" },
+   "entity": { "id": "access", "kind": "hidden" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GATE_CHECK",
+     "payload": {},
+     "expect": { "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "access", "shown": ["content"], "hidden": [] } }, { "event": "STATE_PAINT" }], "entity": { "kind": "hidden" } }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-role-hides-the-covered-id-and-loads",
+   "config": { "id": "access", "covers": "content", "allowedRoles": ["admin"], "viewerRole": "" },
+   "entity": { "id": "access", "kind": "hidden" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GATE_CHECK",
+     "payload": {},
+     "expect": { "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "access", "shown": [], "hidden": ["content"] } }, { "event": "STATE_PAINT" }], "entity": { "kind": "loading" } }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-role-hides-the-covered-id-and-shows-denied",
+   "config": { "id": "access", "covers": "content", "allowedRoles": ["admin"], "viewerRole": "member" },
+   "entity": { "id": "access", "kind": "hidden" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "GATE_CHECK",
+     "payload": {},
+     "expect": { "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "access", "shown": [], "hidden": ["content"] } }, { "event": "STATE_PAINT" }], "entity": { "kind": "notice", "titleKey": "state.denied.title", "bodyKey": "state.denied.body", "actionLabelKey": "state.denied.action" } }
+    }
+   ]
+  },
+  {
    "id": "control-a-skeleton-state-set-for-another-id-is-ignored",
    "config": { "id": "s", "skeleton": "tiles" },
    "entity": { "id": "s", "kind": "loading" },

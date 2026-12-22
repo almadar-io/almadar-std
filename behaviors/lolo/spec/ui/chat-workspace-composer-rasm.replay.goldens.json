@@ -85,6 +85,35 @@
       ]
     },
     {
+      "id": "attach asks for a file, the stored file rides on the message and is cleared after the send",
+      "entity": { "id": "x", "rasmComposeChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "ATTACH_TAPPED", "payload": {},
+          "expect": { "state": "ready", "emits": [ { "event": "FILE_UPLOAD_PICK", "payload": {} } ] } },
+        { "from": "ready", "event": "ATTACHED", "payload": { "url": "https://orb.test/plan.pdf", "name": "plan.pdf" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerAttachment", "rows": [ { "id": "attachment", "title": "plan.pdf", "subtitle": "", "mark": "", "trailing": "", "selected": false } ] } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "The plan" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "emits": [
+            { "event": "SEND_MESSAGE", "payload": { "data": { "content": "The plan", "channel": "c1", "threadRootId": "", "isReply": false, "tags": [], "attachment": "https://orb.test/plan.pdf", "attachmentName": "plan.pdf" } } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerAttachment", "rows": [] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: with no conversation open attach asks nothing, and a removed file is not sent",
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "ATTACH_TAPPED", "payload": {},
+          "expect": { "neverEmits": ["FILE_UPLOAD_PICK"] } },
+        { "from": "ready", "event": "ATTACHED", "payload": { "url": "https://orb.test/plan.pdf", "name": "plan.pdf" },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "DETACH", "payload": {},
+          "expect": { "state": "ready", "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "composerAttachment", "rows": [] } } ] } }
+      ]
+    },
+    {
       "id": "control: with no conversation open, and with a blank message, nothing is sent",
       "entity": { "id": "x" },
       "steps": [

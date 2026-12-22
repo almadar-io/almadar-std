@@ -17,7 +17,7 @@ orbital StatsItemOrbital {
     type MetricWhereWithin = { op : "within"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
     type MetricWhereOlderThan = { op : "older-than"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
     type MetricWhereOlderThanMs = { op : "older-than-ms"!, field : field (@entity @config.rowEntity) (string | number | boolean | date | datetime)!, days : number }
-    type StatCard = { label : string!, caption : string, position : number, value : number, icon : string, format : "number" | "currency" | "percent", variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number?, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string }
+    type StatCard = { label : string!, caption : string, position : number, value : number, icon : string, format : "number" | "currency" | "percent" | "compact",variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number?, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string }
 
   ;; Author-side metric definition. Superset of StatCard with the
   ;; aggregation knobs (aggregation/field) the trait consumes on
@@ -35,7 +35,7 @@ orbital StatsItemOrbital {
   ;; `older-than-ms` is `older-than` for epoch-millisecond number fields.
   ;; Two conditions on one field give a window (older-than 30 + within 60).
   ;; An empty or missing list counts every row.
-    type MetricSpec = { label : string!, caption : string, value : number, icon : string, format : "number" | "currency" | "percent", variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string, aggregation : "count" | "sum" | "avg" | "min" | "max" | "variance" | "distinct", field : field (@entity @config.rowEntity) number, distinctField : field (@entity @config.rowEntity) (string | number)?, where : [MetricWhere], baselineWhere : [MetricWhere] }
+    type MetricSpec = { label : string!, caption : string, value : number, icon : string, format : "number" | "currency" | "percent" | "compact",variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string, aggregation : "count" | "sum" | "avg" | "min" | "max" | "variance" | "distinct", field : field (@entity @config.rowEntity) number, distinctField : field (@entity @config.rowEntity) (string | number)?, where : [MetricWhere], baselineWhere : [MetricWhere] }
 
   entity StatsItem [runtime] {
     id : string!
@@ -254,7 +254,7 @@ orbital StatsItemOrbital {
         renderItem: (fn card {
           caption: @card.caption
           clickEvent: @card.clickEvent
-          format: @card.format
+          format: (if (= @card.format currency) currency (if (= @card.format percent) percent number))
           icon: @card.icon
           label: (if (= (array/len @config.metricLabels) 0) @card.label (array/nth @config.metricLabels @card.position))
           look: @config.statLook
@@ -310,7 +310,7 @@ orbital StatsItemOrbital {
               variant: caption
             }, {
               className: "text-4xl font-bold tracking-tight"
-              format: @card.format
+              format: (if (= @card.format currency) currency (if (= @card.format percent) percent number))
               type: animated-counter
               value: @card.value
             }, {
@@ -394,7 +394,7 @@ orbital StatsItemOrbital {
                   weight: normal
                 }, {
                   className: "text-7xl md:text-8xl font-bold tracking-tighter tabular-nums text-[var(--color-foreground)]"
-                  format: @card.format
+                  format: (if (= @card.format currency) currency (if (= @card.format percent) percent number))
                   type: animated-counter
                   value: @card.value
                 }, {
@@ -487,7 +487,7 @@ orbital StatsItemOrbital {
                 variant: caption
               }, {
                 className: "text-2xl font-semibold tabular-nums"
-                format: @card.format
+                format: (if (= @card.format currency) currency (if (= @card.format percent) percent number))
                 type: animated-counter
                 value: @card.value
               }, {
@@ -525,7 +525,7 @@ orbital StatsItemOrbital {
   }
 
   trait StatsItemRasm -> StatsItemRasmView [client] {
-    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a figure band (a wrapping grid by default, or a hero or rail layout; an optional title, then per card its label, value, trend and caption in the stats looks, with optional tones, icons, trend mark, staggered entry and press), mirrored for rtl. metricLabelKeys paints a card's label from the catalog."
+    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a figure band (a wrapping grid by default, or a hero or rail layout; an optional title, then per card its label, value, trend and caption in the stats looks, with optional tones, icons, trend mark, staggered entry and press), mirrored for rtl. metricLabelKeys paints a card's label from the catalog. A metric's format writes its value: number, percent (with %), compact (K, M, B) or currency (in the `currency` knob, plain number while it is empty)."
     initial: ready
 
     state ready {
@@ -674,7 +674,7 @@ orbital StatsItemOrbital {
                                     (icon (object/get @config.metricIcons @c.label ""))
                                     (pre (str/concat @config.id ":" (str/concat "" @i)))
                                     (labelText (if (= (array/len @config.metricLabels) 0) @c.label (default (array/nth @config.metricLabels (default @c.position 0)) @c.label)))
-                                    (valueText (str/concat (default @c.prefix "") (default (format/number (default @c.value 0)) "") (if (= @c.format percent) "%" "") (default @c.suffix "")))
+                                    (valueText (str/concat (default @c.prefix "") (if (and (= @c.format currency) (!= @config.currency "")) (default (format/currency (default @c.value 0) @config.currency) (default (format/number (default @c.value 0)) "")) (if (= @c.format compact) (let ((v (default @c.value 0))) (let ((a (math/abs @v))) (str/concat (if (< @v 0) "-" "") (if (>= @a 1000000000) (str/concat "" (/ (math/round (/ @a 100000000)) 10) "B") (if (>= @a 1000000) (str/concat "" (/ (math/round (/ @a 100000)) 10) "M") (if (>= @a 1000) (str/concat "" (/ (math/round (/ @a 100)) 10) "K") (str/concat "" (/ (math/round (* @a 100)) 100)))))))) (default (format/number (default @c.value 0)) ""))) (if (= @c.format percent) "%" "") (default @c.suffix "")))
                                     (t (default @c.trend 0))
                                     (tText (str/concat (if (> (default @c.trend 0) 0) "+" "") (default (format/number (default @c.trend 0)) "") (if (= (default @c.trendFormat "absolute") percent) "%" "")))
                                     (cap (default @c.caption ""))
@@ -867,6 +867,10 @@ orbital StatsItemOrbital {
       pressable : boolean = false
         @label "Pressable"
         @description "Each card is a control: it takes hits, announces as a button and emits STAT_PRESSED."
+        @tier "presentation"
+      currency : string = ""
+        @label "Currency"
+        @description "The ISO code a metric with format currency is written in; empty writes the plain number."
         @tier "presentation"
     }
   }

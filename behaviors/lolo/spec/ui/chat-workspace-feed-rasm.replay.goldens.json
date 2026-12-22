@@ -70,6 +70,64 @@
       ]
     },
     {
+      "id": "React lists on a pressed message and an emoji picked for it sends the reaction; the composer's pick does not",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x", "rasmFeedRows": [ { "id": "m1", "channel": "c1", "content": "Hello" } ] },
+      "config": { "actionsId": "feedActions" },
+      "steps": [
+        { "from": "ready", "event": "MESSAGE_PRESSED", "payload": { "id": "m1" },
+          "expect": { "state": "ready", "emits": [ { "event": "THREAD_OPEN", "payload": { "id": "m1" } }, { "event": "ACTIONS_PAINT", "payload": {} } ] } },
+        { "from": "ready", "event": "ACTION_PICKED", "payload": { "index": 0, "id": "react" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_EMOJI_TARGET", "payload": { "id": "feedEmoji", "target": "m1" } },
+            { "event": "RASM_OVERLAY_OPEN", "payload": { "id": "feedEmojiSheet" } }
+          ] } },
+        { "from": "ready", "event": "EMOJI_PICKED", "payload": { "id": "composerEmoji", "emoji": "🎉", "target": "" },
+          "expect": { "neverEmits": ["REACT_PICKED"] } },
+        { "from": "ready", "event": "EMOJI_PICKED", "payload": { "id": "feedEmoji", "emoji": "🎉", "target": "m1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "REACT_PICKED", "payload": { "id": "m1", "emoji": "🎉", "row": { "id": "m1", "channel": "c1", "content": "Hello" } } },
+            { "event": "RASM_OVERLAY_CLOSE", "payload": { "id": "feedEmojiSheet" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "a moderator deletes a pressed message; control: a viewer who does not moderate cannot",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x", "rasmFeedModerator": true, "rasmActionRow": { "id": "m1", "channel": "c1", "content": "Hello" } },
+      "steps": [
+        { "from": "ready", "event": "ACTION_PICKED", "payload": { "index": 1, "id": "delete" },
+          "expect": { "state": "ready", "emits": [ { "event": "DELETE_ROW", "payload": { "id": "m1", "row": { "id": "m1", "channel": "c1", "content": "Hello" } } } ] } }
+      ]
+    },
+    {
+      "id": "control: without moderation a delete pick sends nothing",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x", "rasmFeedModerator": false, "rasmActionRow": { "id": "m1", "channel": "c1", "content": "Hello" } },
+      "steps": [
+        { "from": "ready", "event": "ACTION_PICKED", "payload": { "index": 1, "id": "delete" },
+          "expect": { "neverEmits": ["DELETE_ROW"] } }
+      ]
+    },
+    {
+      "id": "an attachment pick opens the pressed message's file; control: with no message pressed nothing opens",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "ACTION_PICKED", "payload": { "index": 1, "id": "attachment" },
+          "expect": { "neverEmits": ["OPEN_ATTACHMENT"] } }
+      ]
+    },
+    {
+      "id": "an attachment pick sends the message with its file",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x", "rasmActionRow": { "id": "m1", "channel": "c1", "content": "Plan", "attachmentName": "plan.pdf" } },
+      "steps": [
+        { "from": "ready", "event": "ACTION_PICKED", "payload": { "index": 1, "id": "attachment" },
+          "expect": { "state": "ready", "emits": [ { "event": "OPEN_ATTACHMENT", "payload": { "id": "m1", "row": { "id": "m1", "channel": "c1", "content": "Plan", "attachmentName": "plan.pdf" } } } ] } }
+      ]
+    },
+    {
       "id": "a failed read shows the error, and retry reads the open conversation again",
       "defaults": ["MessageFeedData", "ThreadPanelRasm", "ThreadPanelData"],
       "entity": { "id": "x", "rasmFeedChannel": "c1" },

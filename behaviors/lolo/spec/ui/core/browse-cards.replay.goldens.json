@@ -54,6 +54,58 @@
       ]
     },
     {
+      "id": "action-rules-hide-card-actions-by-role-value-and-owner",
+      "config": { "titleField": "name", "actionRules": { "remove": { "roles": ["manager"] }, "publish": { "whenField": "status", "whenIn": ["draft"] }, "edit": { "ownerField": "author" } } },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "status": "draft", "author": "u1" }, { "id": "r1", "name": "Row 1", "status": "live", "author": "u2" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [
+              { "title": "Row 0", "body": "", "badge": "", "actions": [{ "id": "remove", "hidden": true }] },
+              { "title": "Row 1", "body": "", "badge": "", "actions": [{ "id": "remove", "hidden": true }, { "id": "publish", "hidden": true }, { "id": "edit", "hidden": true }] }
+            ] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-currency-field-sends-each-cards-currency-and-none-for-an-empty-one",
+      "config": { "titleField": "name", "currencyField": "cur" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "cur": "EUR" }, { "id": "r1", "name": "Row 1" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "currency": "EUR" }, { "title": "Row 1", "body": "", "badge": "" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "card-display-paths-and-a-date-pattern",
+      "config": { "titleField": "name", "subtitleField": "owner", "metaField": "due", "metaFormat": "date", "displayPaths": { "owner": "ownerRef.name" }, "dateFormat": "DD/MM/YYYY" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "owner": "u1", "ownerRef": { "name": "Ada" }, "due": "2026-03-04T10:00:00Z" }, { "id": "r1", "name": "Row 1", "owner": "u2", "due": "2026-01-02T10:00:00Z" }], "totalCount": 2, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "Ada", "badge": "", "meta": "04/03/2026" }, { "title": "Row 1", "body": "u2", "badge": "", "meta": "02/01/2026" }] } }
+          ] }
+        }
+      ]
+    },
+    {
       "id": "control-a-zero-denominator-sends-no-progress",
       "config": { "titleField": "name", "progressNumeratorField": "done", "progressDenominatorField": "total" },
       "steps": [

@@ -1,0 +1,23 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-tabbed-container.lolo",
+ "trait": "RasmTabbedContainer",
+ "cases": [
+  {
+   "id": "tabs-on-phone-shows-every-panel-on-desktop-and-tabs-again-on-phone",
+   "config": { "id": "t", "active": "a", "panels": { "a": ["pa"], "b": ["pb"] }, "tabsOn": ["phone"] },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "x", "looks": {}, "chain": ["desktop", "phone"] }, "expect": { "state": "ready", "entity": { "tabbed": false }, "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "t", "shown": ["pa", "pb"], "hidden": ["t"] } }] } },
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "x", "looks": {}, "chain": ["phone"] }, "expect": { "state": "ready", "entity": { "tabbed": true }, "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "t", "shown": ["pa", "t"], "hidden": ["pb"] } }] } }
+   ]
+  },
+  {
+   "id": "control-without-tabs-on-a-desktop-theme-keeps-the-tabs",
+   "config": { "id": "t", "active": "a", "panels": { "a": ["pa"], "b": ["pb"] } },
+   "entity": { "id": "t" },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "x", "looks": {}, "chain": ["desktop", "phone"] }, "expect": { "state": "ready", "entity": { "tabbed": true }, "neverEmits": ["RASM_VISIBLE"] } }
+   ]
+  }
+ ]
+}

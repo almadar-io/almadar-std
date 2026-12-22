@@ -1,6 +1,6 @@
 app std-rasm-textfield [
   version: "1.0.0",
-  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { id, value }; RASM_TEXTFIELD_SET for its id replaces the text from the program's data (through the buffer's LOAD_TEXT, caret at the end) without emitting changed or submitted. Enter on a single-line field emits the configured submitted event. The painted nodes carry a textbox semantic with value, caret, selection, focus and order. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
+  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { id, value }; RASM_TEXTFIELD_SET for its id replaces the text from the program's data (through the buffer's LOAD_TEXT, caret at the end) without emitting changed or submitted. Enter on a single-line field emits the configured submitted event. With settleMs above 0, RASM_TEXT_SETTLED { id, value } fires once when no edit has arrived for settleMs, or at once on blur or submit while waiting.The painted nodes carry a textbox semantic with value, caret, selection, focus and order. With secret (config, or secret on RASM_TEXTFIELD_SET) it paints bullets in place of the text, and revealable adds an eye toggle. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -39,7 +39,10 @@ orbital RasmTextFieldOrbital {
     loading : boolean @description "The configured value was sent to the buffer and its first announcement has not come back." = false
     hasPending : boolean @description "Typed text waits for the selection delete to finish." = false
     pendingText : string = ""
-    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl aligns the label, placeholder and text to the right edge." = "ltr"
+    secretAsked : boolean @description "A RASM_TEXTFIELD_SET asked for masking." = false
+    revealed : boolean @description "The reveal toggle is showing a secret field's text." = false
+    settleAt : instant? @description "The instant RASM_TEXT_SETTLED is due; null while no edit is waiting." = null
+    dir: "ltr" | "rtl" @description "The direction the surface announced; rtl aligns the label, placeholder and text to the right edge." = "ltr"
   }
 
   trait RasmTextField -> RasmTextFieldItem [client] {
@@ -48,9 +51,12 @@ orbital RasmTextFieldOrbital {
     state idle {
       RASM_TEXTFIELD_SET -> idle when (= ?id @config.id)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
+        (set @entity.secretAsked (default ?secret @entity.secretAsked))
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
         (let ((parts (str/split ?text "\n")))
           (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
@@ -62,15 +68,19 @@ orbital RasmTextFieldOrbital {
       INIT -> idle when (not @config.disabled)
       RASM_BOOT -> disabled when @config.disabled
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_BOOT -> idle when (not @config.disabled)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_THEME -> idle
         (set @entity.looks ?looks)
@@ -91,6 +101,9 @@ orbital RasmTextFieldOrbital {
         (emit REPAINT { n: @entity.paints })
       BUFFER_KEY -> idle
       BUFFER_HOVER -> idle
+      TEXT_SETTLE_DUE -> idle when (!= @entity.settleAt null)
+        (set @entity.settleAt null)
+        (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text })
       BUFFER_EDITED -> idle when (and (= ?editorId @config.id) @entity.loading)
         (set @entity.loading false)
         (set @entity.text ?text)
@@ -104,6 +117,8 @@ orbital RasmTextFieldOrbital {
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
         (emit @config.changed { id: @config.id, value: ?text })
+        (when (> @config.settleMs 0)
+          (set @entity.settleAt (time/add @now @config.settleMs "ms")))
       CURSOR_MOVED -> idle when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -129,6 +144,14 @@ orbital RasmTextFieldOrbital {
         (set @entity.entering -1)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> idle when (and @config.revealable (= ?id (str/concat @config.id ":reveal")) (= ?kind "up"))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_ACTIVATE -> idle when (and @config.revealable (= ?id (str/concat @config.id ":reveal")))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       REPAINT -> idle when (and @entity.hasLooks @entity.hasRect)
         (let (
             (r @entity.rect)
@@ -138,19 +161,26 @@ orbital RasmTextFieldOrbital {
             (ph (default (object/get @entity.looks "textfield/default/placeholder") {}))
             (sel (default (object/get @entity.looks "textfield/default/selection") {}))
             (car (default (object/get @entity.looks "textfield/default/caret") {}))
+            (masked (and (or @config.secret @entity.secretAsked) (not (and @config.revealable @entity.revealed))))
+            (shown (if @masked (str/replace-pattern @entity.text "[^\n]" "•") @entity.text))
+            (pre (if @masked (str/replace-pattern @entity.preedit "[^\n]" "•") @entity.preedit))
             (caretIdx (+ (array/reduce (array/range @entity.row) 0 (fn a k (+ @a (+ (str/len (default (array/nth @entity.lines @k) "")) 1)))) @entity.col))
             (hasSel (and false (>= @entity.anchor 0) (!= @entity.anchor @entity.col)))
           )
-          (let ((by (+ @r.y 22)) (bh (- @r.h 22)))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @entity.text, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @entity.text, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @entity.preedit, hit: true, animation: @anim }] })))
+          (let ((by (+ @r.y 22)) (bh (- @r.h 22))
+                (eye : [node] (if (and @config.revealable (or @config.secret @entity.secretAsked) (not @config.disabled)) [{ type: draw-shape, id: (str/concat @config.id ":reveal"), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 6) (- (+ @r.x @r.w) 34)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 28) 2)), z: (+ @config.z 1) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: false, order: @config.order, focused: false }, animation: @anim }, { type: draw-shape, id: (str/concat @config.id ":reveal:icon"), shape: "path", d: (if @entity.revealed "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM2 2l20 20" "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z"), anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 10) (- (+ @r.x @r.w) 30)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 20) 2)), z: (+ @config.z 1) }, scale: (/ 20 24), fill: "", stroke: @look.textColor, strokeWidth: (/ 40 24), hit: false, animation: @anim }] [])))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @shown, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @shown, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @pre, hit: true, animation: @anim }] @eye) })))
     }
 
     state hovered {
       RASM_TEXTFIELD_SET -> hovered when (= ?id @config.id)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
+        (set @entity.secretAsked (default ?secret @entity.secretAsked))
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
         (let ((parts (str/split ?text "\n")))
           (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
@@ -162,15 +192,19 @@ orbital RasmTextFieldOrbital {
       INIT -> idle when (not @config.disabled)
       RASM_BOOT -> disabled when @config.disabled
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_BOOT -> idle when (not @config.disabled)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_THEME -> hovered
         (set @entity.looks ?looks)
@@ -191,6 +225,9 @@ orbital RasmTextFieldOrbital {
         (emit REPAINT { n: @entity.paints })
       BUFFER_KEY -> hovered
       BUFFER_HOVER -> hovered
+      TEXT_SETTLE_DUE -> hovered when (!= @entity.settleAt null)
+        (set @entity.settleAt null)
+        (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text })
       BUFFER_EDITED -> hovered when (and (= ?editorId @config.id) @entity.loading)
         (set @entity.loading false)
         (set @entity.text ?text)
@@ -204,6 +241,8 @@ orbital RasmTextFieldOrbital {
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
         (emit @config.changed { id: @config.id, value: ?text })
+        (when (> @config.settleMs 0)
+          (set @entity.settleAt (time/add @now @config.settleMs "ms")))
       CURSOR_MOVED -> hovered when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -229,6 +268,14 @@ orbital RasmTextFieldOrbital {
         (set @entity.entering -1)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> hovered when (and @config.revealable (= ?id (str/concat @config.id ":reveal")) (= ?kind "up"))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_ACTIVATE -> hovered when (and @config.revealable (= ?id (str/concat @config.id ":reveal")))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       REPAINT -> hovered when (and @entity.hasLooks @entity.hasRect)
         (let (
             (r @entity.rect)
@@ -238,19 +285,26 @@ orbital RasmTextFieldOrbital {
             (ph (default (object/get @entity.looks "textfield/default/placeholder") {}))
             (sel (default (object/get @entity.looks "textfield/default/selection") {}))
             (car (default (object/get @entity.looks "textfield/default/caret") {}))
+            (masked (and (or @config.secret @entity.secretAsked) (not (and @config.revealable @entity.revealed))))
+            (shown (if @masked (str/replace-pattern @entity.text "[^\n]" "•") @entity.text))
+            (pre (if @masked (str/replace-pattern @entity.preedit "[^\n]" "•") @entity.preedit))
             (caretIdx (+ (array/reduce (array/range @entity.row) 0 (fn a k (+ @a (+ (str/len (default (array/nth @entity.lines @k) "")) 1)))) @entity.col))
             (hasSel (and false (>= @entity.anchor 0) (!= @entity.anchor @entity.col)))
           )
-          (let ((by (+ @r.y 22)) (bh (- @r.h 22)))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @entity.text, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @entity.text, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @entity.preedit, hit: true, animation: @anim }] })))
+          (let ((by (+ @r.y 22)) (bh (- @r.h 22))
+                (eye : [node] (if (and @config.revealable (or @config.secret @entity.secretAsked) (not @config.disabled)) [{ type: draw-shape, id: (str/concat @config.id ":reveal"), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 6) (- (+ @r.x @r.w) 34)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 28) 2)), z: (+ @config.z 1) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: false, order: @config.order, focused: false }, animation: @anim }, { type: draw-shape, id: (str/concat @config.id ":reveal:icon"), shape: "path", d: (if @entity.revealed "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM2 2l20 20" "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z"), anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 10) (- (+ @r.x @r.w) 30)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 20) 2)), z: (+ @config.z 1) }, scale: (/ 20 24), fill: "", stroke: @look.textColor, strokeWidth: (/ 40 24), hit: false, animation: @anim }] [])))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @shown, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @shown, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @pre, hit: true, animation: @anim }] @eye) })))
     }
 
     state focused {
       RASM_TEXTFIELD_SET -> focused when (= ?id @config.id)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
+        (set @entity.secretAsked (default ?secret @entity.secretAsked))
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
         (let ((parts (str/split ?text "\n")))
           (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
@@ -262,15 +316,19 @@ orbital RasmTextFieldOrbital {
       INIT -> idle when (not @config.disabled)
       RASM_BOOT -> disabled when @config.disabled
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_BOOT -> idle when (not @config.disabled)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_THEME -> focused
         (set @entity.looks ?looks)
@@ -291,6 +349,9 @@ orbital RasmTextFieldOrbital {
         (emit REPAINT { n: @entity.paints })
       BUFFER_KEY -> focused
       BUFFER_HOVER -> focused
+      TEXT_SETTLE_DUE -> focused when (!= @entity.settleAt null)
+        (set @entity.settleAt null)
+        (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text })
       BUFFER_EDITED -> focused when (and (= ?editorId @config.id) @entity.loading)
         (set @entity.loading false)
         (set @entity.text ?text)
@@ -304,12 +365,25 @@ orbital RasmTextFieldOrbital {
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
         (emit @config.changed { id: @config.id, value: ?text })
+        (when (> @config.settleMs 0)
+          (set @entity.settleAt (time/add @now @config.settleMs "ms")))
       CURSOR_MOVED -> focused when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_FOCUS -> idle when (!= ?id @config.id)
+      RASM_POINTER -> focused when (and @config.revealable (= ?id (str/concat @config.id ":reveal")) (= ?kind "up"))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_ACTIVATE -> focused when (and @config.revealable (= ?id (str/concat @config.id ":reveal")))
+        (set @entity.revealed (not @entity.revealed))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_FOCUS -> idle when (and (!= ?id @config.id) (!= ?id (str/concat @config.id ":reveal")))
+        (when (!= @entity.settleAt null)
+          (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text }))
+        (set @entity.settleAt null)
         (set @entity.entering -1)
         (set @entity.anchor -1)
         (set @entity.preedit "")
@@ -380,6 +454,9 @@ orbital RasmTextFieldOrbital {
         (set @entity.anchor (if ?shift (if @config.multiline -1 (if (>= @entity.anchor 0) @entity.anchor @entity.col)) -1))
         (emit CURSOR_SET { editorId: @config.id, row: @entity.row, col: (str/len (default (array/nth @entity.lines @entity.row) "")) })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (= ?key "Enter") (not @config.multiline))
+        (when (!= @entity.settleAt null)
+          (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text }))
+        (set @entity.settleAt null)
         (emit @config.submitted { id: @config.id, value: @entity.text })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (= ?key "Enter") @config.multiline (not (and (>= @entity.anchor 0) (!= @entity.anchor @entity.col))))
         (emit INSERT_TEXT { editorId: @config.id, text: "\n" })
@@ -401,19 +478,26 @@ orbital RasmTextFieldOrbital {
             (ph (default (object/get @entity.looks "textfield/default/placeholder") {}))
             (sel (default (object/get @entity.looks "textfield/default/selection") {}))
             (car (default (object/get @entity.looks "textfield/default/caret") {}))
+            (masked (and (or @config.secret @entity.secretAsked) (not (and @config.revealable @entity.revealed))))
+            (shown (if @masked (str/replace-pattern @entity.text "[^\n]" "•") @entity.text))
+            (pre (if @masked (str/replace-pattern @entity.preedit "[^\n]" "•") @entity.preedit))
             (caretIdx (+ (array/reduce (array/range @entity.row) 0 (fn a k (+ @a (+ (str/len (default (array/nth @entity.lines @k) "")) 1)))) @entity.col))
             (hasSel (and true (>= @entity.anchor 0) (!= @entity.anchor @entity.col)))
           )
-          (let ((by (+ @r.y 22)) (bh (- @r.h 22)))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @entity.text, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: true, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @entity.text, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if true @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @entity.preedit, hit: true, animation: @anim }] })))
+          (let ((by (+ @r.y 22)) (bh (- @r.h 22))
+                (eye : [node] (if (and @config.revealable (or @config.secret @entity.secretAsked) (not @config.disabled)) [{ type: draw-shape, id: (str/concat @config.id ":reveal"), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 6) (- (+ @r.x @r.w) 34)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 28) 2)), z: (+ @config.z 1) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: false, order: @config.order, focused: false }, animation: @anim }, { type: draw-shape, id: (str/concat @config.id ":reveal:icon"), shape: "path", d: (if @entity.revealed "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM2 2l20 20" "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z"), anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 10) (- (+ @r.x @r.w) 30)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 20) 2)), z: (+ @config.z 1) }, scale: (/ 20 24), fill: "", stroke: @look.textColor, strokeWidth: (/ 40 24), hit: false, animation: @anim }] [])))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @shown, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: true, multiline: @config.multiline, order: @config.order, disabled: false } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @shown, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if true @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @pre, hit: true, animation: @anim }] @eye) })))
     }
 
     state disabled {
       RASM_TEXTFIELD_SET -> disabled when (= ?id @config.id)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
+        (set @entity.secretAsked (default ?secret @entity.secretAsked))
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
         (let ((parts (str/split ?text "\n")))
           (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
@@ -425,15 +509,19 @@ orbital RasmTextFieldOrbital {
       INIT -> idle when (not @config.disabled)
       RASM_BOOT -> disabled when @config.disabled
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_BOOT -> idle when (not @config.disabled)
         (set @entity.loading true)
+        (set @entity.settleAt null)
         (set @entity.anchor -1)
         (set @entity.preedit "")
         (set @entity.hasPending false)
+        (set @entity.revealed false)
         (emit LOAD_TEXT { editorId: @config.id, path: "", text: @config.value })
       RASM_THEME -> disabled
         (set @entity.looks ?looks)
@@ -454,6 +542,9 @@ orbital RasmTextFieldOrbital {
         (emit REPAINT { n: @entity.paints })
       BUFFER_KEY -> disabled
       BUFFER_HOVER -> disabled
+      TEXT_SETTLE_DUE -> disabled when (!= @entity.settleAt null)
+        (set @entity.settleAt null)
+        (emit RASM_TEXT_SETTLED { id: @config.id, value: @entity.text })
       BUFFER_EDITED -> disabled when (and (= ?editorId @config.id) @entity.loading)
         (set @entity.loading false)
         (set @entity.text ?text)
@@ -467,6 +558,8 @@ orbital RasmTextFieldOrbital {
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
         (emit @config.changed { id: @config.id, value: ?text })
+        (when (> @config.settleMs 0)
+          (set @entity.settleAt (time/add @now @config.settleMs "ms")))
       CURSOR_MOVED -> disabled when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -481,11 +574,15 @@ orbital RasmTextFieldOrbital {
             (ph (default (object/get @entity.looks "textfield/default/placeholder") {}))
             (sel (default (object/get @entity.looks "textfield/default/selection") {}))
             (car (default (object/get @entity.looks "textfield/default/caret") {}))
+            (masked (and (or @config.secret @entity.secretAsked) (not (and @config.revealable @entity.revealed))))
+            (shown (if @masked (str/replace-pattern @entity.text "[^\n]" "•") @entity.text))
+            (pre (if @masked (str/replace-pattern @entity.preedit "[^\n]" "•") @entity.preedit))
             (caretIdx (+ (array/reduce (array/range @entity.row) 0 (fn a k (+ @a (+ (str/len (default (array/nth @entity.lines @k) "")) 1)))) @entity.col))
             (hasSel (and false (>= @entity.anchor 0) (!= @entity.anchor @entity.col)))
           )
-          (let ((by (+ @r.y 22)) (bh (- @r.h 22)))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: false, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @entity.text, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: true } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @entity.text, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @entity.preedit, hit: false, animation: @anim }] })))
+          (let ((by (+ @r.y 22)) (bh (- @r.h 22))
+                (eye : [node] (if (and @config.revealable (or @config.secret @entity.secretAsked) (not @config.disabled)) [{ type: draw-shape, id: (str/concat @config.id ":reveal"), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 6) (- (+ @r.x @r.w) 34)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 28) 2)), z: (+ @config.z 1) }, width: 28, height: 28, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":label"), disabled: false, order: @config.order, focused: false }, animation: @anim }, { type: draw-shape, id: (str/concat @config.id ":reveal:icon"), shape: "path", d: (if @entity.revealed "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM2 2l20 20" "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z"), anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 10) (- (+ @r.x @r.w) 30)), y: (+ (+ @r.y 22) (/ (- (- @r.h 22) 20) 2)), z: (+ @config.z 1) }, scale: (/ 20 24), fill: "", stroke: @look.textColor, strokeWidth: (/ 40 24), hit: false, animation: @anim }] [])))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @lab.textColor, font: @lab.font }] (let ((k : MessageKey? @config.placeholder) (none : [RasmText] [])) (if (or (= @k null) (!= @entity.text "") (!= @entity.preedit "")) @none [{ id: (str/concat @config.id ":placeholder"), key: @k, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @ph.textColor, font: @ph.font, width: (if @config.multiline (math/max 1 (- @r.w 28)) null), wrap: @config.multiline, clip: { x: (+ @r.x 2), y: @by, width: (math/max 1 (- @r.w 4)), height: (math/max 1 @bh) } }]))), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: false, semantic: { role: "textbox", labelledBy: (str/concat @config.id ":label"), value: @shown, caret: @caretIdx, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) @caretIdx), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) @caretIdx), focused: false, multiline: @config.multiline, order: @config.order, disabled: true } }, { type: draw-text, id: (str/concat @config.id ":text"), text: @shown, anchor: "top-left", position: { x: (if (and (= @entity.dir "rtl") (not @config.multiline)) (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (if @config.multiline (+ @by 10) (+ @by (/ @bh 2))), z: @config.z }, align: (if (= @entity.dir "rtl") "right" "left"), baseline: (if @config.multiline "top" "middle"), color: @look.textColor, font: @look.font, width: (if @config.multiline (- @r.w 28) null), wrap: @config.multiline, caret: (if false @caretIdx -1), caretColor: @car.fill, selectionStart: (if @hasSel (math/min @entity.anchor @entity.col) 0), selectionEnd: (if @hasSel (math/max @entity.anchor @entity.col) 0), selectionColor: @sel.fill, preedit: @pre, hit: false, animation: @anim }] @eye) })))
     }
 
     emits {
@@ -502,6 +599,14 @@ orbital RasmTextFieldOrbital {
         n : number!
       }
         @tier "internal"
+      TEXT_SETTLE_DUE -> internal { }
+        @tier "internal"
+      RASM_TEXT_SETTLED -> external {
+        id : string!
+        value : string!
+      }
+        @description "With settleMs above 0, the person stopped typing for settleMs, or left or submitted the field while that wait was running; value is the field's text."
+        @tier "domain"
       LOAD_TEXT -> external {
         editorId : string!
         path : string!
@@ -574,7 +679,7 @@ orbital RasmTextFieldOrbital {
         @description "Focus moved; the field with that id edits, the others clear."
       RASM_ACTIVATE { id : string! }
         @description "Keyboard or assistive activation of the field focuses it."
-      RASM_TEXTFIELD_SET { id : string!  text : string! }
+      RASM_TEXTFIELD_SET { id : string!  text : string!  secret : boolean }
         @description "The program replaces this field's text from its data, caret at the end; the changed and submitted events are not emitted, since the person did not edit it."
       RASM_TEXT { target : string!  text : string!  composing : boolean! }
         @description "Committed text to insert, or the input method's preedit."
@@ -590,7 +695,16 @@ orbital RasmTextFieldOrbital {
         @description "The field's buffer announced its caret."
     }
 
+    ticks {
+      textSettle at @entity.settleAt
+        (emit TEXT_SETTLE_DUE { })
+    }
+
     config {
+      settleMs : number = 0
+        @label "Settle (ms)"
+        @description "Quiet time after the last edit before RASM_TEXT_SETTLED fires once; a newer edit restarts it. 0 turns it off."
+        @tier "policy"
       id : string = ""
         @label "Id"
         @description "The region and paint id of the field and the editor id of its buffer."
@@ -610,6 +724,14 @@ orbital RasmTextFieldOrbital {
       multiline : boolean = false
         @label "Multiline"
         @description "Enter inserts a line break and up and down move between lines; selection by shift is single-line only."
+        @tier "domain"
+      secret : boolean = false
+        @label "Secret"
+        @description "Paint one bullet per typed character instead of the text, also in the semantic value and the input method's preedit; the stored value and emitted payloads are unchanged."
+        @tier "domain"
+      revealable : boolean = false
+        @label "Revealable"
+        @description "A secret field paints an eye toggle (id <id>:reveal) that shows and hides the text; it starts hidden."
         @tier "domain"
       disabled : boolean = false
         @label "Disabled"

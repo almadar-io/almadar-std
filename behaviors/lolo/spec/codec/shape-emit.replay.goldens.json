@@ -15454,6 +15454,1079 @@
           }
         }
       ]
+    },
+    {
+      "id": "assign: a named shape goes to the joint the character declares, not to the region that holds it",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [
+              {
+                "name": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ],
+                "region": []
+              },
+              {
+                "name": "trunk",
+                "parent": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.4
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.2,
+                      0.2,
+                      0.8,
+                      0.8
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "arm",
+                "parent": "trunk",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.3
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.1,
+                      0.1,
+                      0.9,
+                      0.9
+                    ]
+                  }
+                ]
+              }
+            ],
+            "regionOrder": [
+              "arm",
+              "trunk"
+            ],
+            "assign": [
+              {
+                "view": "front",
+                "z": 2,
+                "joint": "trunk"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_DONE",
+                "payload": {
+                  "tag": "figure",
+                  "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, trunk: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let p_trunk = fg_tf(p_hips, vec2<f32>(0.0000, -0.1400), J.trunk);\n  let p_arm = fg_tf(p_trunk, vec2<f32>(0.0000, -0.2800), J.arm);\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)) <= 0.0) {\n  fg_add(&t, fg_e(p_hips, vec2<f32>(-0.6000, -0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  fg_add(&t, fg_e(p_hips, vec2<f32>(0.6000, 0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 1.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  }\n  { let bd = fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)) <= 0.0) {\n  fg_add(&t, fg_c(p_trunk, vec2<f32>(-0.3000, 0.0000), vec2<f32>(0.3000, 0.0000), 0.0500, 0.0500), 2.0000, vec3<f32>(1.0000, 0.6275, 0.1569));\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "assign control: an entry for another view leaves the shape with its region",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [
+              {
+                "name": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ],
+                "region": []
+              },
+              {
+                "name": "trunk",
+                "parent": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.4
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.2,
+                      0.2,
+                      0.8,
+                      0.8
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "arm",
+                "parent": "trunk",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.3
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.42,
+                      0.2,
+                      0.58,
+                      0.75
+                    ]
+                  }
+                ]
+              }
+            ],
+            "regionOrder": [
+              "arm",
+              "trunk"
+            ],
+            "assign": [
+              {
+                "view": "side",
+                "z": 2,
+                "joint": "arm"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_DONE",
+                "payload": {
+                  "tag": "figure",
+                  "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, trunk: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let p_trunk = fg_tf(p_hips, vec2<f32>(0.0000, -0.1400), J.trunk);\n  let p_arm = fg_tf(p_trunk, vec2<f32>(0.0000, -0.2800), J.arm);\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)) <= 0.0) {\n  fg_add(&t, fg_e(p_hips, vec2<f32>(-0.6000, -0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  fg_add(&t, fg_e(p_hips, vec2<f32>(0.6000, 0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 1.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  }\n  { let bd = fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)) <= 0.0) {\n  fg_add(&t, fg_c(p_trunk, vec2<f32>(-0.3000, 0.0000), vec2<f32>(0.3000, 0.0000), 0.0500, 0.0500), 2.0000, vec3<f32>(1.0000, 0.6275, 0.1569));\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "assign: a joint the character does not have is refused",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [
+              {
+                "name": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ],
+                "region": []
+              },
+              {
+                "name": "trunk",
+                "parent": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.4
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.2,
+                      0.2,
+                      0.8,
+                      0.8
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "arm",
+                "parent": "trunk",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.3
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.42,
+                      0.2,
+                      0.58,
+                      0.75
+                    ]
+                  }
+                ]
+              }
+            ],
+            "regionOrder": [
+              "arm",
+              "trunk"
+            ],
+            "assign": [
+              {
+                "view": "front",
+                "z": 2,
+                "joint": "wing"
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_REFUSED",
+                "payload": {
+                  "tag": "figure",
+                  "reason": "assign names no joint: wing"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "drop: a named shape is not drawn, the others keep their numbers",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [
+              {
+                "name": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ],
+                "region": []
+              },
+              {
+                "name": "trunk",
+                "parent": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.4
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.2,
+                      0.2,
+                      0.8,
+                      0.8
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "arm",
+                "parent": "trunk",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.3
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.42,
+                      0.2,
+                      0.58,
+                      0.75
+                    ]
+                  }
+                ]
+              }
+            ],
+            "regionOrder": [
+              "arm",
+              "trunk"
+            ],
+            "drop": [
+              {
+                "view": "front",
+                "z": 1
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_DONE",
+                "payload": {
+                  "tag": "figure",
+                  "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, trunk: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let p_trunk = fg_tf(p_hips, vec2<f32>(0.0000, -0.1400), J.trunk);\n  let p_arm = fg_tf(p_trunk, vec2<f32>(0.0000, -0.2800), J.arm);\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(-0.4700, -0.4700)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(-0.4700, -0.4700)) <= 0.0) {\n  fg_add(&t, fg_e(p_hips, vec2<f32>(-0.6000, -0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  }\n  { let bd = fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)) <= 0.0) {\n  fg_add(&t, fg_c(p_trunk, vec2<f32>(-0.3000, 0.0000), vec2<f32>(0.3000, 0.0000), 0.0500, 0.0500), 2.0000, vec3<f32>(1.0000, 0.6275, 0.1569));\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "drop control: an entry for another view draws every shape",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [
+              {
+                "name": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.5
+                    ]
+                  }
+                ],
+                "region": []
+              },
+              {
+                "name": "trunk",
+                "parent": "hips",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.4
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.2,
+                      0.2,
+                      0.8,
+                      0.8
+                    ]
+                  }
+                ]
+              },
+              {
+                "name": "arm",
+                "parent": "trunk",
+                "at": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "xy": [
+                      0.5,
+                      0.3
+                    ]
+                  }
+                ],
+                "region": [
+                  {
+                    "views": [
+                      "front"
+                    ],
+                    "box": [
+                      0.42,
+                      0.2,
+                      0.58,
+                      0.75
+                    ]
+                  }
+                ]
+              }
+            ],
+            "regionOrder": [
+              "arm",
+              "trunk"
+            ],
+            "drop": [
+              {
+                "view": "side",
+                "z": 1
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_DONE",
+                "payload": {
+                  "tag": "figure",
+                  "wgsl": "struct FgX { a: f32, o: vec2<f32> }\nstruct FgJ { hips: FgX, trunk: FgX, arm: FgX }\nstruct FgTop { d: f32, z: f32, col: vec3<f32>, dmin: f32 }\nfn fg_tf(p: vec2<f32>, piv: vec2<f32>, x: FgX) -> vec2<f32> { return ga_rot(p - piv - x.o, -x.a) + piv; }\nfn fg_r(p: vec2<f32>, c: vec2<f32>, a: f32) -> vec2<f32> { let d = p - c; let cs = cos(a); let sn = sin(a); return vec2<f32>(cs * d.x + sn * d.y, -sn * d.x + cs * d.y); }\nfn fg_e(p: vec2<f32>, c: vec2<f32>, r: vec2<f32>, a: f32) -> f32 { let u = fg_r(p, c, a); return (length(u / r) - 1.0) * min(r.x, r.y); }\nfn fg_b(p: vec2<f32>, c: vec2<f32>, h: vec2<f32>, a: f32, r: f32) -> f32 { let u = fg_r(p, c, a); let d = abs(u) - h + vec2<f32>(r); return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0) - r; }\nfn fg_c(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, r1: f32, r2: f32) -> f32 { let pa = p - a; let ba = b - a; let t = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0); return length(pa - ba * t) - mix(r1, r2, t); }\nfn fg_t(p: vec2<f32>, c: vec2<f32>, a: f32, r1: f32, r2: f32, he: f32) -> f32 {\n  let u = fg_r(p, c, a); let px = abs(u.x); let k1 = vec2<f32>(r2, he); let k2 = vec2<f32>(r2 - r1, 2.0 * he);\n  let ca = vec2<f32>(px - min(px, select(r2, r1, u.y < 0.0)), abs(u.y) - he);\n  let cb = vec2<f32>(px, u.y) - k1 + k2 * clamp(dot(k1 - vec2<f32>(px, u.y), k2) / dot(k2, k2), 0.0, 1.0);\n  let s = select(1.0, -1.0, cb.x < 0.0 && ca.y < 0.0);\n  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));\n}\nfn fg_bd(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let c = (a + b) * 0.5; let h = (b - a) * 0.5; let d = abs(p - c) - h; return length(max(d, vec2<f32>(0.0))) + min(max(d.x, d.y), 0.0); }\nfn fg_add(t: ptr<function, FgTop>, d: f32, z: f32, col: vec3<f32>) {\n  if (d < 0.0 && z > (*t).z) { (*t).z = z; (*t).d = d; (*t).col = col; }\n  (*t).dmin = min((*t).dmin, d);\n}\nfn fg_v0(p0: vec2<f32>, J: FgJ) -> FgTop {\n  var t = FgTop(1e9, -1.0, vec3<f32>(0.0), 1e9);\n  let p_hips = fg_tf(p0, vec2<f32>(0.0000, 0.0000), J.hips);\n  let p_trunk = fg_tf(p_hips, vec2<f32>(0.0000, -0.1400), J.trunk);\n  let p_arm = fg_tf(p_trunk, vec2<f32>(0.0000, -0.2800), J.arm);\n  { let bd = fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_hips, vec2<f32>(-0.7300, -0.7300), vec2<f32>(0.7300, 0.7300)) <= 0.0) {\n  fg_add(&t, fg_e(p_hips, vec2<f32>(-0.6000, -0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 0.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  fg_add(&t, fg_e(p_hips, vec2<f32>(0.6000, 0.6000), vec2<f32>(0.1000, 0.1000), 0.0000), 1.0000, vec3<f32>(0.7843, 0.3922, 0.1961));\n  }\n  { let bd = fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)); t.dmin = min(t.dmin, select(1e9, bd + 0.03, bd > 0.0)); }\n  if (fg_bd(p_trunk, vec2<f32>(-0.3800, -0.0800), vec2<f32>(0.3800, 0.0800)) <= 0.0) {\n  fg_add(&t, fg_c(p_trunk, vec2<f32>(-0.3000, 0.0000), vec2<f32>(0.3000, 0.0000), 0.0500, 0.0500), 2.0000, vec3<f32>(1.0000, 0.6275, 0.1569));\n  }\n  return t;\n}\nfn pose() {}\nfn gk_scene(q: vec2<f32>, ps: Pose) -> Hit {\n  let v = ga_view(ps);\n  let p = fg_p(q, ps);\n  let J = fg_pose(ps, v);\n  var t: FgTop;\n  if (v == 0) { t = fg_v0(p, J); }\n  if (t.z < 0.0) { return Hit(-t.dmin, vec3<f32>(0.0), 0.0, 1.0); }\n  return Hit(-t.dmin, t.col, 2.0, 1.0);\n}\nfn shade() {}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "drop: a character without joints is refused",
+      "config": {
+        "characters": [
+          {
+            "name": "figure",
+            "prefix": "fg",
+            "skeleton": "biped",
+            "dropHalo": false,
+            "sideViews": [],
+            "litWgsl": "",
+            "poseWgsl": "fn pose() {}",
+            "shadeWgsl": "fn shade() {}",
+            "parts": [],
+            "fallback": "",
+            "rules": [],
+            "pivots": [],
+            "pin": null,
+            "glow": null,
+            "joints": [],
+            "drop": [
+              {
+                "view": "front",
+                "z": 1
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "event": "SHAPE_EMIT",
+          "payload": {
+            "tag": "figure",
+            "views": [
+              {
+                "view": "front",
+                "palette": [
+                  [
+                    200,
+                    100,
+                    50
+                  ],
+                  [
+                    30,
+                    30,
+                    40
+                  ],
+                  [
+                    255,
+                    160,
+                    40
+                  ]
+                ],
+                "scene": [
+                  {
+                    "t": "ell",
+                    "q": [
+                      -0.6,
+                      -0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 1
+                  },
+                  {
+                    "t": "ell",
+                    "q": [
+                      0.6,
+                      0.6,
+                      0.1,
+                      0.1,
+                      0
+                    ],
+                    "c": 0,
+                    "z": 2
+                  },
+                  {
+                    "t": "cap",
+                    "q": [
+                      -0.3,
+                      0,
+                      0.3,
+                      0,
+                      0.05,
+                      0.05
+                    ],
+                    "c": 2,
+                    "z": 5
+                  }
+                ],
+                "bg": [
+                  250,
+                  250,
+                  250
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SHAPE_EMIT_REFUSED",
+                "payload": {
+                  "tag": "figure",
+                  "reason": "drop needs declared joints"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

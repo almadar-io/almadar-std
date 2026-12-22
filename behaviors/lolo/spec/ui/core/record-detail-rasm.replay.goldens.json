@@ -341,6 +341,53 @@
    ]
   },
   {
+   "id": "format list joins an array field's entries; control: the same array without the format is blank",
+   "config": {
+    "fields": [
+     { "key": "tags", "header": "Tags", "format": "list" },
+     { "key": "plain", "header": "Plain" }
+    ]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "tags": ["red", "blue"], "plain": ["red", "blue"] }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "tags", "label": "Tags", "value": "red, blue", "tone": "", "section": "", "link": false },
+       { "id": "plain", "label": "Plain", "value": "", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "money with currencyField is written in the row's currency; control: a money field without it uses currency",
+   "config": {
+    "fields": [
+     { "key": "total", "header": "Total", "format": "money", "currencyField": "cur" },
+     { "key": "paid", "header": "Paid", "format": "money" }
+    ],
+    "currency": "EUR"
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "total": 1234.5, "cur": "USD", "paid": 0 }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "total", "label": "Total", "value": "$1,234.50", "tone": "", "section": "", "link": false },
+       { "id": "paid", "label": "Paid", "value": "€0.00", "tone": "", "section": "", "link": false }
+      ] } }
+     ] }
+    }
+   ]
+  },
+  {
    "id": "control: without the avatar and status knobs no avatar or chip is fed",
    "entity": { "id": "v" },
    "steps": [

@@ -1,6 +1,6 @@
 app std-rasm-tabbed-container [
   version: "0.1.0",
-  description: "std-rasm-tabbed-container — a tab strip that swaps the paint ids shown under it: each tab names, in `panels`, the ids of its content; releasing a tab makes it active, emits itemEvent and sends RASM_VISIBLE for this atom's id with that tab's ids shown and every other tab's hidden (a std-rasm-surface whose `transition` names this id as an owner animates the swap). Covers the tabbed-container pattern (tabs as `items`, defaultTab as `active`); the `position` side is a placement choice of the owner."
+  description: "std-rasm-tabbed-container — a tab strip that swaps the paint ids shown under it: each tab names, in `panels`, the ids of its content; releasing a tab makes it active, emits itemEvent and sends RASM_VISIBLE for this atom's id with that tab's ids shown and every other tab's hidden (a std-rasm-surface whose `transition` names this id as an owner animates the swap). Covers the tabbed-container pattern (tabs as `items`, defaultTab as `active`); the `position` side is a placement choice of the owner. With tabsOn, it is tabs only on those breakpoints and shows every panel and no strip on the others."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -25,18 +25,28 @@ orbital RasmTabbedContainerOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     active : string @description "The id of the active item." = ""
+    tabbed : boolean @description "False while tabsOn is set and the announced breakpoint is not in it." = true
   }
 
   trait RasmTabbedContainer -> RasmTabbedContainerRun [client] {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when @entity.tabbed
         (set @entity.active @config.active)
         (when (> (array/len (object/keys @config.panels)) 0)
           (emit RASM_VISIBLE { owner: @config.id, shown: (default (object/get @config.panels @config.active null) []), hidden: (array/filter (array/flatten (object/values @config.panels)) (fn x (not (array/includes (default (object/get @config.panels @config.active null) []) @x)))), forward: true }))
+      INIT -> ready when (not @entity.tabbed)
+        (set @entity.active @config.active)
+        (emit RASM_VISIBLE { owner: @config.id, shown: (array/flatten (object/values @config.panels)), hidden: [@config.id], forward: true })
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (and (> (array/len @config.tabsOn) 0) (> (array/len (default ?chain [])) 0))
+          (let ((next (array/includes @config.tabsOn (default (array/nth (default ?chain []) 0) ""))))
+            (when (!= @next @entity.tabbed)
+              (do
+                (set @entity.tabbed @next)
+                (emit RASM_VISIBLE { owner: @config.id, shown: (if @next (array/append (default (object/get @config.panels @entity.active null) []) @config.id) (array/flatten (object/values @config.panels))), hidden: (if @next (array/filter (array/flatten (object/values @config.panels)) (fn x (not (array/includes (default (object/get @config.panels @entity.active null) []) @x)))) [@config.id]), forward: true })))))
         (set @entity.paints (+ @entity.paints 1))
         (emit TABBED_CONTAINER_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -61,9 +71,11 @@ orbital RasmTabbedContainerOrbital {
         (set @entity.active ?active)
         (set @entity.paints (+ @entity.paints 1))
         (emit TABBED_CONTAINER_PAINT { n: @entity.paints })
-        (when (> (array/len (object/keys @config.panels)) 0)
+        (when (and @entity.tabbed (> (array/len (object/keys @config.panels)) 0))
           (emit RASM_VISIBLE { owner: @config.id, shown: (default (object/get @config.panels ?active null) []), hidden: (array/filter (array/flatten (object/values @config.panels)) (fn x (not (array/includes (default (object/get @config.panels ?active null) []) @x)))), forward: true }))
-      TABBED_CONTAINER_PAINT -> ready when @entity.hasRect
+      TABBED_CONTAINER_PAINT -> ready when (and @entity.hasRect (not @entity.tabbed))
+        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: [] })
+      TABBED_CONTAINER_PAINT -> ready when (and @entity.hasRect @entity.tabbed)
         (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.items) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
           (emit RASM_PAINT {
             id: @config.id,
@@ -115,8 +127,8 @@ orbital RasmTabbedContainerOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  chain : [string] }
+        @description "Store the looks and repaint; with tabsOn set, the first name of the chain (the announced breakpoint) decides tabs or all panels."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -204,6 +216,10 @@ orbital RasmTabbedContainerOrbital {
         @label "Panels"
         @description "By tab id: the paint ids the tab shows."
         @tier "domain"
+      tabsOn : [string] = []
+        @label "Tabs on"
+        @description "Breakpoint names (phone, tablet, desktop, wide) on which this is a tab container; on the others every panel is shown and this atom's id is hidden, so it paints no strip and a stack with collapseHidden gives it no room. Empty is tabs everywhere."
+        @tier "presentation"
       order : number = 0
         @label "Order"
         @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."

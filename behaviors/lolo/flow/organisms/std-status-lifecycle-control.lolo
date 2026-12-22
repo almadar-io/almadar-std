@@ -1,7 +1,7 @@
 app std-status-lifecycle-control [
   locales: [en, ar, sl],
   version: "1.0.0",
-  description: "Status lifecycle control — infra molecule pairing std-status-lifecycle's StatusMachine, which deliberately surfaces no UI of its own. Pure presentational: shows the current status and one button per legal next move (config.transitions filtered on config.currentStatus), emitting ChangeStatusRequested with the picked move's id/from/to on click. Driven entirely by config (currentStatus/recordId/transitions) rather than a bound entity, so a host embeds it inline at the record it's viewing (currentStatus={@entity.status} recordId={@entity.id} transitions matching the paired StatusMachine's own config.transitions) and points that StatusMachine's `listens` at this trait's emit (`<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) instead of at a dead declared-only event. For a Rasm page, StatusLifecycleModel holds the record's status (config currentStatus/recordId, or STATUS_RECORD { id, status }), announces STATUS_SCENE { scene: { status, transitions, busy, error } } and turns STATUS_CHOOSE { to } into the same ChangeStatusRequested; StatusLifecycleRasm sets a kit list (one row per allowed move) and a badge or text from that scene. STATUS_CHANGED and STATUS_CHANGE_FAILED take the StatusMachine's answers when the composer routes them."
+  description: "Status lifecycle control — infra molecule pairing std-status-lifecycle's StatusMachine, which deliberately surfaces no UI of its own. Pure presentational: shows the current status and one button per legal next move (config.transitions filtered on config.currentStatus), emitting ChangeStatusRequested with the picked move's id/from/to on click. Driven entirely by config (currentStatus/recordId/transitions) rather than a bound entity, so a host embeds it inline at the record it's viewing (currentStatus={@entity.status} recordId={@entity.id} transitions matching the paired StatusMachine's own config.transitions) and points that StatusMachine's `listens` at this trait's emit (`<Composer>.ChangeStatusRequested -> ChangeStatusRequested`) instead of at a dead declared-only event. For a Rasm page, StatusLifecycleModel holds the record's status (config currentStatus/recordId, or STATUS_RECORD { id, status }), announces STATUS_SCENE { scene: { status, transitions, busy, error } } and turns STATUS_CHOOSE { to } into the same ChangeStatusRequested; StatusLifecycleRasm sets a kit list (one row per allowed move) and a badge or text from that scene. STATUS_CHANGED and STATUS_CHANGE_FAILED take the StatusMachine's answers when the composer routes them. transitionLabels keys \"<from>><event>\" word one move, else \"<event>\" words every move with that event."
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @exposure both
@@ -135,7 +135,7 @@ orbital StatusLifecycleControlOrbital {
     state ready {
       INIT -> ready
       STATUS_SCENE -> ready
-        (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (object/get @config.transitionLabels (default @m.event @m.to) null), mark: "", trailing: "", selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.buttonsId, rows: (array/map (array/filter ?scene.transitions (fn m @m.allowed)) (fn m { id: @m.to, title: (default @m.label ""), subtitle: "", titleKey: (object/get @config.transitionLabels (str/concat ?scene.status ">" (default @m.event @m.to)) (object/get @config.transitionLabels (default @m.event @m.to) null)), mark: "", trailing: "", selected: false })) })
         (when (!= (object/get @config.statusLabels ?scene.status null) null)
           (emit RASM_BADGE_SET { id: @config.statusId, label: (default (object/get @config.statusLabels ?scene.status null) "statusUnknown"), tone: (default (object/get @config.statusTones ?scene.status null) "neutral"), hidden: false }))
         (when (= (object/get @config.statusLabels ?scene.status null) null)
@@ -195,7 +195,7 @@ orbital StatusLifecycleControlOrbital {
         @tier "presentation"
       transitionLabels : Map string MessageKey = {}
         @label "Move words"
-        @description "Catalog key of each move's button, keyed by the transition's event, or by its target status when the transition names no event; unlisted moves show the transition's own label."
+        @description "Catalog key of each move's button, keyed by the transition's event, or by its target status when the transition names no event; a key \"<from status>><event>\" is looked up first, so two moves sharing an event can be worded apart; unlisted moves show the transition's own label."
         @tier "presentation"
     }
   }
