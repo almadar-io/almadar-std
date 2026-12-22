@@ -12,7 +12,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number?, truncate : boolean?, maxLines : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
 type RasmSafe = { action : number!, title : number! }
@@ -188,7 +188,7 @@ orbital RasmTableOrbital {
                 (mo (if (= @config.motionFrom "system") @entity.motion null))
                 (rws : [RasmTableRow] (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))))
             (let ((offers : [RasmTableAction] @entity.acts)
-                  (shown (array/filter @config.columns (fn cl (and (or (not (default @cl.wide false)) (>= @r.w @config.wideAt)) (<= (default @cl.priority 0) @maxP)))))
+                  (shown (array/filter @config.columns (fn cl (and (> @r.w 0) (and (or (not (default @cl.wide false)) (>= @r.w @config.wideAt)) (<= (default @cl.priority 0) @maxP))))))
                   (acts : [RasmTableAction] (array/filter @offers (fn a (and (not @stacked) (>= @r.w @config.wideAt)))))
                   (footActs (and @stacked @config.stackedActions (> (array/len @offers) 0)))
                   (stag (if @entity.reduced 0 (if (= @config.motionFrom "system") (if (= @mo null) 0 @mo.stagger) @config.staggerMs)))
@@ -251,20 +251,23 @@ orbital RasmTableOrbital {
                                                  (let ((own (array/find @row.cells (fn c (= @c.key (default @k.c.currencyField ""))))))
                                                    (let ((rowCur (if (= @own null) "" (default @own.literal ""))))
                                                      (default (format/currency (default @cell.value 0) (if (!= @rowCur "") @rowCur (if (!= (default @k.c.currency "") "") (default @k.c.currency "") @config.currency))) (default @cell.literal "")))))))
-                                        (tone (if (= @lastT null) (if (= @cell null) "neutral" (default @cell.tone "neutral")) @lastT.tone)))
+                                        (tone (if (= @lastT null) (if (= @cell null) "neutral" (default @cell.tone "neutral")) @lastT.tone))
+                                        (num (or (= @k.c.kind "number") (and (!= @lit "") (!= @cell null) (!= (default @cell.value null) null) (or (!= (default @k.c.currency "") "") (!= (default @k.c.currencyField "") ""))))))
                                     (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))
-                                          (pw (math/min @config.pillW (- @k.w 4))))
+                                          (pw (math/min @config.pillW (- @k.w 4)))
+                                          (wraps (and (default @k.c.wrap false) (and (not @pill) (not @num)))))
                                       (let ((cellText : RasmText { id: (str/concat @config.id ":cell:" @ck),
                                         key: (if (or @ph @bar (!= @lit "")) null (let ((kk (as { k: (if (= @last null) (if (= @cell null) @config.blank (default @cell.text @config.blank)) @last.value) } RasmKey))) @kk.k)),
                                         text: (if (and (!= @lit "") (not @bar)) @lit null),
-                                        x: (if @pill (+ (if @rtl (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) @k.ax),
+                                        x: (if @pill (+ (if @rtl (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) (if @wraps (if (and (= @k.c.kind "avatar") (not @rtl)) (+ @k.x 36) @k.x) @k.ax)),
                                         y: (+ @ry @k.dy), z: (+ @config.z 4),
                                         align: (if @pill "center" @k.al), baseline: "middle",
                                         color: (if @pill @pl.textColor (default (if @title @tl.textColor @ce.textColor) @rw.textColor)),
                                         font: (if @pill @pl.font (default (if @title @tl.font @ce.font) @rw.font)),
-                                        maxWidth: (if @pill (- @pw 8) @k.mw),
+                                        maxWidth: (if @pill (- @pw 8) (if @wraps null @k.mw)),
+                                        width: (if @wraps @k.mw null), wrap: (if @wraps true null), maxLines: (if @wraps (math/max 1 (math/floor (/ (if @stacked @config.stackLineH @config.rowH) 18))) null), truncate: (if @num false null),
                                         animation: (if (and @hot (!= @last null)) @fade @enter) }))
-                                        (if (and (default @k.c.wrap false) (not @pill)) (object/merge @cellText { wrap: true, width: @k.mw }) @cellText)))))))))))))
+                                        @cellText))))))))))))
                         (fn t (or (!= @t.key null) (!= @t.text null))))
                       (array/flatten (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
                         (array/map (array/range (array/len @rws)) (fn ri
@@ -276,7 +279,7 @@ orbital RasmTableOrbital {
                         (array/map (array/range (array/len @rws)) (fn ri
                           (let ((row (array/nth @rws @ri)))
                             { id: (str/concat @config.id ":label:" @row.id ":" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y (* @ri @step)) @k.dy), z: (+ @config.z 4), align: (if @rtl "right" "left"), baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: (* @inner 0.4) })))))) [])
-                      (if @ph [] (array/flatten (array/map (array/range (array/len @eacts)) (fn ai
+                      (if (or @ph (<= @r.w 0)) [] (array/flatten (array/map (array/range (array/len @eacts)) (fn ai
                         (let ((a (array/nth @eacts @ai)))
                           (let ((al (default (object/get @entity.looks (str/concat @config.lookSet "/action-" (default @a.tone "neutral") "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" (default @a.tone "neutral") "/idle") null) {})))
                                 (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))

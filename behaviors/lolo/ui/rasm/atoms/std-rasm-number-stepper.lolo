@@ -11,7 +11,7 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number?, truncate : boolean? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 
 orbital RasmNumberStepperOrbital {
@@ -63,13 +63,13 @@ orbital RasmNumberStepperOrbital {
               (emit RASM_PAINT {
                 id: @config.id,
                 z: @config.z,
-                texts: (if (!= @lb null) [{ id: (str/concat @config.id ":label"), key: @lb, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @vl.textColor, font: @vl.font }] []),
+                texts: (if (and (!= @lb null) (> @r.w 0)) [{ id: (str/concat @config.id ":label"), key: @lb, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @vl.textColor, font: @vl.font, maxWidth: @r.w }] []),
                 nodes: [{ type: draw-shape, id: (str/concat @config.id ":minus"), shape: rect, anchor: "top-left", position: { x: @lx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @bt.fill, stroke: @bt.stroke, strokeWidth: @bt.strokeWidth, corners: @bt.corners, spring: @bt.spring, hit: (not @config.disabled), semantic: { role: "button", labelledBy: (str/concat @config.id ":minus:label"), disabled: @config.disabled, focused: false } }
                   { type: draw-text, id: (str/concat @config.id ":minus:label"), text: "-", anchor: "top-left", position: { x: (+ @lx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @bt.textColor, font: @bt.font, hit: false }
                   { type: draw-shape, id: (str/concat @config.id ":plus"), shape: rect, anchor: "top-left", position: { x: @rx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @bt.fill, stroke: @bt.stroke, strokeWidth: @bt.strokeWidth, corners: @bt.corners, spring: @bt.spring, hit: (not @config.disabled), semantic: { role: "button", labelledBy: (str/concat @config.id ":plus:label"), disabled: @config.disabled, focused: false } }
                   { type: draw-text, id: (str/concat @config.id ":plus:label"), text: "+", anchor: "top-left", position: { x: (+ @rx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @bt.textColor, font: @bt.font, hit: false }
                   { type: draw-shape, id: (str/concat @config.id ":field"), shape: rect, anchor: "top-left", position: { x: (+ @r.x @bw), y: @by, z: @config.z }, width: (math/max 0 (- @r.w (* 2 @bw))), height: @bh, fill: @vl.fill, stroke: @vl.stroke, strokeWidth: @vl.strokeWidth, corners: @vl.corners, hit: false }
-                  { type: draw-text, id: (str/concat @config.id ":value"), text: (str/concat "" @entity.value), anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, hit: false }]
+                  { type: draw-text, id: (str/concat @config.id ":value"), text: (str/concat "" @entity.value), anchor: "top-left", position: { x: (+ @r.x (/ @r.w 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1) }, align: "center", baseline: "middle", color: @vl.textColor, font: @vl.font, maxWidth: (math/max 1 (- @r.w (+ (* 2 @bw) 8))), truncate: false, hit: false }]
               }))))
       NUMBER_STEPPER_PAINT -> ready when (= @entity.rect null)
     }

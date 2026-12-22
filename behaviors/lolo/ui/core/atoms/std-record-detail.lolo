@@ -1326,7 +1326,7 @@ orbital RecordItemOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (let ((none : Map string string {}))
           (set @entity.linkIds (array/reduce @config.fields @none (fn m f (let ((r (object/get (default ?scene.row {}) @f.key))) (if (and (!= (default @f.displayPath "") "") (validate/string @r)) (object/set @m @f.key (default (as @r string) "")) @m))))))
-        (let ((shown : [RasmField] (array/map @config.fields (fn f (let ((dp : string (default @f.displayPath "")) (raw (object/get (default ?scene.row {}) @f.key)))
+        (let ((shown : [RasmField] (array/map (array/filter @config.fields (fn k (not (array/includes @config.omitFields @k.key)))) (fn f (let ((dp : string (default @f.displayPath "")) (raw (object/get (default ?scene.row {}) @f.key)))
           (let ((parts (str/split @dp ".")))
           (let ((holder : RecordRow (array/reduce (array/take @parts (- (array/len @parts) 1)) (default ?scene.row {}) (fn m k (default (as (object/get @m @k) RecordRow) {})))))
           (let ((v (if (= @dp "") @raw (default (object/get @holder (default (array/last @parts) "")) @raw))))
@@ -1619,6 +1619,10 @@ orbital RecordItemOrbital {
       }]
         @label "Which fields appear?"
         @description "Each entry maps one field of the record to a labelled row, as the web view's fields do; set it to the same list. An entry's headerKey is the catalog key of its label, shown translated over the literal header. format: date (written as `dateFormat`), datetime (`dateFormat` HH:mm), number, currency or money (in `currency` when set, else a plain number), percent, boolean, list (an array of strings, comma-joined). currencyField (format money) names the row field holding that row's currency code; a row without it uses `currency`. valueLabels and valueTones by stored value are the catalog key painted in its place and the value's tone; a value in neither paints as before. displayPath (e.g. assignee.name) reads the shown value from a related record the load attached (relationsIncluded with std-relation-include), and paints empty text (or displayFallback) when nothing is attached."
+        @tier "presentation"
+      omitFields : [string] = []
+        @label "Which fields are left out?"
+        @description "Keys of `fields` this view does not show, for a page that shows one list to every role and leaves some rows out for one of them; empty shows them all."
         @tier "presentation"
       displayFallback : MessageKey? = null
         @label "Unreadable relation label"

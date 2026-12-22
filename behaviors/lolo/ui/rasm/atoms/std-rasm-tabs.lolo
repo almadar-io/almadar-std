@@ -69,7 +69,7 @@ orbital RasmTabsOrbital {
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
             (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad 0)) (+ @cx (+ @pad 0))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
             (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (+ @cy (/ @ch 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 @pad))) }]
-              []))))) []))) @out),
+              []))))) []))) (array/filter @out (fn t (> @r.w 0)))),
             nodes: (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (array/flatten (array/map (array/range @cnt) (fn i
           (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))

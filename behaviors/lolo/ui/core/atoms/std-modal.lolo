@@ -121,6 +121,7 @@ orbital ModalRecordOrbital {
     hidden : [string] @description "The action names hidden on the open record (the scene's hiddenActions and config.actionRules)." = []
     scrollY : number @description "How far the field area is scrolled in px, as the std-rasm-scroll `scrollId` last reported it." = 0
     collapsed : [string] @description "The formFields control ids another owner's RASM_VISIBLE hid; their rows take no room." = []
+    kept : Map string number @description "Height by formFields control id, as the control's RASM_EXTENT last asked; a row is never below its configured height." = {}
   }
 
   trait ModalRecordModel -> @rebindable ModalRecord {
@@ -130,7 +131,7 @@ orbital ModalRecordOrbital {
     state closed {
       INIT -> closed
         (set @entity.relationsData @config.relationsData)
-        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (array/includes @config.fields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (if (= @r.display "") "id" @r.display) }))))
+        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (array/includes @config.fields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (default @r.display "id") }))))
         (set @entity.askQueue @entity.relationPlan)
         (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
       ModalOptionsLoaded -> closed
@@ -701,6 +702,10 @@ orbital ModalRecordOrbital {
         (emit SAVE_VALUES_PRESSED { rowId: @entity.rowId, texts: ?texts, numbers: ?numbers, flags: ?flags, cleared: ?cleared })
       RASM_KEYPRESS -> ready when (and @entity.open (= ?key "Escape"))
         (emit CLOSE_PRESSED {})
+      RASM_EXTENT -> ready when (and (array/some @config.formFields (fn f (= @f.control ?id))) (!= ?h (object/get @entity.kept ?id 0)))
+        (set @entity.kept (object/set @entity.kept ?id ?h))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
       MODAL_RASM_PAINT -> ready when (not @entity.open)
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
         (when (or (> (array/len @config.formFields) 0) (!= @config.pickerControl "")) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/concat (array/flatten (array/map @config.formFields (fn f (array/concat [{ id: @f.control, rect: { x: 0, y: 0, w: 0, h: 0 } }] (if (= (default @f.errorId "") "") [] [{ id: (default @f.errorId ""), rect: { x: 0, y: 0, w: 0, h: 0 } }]))))) (if (= @config.pickerControl "") [] [{ id: @config.pickerControl, rect: { x: 0, y: 0, w: 0, h: 0 } }])) (if (= @config.scrollId "") [] [{ id: @config.scrollId, rect: { x: 0, y: 0, w: 0, h: 0 } }])) }))
@@ -727,7 +732,8 @@ orbital ModalRecordOrbital {
             (vw @entity.viewW)
             (vh @entity.viewH)
             (cw (math/min @config.width (math/max 0 (- @vw (* 2 @config.margin)))))
-            (ch (math/min @config.height (math/max 0 (- @vh (* 2 @config.margin)))))
+            (extra (array/reduce (array/filter @config.formFields (fn f (not (array/includes @entity.collapsed @f.control)))) 0 (fn a f (let ((h (object/get @config.fieldHeights @f.name @config.fieldH))) (+ @a (math/max 0 (- (object/get @entity.kept @f.control 0) @h)))))))
+            (ch (math/min (+ @config.height @extra) (math/max 0 (- @vh (* 2 @config.margin)))))
             (cx (/ (- @vw @cw) 2))
             (cy (/ (- @vh @ch) 2))
             (pad @config.pad)
@@ -751,7 +757,7 @@ orbital ModalRecordOrbital {
             (aw (if (> @na 0) (math/max 0 (/ (- @bw (* @gap (- @na 1))) @na)) 0))
             (pk (!= @config.pickerControl ""))
             (top (+ @titleY (+ @lh @gap)))
-            (rows (array/reduce (array/filter @config.formFields (fn f (not (array/includes @entity.collapsed @f.control)))) { at: @top, out: [] } (fn a f (let ((h (object/get @config.fieldHeights @f.name @config.fieldH)) (er (default @f.errorId ""))) (let ((span (+ @h (if (= @er "") 0 @config.errorH)))) { at: (+ (+ @a.at @span) @gap), out: (array/append @a.out { id: @f.control, er: @er, y: @a.at, h: @h, span: @span }) })))))
+            (rows (array/reduce (array/filter @config.formFields (fn f (not (array/includes @entity.collapsed @f.control)))) { at: @top, out: [] } (fn a f (let ((h (math/max (object/get @config.fieldHeights @f.name @config.fieldH) (object/get @entity.kept @f.control 0))) (er (default @f.errorId ""))) (let ((span (+ @h (if (= @er "") 0 @config.errorH)))) { at: (+ (+ @a.at @span) @gap), out: (array/append @a.out { id: @f.control, er: @er, y: @a.at, h: @h, span: @span }) })))))
             (py (if @form @rows.at (+ @titleY (* (+ @lh @gap) (+ (array/len @entity.values) 1)))))
             (hasErr (not (and (= @entity.error "") (= @entity.errorCode ""))))
             (content (if @form (if @pk (- (+ @py @config.pickerH) @top) (- (- @py @gap) @top)) 0))
@@ -913,6 +919,8 @@ orbital ModalRecordOrbital {
         @tier "presentation"
       RASM_SCROLLED { id : string!  offset : number!  max : number! }
         @description "With scrollId: the field area scrolled; the controls are placed again."
+      RASM_EXTENT { n : number?  id : string!  w : number!  h : number! }
+        @description "A formFields control asked for a height: its row, the card and the scroll extent take it."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }

@@ -7,6 +7,7 @@ type PathReach = { x : number!, y : number!, cost : number! }
 type PathStep = { x : number!, y : number!, d : number! }
 type PathNode = { i : number!, d : number!, p : number!, s : boolean! }
 type PathNodes = [PathNode]
+type PathFlood = { dist : Map string number!, front : [PathStep]! }
 type PathWalk = { cur : number!, path : [PathStep]! }
 
 orbital PathfindOrbital {
@@ -56,6 +57,28 @@ orbital PathfindOrbital {
       PATH_RUN -> active when (not (and (grid/in-bounds { x: @entity.fromX, y: @entity.fromY } @entity.width @entity.height) (or (= @entity.mode "reach") (grid/in-bounds { x: @entity.toX, y: @entity.toY } @entity.width @entity.height))))
         (if (= @entity.mode "reach") (emit PATH_REACHABLE { tag: @entity.tag, cells: [] }) (emit PATH_NONE { tag: @entity.tag }))
 
+      PATH_RUN -> active when (= @entity.mode "reach")
+        (let ((w @entity.width)
+              (start : PathFlood { dist: (object/fromEntries [[(str/concat @entity.fromX ":" @entity.fromY) 0]]), front: [{ x: @entity.fromX, y: @entity.fromY, d: 0 }] })
+              (flood : PathFlood
+                (array/reduce (array/range 0 (* @entity.width @entity.height)) @start
+                  (fn acc k
+                    (let ((cur : PathFlood (default (as @acc "PathFlood") @start)))
+                      (if (= (array/len @cur.front) 0) @cur
+                        (let ((none : Map string PathStep {})
+                              (near : [PathStep] (array/filter
+                                (array/flatten (array/map @cur.front (fn f (array/map [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }] (fn s
+                                  { x: (+ @f.x @s.x), y: (+ @f.y @s.y), d: (+ @f.d (default (object/get @config.costs (if (grid/in-bounds { x: (+ @f.x @s.x), y: (+ @f.y @s.y) } @entity.width @entity.height) (default (array/nth @entity.cells (+ (* (+ @f.y @s.y) @w) (+ @f.x @s.x))) "") "") null) 1000000000)) })))))
+                                (fn c (and (< @c.d 1000000000) (<= @c.d @entity.budget) (< @c.d (default (object/get @cur.dist (str/concat @c.x ":" @c.y) null) 1000000000))))))
+                              (best : Map string PathStep (array/reduce @near @none (fn m c (let ((was : PathStep (default (object/get @m (str/concat @c.x ":" @c.y) null) { x: 0, y: 0, d: 1000000000 }))) (if (< @c.d @was.d) (object/merge @m (object/fromEntries [[(str/concat @c.x ":" @c.y) @c]])) @m)))))
+                              (next : [PathStep] (object/values @best)))
+                          { dist: (object/merge @cur.dist (object/fromEntries (array/map @next (fn c [(str/concat @c.x ":" @c.y) @c.d])))), front: @next })))))))
+          (emit PATH_REACHABLE {
+            tag: @entity.tag,
+            cells: (array/map
+              (array/filter (array/range 0 (* @entity.width @entity.height)) (fn i (!= (object/get @flood.dist (str/concat (default (math/mod @i @w) 0) ":" (math/floor (default (/ @i @w) 0))) null) null)))
+              (fn i { x: (default (math/mod @i @w) 0), y: (math/floor (default (/ @i @w) 0)), cost: (default (object/get @flood.dist (str/concat (default (math/mod @i @w) 0) ":" (math/floor (default (/ @i @w) 0))) null) 0) })) }))
+
       PATH_RUN -> active
         (let ((none : [PathNode] [])
               (n (* @entity.width @entity.height))
@@ -77,11 +100,6 @@ orbital PathfindOrbital {
                               (if (and (not @c.s) (!= @cost null) (= (+ (math/abs @dx) (math/abs @dy)) 1) (< (+ @u.d @cost) @c.d))
                                 (let ((nn : PathNode { i: @c.i, d: (+ @u.d @cost), p: @u.i, s: false })) @nn)
                                 @c)))))))))))
-          (if (= @entity.mode "reach")
-            (emit PATH_REACHABLE {
-              tag: @entity.tag,
-              cells: (array/map (array/filter @nodes (fn c (<= @c.d @entity.budget)))
-                (fn c { x: (default (math/mod @c.i @w) 0), y: (math/floor (default (/ @c.i @w) 0)), cost: @c.d })) })
             (let ((goalNode : PathNode (default (array/nth @nodes @goal) { i: -1, d: 1000000000, p: -1, s: true })))
               (if (>= @goalNode.d 1000000000)
                 (emit PATH_NONE { tag: @entity.tag })
@@ -97,7 +115,7 @@ orbital PathfindOrbital {
                     path: (array/map @walk.path (fn s { x: @s.x, y: @s.y })),
                     cost: @goalNode.d,
                     reachable: (array/map (array/filter @walk.path (fn s (<= @s.d @entity.budget))) (fn s { x: @s.x, y: @s.y })),
-                    stepCosts: (array/map (array/range 1 (array/len @walk.path)) (fn i (- (object/get (default (array/nth @walk.path @i) { x: 0, y: 0, d: 0 }) d) (object/get (default (array/nth @walk.path (- @i 1)) { x: 0, y: 0, d: 0 }) d)))) }))))))
+                    stepCosts: (array/map (array/range 1 (array/len @walk.path)) (fn i (- (object/get (default (array/nth @walk.path @i) { x: 0, y: 0, d: 0 }) d) (object/get (default (array/nth @walk.path (- @i 1)) { x: 0, y: 0, d: 0 }) d)))) })))))
 
     }
 

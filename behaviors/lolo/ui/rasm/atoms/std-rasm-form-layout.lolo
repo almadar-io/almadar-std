@@ -23,6 +23,7 @@ orbital RasmFormLayoutOrbital {
     hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    kept : Map string number @description "Row height by child id, as the child's RASM_EXTENT last asked, never below rowHeight." = {}
   }
 
   trait RasmFormLayout -> RasmFormLayoutRun [client] {
@@ -43,16 +44,20 @@ orbital RasmFormLayoutOrbital {
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit FORM_LAYOUT_PAINT { n: @entity.paints })
+      RASM_EXTENT -> ready when (and (array/includes @config.children ?id) (!= (math/max @config.rowHeight ?h) (object/get @entity.kept ?id @config.rowHeight)))
+        (set @entity.kept (object/set @entity.kept ?id (math/max @config.rowHeight ?h)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FORM_LAYOUT_PAINT { n: @entity.paints })
       FORM_LAYOUT_PAINT -> ready when @entity.hasRect
-        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (divider (default (object/get @entity.looks @config.dividerLook null) {})) (p @config.pad) (th 0))
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (divider (default (object/get @entity.looks @config.dividerLook null) {})) (p @config.pad) (th 0) (rows (array/reduce @config.children { at: (+ @r.y (+ @p @th)), out: [] } (fn a c (let ((h (object/get @entity.kept @c @config.rowHeight))) { at: (+ @a.at (+ @h @config.gap)), out: (array/append @a.out { id: @c, y: @a.at, h: @h }) })))))
           (do
             (emit RASM_PAINT {
               id: @config.id,
               z: @config.z,
               texts: (if false [] (let ((out : [RasmText] [])) @out)),
-              nodes: (if false [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []) (if @config.dividers (array/map (array/range (math/max 0 (- (array/len @config.children) 1))) (fn i { type: draw-shape, id: (str/concat @config.id ":divider:" @i), shape: rect, anchor: "top-left", position: { x: (+ @r.x @p), y: (- (+ (+ @r.y (+ @p @th)) (* (+ @i 1) (+ @config.rowHeight @config.gap))) (/ @config.gap 2)), z: (+ @config.z 1) }, width: (math/max 0 (- @r.w (* 2 @p))), height: 1, fill: @divider.fill, stroke: @divider.stroke, strokeWidth: @divider.strokeWidth, hit: false })) [])))) @out))
+              nodes: (if false [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []) (if @config.dividers (array/map (array/range (math/max 0 (- (array/len @config.children) 1))) (fn i { type: draw-shape, id: (str/concat @config.id ":divider:" @i), shape: rect, anchor: "top-left", position: { x: (+ @r.x @p), y: (let ((row (array/nth @rows.out @i))) (+ @row.y (+ @row.h (/ @config.gap 2)))), z: (+ @config.z 1) }, width: (math/max 0 (- @r.w (* 2 @p))), height: 1, fill: @divider.fill, stroke: @divider.stroke, strokeWidth: @divider.strokeWidth, hit: false })) [])))) @out))
             })
-            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (array/map (array/range (array/len @config.children)) (fn i { id: (default (array/nth @config.children @i) ""), rect: { x: (+ @r.x @p), y: (+ (+ @r.y (+ @p @th)) (* @i (+ @config.rowHeight @config.gap))), w: (math/max 0 (- @r.w (* 2 @p))), h: @config.rowHeight } })) []))) @out) })))
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (array/map @rows.out (fn row { id: @row.id, rect: { x: (+ @r.x @p), y: @row.y, w: (math/max 0 (- @r.w (* 2 @p))), h: @row.h } })) []))) @out) })))
       FORM_LAYOUT_PAINT -> ready when (not @entity.hasRect)
     }
 
@@ -79,6 +84,8 @@ orbital RasmFormLayoutOrbital {
     }
 
     listens {
+      RASM_EXTENT { n : number  id : string!  w : number!  h : number! }
+        @description "A child asked for a height: its row takes the larger of it and rowHeight."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }

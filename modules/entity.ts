@@ -9,7 +9,7 @@
  */
 
 import type { StdOperatorMeta } from '../types.js';
-import { STRING, list, shape } from '../signature.js';
+import { STRING, list, nullable, shape } from '../signature.js';
 
 export const ENTITY_OPERATORS: Record<string, StdOperatorMeta> = {
   'entity/relations': {
@@ -18,10 +18,10 @@ export const ENTITY_OPERATORS: Record<string, StdOperatorMeta> = {
     evaluation: 'strict',
     minArity: 1,
     maxArity: 1,
-    description: "The relation fields a declared entity has, in declaration order: { field, entity (the entity it points at), cardinality (one, many, many-to-one, one-to-many or many-to-many; one when none is declared), display (the field of the target its rows are shown by, empty when none is declared) }. Fails when the name is no declared entity",
+    description: "The relation fields a declared entity has, in declaration order: { field, entity (the entity it points at), cardinality (one, many, many-to-one, one-to-many or many-to-many; one when none is declared), display (the field of the target its rows are shown by, null when none is declared) }. Fails when the name is no declared entity",
     hasSideEffects: false,
     failable: { unlessLiteral: [0] },
-    returnType: list(shape({ field: STRING, entity: STRING, cardinality: STRING, display: STRING })),
+    returnType: list(shape({ field: STRING, entity: STRING, cardinality: STRING, display: nullable(STRING) })),
     params: [
       { name: 'entity', type: STRING, description: 'The name of a declared entity' },
     ],

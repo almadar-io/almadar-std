@@ -330,7 +330,7 @@ orbital EventLogOrbital {
         (set @entity.backfillRelations {})
         (let ((rel (array/find (entity/relations "EventLogView") (fn r (array/includes @config.formFields @r.field)))))
           (when (!= @rel null)
-            (emit RELATION_OPTIONS_ASK { entity: (object/get @rel "entity" ""), labelField: (if (= (object/get @rel "display" "") "") "id" (object/get @rel "display" "")) })))
+            (emit RELATION_OPTIONS_ASK { entity: (object/get @rel "entity" ""), labelField: (default (object/get @rel "display" null) "id") })))
         (emit EVENT_LOG_SCENE { scene: { phase: "backfilling", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: @entity.eventLogTotalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "", relations: @entity.backfillRelations } })
     }
 

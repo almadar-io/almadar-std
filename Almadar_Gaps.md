@@ -374,11 +374,16 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: observed.
   Validate-preventable: no.
 
-Next code: `G-STD-805`
+Next code: `G-STD-806`
 
 - **G-STD-804** [mechanical] — The release gates T4 and T7 both play every replay goldens file, one new `orb` process per file, one after another (`scripts/gates/t4.sh` with `orb goldens`, `t7.sh` with `orb goldens --parity`, which runs the native kernel as well as the `.lolo` one). About 1,470 files each. Read in the scripts 2026-12-22; G-CROSS-898 has the gates at 957 s and 1,862 s. Whether `--parity` reports a case that fails its own expectation on both kernels is not checked, and until it is, T4 can't be dropped for those files. Fix shape: one pass per file that reports both the expectation and the parity, each to its own ratchet. Running the gates or files side by side is G-CROSS-898, not this. Prevention rung: none.
   Severity: low.
   Root cause: periphery.
+  Evidence: finding.
+  Validate-preventable: no.
+- **G-STD-805** [mechanical] — `std-browser-e2e` has no step that asserts a canvas semantic-mirror node is present or absent without pressing it (found adding the menu steps to fighter-side-e2e for G-ORBITAL-SHELL-TYPESCRIPT-253). Owner: almadar-std (`std-browser-e2e`). Prevention rung: none.
+  Severity: medium.
+  Root cause: one-off.
   Evidence: finding.
   Validate-preventable: no.
 - **G-STD-802** [architectural] — `orb tailwind-content` reads and lowers every std and behaviors program on each run although no behavior changed. Since 2026-12-22 a dev install skips it (`STYLES=1` or `build-web-client.mjs --styles` opts in; the release passes it), so until this is fixed a dev install or a box deploy can show a class no behavior used before unstyled. Fixing this lets it be on by default again. Observed 2026-12-22 installing a one-file kernel fix: over 16 min and over 14 min of CPU in this step alone, 1.1 GB, not finished when written; the same morning it took a few minutes at most. Load does not explain it, since the CPU time itself grew. What differs: other sessions were saving behaviors all along (185 `.lolo` files between 11:10 and 11:28, 38 in one 2 min window). Owner: `cli/atoms/std-orb-tailwind-content.lolo`. In the atom: `TAILWIND_NEXT` asks `behavior/source` for one behavior at a time and waits for each; every node of each program is tested against every class prop; `acc` keeps every repeated token until one `array/unique` at the end; nothing is kept between runs. A 3 s sample of the process was mostly in the registry index and its freshness hashing (`behavior_packages::indexed_registry`, `read_set::recorded_state`, `content_hash`), and a second one in file system walks (`getattrlist`, `getdirentries`, `open`), so the likely cause is that each `behavior/source` call walks the registry again, and builds the index again whenever a file was saved since; not confirmed, and if so that half belongs to orbital-core and hits every command that reads many behaviors while someone edits. Next, in order: time a run with `orb profile`, once with no file changing and once with one saved every few seconds, and split it between index, lowering and token walk; keep each behavior's tokens under its content hash and read only the changed ones; collect tokens as a set. The list must stay identical (`spec/cli/orb-tailwind-content.replay.goldens.json`, `--check`). Prevention rung: none today; a time budget for this command in the release check would have caught it.

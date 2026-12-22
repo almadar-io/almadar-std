@@ -17,7 +17,7 @@ type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "z
 type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmKeyframe = { at : number!, opacity : number, offsetX : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, animation : RasmAnimation? }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, animation : RasmAnimation?, maxWidth : number?, maxLines : number? }
 
 orbital RasmOverlayOrbital {
   entity RasmOverlayRun [runtime] {
@@ -249,8 +249,8 @@ orbital RasmOverlayOrbital {
                   (when (and (and (= @tk null) (= @ck null)) (= @nk null))
                     (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @body @extra) }))
                   (when (or (or (!= @tk null) (!= @ck null)) (!= @nk null))
-                    (let ((texts : [RasmText] (array/concat (if (!= @nk null) [{ id: (str/concat @config.id ":name"), key: @nk, x: (+ @r.x 16), y: (+ @r.y 16), z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @tl.font }] []) (if (!= @tk null) [{ id: (str/concat @config.id ":title"), key: @tk, x: (if @rtl (- (+ @r.x @r.w) 16) (+ @r.x 16)), y: @hy, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @tl.textColor, font: @tl.font, width: (math/max 1 (- @r.w 80)), animation: @pa }] []) (if (!= @ck null) [{ id: (str/concat @config.id ":close:label"), key: @ck, x: @cx, y: @hy, z: (+ @config.z 1), align: "center", baseline: "middle", color: @tl.textColor, font: @tl.font, animation: @pa }] []))))
-                      (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @body @extra), texts: @texts })))
+                    (let ((texts : [RasmText] (array/concat (if (!= @nk null) [{ id: (str/concat @config.id ":name"), key: @nk, x: (+ @r.x 16), y: (+ @r.y 16), z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: @tl.font, maxWidth: (math/max 1 (- @r.w 32)) }] []) (if (!= @tk null) [{ id: (str/concat @config.id ":title"), key: @tk, x: (if @rtl (+ @r.x 64) (+ @r.x 16)), y: @hy, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @tl.textColor, font: @tl.font, width: (math/max 1 (- @r.w 80)), maxLines: 2, animation: @pa }] []) (if (!= @ck null) [{ id: (str/concat @config.id ":close:label"), key: @ck, x: @cx, y: @hy, z: (+ @config.z 1), align: "center", baseline: "middle", color: @tl.textColor, font: @tl.font, maxWidth: 40, animation: @pa }] []))))
+                      (emit RASM_PAINT { origin: "", n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @body @extra), texts: (array/filter @texts (fn t (> @r.w 0))) })))
                   (set @entity.fresh false)))))))))))
     }
 
