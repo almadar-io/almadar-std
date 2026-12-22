@@ -1,6 +1,6 @@
 app std-rasm-markdown [
   version: "0.1.0",
-  description: "std-rasm-markdown — markdown painted on the Rasm canvas from the blocks a parser already made (std-markdown-blocks); it never parses. RASM_MARKDOWN { id, blocks } hands it the blocks of its id. Each heading, paragraph, list item and quote is ONE literal text entry (the spans' text joined) whose styled `runs` come from the spans: bold is weight 700, italic is italic, code is the mono family in the markdown/code/idle colour, and a link is the markdown/link/idle colour with a pointer region <id>:link:<n> and its href, so assistive technology announces it as a link. A heading announces role heading and its level. A code block is a mono, non-wrapping text on a backing rect in the markdown/code/idle look. A quote has a bar on the start edge. A rule is a thin rect. A list item is indented by its depth, with a bullet or its number as its own small text. Blocks are laid out vertically from RASM_MEASURED (every text is measured) and the total height is announced as RASM_EXTENT. A pointer up on a link, or RASM_ACTIVATE for its id, emits MARKDOWN_LINK_PRESSED { href }. An action block (a program inserts it; the parser never makes one: kind action with labelKey, labelParams and href) is its own row: one text entry with the catalog `key` and `params`, translated by the surface, in the link look, over a pointer region <id>:action:<n> that carries the href and announces a link; a pointer up or RASM_ACTIVATE on it emits the same MARKDOWN_LINK_PRESSED { href }. Text blocks are selectable inside ONE block: a mouse press-drag, or on touch a hold then a drag (a drag without a hold selects nothing, so the page still scrolls), paints the range with the markdown/selection/idle look and a release emits MARKDOWN_SELECTED { id, block, from, to, text }; a press elsewhere clears it and emits MARKDOWN_SELECTION_CLEARED { id }. There is no keyboard selection and no selection across blocks. Mirrored under rtl. Looks (prefix `lookSet`, default markdown): markdown/heading-<level>/idle, markdown/body/idle, markdown/code/idle, markdown/link/idle, markdown/quote/idle, markdown/rule/idle, each falling back to the text/body/idle look."
+  description: "std-rasm-markdown — markdown painted on the Rasm canvas from the blocks a parser already made (std-markdown-blocks); it never parses. RASM_MARKDOWN { id, blocks } hands it the blocks of its id. Each heading, paragraph, list item and quote is ONE literal text entry (the spans' text joined) whose styled `runs` come from the spans: bold is weight 700, italic is italic, code is the mono family in the markdown/code/idle colour, and a link is the markdown/link/idle colour with a pointer region <id>:link:<n> and its href, so assistive technology announces it as a link. A heading announces role heading and its level. A code block is a mono, non-wrapping text on a backing rect in the markdown/code/idle look. A quote has a bar on the start edge. A rule is a thin rect. A list item is indented by its depth, with a bullet or its number as its own small text. Blocks are laid out vertically from RASM_MEASURED (every text is measured) and the total height is announced as RASM_EXTENT, with RASM_MARKDOWN_HEADINGS { id, headings: [{ id, text, level, y }] } giving each heading's y from the atom's top. A pointer up on a link, or RASM_ACTIVATE for its id, emits MARKDOWN_LINK_PRESSED { href }. An action block (a program inserts it; the parser never makes one: kind action with labelKey, labelParams and href) is its own row: one text entry with the catalog `key` and `params`, translated by the surface, in the link look, over a pointer region <id>:action:<n> that carries the href and announces a link; a pointer up or RASM_ACTIVATE on it emits the same MARKDOWN_LINK_PRESSED { href }. Text blocks are selectable inside ONE block: a mouse press-drag, or on touch a hold then a drag (a drag without a hold selects nothing, so the page still scrolls), paints the range with the markdown/selection/idle look and a release emits MARKDOWN_SELECTED { id, block, from, to, text }; a press elsewhere clears it and emits MARKDOWN_SELECTION_CLEARED { id }. There is no keyboard selection and no selection across blocks. Mirrored under rtl. Looks (prefix `lookSet`, default markdown): markdown/heading-<level>/idle, markdown/body/idle, markdown/code/idle, markdown/link/idle, markdown/quote/idle, markdown/rule/idle, each falling back to the text/body/idle look."
 ]
 
 
@@ -26,6 +26,7 @@ type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code
 type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
 type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
 type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string?, style : "link" | "button"?, tone : "primary" | "neutral"?, disabled : boolean? }
+type RasmMarkdownHeading = { id : string!, text : string!, level : number!, y : number! }
 type MarkdownRunSpan = { s : MarkdownSpan!, from : number!, to : number!, k : number! }
 type MarkdownPart = { nodes : [node]!, texts : [RasmText]! }
 
@@ -237,7 +238,9 @@ orbital RasmMarkdownOrbital {
                                                    []))))))))
                                   { nodes: @nodes, texts: (array/concat @main @marker) }))))))))
                     (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/flatten (array/map @parts (fn p @p.nodes))), texts: (array/flatten (array/map @parts (fn p @p.texts))) })
-                      (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total }))))))))
+                      (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total })
+                      (let ((none : [RasmMarkdownHeading] []))
+                        (emit RASM_MARKDOWN_HEADINGS { id: @config.id, headings: (array/reduce (array/range @n) @none (fn acc i (let ((b (default (array/nth @entity.blocks @i) @blank))) (if (= @b.kind "heading") (array/append @acc { id: (str/concat @config.id ":b:" @i), text: (if (= (array/len @b.spans) 0) @b.content (str/join (array/map @b.spans (fn s @s.text)) "")), level: @b.level, y: (- (default (array/nth @ys @i) @r.y) @r.y) }) @acc)))) })))))))))
     }
 
     emits {
@@ -263,6 +266,12 @@ orbital RasmMarkdownOrbital {
       }
         @description "The total height of the laid-out blocks after each layout; a parent stack sizes this atom by it."
         @tier "primary"
+      RASM_MARKDOWN_HEADINGS -> external {
+        id : string!
+        headings : [RasmMarkdownHeading]!
+      }
+        @description "After each layout: every heading block with its text id (<id>:b:<n>), text, level and y in px from this atom's top, in reading order, so a page can scroll to one (std-rasm-scroll RASM_SCROLL_SET, offset y plus where the markdown sits in the scrolled content)."
+        @tier "domain"
       MARKDOWN_SELECTED -> external {
         id : string!
         block : number!

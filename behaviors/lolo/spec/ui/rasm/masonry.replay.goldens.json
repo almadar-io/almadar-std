@@ -3,6 +3,26 @@
  "trait": "RasmMasonry",
  "cases": [
   {
+   "id": "data-items-are-packed-into-the-columns-and-a-press-carries-the-item",
+   "config": { "id": "m", "columns": 2, "gap": 10, "padding": 0 },
+   "entity": { "id": "m", "rect": { "x": 0, "y": 0, "w": 210, "h": 0 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_MASONRY_SET", "payload": { "id": "m", "items": [ { "id": "a", "src": "a.png", "aspect": 2 }, { "id": "b", "title": "B" } ] }, "expect": { "state": "ready", "entity": { "live": true } } },
+    { "from": "ready", "event": "MASONRY_LAYOUT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_EXTENT", "payload": { "id": "m", "w": 210, "h": 50 } } ], "neverEmits": [ "RASM_PLACE" ] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "m:item:b", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "m:item:b" } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "m:item:b", "x": 1, "y": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_MASONRY_PRESS", "payload": { "id": "m", "item": "b" } } ] } }
+   ]
+  },
+  {
+   "id": "control-items-for-another-id-change-nothing-and-an-unpressed-release-presses-nothing",
+   "config": { "id": "m" },
+   "entity": { "id": "m" },
+   "steps": [
+    { "from": "ready", "event": "RASM_MASONRY_SET", "payload": { "id": "other", "items": [ { "id": "a" } ] }, "expect": { "state": "ready", "entity": { "live": false }, "exactEmits": [] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "m:item:a", "x": 1, "y": 1 }, "expect": { "state": "ready", "neverEmits": [ "RASM_MASONRY_PRESS" ] } }
+   ]
+  },
+  {
    "id": "shortest-puts-each-child-under-the-shortest-column-and-reports-the-tallest-bottom",
    "config": {
     "id": "m",

@@ -256,7 +256,7 @@ orbital RasmTableOrbital {
                                         font: (if @pill @pl.font (default (if @title @tl.font @ce.font) @rw.font)),
                                         maxWidth: (if @pill (- @pw 8) @k.mw),
                                         animation: (if (and @hot (!= @last null)) @fade @enter) }))
-                                        (if (and (default @k.c.wrap false) (not @pill)) (object/merge @cellText { wrap: true, width: @k.mw }) @cellText)))))))))))
+                                        (if (and (default @k.c.wrap false) (not @pill)) (object/merge @cellText { wrap: true, width: @k.mw }) @cellText)))))))))))))
                         (fn t (or (!= @t.key null) (!= @t.text null))))
                       (array/flatten (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
                         (array/map (array/range (array/len @rws)) (fn ri
@@ -268,13 +268,13 @@ orbital RasmTableOrbital {
                         (array/map (array/range (array/len @rws)) (fn ri
                           (let ((row (array/nth @rws @ri)))
                             { id: (str/concat @config.id ":label:" @row.id ":" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y (* @ri @step)) @k.dy), z: (+ @config.z 4), align: (if @rtl "right" "left"), baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: (* @inner 0.4) })))))) [])
-                      (if @ph [] (array/flatten (array/map (array/range (array/len @acts)) (fn ai
-                        (let ((a (array/nth @acts @ai)))
+                      (if @ph [] (array/flatten (array/map (array/range (array/len @eacts)) (fn ai
+                        (let ((a (array/nth @eacts @ai)))
                           (let ((al (default (object/get @entity.looks (str/concat @config.lookSet "/action-" (default @a.tone "neutral") "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" (default @a.tone "neutral") "/idle") null) {})))
-                                (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @acts) 1) @ai) @config.actionW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @acts) @config.actionW)) (* @ai @config.actionW)))))
+                                (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))
                             (array/map (array/range (array/len @rws)) (fn ri
                               (let ((row (array/nth @rws @ri)))
-                                { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ @ax (/ @config.actionW 2)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) (/ @config.rowH 2)), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @config.actionW 16) })))))))))),
+                                { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ @ax (/ @actW 2)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) @actDy), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @actW 16) })))))))))),
                     nodes: (array/concat
                       (if @stacked [] [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @rws) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
                        { type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @config.headerH, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: @hd.strokeWidth, corners: @hd.corners, hit: false }])
@@ -314,14 +314,14 @@ orbital RasmTableOrbital {
                                        { type: draw-shape, id: (str/concat @config.id ":bar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) @bw) @k.x), y: (+ @ry (- @k.dy 3)), z: (+ @config.z 4) }, width: @bw, height: 6, fill: (default @pg.fill (default @ch.stroke @rw.textColor)), corners: @pg.corners, hit: false }]))))))
                               (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
                                 { type: draw-shape, id: (str/concat @config.id ":avatar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) 28) @k.x), y: (+ @ry (- @k.dy 14)), z: (+ @config.z 3) }, width: 28, height: 28, fill: @av.fill, stroke: @av.stroke, strokeWidth: @av.strokeWidth, corners: (default @av.corners { radius: [14, 14, 14, 14], kind: "round" }), hit: false }))
-                              (if @ph [] (array/map (array/range (array/len @acts)) (fn ai
-                                (let ((a (array/nth @acts @ai)))
+                              (if @ph [] (array/map (array/range (array/len @eacts)) (fn ai
+                                (let ((a (array/nth @eacts @ai)))
                                   (let ((pid (str/concat @config.id ":act:" @a.id ":" @row.id))
                                         (tone (default @a.tone "neutral"))
-                                        (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @acts) 1) @ai) @config.actionW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @acts) @config.actionW)) (* @ai @config.actionW)))))
+                                        (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @eacts) 1) @ai) @actW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @eacts) @actW)) (* @ai @actW)))))
                                     (let ((base (default (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))))
                                       (let ((al (default (if (= @entity.hotId @pid) (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/hovered") null) null) @base)))
-                                        { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: (+ @ax 4), y: (+ @ry (/ (- @config.rowH @config.pillH) 2)), z: (+ @config.z 3) }, width: (- @config.actionW 8), height: @config.pillH, fill: (default @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } })))))))
+                                        { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: (+ @ax 4), y: (+ @ry (- @actDy (/ @config.pillH 2))), z: (+ @config.z 3) }, width: (- @actW 8), height: @config.pillH, fill: (default @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } })))))))
                               (if @ph (array/map @slots (fn k { type: draw-shape, id: (str/concat @config.id ":skeleton:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) (* @k.w 0.6)) @k.x), y: (+ @ry (- @k.dy 6)), z: (+ @config.z 3) }, width: (* @k.w 0.6), height: 12, fill: @sk.fill, corners: @sk.corners, animation: @pulse, hit: false })) []))))))))
                   })))))))
       TABLE_PAINT -> ready when (= @entity.rect null)
@@ -414,7 +414,7 @@ orbital RasmTableOrbital {
         @tier "presentation"
       columns : [RasmTableColumn] = []
         @label "Columns"
-        @description "The columns from the reading start: the key cells use, the header label, a share of the width, the kind (text, number, pill, progress, avatar), and optionally wide, align, sortable and priority (higher is dropped first; default 0)."
+        @description "The columns from the reading start: the key cells use, the header label, a share of the width, the kind (text, number, pill, progress, avatar), and optionally wide, align, sortable, priority (higher is dropped first; default 0) and wrap (text cells wrap inside the column)."
         @tier "domain"
       rows : [RasmTableRow] = []
         @label "Rows"
@@ -523,6 +523,10 @@ orbital RasmTableOrbital {
       actionW : number = 88
         @label "Action width"
         @description "The width in px each row action takes."
+        @tier "presentation"
+      stackedActions : boolean = false
+        @label "Stacked row actions"
+        @description "On, in the stacked form each card carries the row actions on a trailing line (one stackLineH taller); each button is actionW wide, narrower when they do not fit."
         @tier "presentation"
       actionEvent : event = RASM_TABLE_ACTION
         @label "Action"

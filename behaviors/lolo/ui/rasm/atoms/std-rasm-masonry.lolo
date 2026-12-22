@@ -1,6 +1,6 @@
 app std-rasm-masonry [
   version: "0.1.0",
-  description: "std-rasm-masonry — the Rasm kit's packing layout node. On RASM_PLACE for its own id it stores its rect and lays its children into a declared number of equal-width columns, each child taking a height of its own (ratio: the column width times main, fixed: main px, measure: the height its RASM_EXTENT or RASM_MEASURED reported) and going under the shortest column so far (assign shortest), or into column index mod columns (assign cycle), so columns of unequal-height items are packed tight with a gap between them. RASM_PLACE carries each child's rect, and RASM_EXTENT the packed height, so a measure parent sizes it. With variantBy breakpoint and variants the column count, gap and padding change per breakpoint. With hoverGrow above 0 the child under the pointer is placed that many px larger on every side while the pointer is over it, painted through an invisible pointer region (paint id <id>:hover). Under rtl column 0 is at the right edge."
+  description: "std-rasm-masonry — the Rasm kit's packing layout node. On RASM_PLACE for its own id it stores its rect and lays its children into a declared number of equal-width columns, each child taking a height of its own (ratio: the column width times main, fixed: main px, measure: the height its RASM_EXTENT or RASM_MEASURED reported) and going under the shortest column so far (assign shortest), or into column index mod columns (assign cycle), so columns of unequal-height items are packed tight with a gap between them. RASM_PLACE carries each child's rect, and RASM_EXTENT the packed height, so a measure parent sizes it. With variantBy breakpoint and variants the column count, gap and padding change per breakpoint. With hoverGrow above 0 the child under the pointer is placed that many px larger on every side while the pointer is over it, painted through an invisible pointer region (paint id <id>:hover). Under rtl column 0 is at the right edge. Data mode: after RASM_MASONRY_SET { id, items: [{ id, src?, title?, meta?, aspect? }] } for its id the configured children are ignored and the items are packed into the same columns and painted by the atom (look itemLook, an image of height column width / aspect (width over height, default 1) when src is set, then the literal title and meta lines); a release on an item, or RASM_ACTIVATE on it, emits itemPress { id, item }. Hover growth does not apply to items."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -9,6 +9,14 @@ type RasmPoint = { x : number!, y : number! }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type RasmMasonryChild = { id : string!, size : "ratio" | "fixed" | "measure"!, main : number }
 type RasmMasonryShape = { columns : number, gap : number, padding : number, gapBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" }
+
+type RasmMasonryItem = { id : string!, src : string, title : string, meta : string, aspect : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
+type RasmText = { id : string!, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, maxWidth : number? }
 
 orbital RasmMasonryOrbital {
   entity RasmMasonryRun [runtime] {
@@ -30,6 +38,10 @@ orbital RasmMasonryOrbital {
     layouts : number @description "Counts layouts, so each layout in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     space : Map string number @description "The spacing scale the theme last announced, empty before it did." = {}
     padXNow : number @description "The left and right padding of the last layout in px." = 0
+    live : boolean @description "RASM_MASONRY_SET has reached this masonry: it packs and paints the items, not the configured children." = false
+    data : [RasmMasonryItem] @description "The items of the last RASM_MASONRY_SET." = []
+    looks : Map string RasmLook @description "The announced look table." = {}
+    pressId : string @description "The item plate id a pointer press began on, empty for none." = ""
   }
 
   trait RasmMasonry -> RasmMasonryRun [client] {
@@ -37,12 +49,33 @@ orbital RasmMasonryOrbital {
 
     state ready {
       INIT -> ready
-      RASM_THEME -> ready when (or (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") "")))))
+      RASM_THEME -> ready when (or @entity.live (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") "")))))
+        (set @entity.looks (default ?looks @entity.looks))
         (set @entity.space (default ?space @entity.space))
         (set @entity.layouts (+ @entity.layouts 1))
         (emit MASONRY_LAYOUT { n: @entity.layouts })
-      RASM_THEME -> ready when (not (or (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") ""))))))
+      RASM_THEME -> ready when (not (or @entity.live (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") ""))))))
+        (set @entity.looks (default ?looks @entity.looks))
         (set @entity.space (default ?space @entity.space))
+      RASM_MASONRY_SET -> ready when (= ?id @config.id)
+        (set @entity.data ?items)
+        (set @entity.live true)
+        (set @entity.pressId "")
+        (set @entity.hot "")
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit MASONRY_LAYOUT { n: @entity.layouts })
+      RASM_MASONRY_SET -> ready when (!= ?id @config.id)
+      RASM_ACTIVATE -> ready when (and @entity.live (str/startsWith ?id (str/concat @config.id ":item:")))
+        (let ((item (str/slice ?id (str/len (str/concat @config.id ":item:")))))
+          (when (array/some @entity.data (fn d (= @d.id @item)))
+            (emit @config.itemPress { id: @config.id, item: @item })))
+      RASM_ACTIVATE -> ready when (not (and @entity.live (str/startsWith ?id (str/concat @config.id ":item:"))))
+      RASM_POINTER -> ready when (and @entity.live (str/startsWith ?id (str/concat @config.id ":item:")) (array/includes ["down", "up"] ?kind))
+        (let ((item (str/slice ?id (str/len (str/concat @config.id ":item:")))))
+          (do
+            (when (and (= ?kind "up") (= @entity.pressId ?id) (array/some @entity.data (fn d (= @d.id @item))))
+              (emit @config.itemPress { id: @config.id, item: @item }))
+            (set @entity.pressId (if (= ?kind "down") ?id ""))))
       RASM_PAGE_ORIGINS -> ready
         (set @entity.pageAt (object/get ?offsets @config.id null))
       RASM_DIRECTION -> ready
@@ -77,22 +110,46 @@ orbital RasmMasonryOrbital {
         (set @entity.layouts (+ @entity.layouts 1))
         (emit MASONRY_LAYOUT { n: @entity.layouts })
       RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (array/some @config.children (fn c (= @c.id @it.id))) (let ((m (object/get @entity.measured @it.id null))) (or (= @m null) (!= @m.height @it.height)))))))
-      RASM_POINTER -> ready when (and (> @config.hoverGrow 0) (array/includes ["enter", "leave"] ?kind) (or (!= @entity.hot "") (str/startsWith ?id (str/concat @config.id ":hover:"))) (!= (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)) @entity.hot))
+      RASM_POINTER -> ready when (and (not @entity.live) (> @config.hoverGrow 0) (array/includes ["enter", "leave"] ?kind) (or (!= @entity.hot "") (str/startsWith ?id (str/concat @config.id ":hover:"))) (!= (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)) @entity.hot))
         (set @entity.hot (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)))
         (set @entity.layouts (+ @entity.layouts 1))
         (emit MASONRY_LAYOUT { n: @entity.layouts })
-      RASM_POINTER -> ready when (not (and (> @config.hoverGrow 0) (array/includes ["enter", "leave"] ?kind) (or (!= @entity.hot "") (str/startsWith ?id (str/concat @config.id ":hover:"))) (!= (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)) @entity.hot)))
+      RASM_POINTER -> ready when (and (not (and @entity.live (str/startsWith ?id (str/concat @config.id ":item:")) (array/includes ["down", "up"] ?kind))) (not (and (not @entity.live) (> @config.hoverGrow 0) (array/includes ["enter", "leave"] ?kind) (or (!= @entity.hot "") (str/startsWith ?id (str/concat @config.id ":hover:"))) (!= (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)) @entity.hot))))
       MASONRY_LAYOUT -> ready when (!= @entity.rect null)
         (set @entity.colsNow (math/max 1 (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.columns)) @config.columns)))
         (set @entity.gapNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.gapBy)) @config.gapBy) (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.gap)) @config.gap)))
         (set @entity.padNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.paddingBy)) @config.paddingBy) (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.padding)) @config.padding)))
         (set @entity.padXNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.paddingXBy)) @config.paddingXBy) @entity.padNow))
         (set @entity.colW (let ((r @entity.rect)) (if (> @entity.colsNow 0) (math/max 0 (/ (- (- @r.w (* 2 @entity.padXNow)) (* @entity.gapNow (- @entity.colsNow 1))) @entity.colsNow)) 0)))
-        (set @entity.last (let ((r @entity.rect) (cols @entity.colsNow) (cw @entity.colW) (gap @entity.gapNow) (pad @entity.padNow) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((laid (array/reduce @config.children { tops: (array/map (array/range @cols) (fn i 0)), placed: [] } (fn acc c (let ((hc (if (= @c.size "ratio") (* @cw (default @c.main 1)) (if (= @c.size "fixed") (default @c.main 0) (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) 0 @m.height))))) (k (if (= @config.assign "cycle") (- (array/len @acc.placed) (* @cols (if (> @cols 0) (math/floor (/ (array/len @acc.placed) @cols)) 0))) (array/reduce (array/range @cols) 0 (fn best i (if (< (default (array/nth @acc.tops @i) 0) (default (array/nth @acc.tops @best) 0)) @i @best)))))) (let ((y0 (default (array/nth @acc.tops @k) 0)) (x0 (* @k (+ @cw @gap)))) { tops: (array/map (array/range @cols) (fn i (if (= @i @k) (+ (+ @y0 @hc) @gap) (default (array/nth @acc.tops @i) 0)))), placed: (array/append @acc.placed { id: @c.id, origin: @config.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) @entity.padXNow) (+ @x0 @cw)) (+ (+ @r.x @entity.padXNow) @x0)), y: (+ (+ @r.y @pad) @y0), w: @cw, h: @hc } }) })))))) @laid.placed)))
-        (emit RASM_PLACE { n: ?n, placed: (array/map @entity.last (fn p (if (and (> @config.hoverGrow 0) (= @p.id @entity.hot)) { id: @p.id, origin: @config.id, rect: { x: (- @p.rect.x @config.hoverGrow), y: (- @p.rect.y @config.hoverGrow), w: (+ @p.rect.w (* 2 @config.hoverGrow)), h: (+ @p.rect.h (* 2 @config.hoverGrow)) } } @p))) })
+        (set @entity.last (let ((r @entity.rect) (cols @entity.colsNow) (cw @entity.colW) (gap @entity.gapNow) (pad @entity.padNow) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((kids : [RasmMasonryChild] (if @entity.live (array/map @entity.data (fn d { id: @d.id, size: "fixed", main: (+ (if (= (default @d.src "") "") 0 (/ @cw (math/max 0.01 (default @d.aspect 1)))) (if (and (= (default @d.title "") "") (= (default @d.meta "") "")) 0 (+ (* 2 @config.captionPad) (+ (if (= (default @d.title "") "") 0 @config.captionLineH) (if (= (default @d.meta "") "") 0 @config.captionLineH))))) })) @config.children))) (let ((laid (array/reduce @kids { tops: (array/map (array/range @cols) (fn i 0)), placed: [] } (fn acc c (let ((hc (if (= @c.size "ratio") (* @cw (default @c.main 1)) (if (= @c.size "fixed") (default @c.main 0) (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) 0 @m.height))))) (k (if (= @config.assign "cycle") (- (array/len @acc.placed) (* @cols (if (> @cols 0) (math/floor (/ (array/len @acc.placed) @cols)) 0))) (array/reduce (array/range @cols) 0 (fn best i (if (< (default (array/nth @acc.tops @i) 0) (default (array/nth @acc.tops @best) 0)) @i @best)))))) (let ((y0 (default (array/nth @acc.tops @k) 0)) (x0 (* @k (+ @cw @gap)))) { tops: (array/map (array/range @cols) (fn i (if (= @i @k) (+ (+ @y0 @hc) @gap) (default (array/nth @acc.tops @i) 0)))), placed: (array/append @acc.placed { id: @c.id, origin: @config.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) @entity.padXNow) (+ @x0 @cw)) (+ (+ @r.x @entity.padXNow) @x0)), y: (+ (+ @r.y @pad) @y0), w: @cw, h: @hc } }) })))))) @laid.placed))))
+        (when (not @entity.live)
+          (emit RASM_PLACE { n: ?n, placed: (array/map @entity.last (fn p (if (and (> @config.hoverGrow 0) (= @p.id @entity.hot)) { id: @p.id, origin: @config.id, rect: { x: (- @p.rect.x @config.hoverGrow), y: (- @p.rect.y @config.hoverGrow), w: (+ @p.rect.w (* 2 @config.hoverGrow)), h: (+ @p.rect.h (* 2 @config.hoverGrow)) } } @p))) }))
+        (when @entity.live
+          (let ((plate (default (object/get @entity.looks @config.itemLook null) {}))
+                (tl (default (object/get @entity.looks @config.titleLook null) {}))
+                (ml (default (object/get @entity.looks @config.metaLook null) {}))
+                (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))
+                (blank : RasmMasonryItem { id: "" }))
+            (emit RASM_PAINT { n: ?n, id: @config.id, origin: @config.id, z: @config.z,
+              nodes: (array/flatten (array/map (array/range (array/len @entity.last)) (fn i
+                (let ((p (default (array/nth @entity.last @i) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } })))
+                  (let ((d : RasmMasonryItem (default (array/find @entity.data (fn e (= @e.id @p.id))) @blank)))
+                    (let ((pid (str/concat @config.id ":item:" @p.id)))
+                      (let ((card : node { type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @p.rect.x, y: @p.rect.y, z: @config.z }, width: @p.rect.w, height: @p.rect.h, fill: (default @plate.fill "rgba(0,0,0,0)"), stroke: @plate.stroke, strokeWidth: @plate.strokeWidth, corners: @plate.corners, shadow: @plate.shadow, material: @plate.material, spring: @plate.spring, hit: true, semantic: { role: "button", labelledBy: (if (!= (default @d.title "") "") (str/concat @config.id ":title:" @p.id) (if (!= (default @d.meta "") "") (str/concat @config.id ":meta:" @p.id) @pid)), disabled: false, order: (+ @config.order @i), focused: false } }))
+                        (array/concat [@card] (if (= (default @d.src "") "") [] [{ type: draw-sprite, id: (str/concat @config.id ":media:" @p.id), asset: { url: (default @d.src "") }, fit: "cover", anchor: "top-left", position: { x: @p.rect.x, y: @p.rect.y, z: (+ @config.z 1) }, width: @p.rect.w, height: (/ @p.rect.w (math/max 0.01 (default @d.aspect 1))) }]))))))))),
+              texts: (array/flatten (array/map @entity.last (fn p
+                (let ((d : RasmMasonryItem (default (array/find @entity.data (fn e (= @e.id @p.id))) @blank)))
+                  (let ((tx (if @rtl (- (+ @p.rect.x @p.rect.w) @config.captionPad) (+ @p.rect.x @config.captionPad)))
+                        (ty (+ @p.rect.y (+ (if (= (default @d.src "") "") 0 (/ @p.rect.w (math/max 0.01 (default @d.aspect 1)))) @config.captionPad)))
+                        (mw (math/max 0 (- @p.rect.w (* 2 @config.captionPad))))
+                        (al (if @rtl "right" "left"))
+                        (none : [RasmText] []))
+                    (array/concat
+                      (if (= (default @d.title "") "") @none [{ id: (str/concat @config.id ":title:" @p.id), text: (default @d.title ""), x: @tx, y: @ty, z: (+ @config.z 2), align: @al, baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @mw }])
+                      (if (= (default @d.meta "") "") @none [{ id: (str/concat @config.id ":meta:" @p.id), text: (default @d.meta ""), x: @tx, y: (+ @ty (if (= (default @d.title "") "") 0 @config.captionLineH)), z: (+ @config.z 2), align: @al, baseline: "top", color: @ml.textColor, font: @ml.font, maxWidth: @mw }]))))))) })))
         (let ((r @entity.rect)) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ (* 2 @entity.padNow) (math/max 0 (- (array/reduce @entity.last 0 (fn a p (math/max @a (- (+ @p.rect.y @p.rect.h) (+ @r.y @entity.padNow))))) 0))) }))
         (when (> @config.hoverGrow 0)
-          (emit RASM_PAINT { n: ?n, id: (str/concat @config.id ":hover"), origin: @config.id, z: @config.z, nodes: (array/map @entity.last (fn p { type: draw-shape, shape: "rect", id: (str/concat @config.id ":hover:" @p.id), position: { x: @p.rect.x, y: @p.rect.y }, anchor: "top-left", width: @p.rect.w, height: @p.rect.h, fill: "rgba(0,0,0,0)", hit: true })) }))
+          (emit RASM_PAINT { n: ?n, id: (str/concat @config.id ":hover"), origin: @config.id, z: @config.z, nodes: (if @entity.live [] (array/map @entity.last (fn p { type: draw-shape, shape: "rect", id: (str/concat @config.id ":hover:" @p.id), position: { x: @p.rect.x, y: @p.rect.y }, anchor: "top-left", width: @p.rect.w, height: @p.rect.h, fill: "rgba(0,0,0,0)", hit: true }))) }))
       MASONRY_LAYOUT -> ready when (= @entity.rect null)
     }
 
@@ -121,10 +178,17 @@ orbital RasmMasonryOrbital {
         id : string!
         z : number!
         nodes : [node]!
+        texts : [RasmText]
         origin : string
       }
-        @description "With hoverGrow on, an invisible pointer region over every child so the pointer is seen anywhere on it."
+        @description "With hoverGrow on, an invisible pointer region over every child so the pointer is seen anywhere on it; in data mode, the items' plates, images and texts."
         @tier "primary"
+      @config.itemPress -> external {
+        id : string!
+        item : string!
+      }
+        @description "In data mode, an item was released over itself or activated: the masonry id and the item id."
+        @tier "domain"
       RASM_EXTENT -> external {
         n : number!
         id : string!
@@ -136,8 +200,12 @@ orbital RasmMasonryOrbital {
     }
 
     listens {
-      RASM_THEME { space : Map string number }
-        @description "The theme's spacing scale (carried on RASM_THEME): gapBy, paddingBy and paddingXBy name its steps; with any of them set the children are packed again."
+      RASM_THEME { space : Map string number  looks : Map string RasmLook }
+        @description "The theme's spacing scale (carried on RASM_THEME): gapBy, paddingBy and paddingXBy name its steps; with any of them set, or in data mode, the children are packed again. The looks paint the data items."
+      RASM_MASONRY_SET { id : string!  items : [RasmMasonryItem]! }
+        @description "The items of the masonry with this id: it enters data mode, replaces the earlier items and packs and paints them."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of an item <id>:item:<item id> emits itemPress."
       RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
         @description "Every origin's page offset: this masonry keeps its own, to read a pointer reported in another origin."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
@@ -207,6 +275,34 @@ orbital RasmMasonryOrbital {
         @label "Variants"
         @description "Shapes by breakpoint name (phone, tablet, desktop, wide): the columns, gap, padding and spacing steps a variant names replace the configured ones while that breakpoint is current; one it leaves out keeps the configured value."
         @tier "presentation"
+      itemLook : string = "card/surface/idle"
+        @label "Item look"
+        @description "The theme look key of an item's plate in data mode."
+        @tier "presentation"
+      titleLook : string = "text/body/idle"
+        @label "Title look"
+        @description "The theme look key of an item's title."
+        @tier "presentation"
+      metaLook : string = "text/label/idle"
+        @label "Meta look"
+        @description "The theme look key of an item's meta line."
+        @tier "presentation"
+      captionPad : number = 10
+        @label "Caption padding"
+        @description "The inset in px around an item's title and meta."
+        @tier "presentation"
+      captionLineH : number = 22
+        @label "Caption line height"
+        @description "The height in px of the title line and of the meta line."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of the first item's semantic node; item i takes order + i."
+        @tier "domain"
+      itemPress : event = RASM_MASONRY_PRESS
+        @label "Item press"
+        @description "The event a released or activated item emits, with { id, item }."
+        @tier "domain"
       children : [RasmMasonryChild] = []
         @label "Children"
         @description "The children in packing order, each with a size: ratio (height is the column width times main), fixed (main px) or measure (the height it reported). Every breakpoint packs the same children."
