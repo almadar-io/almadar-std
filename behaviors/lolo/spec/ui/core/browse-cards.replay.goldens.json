@@ -1,0 +1,123 @@
+{
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemCards",
+  "note": "The card view of std-browse: it hands the rows to a card atom, drives the state block and the std pager by id and hands a pressed card back by its row id.",
+  "cases": [
+    {
+      "id": "a-loaded-scene-hands-the-rows-to-the-cards-and-the-page-to-the-pager",
+      "config": { "titleField": "name", "subtitleField": "body", "markField": "tag" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "body": "First lines", "tag": "ideas" }], "totalCount": 25, "page": 2, "pageCount": 3, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "First lines", "badge": "ideas" }] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "hidden" } },
+            { "event": "RASM_PAGER_SET", "payload": { "id": "browsePager", "page": 2, "pages": 3 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-load-hands-no-cards-and-shows-the-empty-state",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "empty" } },
+            { "event": "RASM_PAGER_SET", "payload": { "id": "browsePager", "page": 1, "pages": 1 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-first-load-clears-the-cards-and-shows-the-error",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "failed", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "offline" },
+          "expect": { "fired": true, "state": "waiting", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "error", "body": "offline" } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-picked-card-is-handed-back-by-its-row-id",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 2, "browseRows": [{ "id": "r0", "name": "Row 0" }, { "id": "r1", "name": "Row 1" }] },
+          "event": "BROWSE_CARD_PICKED",
+          "payload": { "index": 1 },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ROW_PRESSED", "payload": { "id": "r1" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-picked-card-past-the-rows-hands-nothing-back",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_PICKED",
+          "payload": { "index": 4 },
+          "expect": { "state": "shown", "neverEmits": ["ROW_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "the-pager-picking-a-page-asks-the-model-for-it",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_PAGE",
+          "payload": { "id": "browsePager", "page": 3 },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 3 } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-another-pager-picking-a-page-asks-for-nothing",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_PAGE",
+          "payload": { "id": "otherPager", "page": 3 },
+          "expect": { "state": "shown", "neverEmits": ["REFETCH_PAGE_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "a-search-asks-the-model-with-the-term",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_SEARCH_CHANGED",
+          "payload": { "value": "moss" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "REFETCH_QUERY_PRESSED", "payload": { "searchTerm": "moss" } }] }
+        }
+      ]
+    }
+  ]
+}

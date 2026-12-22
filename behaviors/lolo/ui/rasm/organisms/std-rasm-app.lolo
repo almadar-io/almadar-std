@@ -1,0 +1,69 @@
+app std-rasm-app [
+  version: "0.1.0",
+  locales: [en, ar, sl],
+  description: "std-rasm-app — the frame of a Rasm application page, stated once: the std-rasm-page shell with the theme switcher left out, one dock that floats the id `nav` over the page, centred above the bottom edge at every size (a phone and a desktop hold the same object in the same place), and an App stack that holds the page's own content (a placed id `content`) and leaves room under it so the last of the content clears the floating navigation. It wears no design system and names no destinations of its own: the app's page omits Layers and declares `trait Layers = Sys.traits.Layers` from the std-rasm-system-* file it wears, sets `system` to its name, declares `trait Nav` from std-rasm-navigation with id nav, its `items` (id, label key, icon path, href) and a listen on NavDock.RASM_PLACE, and restates the page's trait list with Nav and its own content traits."
+]
+;; @capabilities "application frame, floating navigation"
+
+uses Shell from "std/behaviors/std-rasm-page"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses DockAtom from "std/behaviors/std-rasm-dock"
+uses NotFound from "std/behaviors/std-not-found"
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, ModePin, ModeToggle }
+  config {
+    switcher: false
+    fixed: ["nav"]
+    sections: [{ id: "app", size: "measure" }]
+  }
+
+  trait App = StackAtom.traits.RasmStack {
+    config {
+      id: "app"
+      axis: "vertical"
+      look: ""
+      gap: 0
+      padding: 0
+      children: [{ id: "content", size: "measure" }, { id: "navSpace", size: "fixed", main: 112 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait NavDock = DockAtom.traits.RasmDock {
+    config {
+      child: "nav"
+      edge: bottom
+      align: center
+      width: 320
+      height: 64
+      margin: 20
+    }
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+
+  listens {
+    App.RASM_PLACE -> Surface.RASM_PLACE
+    App.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    App.RASM_EXTENT -> Page.RASM_EXTENT
+    App.RASM_PAINT -> Surface.RASM_PAINT
+    NavDock.RASM_PLACE -> Surface.RASM_PLACE
+  }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, App, NavDock, SoundPin, SoundToggle, Sound }
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/page" }
+}

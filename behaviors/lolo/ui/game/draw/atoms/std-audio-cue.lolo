@@ -22,6 +22,9 @@ orbital AudioCueOrbital {
     volume : number = 1
     musicVolume : number = 1
     sfxVolume : number = 1
+    worn : boolean = false
+    wornManifest : Map string SoundEntry = {}
+    wornBaseUrl : string = ""
   }
 
   trait AudioCue -> @rebindable AudioState [client] {
@@ -38,22 +41,22 @@ orbital AudioCueOrbital {
         (set @entity.sfxVolume (math/clamp @config.initialSfxVolume 0 1))
         (render-ui @config.slot {
           cueSeq: @entity.cueSeq
-          cuePlay: (if (object/has @config.manifest @entity.cue) (let ((e (object/get @config.manifest @entity.cue))) { key: @entity.cue, source: (str/concat @config.baseUrl @e.path), volume: (* (default @e.volume 1) @entity.sfxVolume), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }) { key: "", source: "", volume: 0, loop: false, poolSize: 1, fadeMs: 0 })
-          musicPlay: (if (object/has @config.manifest @entity.music) (let ((e (object/get @config.manifest @entity.music))) { key: @entity.music, source: (str/concat @config.baseUrl @e.path), volume: (* (default @e.volume 1) @entity.musicVolume), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }) { key: "", source: "", volume: 0, loop: true, poolSize: 1, fadeMs: @config.stopFadeMs })
-          autostart: (array/map (array/filter (object/keys @config.manifest) (fn k (default (object/get (object/get @config.manifest @k) "autostart") false))) (fn k (let ((e (object/get @config.manifest @k))) { key: @k, source: (str/concat @config.baseUrl @e.path), volume: (default @e.volume 1), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 })))
+          cuePlay: (if (object/has (if @entity.worn @entity.wornManifest @config.manifest) @entity.cue) (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @entity.cue))) { key: @entity.cue, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (* (default @e.volume 1) @entity.sfxVolume), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 }) { key: "", source: "", volume: 0, loop: false, poolSize: 1, fadeMs: 0 })
+          musicPlay: (if (object/has (if @entity.worn @entity.wornManifest @config.manifest) @entity.music) (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @entity.music))) { key: @entity.music, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (* (default @e.volume 1) @entity.musicVolume), loop: true, poolSize: 1, fadeMs: (if (= @e.crossfade false) 0 (default @e.crossfadeDurationMs 1500)) }) { key: "", source: "", volume: 0, loop: true, poolSize: 1, fadeMs: @config.stopFadeMs })
+          autostart: (array/map (array/filter (object/keys (if @entity.worn @entity.wornManifest @config.manifest)) (fn k (default (object/get (object/get (if @entity.worn @entity.wornManifest @config.manifest) @k) "autostart") false))) (fn k (let ((e (object/get (if @entity.worn @entity.wornManifest @config.manifest) @k))) { key: @k, source: (str/concat (if @entity.worn @entity.wornBaseUrl @config.baseUrl) @e.path), volume: (default @e.volume 1), loop: (default @e.loop false), poolSize: (math/max (default @e.poolSize 1) 1), fadeMs: 0 })))
           muted: @entity.muted
           volume: @entity.volume
           type: game-audio-cue
         })
 
-      CUE -> active when (and (not @entity.muted) (object/has @config.manifest ?key))
+      CUE -> active when (and (not @entity.muted) (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?key))
         (set @entity.cue ?key)
         (set @entity.cueSeq (+ @entity.cueSeq 1))
 
-      MUSIC -> active when (object/has @config.manifest ?key)
+      MUSIC -> active when (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?key)
         (set @entity.music ?key)
 
-      MUSIC_ROW -> active when (and (= ?action @config.playAction) (object/has @config.manifest ?id))
+      MUSIC_ROW -> active when (and (= ?action @config.playAction) (object/has (if @entity.worn @entity.wornManifest @config.manifest) ?id))
         (set @entity.music ?id)
 
       MUSIC_ROW -> active when (= ?action @config.stopAction)
@@ -61,6 +64,11 @@ orbital AudioCueOrbital {
 
       STOP_MUSIC -> active
         (set @entity.music "")
+
+      MANIFEST_SET -> active
+        (set @entity.wornManifest ?manifest)
+        (set @entity.wornBaseUrl ?baseUrl)
+        (set @entity.worn true)
 
       MUTE -> active
         (set @entity.muted true)
@@ -112,6 +120,9 @@ orbital AudioCueOrbital {
         @tier "domain"
       STOP_MUSIC
         @description "Fade out and stop the current music."
+        @tier "domain"
+      MANIFEST_SET { baseUrl : string!  manifest : Map string SoundEntry! }
+        @description "Play from this manifest and base URL from now on, in place of the manifest and baseUrl knobs; a restart keeps it."
         @tier "domain"
       MUTE
         @description "Mute all playback."

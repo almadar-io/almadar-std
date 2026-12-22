@@ -3,6 +3,30 @@
   "trait": "RasmDock",
   "cases": [
     {
+      "id": "a dock with idle breakpoints places nothing before the breakpoint is known",
+      "config": { "child": "bar", "edge": "top", "idleOn": ["desktop"] },
+      "entity": { "id": "d", "viewW": 1280, "viewH": 800, "bp": "" },
+      "steps": [
+        { "from": "ready", "event": "DOCK_PLACE", "payload": { "n": 1 }, "expect": { "state": "ready", "neverEmits": ["RASM_PLACE"] } }
+      ]
+    },
+    {
+      "id": "control a dock with idle breakpoints places once a live breakpoint is known",
+      "config": { "child": "bar", "edge": "top", "idleOn": ["desktop"] },
+      "entity": { "id": "d", "viewW": 390, "viewH": 844, "bp": "phone" },
+      "steps": [
+        { "from": "ready", "event": "DOCK_PLACE", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PLACE" }] } }
+      ]
+    },
+    {
+      "id": "control a dock with no idle breakpoints places before any breakpoint",
+      "config": { "child": "bar", "edge": "top" },
+      "entity": { "id": "d", "viewW": 1280, "viewH": 800, "bp": "" },
+      "steps": [
+        { "from": "ready", "event": "DOCK_PLACE", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PLACE" }] } }
+      ]
+    },
+    {
       "id": "resize takes the size and asks for a placement",
       "config": {
         "child": "bar",

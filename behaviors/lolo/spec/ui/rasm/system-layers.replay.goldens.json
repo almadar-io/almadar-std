@@ -1,0 +1,89 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-system-layers.lolo",
+ "trait": "RasmSystemLayers",
+ "cases": [
+  {
+   "id": "the-named-system-answers-an-ask-with-its-layers",
+   "config": {
+    "system": "paper",
+    "palette": { "background": "#F7F4EC" },
+    "soundBase": "https://sounds.test/"
+   },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_SYSTEM_ASK",
+     "payload": { "name": "paper" },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_SYSTEM_SET", "payload": { "name": "paper", "palette": { "background": "#F7F4EC" }, "soundBase": "https://sounds.test/" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-ask-for-another-system-answers-nothing",
+   "config": { "system": "paper" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_SYSTEM_ASK",
+     "payload": { "name": "ink" },
+     "expect": { "state": "ready", "neverEmits": ["RASM_SYSTEM_SET"] }
+    }
+   ]
+  },
+  {
+   "id": "a-system-worn-on-boot-hands-its-layers-over-when-the-surface-mounts",
+   "config": {
+    "system": "paper",
+    "wearOnBoot": true,
+    "palette": { "background": "#F7F4EC" }
+   },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOOT",
+     "payload": {},
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_SYSTEM_SET", "payload": { "name": "paper", "palette": { "background": "#F7F4EC" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-system-not-worn-on-boot-stays-quiet-when-the-surface-mounts",
+   "config": { "system": "paper", "palette": { "background": "#F7F4EC" } },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOOT",
+     "payload": {},
+     "expect": { "state": "ready", "neverEmits": ["RASM_SYSTEM_SET"] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-nameless-system-worn-on-boot-stays-quiet",
+   "config": { "system": "", "wearOnBoot": true },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOOT",
+     "payload": {},
+     "expect": { "state": "ready", "neverEmits": ["RASM_SYSTEM_SET"] }
+    }
+   ]
+  }
+ ]
+}

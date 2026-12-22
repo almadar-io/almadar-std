@@ -6,6 +6,7 @@ app std-png [
 
 type PngReason = "signature" | "truncated" | "header" | "interlaced" | "bit-depth" | "colour-type" | "palette" | "transparency-key" | "inflate" | "size" | "filter" | "output-limit"
 type PngInflate = { ok : boolean!, data : bytes, crc : number, code : ("magic" | "method" | "flags" | "header-crc" | "truncated" | "block" | "crc" | "size" | "trailing" | "output-limit") }
+type PngRows = { prev : [number]!, out : [bytes]!, why : PngReason? }
 
 orbital PngOrbital {
   entity PngRun [runtime] {
@@ -142,29 +143,31 @@ orbital PngOrbital {
 
     state rows {
       INIT -> idle
-      PNG_ROW -> rows when (and (< @payload.row @entity.height) (> (default (bytes/at @entity.raw (* @payload.row (+ @entity.stride 1))) 9) 4))
-        (set @entity.reason "filter")
-        (emit PNG_FAIL {})
-      PNG_ROW -> rows when (and (< @payload.row @entity.height) (<= (default (bytes/at @entity.raw (* @payload.row (+ @entity.stride 1))) 9) 4))
-        (let ((off (* @payload.row (+ @entity.stride 1))) (stride @entity.stride) (bpp @entity.bpp) (prev @entity.prev))
-          (let ((ft (default (bytes/at @entity.raw @off) 0)) (seg (bytes/slice @entity.raw (+ @off 1) (+ @off 1 @stride))))
-            (let ((rawA (array/pmap (array/range @stride) (fn i (default (bytes/at @seg @i) 0)))))
-              (let ((cur (if (= @ft 0) @rawA
-                    (if (= @ft 2) (array/pmap (array/range @stride) (fn i (math/mod (+ (default (array/nth @rawA @i) 0) (default (array/nth @prev @i) 0)) 256)))
-                    (if (= @ft 1) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) 256))))
-                    (if (= @ft 3) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (math/floor (/ (+ (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0) (default (array/nth @prev @i) 0)) 2))) 256))))
-                      (array/reduce (array/range @stride) [] (fn acc i (let ((a (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) (b (default (array/nth @prev @i) 0)) (c (if (>= @i @bpp) (default (array/nth @prev (- @i @bpp)) 0) 0))) (let ((pa (math/abs (- @b @c))) (pb (math/abs (- @a @c))) (pc (math/abs (- (+ @a @b) (* 2 @c))))) (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (and (<= @pa @pb) (<= @pa @pc)) @a (if (<= @pb @pc) @b @c))) 256))))))))))))
-                (if (and (= @entity.colour 3) (>= (default (array/max @cur) 0) (array/len @entity.pal)))
-                  (do (set @entity.reason "palette") (emit PNG_FAIL {}))
-                  (let ((px (let ((ct @entity.colour) (pal @entity.pal)) (array/pmap (array/range @entity.width) (fn x
-                              (if (= @ct 6) (+ (* (default (array/nth @cur (* 4 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 4 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 4 @x) 2)) 0) 256) (default (array/nth @cur (+ (* 4 @x) 3)) 0))
-                              (if (= @ct 2) (+ (* (default (array/nth @cur (* 3 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 3 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 3 @x) 2)) 0) 256) 255)
-                              (if (= @ct 0) (+ (* (default (array/nth @cur @x) 0) 16843008) 255)
-                              (if (= @ct 4) (+ (* (default (array/nth @cur (* 2 @x)) 0) 16843008) (default (array/nth @cur (+ (* 2 @x) 1)) 0))
-                                (default (array/nth @pal (default (array/nth @cur @x) 0)) 0))))))))))
-                    (do (set @entity.prev @cur)
-                    (set @entity.rgbaRows (array/append @entity.rgbaRows (bytes/concat (array/map @px (fn w (default (bytes/write-uint @w 4 "be") (bytes/from-string "")))))))
-                    (emit PNG_ROW { row: (+ @payload.row 1) }))))))))
+      PNG_ROW -> rows when (< @payload.row @entity.height)
+        (let ((batch : PngRows (array/reduce (array/range @payload.row (math/min @entity.height (+ @payload.row 16))) { prev: @entity.prev, out: [], why: null } (fn acc0 row (if (!= @acc0.why null) @acc0
+            (let ((off (* @row (+ @entity.stride 1))) (stride @entity.stride) (bpp @entity.bpp) (prev @acc0.prev))
+              (let ((ft (default (bytes/at @entity.raw @off) 0)) (seg (bytes/slice @entity.raw (+ @off 1) (+ @off 1 @stride))))
+                (let ((rawA (array/pmap (array/range @stride) (fn i (default (bytes/at @seg @i) 0)))))
+                  (let ((cur (if (= @ft 0) @rawA
+                        (if (= @ft 2) (array/pmap (array/range @stride) (fn i (math/mod (+ (default (array/nth @rawA @i) 0) (default (array/nth @prev @i) 0)) 256)))
+                        (if (= @ft 1) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) 256))))
+                        (if (= @ft 3) (array/reduce (array/range @stride) [] (fn acc i (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (math/floor (/ (+ (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0) (default (array/nth @prev @i) 0)) 2))) 256))))
+                          (array/reduce (array/range @stride) [] (fn acc i (let ((a (if (>= @i @bpp) (default (array/nth @acc (- @i @bpp)) 0) 0)) (b (default (array/nth @prev @i) 0)) (c (if (>= @i @bpp) (default (array/nth @prev (- @i @bpp)) 0) 0))) (let ((pa (math/abs (- @b @c))) (pb (math/abs (- @a @c))) (pc (math/abs (- (+ @a @b) (* 2 @c))))) (array/append @acc (math/mod (+ (default (array/nth @rawA @i) 0) (if (and (<= @pa @pb) (<= @pa @pc)) @a (if (<= @pb @pc) @b @c))) 256))))))))))))
+                    (if (> @ft 4) (object/merge @acc0 { why: "filter" }) (if (and (= @entity.colour 3) (>= (default (array/max @cur) 0) (array/len @entity.pal)))
+                      (object/merge @acc0 { why: "palette" })
+                      (let ((px (let ((ct @entity.colour) (pal @entity.pal)) (array/pmap (array/range @entity.width) (fn x
+                                  (if (= @ct 6) (+ (* (default (array/nth @cur (* 4 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 4 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 4 @x) 2)) 0) 256) (default (array/nth @cur (+ (* 4 @x) 3)) 0))
+                                  (if (= @ct 2) (+ (* (default (array/nth @cur (* 3 @x)) 0) 16777216) (* (default (array/nth @cur (+ (* 3 @x) 1)) 0) 65536) (* (default (array/nth @cur (+ (* 3 @x) 2)) 0) 256) 255)
+                                  (if (= @ct 0) (+ (* (default (array/nth @cur @x) 0) 16843008) 255)
+                                  (if (= @ct 4) (+ (* (default (array/nth @cur (* 2 @x)) 0) 16843008) (default (array/nth @cur (+ (* 2 @x) 1)) 0))
+                                    (default (array/nth @pal (default (array/nth @cur @x) 0)) 0))))))))))
+                        { prev: @cur, out: (array/append @acc0.out (bytes/concat (array/map @px (fn w (default (bytes/write-uint @w 4 "be") (bytes/from-string "")))))), why: null }))))))))))))
+          (if (!= @batch.why null)
+            (do (set @entity.reason @batch.why) (emit PNG_FAIL {}))
+            (do
+              (set @entity.prev @batch.prev)
+              (set @entity.rgbaRows (array/concat @entity.rgbaRows @batch.out))
+              (emit PNG_ROW { row: (math/min @entity.height (+ @payload.row 16)) }))))
       PNG_ROW -> idle when (>= @payload.row @entity.height)
         (emit PNG_DECODED { tag: @entity.tag, width: @entity.width, height: @entity.height, rgba: (bytes/concat @entity.rgbaRows) })
         (set @entity.raw (bytes/from-string ""))

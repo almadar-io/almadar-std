@@ -1,0 +1,57 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-navigation.lolo",
+ "trait": "RasmNavigation",
+ "cases": [
+  {
+   "id": "a-breakpoint-with-a-declared-shape-becomes-the-worn-variant",
+   "config": {
+    "id": "nav", "orientation": "vertical", "labelAlign": "start",
+    "variantBy": "breakpoint",
+    "variants": { "phone": { "orientation": "horizontal", "labelAlign": "center", "iconPlace": "above" } },
+    "items": [{ "id": "a", "label": "nav.a", "icon": "M0 0H24", "href": "/a" }, { "id": "b", "label": "nav.b", "icon": "M0 0H24", "href": "/b" }]
+   },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "phone", "width": 390, "chain": ["phone"] }, "expect": { "state": "ready", "entity": { "variant": "phone" }, "emits": [{ "event": "NAVIGATION_PAINT" }] } },
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "desktop", "width": 1280, "chain": ["desktop", "tablet", "phone"] }, "expect": { "state": "ready", "entity": { "variant": "phone" } } },
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "desktop", "width": 1280, "chain": ["desktop", "tablet"] }, "expect": { "state": "ready", "entity": { "variant": "" } } }
+   ]
+  },
+  {
+   "id": "control-without-variantBy-a-breakpoint-changes-nothing",
+   "config": {
+    "id": "nav", "orientation": "vertical",
+    "variants": { "phone": { "orientation": "horizontal", "labelAlign": "center", "iconPlace": "above" } },
+    "items": [{ "id": "a", "label": "nav.a" }]
+   },
+   "entity": { "id": "x" },
+   "steps": [
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "phone", "width": 390, "chain": ["phone"] }, "expect": { "state": "ready", "entity": { "variant": "" }, "neverEmits": ["NAVIGATION_PAINT"] } }
+   ]
+  },
+  {
+   "id": "the-phone-shape-lays-items-in-a-row-with-the-icon-above-a-centred-label",
+   "config": {
+    "id": "nav", "orientation": "vertical", "labelAlign": "start", "iconSize": 20, "pad": 12,
+    "variantBy": "breakpoint",
+    "variants": { "phone": { "orientation": "horizontal", "labelAlign": "center", "iconPlace": "above" } },
+    "items": [{ "id": "a", "label": "nav.a", "icon": "M0 0H24", "href": "/a" }, { "id": "b", "label": "nav.b", "icon": "M0 0H24", "href": "/b" }]
+   },
+   "entity": { "id": "x", "variant": "phone", "hasRect": true, "rect": { "x": 0, "y": 780, "w": 390, "h": 64 } },
+   "steps": [
+    { "from": "ready", "event": "NAVIGATION_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "nav", "texts": [{ "id": "nav:label:a", "key": "nav.a", "x": 97.5, "y": 832, "z": 2, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 171 }, { "id": "nav:label:b", "key": "nav.b", "x": 292.5, "y": 832, "z": 2, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 171 }] } }] } }
+   ]
+  },
+  {
+   "id": "control-the-plain-shape-lays-items-in-a-column-with-the-label-after-the-icon",
+   "config": {
+    "id": "nav", "orientation": "vertical", "labelAlign": "start", "iconSize": 20, "pad": 12, "itemHeight": 44,
+    "items": [{ "id": "a", "label": "nav.a", "icon": "M0 0H24", "href": "/a" }, { "id": "b", "label": "nav.b", "icon": "M0 0H24", "href": "/b" }]
+   },
+   "entity": { "id": "x", "hasRect": true, "rect": { "x": 0, "y": 0, "w": 88, "h": 800 } },
+   "steps": [
+    { "from": "ready", "event": "NAVIGATION_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "nav", "texts": [{ "id": "nav:label:a", "key": "nav.a", "x": 40, "y": 22, "z": 2, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 64 }, { "id": "nav:label:b", "key": "nav.b", "x": 40, "y": 66, "z": 2, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 64 }] } }] } }
+   ]
+  }
+ ]
+}

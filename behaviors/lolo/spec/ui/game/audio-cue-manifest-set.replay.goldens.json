@@ -1,0 +1,36 @@
+{
+ "atom": "../ui/game/draw/atoms/std-audio-cue.lolo",
+ "trait": "AudioCue",
+ "cases": [
+  {
+   "id": "a-manifest-handed-over-at-run-time-is-the-one-cues-play-from",
+   "config": { "manifest": { "old": { "path": "old.wav" } }, "baseUrl": "https://old.test/" },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "MANIFEST_SET", "payload": { "baseUrl": "https://new.test/", "manifest": { "down": { "path": "press.wav", "volume": 0.5 } } }, "expect": { "fired": true, "entity": { "worn": true, "wornBaseUrl": "https://new.test/" } } },
+    { "from": "active", "event": "CUE", "payload": { "key": "down" }, "expect": { "fired": true, "entity": { "cue": "down", "cueSeq": 1 } } },
+    { "from": "active", "event": "CUE", "payload": { "key": "old" }, "expect": { "entity": { "cue": "down", "cueSeq": 1 } } },
+    { "from": "active", "event": "MUSIC", "payload": { "key": "down" }, "expect": { "fired": true, "entity": { "music": "down" } } }
+   ]
+  },
+  {
+   "id": "control-with-no-manifest-handed-over-cues-play-from-the-knob",
+   "config": { "manifest": { "old": { "path": "old.wav" } }, "baseUrl": "https://old.test/" },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "CUE", "payload": { "key": "old" }, "expect": { "fired": true, "entity": { "cue": "old", "cueSeq": 1, "worn": false } } },
+    { "from": "active", "event": "CUE", "payload": { "key": "down" }, "expect": { "entity": { "cue": "old", "cueSeq": 1 } } }
+   ]
+  },
+  {
+   "id": "a-restart-keeps-the-manifest-handed-over",
+   "config": { "manifest": {} },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "active", "event": "MANIFEST_SET", "payload": { "baseUrl": "https://new.test/", "manifest": { "down": { "path": "press.wav" } } }, "expect": { "fired": true } },
+    { "from": "active", "event": "RESTART", "payload": {}, "expect": { "entity": { "worn": true, "cueSeq": 0 } } },
+    { "from": "active", "event": "CUE", "payload": { "key": "down" }, "expect": { "fired": true, "entity": { "cueSeq": 1 } } }
+   ]
+  }
+ ]
+}

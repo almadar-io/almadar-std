@@ -2858,197 +2858,6 @@
       "now": 1760531445678
     },
     {
-      "id": "g-std-798-the-resolved-personas-list-the-programs-own-people-and-hear-its-binder",
-      "steps": [
-        {
-          "trait": "GuestSession",
-          "event": "GUEST_PERSONAS_RESOLVED",
-          "entity": {
-            "id": "g",
-            "guestHandle": "",
-            "guestPaints": [],
-            "guestError": "",
-            "guestProgram": {
-              "name": "x",
-              "orbitals": []
-            },
-            "guestSeed": {
-              "name": "s",
-              "orbitals": []
-            },
-            "guestPersonasLink": {
-              "collection": "people",
-              "listens": [
-                {
-                  "event": "IDENTITY_BOUND",
-                  "triggers": "BINDER_BOUND",
-                  "source": {
-                    "kind": "orbital",
-                    "orbital": "Api",
-                    "trait": "ApiServerBinding"
-                  }
-                },
-                {
-                  "event": "IDENTITY_REFUSED",
-                  "triggers": "BINDER_REFUSED",
-                  "source": {
-                    "kind": "orbital",
-                    "orbital": "Api",
-                    "trait": "ApiServerBinding"
-                  }
-                },
-                {
-                  "event": "IDENTITY_ANONYMOUS",
-                  "triggers": "BINDER_ANONYMOUS",
-                  "source": {
-                    "kind": "orbital",
-                    "orbital": "Api",
-                    "trait": "ApiServerBinding"
-                  }
-                },
-                {
-                  "event": "BEARER_VERIFY",
-                  "triggers": "BINDER_VERIFY_ASKED",
-                  "source": {
-                    "kind": "orbital",
-                    "orbital": "Api",
-                    "trait": "ApiServerBinding"
-                  },
-                  "guard": [
-                    "=",
-                    [
-                      "default",
-                      "@payload.requestId",
-                      0
-                    ],
-                    0
-                  ]
-                }
-              ]
-            }
-          },
-          "from": "opening",
-          "expect": {
-            "fired": true,
-            "state": "opening",
-            "effects": [
-              {
-                "type": "program/compose",
-                "args": [
-                  [
-                    {
-                      "name": "x",
-                      "orbitals": []
-                    },
-                    {
-                      "name": "std-dev-personas",
-                      "orbitals": [
-                        {
-                          "name": "DevPersonasOrbital",
-                          "entity": {
-                            "name": "DevPersona",
-                            "persistence": "persistent",
-                            "collection": "people",
-                            "fields": []
-                          },
-                          "traits": [
-                            {
-                              "name": "DevPersonas",
-                              "listens": []
-                            },
-                            {
-                              "name": "PersonaBinding",
-                              "listens": [
-                                {
-                                  "event": "IDENTITY_BOUND",
-                                  "triggers": "BINDER_BOUND",
-                                  "source": {
-                                    "kind": "orbital",
-                                    "orbital": "Api",
-                                    "trait": "ApiServerBinding"
-                                  }
-                                },
-                                {
-                                  "event": "IDENTITY_REFUSED",
-                                  "triggers": "BINDER_REFUSED",
-                                  "source": {
-                                    "kind": "orbital",
-                                    "orbital": "Api",
-                                    "trait": "ApiServerBinding"
-                                  }
-                                },
-                                {
-                                  "event": "IDENTITY_ANONYMOUS",
-                                  "triggers": "BINDER_ANONYMOUS",
-                                  "source": {
-                                    "kind": "orbital",
-                                    "orbital": "Api",
-                                    "trait": "ApiServerBinding"
-                                  }
-                                },
-                                {
-                                  "event": "BEARER_VERIFY",
-                                  "triggers": "BINDER_VERIFY_ASKED",
-                                  "source": {
-                                    "kind": "orbital",
-                                    "orbital": "Api",
-                                    "trait": "ApiServerBinding"
-                                  },
-                                  "guard": [
-                                    "=",
-                                    [
-                                      "default",
-                                      "@payload.requestId",
-                                      0
-                                    ],
-                                    0
-                                  ]
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                ]
-              },
-              {
-                "type": "set"
-              }
-            ]
-          },
-          "payload": {
-            "value": {
-              "name": "std-dev-personas",
-              "orbitals": [
-                {
-                  "name": "DevPersonasOrbital",
-                  "entity": {
-                    "name": "DevPersona",
-                    "persistence": "persistent",
-                    "collection": "dev_personas",
-                    "fields": []
-                  },
-                  "traits": [
-                    {
-                      "name": "DevPersonas",
-                      "listens": []
-                    },
-                    {
-                      "name": "PersonaBinding"
-                    }
-                  ]
-                }
-              ]
-            }
-          },
-          "session": "guest-plan"
-        }
-      ],
-      "now": 1760531445678
-    },
-    {
       "id": "a-guest-that-is-up-asks-its-personas",
       "steps": [
         {
@@ -14325,7 +14134,11 @@
                         "type": "program/dispatch"
                       },
                       {
-                        "type": "program/dispatch"
+                        "type": "program/dispatch",
+                        "arg1": {
+                          "persona": "@entity.guestPersona",
+                          "clientId": "@entity.guestViewer"
+                        }
                       },
                       {
                         "type": "set"
@@ -14530,6 +14343,143 @@
             ],
             "neverEmits": [
               "GUEST_VIEW_RESET"
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "g-std-798-split-a-persona-picked-on-a-page-that-needs-a-sign-in-tells-the-view",
+      "config": {
+        "split": true
+      },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PERSONA_ACTED",
+          "payload": {
+            "value": {
+              "emitted": [
+                {
+                  "event": "PERSONA_SIGNED_IN",
+                  "payload": {
+                    "subject": "u2"
+                  }
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestPaints": [],
+            "guestError": "",
+            "guestPersona": "",
+            "guestPersonaTrait": "DevLoginDevPersonas",
+            "guestViewer": "",
+            "guestPersonas": [
+              {
+                "id": "u1",
+                "name": "Ada"
+              },
+              {
+                "id": "u2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [
+              {
+                "event": "GUEST_PERSONAS",
+                "payload": {
+                  "current": "u2"
+                }
+              },
+              {
+                "event": "GUEST_VIEWER",
+                "payload": {
+                  "guest": "guest-1",
+                  "signedIn": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "GUEST_VIEW_RESET"
+            ]
+          },
+          "session": "guest-plan"
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-split-a-persona-signed-in-before-the-program-is-handed-over-goes-with-it",
+      "config": {
+        "split": true
+      },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PERSONA_ACTED",
+          "payload": {
+            "value": {
+              "emitted": [
+                {
+                  "event": "PERSONA_SIGNED_IN",
+                  "payload": {
+                    "subject": "u2"
+                  }
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "g",
+            "guestHandle": "guest-1",
+            "guestPaints": [],
+            "guestError": "",
+            "guestPersona": "",
+            "guestPersonaTrait": "DevLoginDevPersonas",
+            "guestViewer": "",
+            "guestPersonas": [
+              {
+                "id": "u1",
+                "name": "Ada"
+              },
+              {
+                "id": "u2",
+                "name": "Bo"
+              }
+            ],
+            "guestClientHeld": {
+              "name": "x",
+              "orbitals": []
+            },
+            "guestClientDigest": "d1",
+            "guestViewerHolds": []
+          },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [
+              {
+                "event": "GUEST_CLIENT",
+                "payload": {
+                  "guest": "guest-1",
+                  "signedIn": true
+                }
+              }
+            ],
+            "neverEmits": [
+              "GUEST_VIEW_RESET",
+              "GUEST_VIEWER"
             ]
           },
           "session": "guest-plan"
@@ -25083,6 +25033,22 @@
                       },
                       "listens": [
                         {
+                          "event": "IDENTITY_REQUIRED",
+                          "triggers": "BEARER_PRESENT",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerDispatch"
+                          },
+                          "payloadMapping": {
+                            "requestId": "@payload.requestId",
+                            "delegated": [
+                              "=",
+                              "@payload.path",
+                              "/mcp"
+                            ]
+                          }
+                        },
+                        {
                           "event": "BEARER_VERIFIED",
                           "triggers": "BEARER_VERIFIED",
                           "source": {
@@ -25200,6 +25166,22 @@
                         },
                         "listens": [
                           {
+                            "event": "IDENTITY_REQUIRED",
+                            "triggers": "BEARER_PRESENT",
+                            "source": {
+                              "kind": "trait",
+                              "trait": "ApiServerDispatch"
+                            },
+                            "payloadMapping": {
+                              "requestId": "@payload.requestId",
+                              "delegated": [
+                                "=",
+                                "@payload.path",
+                                "/mcp"
+                              ]
+                            }
+                          },
+                          {
                             "event": "BEARER_VERIFIED",
                             "triggers": "BEARER_VERIFIED",
                             "source": {
@@ -25224,7 +25206,12 @@
                               "str/concat",
                               "bind-",
                               "@payload.requestId"
-                            ]
+                            ],
+                            "payloadMapping": {
+                              "requestId": "@payload.requestId",
+                              "authorization": "@payload.authorization",
+                              "self": true
+                            }
                           },
                           {
                             "event": "PERSONA_VERIFIED",

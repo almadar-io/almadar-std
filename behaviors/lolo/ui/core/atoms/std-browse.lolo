@@ -14,6 +14,7 @@ type BrowseItemRelatedRow = { id : string! }
 type BrowseKeptRow = { id : string! }
 type BrowseFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
+type RasmBrowseCard = { title : string!, body : string, badge : string }
 type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]? }
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
 type BrowseRowCell = string | number | boolean | [BrowseRowCell] | Map string BrowseRowCell
@@ -1623,6 +1624,198 @@ orbital BrowseItemOrbital {
     }
   }
 
+  trait BrowseItemCards -> BrowseItemRasmView [client] {
+    @description "The card view of std-browse, run in the browser beside the kit atoms it drives: it hands the loaded rows, by id, to a card atom (std-rasm-cards, a deck or a rail) as title, body and badge, drives a std-rasm-state block for loading, empty and error and a std-rasm-pager with the page and the page count, hands a pressed card back by its row id, and asks the model for the page the pager picked or for a search."
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (= ?phase "reopening")
+        (set @entity.browseKeptKey (if ?kept ?keptKey ""))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browseKeptKey "")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (set @entity.browseRows ?data)
+        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?data (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
+      BROWSE_SCENE -> waiting when (= ?phase "failed")
+        (set @entity.browseKeptKey "")
+        (set @entity.browseRows [])
+        (emit RASM_CARDS { id: @config.cardsId, cards: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> waiting when (= ?phase "reshown")
+      BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
+        (set @entity.browseRows ?rows)
+        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?rows (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+      BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
+      BROWSE_CARD_PICKED -> waiting when (< ?index (array/len @entity.browseRows))
+        (emit ROW_PRESSED { id: (let ((r (array/nth @entity.browseRows ?index))) @r.id) })
+      BROWSE_CARD_PICKED -> waiting when (>= ?index (array/len @entity.browseRows))
+      BROWSE_PAGE -> waiting when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> waiting when (!= ?id @config.pagerId)
+      BROWSE_SEARCH_CHANGED -> waiting
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    state shown {
+      INIT -> shown
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+      BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (set @entity.browseRows ?data)
+        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?data (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
+      BROWSE_SCENE -> shown when (= ?phase "failed")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> shown when (= ?phase "reshown")
+      BROWSE_KEPT -> shown
+      BROWSE_CARD_PICKED -> shown when (< ?index (array/len @entity.browseRows))
+        (emit ROW_PRESSED { id: (let ((r (array/nth @entity.browseRows ?index))) @r.id) })
+      BROWSE_CARD_PICKED -> shown when (>= ?index (array/len @entity.browseRows))
+      BROWSE_PAGE -> shown when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> shown when (!= ?id @config.pagerId)
+      BROWSE_SEARCH_CHANGED -> shown
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+        titleKey : MessageKey
+      }
+        @description "The state block: loading while the list opens, empty (emptyKey) or hidden once loaded, error (failedKey, the error as its body) when the first load failed."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
+        @tier "presentation"
+      RASM_CARDS -> external {
+        id : string!
+        cards : [RasmBrowseCard]!
+      }
+        @description "The same rows as cards, for a std-rasm-cards, deck or rail with the id `cardsId`: the title, the subtitle as the body and the mark as the badge; none after a failed first load."
+        @tier "presentation"
+      ROW_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed a row; the composing page opens it by id."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for the previous or next page; BrowseItemModel fetches it."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search field; BrowseItemModel searches."
+        @tier "presentation"
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      *.BrowseKeptRead -> BROWSE_KEPT
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity @config.rowEntity]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      BROWSE_KEPT {
+        key : string
+        rows : [@entity @config.rowEntity]!
+      }
+        @description "Rows kept from a visit; shown while the list opens, and only when the key is this list's own."
+        @tier "internal"
+      BROWSE_CARD_PICKED {
+        index : number!
+      }
+        @description "A card was pressed; the composing Rasm page routes the card atom's action here and the row at that index is handed back by id."
+      BROWSE_PAGE {
+        id : string!
+        page : number!
+      }
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
+      BROWSE_SEARCH_CHANGED {
+        value : string!
+      }
+        @description "The search field changed; the composing Rasm page routes the std-rasm-textfield's changed event here."
+        @tier "presentation"
+    }
+
+    config {
+      cardsId : string = "browseCards"
+        @label "Cards id"
+        @description "The id of the card atom (std-rasm-cards, deck or rail) that paints the same rows as cards."
+        @tier "presentation"
+      stateId : string = "browseState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      pagerId : string = "browsePager"
+        @label "Page counter id"
+        @description "The id of the std-rasm-text that paints the page counter."
+        @tier "presentation"
+      rowEntity : entity = BrowseItem
+        @label "Row entity"
+        @description "The entity of the rows BROWSE_SCENE carries: the entity BrowseItemModel is bound to. The row field knobs name its columns."
+        @tier "internal"
+      titleField : field (@entity @config.rowEntity) = name
+        @label "Row title field"
+        @description "The field each row shows as its title."
+        @tier "presentation"
+      subtitleField : (field (@entity @config.rowEntity))?
+        @label "Row subtitle field"
+        @description "The field each row shows under its title; unset shows none."
+        @tier "presentation"
+      markField : (field (@entity @config.rowEntity))?
+        @label "Row mark field"
+        @description "The field each row shows as its mark; unset shows none."
+        @tier "presentation"
+      emptyKey : MessageKey = "emptyTitle"
+        @label "Empty title key"
+        @description "The catalog key the state block shows when the list has no rows."
+        @tier "presentation"
+      failedKey : MessageKey = "loadListFailed"
+        @label "Load failed key"
+        @description "The catalog key the state block shows when the first load failed."
+        @tier "presentation"
+    }
+  }
+
   ;; Generic CRUD item-action events fired when a consumer-supplied
   ;; `itemActions[]` button is clicked in the data-grid. Declared here
   ;; so any consumer that wires VIEW / EDIT / DELETE actions doesn't
@@ -1631,5 +1824,5 @@ orbital BrowseItemOrbital {
   ;; consumer or wired via call-site emits override.
   trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
 
-  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemKeptCache
+  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemKeptCache
 }

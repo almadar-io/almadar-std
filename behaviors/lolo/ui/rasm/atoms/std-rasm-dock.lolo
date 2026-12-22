@@ -34,11 +34,11 @@ orbital RasmDockOrbital {
         (set @entity.bp ?name)
         (set @entity.placed (+ @entity.placed 1))
         (emit DOCK_PLACE { n: @entity.placed })
-      DOCK_PLACE -> ready when (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp)))
+      DOCK_PLACE -> ready when (and (> @entity.viewW 0) (or (= (array/len @config.idleOn) 0) (!= @entity.bp "")) (not (array/includes @config.idleOn @entity.bp)))
         (let ((span (math/max 0 (- @entity.viewW (* 2 @config.margin)))))
           (let ((w (if (or (= @config.align "stretch") (<= @config.width 0)) @span (math/min @config.width @span))) (rtl (= @entity.dir "rtl")) (h (if (<= @config.height 0) (math/max 0 (- @entity.viewH (* 2 @config.margin))) @config.height)))
             (emit RASM_PLACE { n: ?n, placed: [{ id: @config.child, rect: { x: (if (= @config.align "center") (/ (- @entity.viewW @w) 2) (if (or (= @config.align "stretch") (if @rtl (= @config.align "end") (= @config.align "start"))) @config.margin (- @entity.viewW (+ @w @config.margin)))), y: (if (= @config.edge "top") @config.margin (- @entity.viewH (+ @h @config.margin))), w: @w, h: @h } }] })))
-      DOCK_PLACE -> ready when (not (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp))))
+      DOCK_PLACE -> ready when (not (and (> @entity.viewW 0) (or (= (array/len @config.idleOn) 0) (!= @entity.bp "")) (not (array/includes @config.idleOn @entity.bp))))
     }
 
     emits {

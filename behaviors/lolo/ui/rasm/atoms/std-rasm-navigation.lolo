@@ -14,6 +14,7 @@ type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmK
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
+type RasmNavShape = { orientation : "horizontal" | "vertical"!, labelAlign : "start" | "center"!, iconPlace : "start" | "above"! }
 type RasmNavItem = { id : string!, label : MessageKey!, detail : MessageKey, icon : string, href : string, disabled : boolean, tone : string }
 
 orbital RasmNavigationOrbital {
@@ -25,6 +26,7 @@ orbital RasmNavigationOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     active : string @description "The id of the active item." = ""
+    variant : string @description "The breakpoint name whose shape in `variants` is worn; empty wears the plain knobs." = ""
   }
 
   trait RasmNavigation -> RasmNavigationRun [client] {
@@ -54,12 +56,17 @@ orbital RasmNavigationOrbital {
             (emit NAVIGATION_PAINT { n: @entity.paints })
             (emit @config.itemEvent { id: @hit.id })
             (when (!= @hit.href "") (navigate @hit.href))))
+      RASM_BREAKPOINT -> ready when (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant))
+        (set @entity.variant (default (array/find ?chain (fn n (object/has @config.variants @n))) ""))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NAVIGATION_PAINT { n: @entity.paints })
+      RASM_BREAKPOINT -> ready when (not (and (= @config.variantBy "breakpoint") (!= (default (array/find ?chain (fn n (object/has @config.variants @n))) "") @entity.variant)))
       RASM_ITEM_ACTIVE -> ready when (= ?id @config.id)
         (set @entity.active ?active)
         (set @entity.paints (+ @entity.paints 1))
         (emit NAVIGATION_PAINT { n: @entity.paints })
       NAVIGATION_PAINT -> ready when @entity.hasRect
-        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.items) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.items) (cnt (array/len @items)) (n (math/max 1 @cnt)) (shape : RasmNavShape? (object/get @config.variants @entity.variant null)) (ori (if (= @shape null) @config.orientation @shape.orientation)) (above (= (if (= @shape null) @config.iconPlace @shape.iconPlace) "above")) (cols (if (> @config.columns 0) @config.columns (if (= @ori "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (and (> @config.itemHeight 0) (= @shape null)) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (or @above (= (if (= @shape null) @config.labelAlign @shape.labelAlign) "center"))))
           (emit RASM_PAINT {
             id: @config.id,
             z: @config.z,
@@ -68,14 +75,14 @@ orbital RasmNavigationOrbital {
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
             (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad (if (!= @it.icon "") (+ @config.iconSize 8) 0))) (+ @cx (+ @pad (if (!= @it.icon "") (+ @config.iconSize 8) 0)))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
-            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (+ @cy (/ @ch 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 @pad))) }]
+            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (if @above (- (+ @cy @ch) 12) (+ @cy (/ @ch 2))), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 @pad))) }]
               []))))) []))) @out),
             nodes: (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (array/flatten (array/map (array/range @cnt) (fn i
           (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
             (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)))
-            (let ((cell : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":item:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 1) }, width: @cw, height: @ch, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: (not @dis), semantic: { role: @config.itemRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: @dis, order: (if (= @config.order 0) null @config.order), focused: false } }] (if (and @act (= @config.indicator "underline")) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: (- (+ @cy @ch) 2), z: (+ @config.z 2) }, width: @cw, height: 2, fill: @al.stroke, hit: false }] []) (if (!= @it.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon:" @it.id), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @cx @cw) (+ @pad @config.iconSize)) (+ @cx @pad)), y: (+ @cy (/ (- @ch @config.iconSize) 2)), z: (+ @config.z 2) }, d: @it.icon, scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: @lk.textColor, strokeWidth: 1.8, hit: false }] [])))) @cell)))))))) @out)
+            (let ((cell : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":item:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 1) }, width: @cw, height: @ch, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: (not @dis), semantic: { role: @config.itemRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: @dis, order: (if (= @config.order 0) null @config.order), focused: false } }] (if (and @act (= @config.indicator "underline")) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: (- (+ @cy @ch) 2), z: (+ @config.z 2) }, width: @cw, height: 2, fill: @al.stroke, hit: false }] []) (if (!= @it.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon:" @it.id), shape: "path", anchor: "top-left", position: { x: (if @above (+ @cx (/ (- @cw @config.iconSize) 2)) (if @rtl (- (+ @cx @cw) (+ @pad @config.iconSize)) (+ @cx @pad))), y: (if @above (+ @cy 10) (+ @cy (/ (- @ch @config.iconSize) 2))), z: (+ @config.z 2) }, d: @it.icon, scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: @lk.textColor, strokeWidth: 1.8, hit: false }] [])))) @cell)))))))) @out)
           }))
       NAVIGATION_PAINT -> ready when (not @entity.hasRect)
     }
@@ -110,6 +117,8 @@ orbital RasmNavigationOrbital {
         @description "Take this atom's rect when it is placed."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; the atom acts on the ids it painted."
+      RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }
+        @description "The surface's breakpoint: with variantBy breakpoint, the first name of its chain that `variants` declares is worn."
       RASM_ITEM_ACTIVE { id : string!  active : string! }
         @description "Make the item `active` the active one when `id` is this atom's id."
     }
@@ -190,6 +199,18 @@ orbital RasmNavigationOrbital {
       surface : boolean = false
         @label "Surface"
         @description "Paint the plate behind the items."
+        @tier "presentation"
+      iconPlace : "start" | "above" = "start"
+        @label "Icon place"
+        @description "Where an item's icon sits: at the reading edge before the label, or centred above a centred label, as a phone tab bar draws it."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "What picks a shape from `variants`: the surface's breakpoint, or nothing."
+        @tier "presentation"
+      variants : Map string RasmNavShape = {}
+        @label "Variants"
+        @description "The shape worn at a breakpoint, by breakpoint name: its orientation, label alignment and icon place replace the plain knobs there, and items share the rect evenly."
         @tier "presentation"
       order : number = 0
         @label "Order"

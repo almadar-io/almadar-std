@@ -37,6 +37,9 @@ orbital RasmSystemLayersOrbital {
       RASM_SYSTEM_ASK -> ready when (and (!= @config.system "") (= ?name @config.system))
         (emit RASM_SYSTEM_SET { name: @config.system, looks: @config.looks, breakpointLooks: @config.systemBreakpointLooks, palette: @config.palette, fonts: @config.fonts, modes: @config.modes, mode: @config.mode, layout: @config.layout, motion: @config.motion, sounds: @config.sounds, soundBase: @config.soundBase })
       RASM_SYSTEM_ASK -> ready when (not (and (!= @config.system "") (= ?name @config.system)))
+      RASM_BOOT -> ready when (and @config.wearOnBoot (!= @config.system ""))
+        (emit RASM_SYSTEM_SET { name: @config.system, looks: @config.looks, breakpointLooks: @config.systemBreakpointLooks, palette: @config.palette, fonts: @config.fonts, modes: @config.modes, mode: @config.mode, layout: @config.layout, motion: @config.motion, sounds: @config.sounds, soundBase: @config.soundBase })
+      RASM_BOOT -> ready when (not (and @config.wearOnBoot (!= @config.system "")))
     }
 
     emits {
@@ -61,12 +64,18 @@ orbital RasmSystemLayersOrbital {
       RASM_SYSTEM_ASK { name : string! }
         @description "Wear the named design system: answered by the system of that name."
         @synonyms "switch design system"
+      RASM_BOOT { }
+        @description "The surface mounted: a system worn on boot hands its layers over."
     }
 
     config {
       system : string = ""
         @label "System"
         @description "The name of the design system these layers are."
+        @tier "presentation"
+      wearOnBoot : boolean = false
+        @label "Wear on boot"
+        @description "Hand the layers over when the surface mounts, for a page whose theme and trend are not given them as knobs; off answers only when asked."
         @tier "presentation"
       looks : Map string RasmLook = {}
         @label "Looks"
