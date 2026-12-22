@@ -21,6 +21,7 @@ orbital RasmFollowCameraOrbital {
     kickElapsed : number = 0
     kickShake : number = 0
     kickZoom : number = 0
+    baseZoom : number = 1
   }
 
   trait RasmFollowCamera -> RasmFollowCameraRun [client] {
@@ -48,12 +49,15 @@ orbital RasmFollowCameraOrbital {
           (do
             (set @entity.cx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) @entity.x))))
             (set @entity.cy (if (<= @entity.worldH @vh) (/ @entity.worldH 2) (math/max (- (/ @vh 2) @config.marginY) (math/min (+ (- @entity.worldH (/ @vh 2)) @config.marginY) @entity.y))))
+            (set @entity.baseZoom (if (> @config.fitMargin 0) (math/min 1 (default (/ @vh (+ @entity.worldH (* 2 @config.fitMargin))) 1)) 1))
             (emit CAMERA_SHOW { })))
       CAMERA_APPLY -> ready
       CAMERA_SHOW -> ready when @entity.kicking
         (let ((left (- 1 (/ @entity.kickElapsed @config.kickMs))) (frame (math/floor (/ @entity.kickElapsed 16))))
-          (let ((z (+ 1 (* @entity.kickZoom @left))) (dx (* (if (= (math/mod @frame 2) 0) 1 -1) (* @entity.kickShake @left))) (dy (* (if (< (math/mod @frame 4) 2) 1 -1) (* @entity.kickShake @left))))
+          (let ((z (* @entity.baseZoom (+ 1 (* @entity.kickZoom @left)))) (dx (* (if (= (math/mod @frame 2) 0) 1 -1) (* @entity.kickShake @left))) (dy (* (if (< (math/mod @frame 4) 2) 1 -1) (* @entity.kickShake @left))))
             (emit RASM_BOARD_VIEW { id: @config.id, x: (+ (- (/ @config.width 2) (* @z @entity.cx)) @dx), y: (+ (- (/ @config.height 2) (* @z @entity.cy)) @dy), zoom: @z })))
+      CAMERA_SHOW -> ready when (> @config.fitMargin 0)
+        (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) (* @entity.baseZoom @entity.cx)), y: (- (/ @config.height 2) (* @entity.baseZoom @entity.cy)), zoom: @entity.baseZoom })
       CAMERA_SHOW -> ready
         (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) @entity.cx), y: (- (/ @config.height 2) @entity.cy) })
       CAMERA_KICK -> ready when (and (not @entity.reduced) (> @entity.worldW 0) (> @config.kickMs 0))
@@ -125,6 +129,10 @@ orbital RasmFollowCameraOrbital {
       marginY : number = 0
         @label "Edge margin"
         @description "How far, in board units, the view may run past the world's top and bottom edges, so a figure on the last row is drawn whole."
+        @tier "presentation"
+      fitMargin : number = 0
+        @label "Room around the world"
+        @description "Board units to keep free above and below a world that fills the view: the view zooms out until they fit, and not at all where they already do. 0 keeps the board's own zoom."
         @tier "presentation"
       kickMs : number = 240
         @label "Kick duration"

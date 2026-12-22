@@ -14,6 +14,8 @@ type CardLink = { label : string!, id : string!, kind : string! }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
 type BoardLinkRow = { id : string!, ownerId : string, targetId : string, title : string }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+type BoardLaneCard = { title : string!, body : string, badge : string, meta : string, value : string, avatar : string, tone : string, amount : number, group : string }
+type BoardLaneRef = { id : string!, column : string! }
 orbital BoardOrbital {
     type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
 
@@ -593,6 +595,9 @@ orbital BoardOrbital {
       BoardItemBoard.BOARD_FILTERS_PRESSED -> APPLY_FILTERS
       BoardItemBoardRasm.CARD_OPENED -> OPEN_CARD with { id: ?id, row: { id: ?id } }
       BoardItemBoardRasm.ADD_CARD -> ADD_CARD
+      BoardItemLanesRasm.CARD_OPENED -> OPEN_CARD with { id: ?id, row: { id: ?id } }
+      BoardItemLanesRasm.ADD_CARD -> ADD_CARD
+      BoardItemLanesRasm.MOVE_CARD -> MOVE_CARD
       DELETED {
         id : string!
       }
@@ -2133,5 +2138,162 @@ orbital BoardOrbital {
     }
   }
 
-  page "/board" as BoardPage -> BoardItemBoardModel, BoardItemBoard, BoardItemBoardRasm
+  entity BoardItemLanesRasmView [runtime] {
+    id : string!
+    phase : string = "loading"
+    laneRefs : [BoardLaneRef] = []
+  }
+
+  trait BoardItemLanesRasm -> BoardItemLanesRasmView [client] {
+    @description "The lane-board Rasm view of std-board: hands the scene BoardItemBoardModel announces to a std-rasm-cards as one card per item (badge is the column label, so the cards atom groups by badge), drives a std-rasm-state block, opens a pressed card, adds from a lane's add control, asks where to move a card on its move action and hands the picked column to the model. It feeds the same BOARD_CARD_SCENE and BOARD_ADD_SCENE modals as BoardItemBoardRasm."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      BOARD_SCENE -> shown
+        (set @entity.phase ?phase)
+        (when (and (!= ?phase "card") (!= ?phase "adding"))
+          (do
+            (set @entity.laneRefs (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { id: @i.id, column: @c.key }))))) []))
+            (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" })
+            (emit RASM_CARDS { id: @config.cardsId, cards: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/map (object/get @c items []) (fn i { title: (default @i.title ""), body: (if (= @config.subtitleField "") "" (default (as (object/get @i @config.subtitleField "") string) "")), badge: @c.label, group: @c.label, meta: (if (= @config.metaField "") "" (default (as (object/get @i @config.metaField "") string) "")), value: (if (= @config.valueField "") "" (default (as (object/get @i @config.valueField "") string) "")), avatar: (if (= @config.avatarField "") "" (default (as (object/get @i @config.avatarField "") string) "")), tone: (if (= @config.toneField "") "" (default (as (object/get @i @config.toneField "") string) "")), amount: (if (= @config.amountField "") 0 (default (as (object/get @i @config.amountField 0) number) 0)) }))))) []) })))
+        (emit BOARD_CARD_SCENE { open: (= ?phase "card"), rowText: (if (= ?phase "card") (let ((it (array/find (array/flatten (array/map ?boards (fn c (object/get @c items [])))) (fn i (= @i.id ?currentId))))) (if (= @it null) { id: ?currentId } (array/reduce (object/keys @it) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @it)))))) {}), error: "", mode: "edit" })
+        (emit BOARD_ADD_SCENE { open: (= ?phase "adding"), rowText: {}, error: "", mode: "create" })
+      LANE_CARD_PICKED -> shown when (< ?index (array/len @entity.laneRefs))
+        (emit CARD_OPENED { id: (let ((r (array/nth @entity.laneRefs ?index))) @r.id) })
+      LANE_CARD_ACTION -> shown when (and (= @entity.phase "board") (= ?action "move") (< ?index (array/len @entity.laneRefs)))
+        (emit BOARD_MOVE_ASKED { id: (let ((r (array/nth @entity.laneRefs ?index))) @r.id), from: (let ((r (array/nth @entity.laneRefs ?index))) @r.column) })
+      LANE_ADD_PRESSED -> shown when (= @entity.phase "board")
+        (emit ADD_CARD {})
+      BOARD_MOVE_PICKED -> shown when (= @entity.phase "board")
+        (emit MOVE_CARD { id: ?id, targetGroup: ?to })
+    }
+
+    listens {
+      BoardItemBoardModel.BOARD_SCENE -> BOARD_SCENE
+      BOARD_SCENE {
+        phase : "loading" | "board" | "card" | "adding" | "moving" | "cancelling" | "error"!
+        boards : [BoardColumn]!
+        currentId : string!
+        errorKind : "none" | "load" | "save"!
+        errorMessage : string!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      LANE_CARD_PICKED {
+        index : number!
+      }
+        @description "A card was pressed; the page routes the cards atom's action here."
+        @tier "presentation"
+      LANE_CARD_ACTION {
+        index : number!
+        action : string!
+      }
+        @description "A card action button was pressed; the page routes the cards atom's actionEvent here. Only the action \"move\" is handled."
+        @tier "presentation"
+      LANE_ADD_PRESSED {
+        group : string!
+      }
+        @description "A lane's add control was pressed; the page routes the cards atom's laneAddEvent here. The model takes no column on add, so this is a plain add."
+        @tier "presentation"
+      BOARD_MOVE_PICKED {
+        id : string!
+        to : string!
+      }
+        @description "The column picked for a card (to is a column key); the page's choice or sheet routes here."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Put the state block into loading, empty, error or hidden."
+        @tier "presentation"
+      RASM_CARDS -> external {
+        id : string!
+        cards : [BoardLaneCard]!
+      }
+        @description "The board's items as cards in column order, badge holding the column label; none while the board is not showing."
+        @tier "presentation"
+      BOARD_CARD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The open card for a read-only std-modal ModalRecordRasm, as BoardItemBoardRasm sends it."
+        @tier "presentation"
+      BOARD_ADD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The add form for a std-modal ModalRecordRasm, as BoardItemBoardRasm sends it."
+        @tier "presentation"
+      CARD_OPENED -> external {
+        id : string!
+      }
+        @description "A card was pressed; BoardItemBoardModel opens it."
+        @tier "presentation"
+      ADD_CARD -> external {
+      }
+        @description "A lane's add control was pressed; BoardItemBoardModel starts a new card."
+        @tier "presentation"
+      BOARD_MOVE_ASKED -> external {
+        id : string!
+        from : string!
+      }
+        @description "The person asked to move a card; from is its column key. The page asks where to and answers with BOARD_MOVE_PICKED."
+        @tier "presentation"
+      MOVE_CARD -> external {
+        id : string!
+        targetGroup : string!
+      }
+        @description "The card moves to the picked column; BoardItemBoardModel saves it."
+        @tier "presentation"
+    }
+
+    config {
+      cardsId : string = "boardCards"
+        @label "Board cards id"
+        @description "The id of the std-rasm-cards the board's cards are sent to."
+        @tier "presentation"
+      stateId : string = "boardState"
+        @label "Board state block id"
+        @description "The id of the Rasm state block shown while loading, empty or failed."
+        @tier "presentation"
+      subtitleField : string = "description"
+        @label "Body field"
+        @description "Item field shown as the card body; empty shows none."
+        @tier "presentation"
+      metaField : string = ""
+        @label "Meta field"
+        @description "Item field shown as the card's meta line; empty shows none."
+        @tier "presentation"
+      valueField : string = ""
+        @label "Value field"
+        @description "Item text field shown as the card's value; empty shows none."
+        @tier "presentation"
+      avatarField : string = ""
+        @label "Avatar field"
+        @description "Item field holding the name shown as initials; empty shows none."
+        @tier "presentation"
+      toneField : string = ""
+        @label "Tone field"
+        @description "Item field naming the card's tone; empty sets none."
+        @tier "presentation"
+      amountField : string = ""
+        @label "Amount field"
+        @description "Numeric item field summed in lane headers (cards laneTotalField \"amount\"); empty sends 0."
+        @tier "presentation"
+    }
+  }
+
+  page "/board" as BoardPage -> BoardItemBoardModel, BoardItemBoard, BoardItemBoardRasm, BoardItemLanesRasm
 }

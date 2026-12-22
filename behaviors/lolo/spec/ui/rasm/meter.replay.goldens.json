@@ -72,6 +72,134 @@
           }
         }
       ]
+    },
+    {
+      "id": "set carries max, label, caption and tone",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_METER_SET",
+          "payload": { "id": "x", "value": 150, "max": 200, "label": "meter.label", "caption": "meter.caption", "tone": "warning" },
+          "expect": {
+            "state": "ready",
+            "entity": { "value": 150, "max": 200, "label": "meter.label", "caption": "meter.caption", "tone": "warning" },
+            "emits": [{ "event": "METER_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control set with only a value keeps the rest",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "max": 50, "tone": "warning" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_METER_SET",
+          "payload": { "id": "x", "value": 20 },
+          "expect": {
+            "state": "ready",
+            "entity": { "value": 20, "max": 50, "tone": "warning" },
+            "emits": [{ "event": "METER_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control set for another id is ignored",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_METER_SET",
+          "payload": { "id": "other", "value": 20, "max": 50 },
+          "expect": {
+            "state": "ready",
+            "neverEmits": ["METER_PAINT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the band of the value tones the fill",
+      "config": { "id": "x", "showValue": false, "bands": [{ "upTo": 40, "tone": "low" }, { "upTo": 100, "tone": "high" }] },
+      "entity": {
+        "id": "e",
+        "value": 50,
+        "hasRect": true,
+        "rect": { "x": 0, "y": 0, "w": 308, "h": 80 },
+        "looks": {
+          "meter/track/idle": { "fill": "#222222" },
+          "meter/fill/idle": { "fill": "#111111" },
+          "meter/fill-high/idle": { "fill": "#ff0000" }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "METER_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "x",
+                  "z": 0,
+                  "texts": [],
+                  "nodes": [
+                    { "type": "draw-shape", "id": "x:track", "shape": "rect", "anchor": "top-left", "position": { "x": 4, "y": 4, "z": 0 }, "width": 300, "height": 12, "fill": "#222222", "stroke": null, "strokeWidth": null, "corners": null, "hit": false },
+                    { "type": "draw-shape", "id": "x:fill", "shape": "rect", "anchor": "top-left", "position": { "x": 4, "y": 4, "z": 1 }, "width": 150, "height": 12, "fill": "#ff0000", "corners": null, "spring": null, "hit": false }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control without bands the fill keeps its own look",
+      "config": { "id": "x", "showValue": false },
+      "entity": {
+        "id": "e",
+        "value": 50,
+        "hasRect": true,
+        "rect": { "x": 0, "y": 0, "w": 308, "h": 80 },
+        "looks": {
+          "meter/track/idle": { "fill": "#222222" },
+          "meter/fill/idle": { "fill": "#111111" },
+          "meter/fill-high/idle": { "fill": "#ff0000" }
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "METER_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "x",
+                  "z": 0,
+                  "texts": [],
+                  "nodes": [
+                    { "type": "draw-shape", "id": "x:track", "shape": "rect", "anchor": "top-left", "position": { "x": 4, "y": 4, "z": 0 }, "width": 300, "height": 12, "fill": "#222222", "stroke": null, "strokeWidth": null, "corners": null, "hit": false },
+                    { "type": "draw-shape", "id": "x:fill", "shape": "rect", "anchor": "top-left", "position": { "x": 4, "y": 4, "z": 1 }, "width": 150, "height": 12, "fill": "#111111", "corners": null, "spring": null, "hit": false }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

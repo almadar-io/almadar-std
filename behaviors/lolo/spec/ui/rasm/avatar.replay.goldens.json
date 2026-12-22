@@ -1,0 +1,57 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-avatar.lolo",
+ "trait": "RasmAvatar",
+ "cases": [
+  {
+   "id": "live-group-set-for-own-id-is-kept-and-repainted",
+   "config": { "id": "a" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_AVATAR_SET",
+     "payload": { "id": "a", "name": "Ada Byron", "src": "", "status": "online", "members": [{ "name": "Ada Byron", "src": "" }] },
+     "expect": {
+      "state": "ready",
+      "entity": { "live": true, "name": "Ada Byron", "src": "", "status": "online", "members": [{ "name": "Ada Byron", "src": "" }] },
+      "emits": [{ "event": "AVATAR_PAINT" }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-without-a-set-placing-paints-from-the-knobs",
+   "config": { "id": "a", "initials": "AB" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": { "placed": [{ "id": "a", "rect": { "x": 0, "y": 0, "w": 40, "h": 40 } }] },
+     "expect": {
+      "state": "ready",
+      "entity": { "live": false },
+      "emits": [{ "event": "AVATAR_PAINT" }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-live-data-for-another-id-changes-nothing",
+   "config": { "id": "a" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_AVATAR_SET",
+     "payload": { "id": "other", "name": "Ada", "src": "", "status": "" },
+     "expect": {
+      "state": "ready",
+      "entity": { "live": false },
+      "neverEmits": ["AVATAR_PAINT"]
+     }
+    }
+   ]
+  }
+ ]
+}

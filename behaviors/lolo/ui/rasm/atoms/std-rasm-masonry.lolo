@@ -8,7 +8,7 @@ type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : st
 type RasmPoint = { x : number!, y : number! }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type RasmMasonryChild = { id : string!, size : "ratio" | "fixed" | "measure"!, main : number }
-type RasmMasonryShape = { columns : number, gap : number, padding : number }
+type RasmMasonryShape = { columns : number, gap : number, padding : number, gapBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingBy : "" | "tight" | "stack" | "group" | "gutter" | "section", paddingXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" }
 
 orbital RasmMasonryOrbital {
   entity RasmMasonryRun [runtime] {
@@ -28,6 +28,8 @@ orbital RasmMasonryOrbital {
     last : [RasmPlaced] @description "The children's rects of the last layout, before any hover growth, read to tell which child the pointer is over." = []
     hot : string @description "The id of the child the pointer is over, with hoverGrow on; empty when over none." = ""
     layouts : number @description "Counts layouts, so each layout in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    space : Map string number @description "The spacing scale the theme last announced, empty before it did." = {}
+    padXNow : number @description "The left and right padding of the last layout in px." = 0
   }
 
   trait RasmMasonry -> RasmMasonryRun [client] {
@@ -35,6 +37,12 @@ orbital RasmMasonryOrbital {
 
     state ready {
       INIT -> ready
+      RASM_THEME -> ready when (or (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") "")))))
+        (set @entity.space (default ?space @entity.space))
+        (set @entity.layouts (+ @entity.layouts 1))
+        (emit MASONRY_LAYOUT { n: @entity.layouts })
+      RASM_THEME -> ready when (not (or (!= @config.gapBy "") (!= @config.paddingBy "") (!= @config.paddingXBy "") (array/some (object/values @config.variants) (fn sh (or (!= (default @sh.gapBy "") "") (!= (default @sh.paddingBy "") "") (!= (default @sh.paddingXBy "") ""))))))
+        (set @entity.space (default ?space @entity.space))
       RASM_PAGE_ORIGINS -> ready
         (set @entity.pageAt (object/get ?offsets @config.id null))
       RASM_DIRECTION -> ready
@@ -76,10 +84,11 @@ orbital RasmMasonryOrbital {
       RASM_POINTER -> ready when (not (and (> @config.hoverGrow 0) (array/includes ["enter", "leave"] ?kind) (or (!= @entity.hot "") (str/startsWith ?id (str/concat @config.id ":hover:"))) (!= (let ((h (let ((own (str/startsWith ?id (str/concat @config.id ":hover:"))) (pa @entity.pageAt)) (if (and (not @own) (or (= @pa null) (= ?pageX null))) null (let ((px (if @own ?x (- (default ?pageX 0) @pa.x))) (py (if @own ?y (- (default ?pageY 0) @pa.y)))) (array/find @entity.last (fn p (and (>= @px @p.rect.x) (< @px (+ @p.rect.x @p.rect.w)) (>= @py @p.rect.y) (< @py (+ @p.rect.y @p.rect.h)))))))))) (if (= @h null) "" @h.id)) @entity.hot)))
       MASONRY_LAYOUT -> ready when (!= @entity.rect null)
         (set @entity.colsNow (math/max 1 (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.columns)) @config.columns)))
-        (set @entity.gapNow (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.gap)) @config.gap))
-        (set @entity.padNow (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.padding)) @config.padding))
-        (set @entity.colW (let ((r @entity.rect)) (if (> @entity.colsNow 0) (math/max 0 (/ (- (- @r.w (* 2 @entity.padNow)) (* @entity.gapNow (- @entity.colsNow 1))) @entity.colsNow)) 0)))
-        (set @entity.last (let ((r @entity.rect) (cols @entity.colsNow) (cw @entity.colW) (gap @entity.gapNow) (pad @entity.padNow) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((laid (array/reduce @config.children { tops: (array/map (array/range @cols) (fn i 0)), placed: [] } (fn acc c (let ((hc (if (= @c.size "ratio") (* @cw (default @c.main 1)) (if (= @c.size "fixed") (default @c.main 0) (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) 0 @m.height))))) (k (if (= @config.assign "cycle") (- (array/len @acc.placed) (* @cols (if (> @cols 0) (math/floor (/ (array/len @acc.placed) @cols)) 0))) (array/reduce (array/range @cols) 0 (fn best i (if (< (default (array/nth @acc.tops @i) 0) (default (array/nth @acc.tops @best) 0)) @i @best)))))) (let ((y0 (default (array/nth @acc.tops @k) 0)) (x0 (* @k (+ @cw @gap)))) { tops: (array/map (array/range @cols) (fn i (if (= @i @k) (+ (+ @y0 @hc) @gap) (default (array/nth @acc.tops @i) 0)))), placed: (array/append @acc.placed { id: @c.id, origin: @config.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) @pad) (+ @x0 @cw)) (+ (+ @r.x @pad) @x0)), y: (+ (+ @r.y @pad) @y0), w: @cw, h: @hc } }) })))))) @laid.placed)))
+        (set @entity.gapNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.gapBy)) @config.gapBy) (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.gap)) @config.gap)))
+        (set @entity.padNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.paddingBy)) @config.paddingBy) (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.padding)) @config.padding)))
+        (set @entity.padXNow (object/get @entity.space (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.paddingXBy)) @config.paddingXBy) @entity.padNow))
+        (set @entity.colW (let ((r @entity.rect)) (if (> @entity.colsNow 0) (math/max 0 (/ (- (- @r.w (* 2 @entity.padXNow)) (* @entity.gapNow (- @entity.colsNow 1))) @entity.colsNow)) 0)))
+        (set @entity.last (let ((r @entity.rect) (cols @entity.colsNow) (cw @entity.colW) (gap @entity.gapNow) (pad @entity.padNow) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl"))) (let ((laid (array/reduce @config.children { tops: (array/map (array/range @cols) (fn i 0)), placed: [] } (fn acc c (let ((hc (if (= @c.size "ratio") (* @cw (default @c.main 1)) (if (= @c.size "fixed") (default @c.main 0) (let ((m (object/get @entity.measured @c.id null))) (if (= @m null) 0 @m.height))))) (k (if (= @config.assign "cycle") (- (array/len @acc.placed) (* @cols (if (> @cols 0) (math/floor (/ (array/len @acc.placed) @cols)) 0))) (array/reduce (array/range @cols) 0 (fn best i (if (< (default (array/nth @acc.tops @i) 0) (default (array/nth @acc.tops @best) 0)) @i @best)))))) (let ((y0 (default (array/nth @acc.tops @k) 0)) (x0 (* @k (+ @cw @gap)))) { tops: (array/map (array/range @cols) (fn i (if (= @i @k) (+ (+ @y0 @hc) @gap) (default (array/nth @acc.tops @i) 0)))), placed: (array/append @acc.placed { id: @c.id, origin: @config.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) @entity.padXNow) (+ @x0 @cw)) (+ (+ @r.x @entity.padXNow) @x0)), y: (+ (+ @r.y @pad) @y0), w: @cw, h: @hc } }) })))))) @laid.placed)))
         (emit RASM_PLACE { n: ?n, placed: (array/map @entity.last (fn p (if (and (> @config.hoverGrow 0) (= @p.id @entity.hot)) { id: @p.id, origin: @config.id, rect: { x: (- @p.rect.x @config.hoverGrow), y: (- @p.rect.y @config.hoverGrow), w: (+ @p.rect.w (* 2 @config.hoverGrow)), h: (+ @p.rect.h (* 2 @config.hoverGrow)) } } @p))) })
         (let ((r @entity.rect)) (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ (* 2 @entity.padNow) (math/max 0 (- (array/reduce @entity.last 0 (fn a p (math/max @a (- (+ @p.rect.y @p.rect.h) (+ @r.y @entity.padNow))))) 0))) }))
         (when (> @config.hoverGrow 0)
@@ -127,6 +136,8 @@ orbital RasmMasonryOrbital {
     }
 
     listens {
+      RASM_THEME { space : Map string number }
+        @description "The theme's spacing scale (carried on RASM_THEME): gapBy, paddingBy and paddingXBy name its steps; with any of them set the children are packed again."
       RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
         @description "Every origin's page offset: this masonry keeps its own, to read a pointer reported in another origin."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
@@ -160,6 +171,18 @@ orbital RasmMasonryOrbital {
         @label "Padding"
         @description "Space between the rect and the columns on every side in px."
         @tier "presentation"
+      gapBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Gap step"
+        @description "A step of the theme's spacing scale (carried on RASM_THEME) used as the gap instead of gap; empty, or before the scale is announced, uses gap. A variant's gapBy replaces it."
+        @tier "presentation"
+      paddingBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Padding step"
+        @description "A step of the theme's spacing scale used as the padding instead of padding; empty uses padding. A variant's paddingBy replaces it."
+        @tier "presentation"
+      paddingXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Side padding step"
+        @description "A step of the theme's spacing scale used for the left and right padding only; empty uses the top and bottom padding. A variant's paddingXBy replaces it."
+        @tier "presentation"
       assign : "shortest" | "cycle" = "shortest"
         @label "Assign"
         @description "shortest puts each child, in order, under the column that is shortest so far (the first when they tie); cycle puts child i in column i mod columns, so which column holds a child is known."
@@ -182,7 +205,7 @@ orbital RasmMasonryOrbital {
         @tier "presentation"
       variants : Map string RasmMasonryShape = {}
         @label "Variants"
-        @description "Shapes by breakpoint name (phone, tablet, desktop, wide): the columns, gap and padding a variant names replace the configured ones while that breakpoint is current; one it leaves out keeps the configured value."
+        @description "Shapes by breakpoint name (phone, tablet, desktop, wide): the columns, gap, padding and spacing steps a variant names replace the configured ones while that breakpoint is current; one it leaves out keeps the configured value."
         @tier "presentation"
       children : [RasmMasonryChild] = []
         @label "Children"

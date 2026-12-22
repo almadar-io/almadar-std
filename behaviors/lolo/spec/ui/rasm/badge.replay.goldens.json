@@ -60,6 +60,56 @@
      }
     }
    ]
+  },
+  {
+   "id": "live-data-for-own-id-is-kept-and-repainted",
+   "config": { "id": "b" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BADGE_SET",
+     "payload": { "id": "b", "label": "open", "tone": "success", "hidden": false },
+     "expect": {
+      "state": "ready",
+      "entity": { "live": true, "label": "open", "tone": "success", "hidden": false },
+      "emits": [{ "event": "BADGE_PAINT" }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-hidden-chip-paints-nothing",
+   "config": { "id": "b" },
+   "entity": { "id": "x", "live": true, "hidden": true, "rect": { "x": 0, "y": 0, "w": 80, "h": 24 } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BADGE_PAINT",
+     "payload": { "n": 1 },
+     "expect": {
+      "state": "ready",
+      "emits": [{ "event": "RASM_PAINT", "payload": { "id": "b", "z": 0, "texts": [], "nodes": [] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-live-data-for-another-id-changes-nothing",
+   "config": { "id": "b" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BADGE_SET",
+     "payload": { "id": "other", "label": "open", "tone": "success", "hidden": true },
+     "expect": {
+      "state": "ready",
+      "entity": { "live": false, "hidden": false },
+      "neverEmits": ["BADGE_PAINT"]
+     }
+    }
+   ]
   }
  ]
 }

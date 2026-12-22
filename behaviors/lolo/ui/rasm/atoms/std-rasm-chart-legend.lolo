@@ -1,6 +1,6 @@
 app std-rasm-chart-legend [
   version: "0.1.0",
-  description: "std-rasm-chart-legend — a legend on the Rasm canvas: one entry per series, a swatch painted in the look `<look>/<kind>` and the series name, flowing along one row or down one column. A line has no header and no hit region."
+  description: "std-rasm-chart-legend — a legend on the Rasm canvas: one entry per series, a swatch painted in the look `<look>/<kind>` and the series name, flowing along one row or down one column. A line has no header and no hit region. RASM_CHART_LEGEND_SET for its id replaces the rows with live entries { label, tone }: the label a message key, the tone a look key (or a kind under the body look) for its swatch."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -15,6 +15,8 @@ type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z :
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 
 type RasmListRow = { id : string!, text : string!, meta : string, value : string, kind : string, depth : number }
+type RasmKey = { k : MessageKey! }
+type RasmLegendItem = { label : MessageKey!, tone : string! }
 
 orbital RasmChartLegendOrbital {
   entity RasmChartLegendRun [runtime] {
@@ -23,6 +25,8 @@ orbital RasmChartLegendOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave the control, null until placed." = null
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    live : boolean @description "True once RASM_CHART_LEGEND_SET gave the legend its entries; rows are then not read." = false
+    items : [RasmLegendItem] @description "The live entries." = []
   }
 
   trait RasmChartLegend -> RasmChartLegendRun [client] {
@@ -42,13 +46,19 @@ orbital RasmChartLegendOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit CHART_LEGEND_PAINT { n: @entity.paints })
+      RASM_CHART_LEGEND_SET -> ready when (= ?id @config.id)
+        (set @entity.live true)
+        (set @entity.items ?items)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CHART_LEGEND_PAINT { n: @entity.paints })
+      RASM_CHART_LEGEND_SET -> ready when (!= ?id @config.id)
       CHART_LEGEND_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
-          (let ((hy 0) (rows (default @config.rows []))) (emit RASM_PAINT {
+          (let ((hy 0) (rows (if @entity.live [] (default @config.rows []))) (items (if @entity.live @entity.items []))) (emit RASM_PAINT {
             id: @config.id,
             z: @config.z,
-            texts: [],
-            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" }))) (let ((rl (default (object/get @entity.looks (str/concat @config.look "/" (default @row.kind "default")) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))), z: @config.z }, width: @r.w, height: @config.rowH, fill: @rl.fill, corners: @lk.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "sw:" @row.id)), shape: ellipse, anchor: center, position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 5) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 5)), y: (+ (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))) (/ @config.rowH 2)), z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: @rl.fill, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 18) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 18)), y: (+ (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }])))))))) @out)
+            texts: (let ((out : [RasmText] (array/map (array/range (array/len @items)) (fn i (let ((it (array/nth @items @i)) (ex (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) { id: (str/concat @config.id ":item:" @i), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: (if @rtl (- (- (+ @r.x @r.w) @ex) 18) (+ (+ @r.x @ex) 18)), y: (+ (+ @r.y (if (= @config.direction "horizontal") 0 (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @lk.textColor, font: @lk.font }))))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/map (array/range (array/len @items)) (fn i (let ((it (array/nth @items @i)) (ex (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) (let ((tone (default @it.tone ""))) (let ((il (default (object/get @entity.looks @tone null) (default (object/get @entity.looks (str/concat @config.look "/" @tone) null) @lk)))) { type: draw-shape, id: (str/concat @config.id ":item-swatch:" @i), shape: ellipse, anchor: center, position: { x: (if @rtl (- (- (+ @r.x @r.w) @ex) 5) (+ (+ @r.x @ex) 5)), y: (+ (+ @r.y (if (= @config.direction "horizontal") 0 (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: @il.fill, hit: false }))))) (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" }))) (let ((rl (default (object/get @entity.looks (str/concat @config.look "/" (default @row.kind "default")) null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))), z: @config.z }, width: @r.w, height: @config.rowH, fill: @rl.fill, corners: @lk.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "sw:" @row.id)), shape: ellipse, anchor: center, position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 5) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 5)), y: (+ (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))) (/ @config.rowH 2)), z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: @rl.fill, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 18) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0))) (+ @r.x (+ @config.pad (if (= @config.direction "horizontal") (* @i @config.colW) 0)))) 18)), y: (+ (+ @r.y (+ @hy (if (= @config.direction "horizontal") 0 (* @i @config.rowH)))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }])))))))) @out)
           })))
       CHART_LEGEND_PAINT -> ready when (= @entity.rect null)
     }
@@ -76,6 +86,8 @@ orbital RasmChartLegendOrbital {
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
+      RASM_CHART_LEGEND_SET { id : string!  items : [RasmLegendItem]! }
+        @description "Live entries for the legend with this id: each a label and the look key or kind of its swatch."
     }
 
     config {
@@ -87,7 +99,7 @@ orbital RasmChartLegendOrbital {
         @label "Z"
         @description "Paint order on the surface."
         @tier "presentation"
-      look : string = "chart-legend/default/body"
+      look : string = "chart/label/idle"
         @label "Look"
         @description "The theme look key that paints the body, stroke, text and font."
         @tier "presentation"

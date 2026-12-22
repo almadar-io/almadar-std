@@ -22,6 +22,64 @@
       ]
     },
     {
+      "id": "optional-field-knobs-fill-the-card-record",
+      "config": { "titleField": "name", "metaField": "body", "valueField": "tag", "valuePrefix": "#", "avatarField": "owner", "toneField": "status", "progressField": "ratio", "amountField": "total", "imageField": "photo" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "body": "Line", "tag": "7", "owner": "Ada Byron", "status": "pending", "ratio": 0.5, "total": 12, "photo": "p.png" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "meta": "Line", "value": "#7", "avatar": "Ada Byron", "tone": "pending", "progress": 0.5, "amount": 12, "image": "p.png" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-card-action-is-handed-back-by-its-row-id",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_ACTION",
+          "payload": { "index": 0, "action": "edit" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ITEM_ACTION_PRESSED", "payload": { "id": "r0", "action": "edit", "row": { "id": "r0", "name": "Row 0" } } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-card-action-past-the-rows-hands-nothing-back",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_ACTION",
+          "payload": { "index": 4, "action": "edit" },
+          "expect": { "state": "shown", "neverEmits": ["ITEM_ACTION_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "an-opening-list-shows-the-cards-loading",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "opening", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "waiting", "emits": [
+            { "event": "RASM_CARDS_LOADING", "payload": { "id": "browseCards" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "loading" } }
+          ] }
+        }
+      ]
+    },
+    {
       "id": "control-an-empty-load-hands-no-cards-and-shows-the-empty-state",
       "steps": [
         {

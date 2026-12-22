@@ -3,6 +3,25 @@
  "trait": "RasmFacets",
  "cases": [
   {
+   "id": "an-active-count-offers-clear-with-no-chip-selected",
+   "config": { "id": "f", "clearable": true },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_FACETS_SET", "payload": { "id": "other", "chips": [], "active": 2 }, "expect": { "state": "ready", "entity": { "active": 0 } } },
+    { "from": "ready", "event": "RASM_FACETS_SET", "payload": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }], "active": 2 }, "expect": { "state": "ready", "entity": { "active": 2 } } },
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "f:clear" }, "expect": { "state": "ready", "emits": [{ "event": "RASM_FACETS_CLEAR", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "a-phone-breakpoint-rail-keeps-one-line-and-reports-its-width",
+   "config": { "id": "f", "variantBy": "breakpoint", "variants": { "phone": { "form": "rail" } } },
+   "entity": { "id": "f", "chips": [{ "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "", "disabled": false }, { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "s", "looks": {}, "breakpoint": "phone" }, "expect": { "state": "ready", "entity": { "variant": "phone" } } },
+    { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 100, "h": 100 } }], "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 2, "id": "f", "w": 142, "h": 32 } }] } }
+   ]
+  },
+  {
    "id": "placement-paints-the-chips-and-reports-one-row",
    "config": {
     "id": "f"

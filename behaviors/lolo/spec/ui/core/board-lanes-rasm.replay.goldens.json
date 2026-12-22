@@ -1,0 +1,74 @@
+{
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemLanesRasm",
+ "cases": [
+  {
+   "id": "a-board-scene-sends-one-card-per-item-badged-with-its-column",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [
+          { "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }] },
+          { "key": "done", "label": "Done", "count": 1, "icon": "circle", "variant": "success", "items": [{ "id": "b", "title": "Card b", "description": "Second" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Card a", "body": "First", "badge": "To Do", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 },
+          { "title": "Card b", "body": "Second", "badge": "Done", "meta": "", "value": "", "avatar": "", "tone": "", "amount": 0 }] } }] } },
+    { "from": "shown", "event": "LANE_CARD_PICKED", "payload": { "index": 1 },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "CARD_OPENED", "payload": { "id": "b" } }] } },
+    { "from": "shown", "event": "LANE_CARD_ACTION", "payload": { "index": 0, "action": "move" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "BOARD_MOVE_ASKED", "payload": { "id": "a", "from": "todo" } }] } },
+    { "from": "shown", "event": "BOARD_MOVE_PICKED", "payload": { "id": "a", "to": "done" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "MOVE_CARD", "payload": { "id": "a", "targetGroup": "done" } }] } },
+    { "from": "shown", "event": "LANE_ADD_PRESSED", "payload": { "group": "Done" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ADD_CARD" }] } }
+   ]
+  },
+  {
+   "id": "named-fields-fill-the-card",
+   "config": { "subtitleField": "", "metaField": "notes", "amountField": "position" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First", "notes": "Soon", "position": 4 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_CARDS", "payload": { "id": "boardCards", "cards": [
+          { "title": "Card a", "body": "", "badge": "To Do", "meta": "Soon", "value": "", "avatar": "", "tone": "", "amount": 4 }] } }] } }
+   ]
+  },
+  {
+   "id": "control-a-card-scene-opens-the-modal-and-sends-no-cards",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "card", "currentId": "a", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a" }] }] },
+      "expect": { "state": "shown", "neverEmits": ["RASM_CARDS", "RASM_STATE_SET"], "emits": [
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "rowText": { "id": "a", "title": "Card a" } } }] } }
+   ]
+  },
+  {
+   "id": "control-a-card-index-past-the-board-opens-and-moves-nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "LANE_CARD_PICKED", "payload": { "index": 3 },
+      "expect": { "fired": false, "neverEmits": ["CARD_OPENED"] } },
+    { "from": "shown", "event": "LANE_CARD_ACTION", "payload": { "index": 3, "action": "move" },
+      "expect": { "fired": false, "neverEmits": ["BOARD_MOVE_ASKED"] } }
+   ]
+  },
+  {
+   "id": "control-a-loading-board-takes-no-add-and-no-move",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "LANE_ADD_PRESSED", "payload": { "group": "To Do" },
+      "expect": { "fired": false, "neverEmits": ["ADD_CARD"] } },
+    { "from": "shown", "event": "BOARD_MOVE_PICKED", "payload": { "id": "a", "to": "done" },
+      "expect": { "fired": false, "neverEmits": ["MOVE_CARD"] } }
+   ]
+  }
+ ]
+}

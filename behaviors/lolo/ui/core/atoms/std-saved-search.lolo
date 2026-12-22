@@ -268,6 +268,15 @@ orbital SavedSearchOrbital {
       SavedSearchManage.SAVE_PRESSED -> SAVE
       SavedSearchManage.CANCEL_PRESSED -> CANCEL
       SavedSearchManage.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      SavedSearchRasm.TOGGLE_ALERT_PRESSED -> TOGGLE_ALERT
+      SavedSearchRasm.DELETE_PRESSED -> DELETE
+      SavedSearchRasm.EDIT_PRESSED -> EDIT
+      SavedSearchRasm.RENAME_PRESSED -> RENAME
+      SavedSearchRasm.CHANGE_FREQUENCY_PRESSED -> CHANGE_FREQUENCY
+      SavedSearchRasm.SAVE_PRESSED -> SAVE
+      SavedSearchRasm.CANCEL_PRESSED -> CANCEL
+      SavedSearchRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      SavedSearchRasm.SAVE_CURRENT_PRESSED -> SAVE_CURRENT
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -913,5 +922,252 @@ orbital SavedSearchOrbital {
     }
   }
 
-  page "/savedsearches" as SavedSearchManagePage -> SavedSearchModel, SavedSearchManage
+  type SavedSearchRasmAction = { id : string!, label : string, intent : string, disabled : boolean, hidden : boolean }
+
+  type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [SavedSearchRasmAction]? }
+
+  entity SavedSearchRasmView [runtime] {
+    id : string!
+    scene : SavedSearchSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, error: "", name: "", alertFrequency: "daily", alertEnabled: false }
+  }
+
+  trait SavedSearchRasm -> SavedSearchRasmView [client] {
+    @description "The Rasm view of std-saved-search: it drives a std-rasm-list of saved searches (row press opens, a row action deletes, the trailing text toggles the alert), a std-rasm-state block, a std-rasm-pager, a std-rasm-textfield for the name, a std-rasm-choice for the frequency and std-rasm-pressable buttons to save the current search, save the edit and cancel, by id from the scene SavedSearchModel announces, and hands the presses back as *_PRESSED. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      SAVED_SEARCH_LOADING -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_PRESS_SET { id: @config.saveCurrentId, hidden: true })
+        (emit RASM_PRESS_SET { id: @config.saveId, hidden: true })
+        (emit RASM_PRESS_SET { id: @config.cancelId, hidden: true })
+      SAVED_SEARCH_SCENE -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= ?scene.phase "error") "error" (if (and (= ?scene.phase "browsing") (= (array/len ?scene.rows) 0)) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "error") ?scene.error ""), action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "browsing") (array/map ?scene.rows (fn r { id: @r.id, title: @r.name, subtitle: (default @r.query ""), mark: "", trailing: (if (default @r.alertEnabled false) (str/concat (default @r.alertFrequency "daily")) @config.alertsOffLabel), selected: false, actions: [{ id: "delete", label: @config.deleteLabel, intent: "danger", disabled: false, hidden: false }] })) []) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1))) })
+        (emit RASM_PRESS_SET { id: @config.saveCurrentId, hidden: (!= ?scene.phase "browsing") })
+        (emit RASM_PRESS_SET { id: @config.saveId, hidden: (!= ?scene.phase "editing") })
+        (emit RASM_PRESS_SET { id: @config.cancelId, hidden: (!= ?scene.phase "editing") })
+        (when (= ?scene.phase "editing")
+          (emit RASM_TEXTFIELD_SET { id: @config.nameId, text: ?scene.name }))
+        (when (= ?scene.phase "editing")
+          (emit RASM_CHOICE_SET { id: @config.frequencyId, value: (str/concat ?scene.alertFrequency) }))
+      SAVED_SEARCH_ROW_PICKED -> shown
+        (emit EDIT_PRESSED { id: ?id })
+      SAVED_SEARCH_ROW_ACTION -> shown when (= ?action "delete")
+        (emit DELETE_PRESSED { id: ?id })
+      SAVED_SEARCH_ROW_TRAIL -> shown
+        (emit TOGGLE_ALERT_PRESSED { id: ?id, enabled: (not (array/some @entity.scene.rows (fn r (and (= @r.id ?id) (default @r.alertEnabled false))))) })
+      SAVED_SEARCH_PAGE_TAPPED -> shown
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      SAVED_SEARCH_NAME_TYPED -> shown
+        (emit RENAME_PRESSED { value: ?value })
+      SAVED_SEARCH_FREQUENCY_CHOSEN -> shown
+        (emit CHANGE_FREQUENCY_PRESSED { value: ?value })
+      SAVED_SEARCH_SAVE_CURRENT -> shown
+        (emit SAVE_CURRENT_PRESSED {})
+      SAVED_SEARCH_SAVE -> shown
+        (emit SAVE_PRESSED {})
+      SAVED_SEARCH_CANCEL -> shown
+        (emit CANCEL_PRESSED {})
+    }
+
+    listens {
+      SavedSearchModel.SAVED_SEARCH_SCENE -> SAVED_SEARCH_SCENE
+      SavedSearchModel.SAVED_SEARCH_LOADING -> SAVED_SEARCH_LOADING
+      SAVED_SEARCH_LOADING {
+        scene : SavedSearchSceneView!
+      }
+        @description "The loading scene to drive the kit atoms from."
+        @tier "presentation"
+      SAVED_SEARCH_SCENE {
+        scene : SavedSearchSceneView!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      SAVED_SEARCH_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A row was picked; the page routes the std-rasm-list's action to this event."
+        @tier "presentation"
+      SAVED_SEARCH_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "A row's declared action was pressed; the page routes the std-rasm-list's rowAction to this event."
+        @tier "presentation"
+      SAVED_SEARCH_ROW_TRAIL {
+        index : number!
+        id : string!
+      }
+        @description "A row's trailing alert text was pressed; the page routes the std-rasm-list's trailAction to this event."
+        @tier "presentation"
+      SAVED_SEARCH_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
+        @tier "presentation"
+      SAVED_SEARCH_NAME_TYPED {
+        id : string!
+        value : string!
+      }
+        @description "The name field changed; the page routes the std-rasm-textfield's changed event to this event."
+        @tier "presentation"
+      SAVED_SEARCH_FREQUENCY_CHOSEN {
+        value : string!
+      }
+        @description "A frequency was chosen; the page routes the std-rasm-choice's changed event to this event."
+        @tier "presentation"
+      SAVED_SEARCH_SAVE_CURRENT {
+      }
+        @description "The save-current button was pressed; the page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      SAVED_SEARCH_SAVE {
+      }
+        @description "The save button of the edit form was pressed; the page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      SAVED_SEARCH_CANCEL {
+      }
+        @description "The cancel button was pressed; the page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Sets the state block to loading, empty, error with the message, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets one row per saved search; empty unless the model is browsing."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "Sets the pager's page and page count."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        hidden : boolean
+      }
+        @description "Shows save-current while browsing and save and cancel while editing."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Loads the edited search's name into the name field."
+        @tier "presentation"
+      RASM_CHOICE_SET -> external {
+        id : string!
+        value : string!
+      }
+        @description "Selects the edited search's alert frequency."
+        @tier "presentation"
+      TOGGLE_ALERT_PRESSED -> external {
+        id : string!
+        enabled : boolean!
+      }
+        @description "The person toggled a row's alert."
+        @tier "presentation"
+      DELETE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person deleted a row."
+        @tier "presentation"
+      EDIT_PRESSED -> external {
+        id : string!
+      }
+        @description "The person opened a row for editing."
+        @tier "presentation"
+      RENAME_PRESSED -> external {
+        value : string!
+      }
+        @description "The person typed a new name."
+        @tier "presentation"
+      CHANGE_FREQUENCY_PRESSED -> external {
+        value : string!
+      }
+        @description "The person chose a frequency."
+        @tier "presentation"
+      SAVE_CURRENT_PRESSED -> external {
+      }
+        @description "The person asked to save the current search; SavedSearchModel answers SAVE_CURRENT."
+        @tier "presentation"
+      SAVE_PRESSED -> external {
+      }
+        @description "The person pressed save."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed cancel."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person chose another page."
+        @tier "presentation"
+    }
+
+    config {
+      stateId : string = "savedSearchState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      listId : string = "savedSearchList"
+        @label "List id"
+        @description "The id of the std-rasm-list of saved searches."
+        @tier "presentation"
+      pagerId : string = "savedSearchPager"
+        @label "Pager id"
+        @description "The id of the std-rasm-pager."
+        @tier "presentation"
+      nameId : string = "savedSearchName"
+        @label "Name field id"
+        @description "The id of the std-rasm-textfield for the name."
+        @tier "presentation"
+      frequencyId : string = "savedSearchFrequency"
+        @label "Frequency choice id"
+        @description "The id of the std-rasm-choice whose option values are instant, daily and weekly."
+        @tier "presentation"
+      saveCurrentId : string = "savedSearchSaveCurrent"
+        @label "Save-current button id"
+        @description "The id of the save-current std-rasm-pressable."
+        @tier "presentation"
+      saveId : string = "savedSearchSave"
+        @label "Save button id"
+        @description "The id of the edit form's save std-rasm-pressable."
+        @tier "presentation"
+      cancelId : string = "savedSearchCancel"
+        @label "Cancel button id"
+        @description "The id of the cancel std-rasm-pressable."
+        @tier "presentation"
+      alertsOffLabel : string = "Alerts off"
+        @label "Alerts-off text"
+        @description "The trailing text of a row whose alert is off; a row with alerts on shows its frequency."
+        @tier "presentation"
+      deleteLabel : string = "Delete"
+        @label "Delete label"
+        @description "The label of each row's delete action."
+        @tier "presentation"
+    }
+  }
+
+  page "/savedsearches" as SavedSearchManagePage -> SavedSearchModel, SavedSearchManage, SavedSearchRasm
 }

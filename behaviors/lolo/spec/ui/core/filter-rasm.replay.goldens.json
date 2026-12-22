@@ -42,6 +42,61 @@
     { "from": "idle", "event": "FILTER_CHIP_TOGGLED", "payload": { "id": "nope", "group": "", "selected": true }, "expect": { "neverEmits": ["FILTER_PRESSED"] } },
     { "from": "idle", "event": "FILTER_CLEAR_TAPPED", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "CLEAR_PRESSED", "payload": {} }] } }
    ]
+  },
+  {
+   "id": "a toggle is one on off chip, and text, date and range values are queued for their controls",
+   "config": { "textFieldIds": { "q": "qField" } },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "FILTER_SCENE",
+     "payload": { "scene": { "filters": [
+      { "field": "urgent", "label": "Urgent", "filterType": "toggle" },
+      { "field": "q", "label": "Search", "filterType": "text" },
+      { "field": "due", "label": "Due", "filterType": "daterange" },
+      { "field": "size", "label": "Size", "filterType": "numberrange" }
+     ], "allCount": "", "selections": [{ "field": "q", "value": "ab" }, { "field": "due_from", "value": "2026-01-01" }, { "field": "size_min", "value": "2" }], "entity": "Task" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_FACETS_SET", "payload": { "id": "filterFacets", "chips": [
+        { "id": "urgent=true", "label": "Urgent", "selected": false, "group": "", "disabled": false }
+       ], "active": 3 } },
+       { "event": "FILTER_SYNC", "payload": { "pending": [
+        { "kind": "text", "key": "q", "id": "qField", "a": "ab", "b": "" },
+        { "kind": "date", "key": "due", "id": "", "a": "2026-01-01", "b": "" },
+        { "kind": "range", "key": "size", "id": "", "a": "2", "b": "" }
+       ], "at": 0 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "each queued value goes to its control",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "idle", "event": "FILTER_SYNC", "payload": { "pending": [{ "kind": "text", "key": "q", "id": "qField", "a": "ab", "b": "" }, { "kind": "date", "key": "due", "id": "", "a": "2026-01-01", "b": "" }], "at": 0 }, "expect": { "fired": true, "emits": [{ "event": "RASM_TEXTFIELD_SET", "payload": { "id": "qField", "text": "ab" } }] } },
+    { "from": "idle", "event": "FILTER_SYNC", "payload": { "pending": [{ "kind": "date", "key": "due", "id": "", "a": "2026-01-01", "b": "" }], "at": 0 }, "expect": { "fired": true, "emits": [{ "event": "FILTER_DATE_FACET", "payload": { "key": "due", "from": "2026-01-01", "to": "" } }] } }
+   ]
+  },
+  {
+   "id": "a field change, a picked date and a picked bound are handed back, an unknown field id is ignored",
+   "defaults": ["FilterTargetModel"],
+   "config": { "textFieldIds": { "q": "qField" } },
+   "entity": { "id": "v", "scene": { "filters": [
+    { "field": "q", "filterType": "text" },
+    { "field": "due", "filterType": "daterange" },
+    { "field": "size", "filterType": "numberrange" }
+   ], "allCount": "", "selections": [], "entity": "Task" } },
+   "steps": [
+    { "from": "idle", "event": "FILTER_TEXT_CHANGED", "payload": { "id": "other", "value": "x" }, "expect": { "neverEmits": ["FILTER_PRESSED"] } },
+    { "from": "idle", "event": "FILTER_TEXT_CHANGED", "payload": { "id": "qField", "value": "x" }, "expect": { "fired": true, "emits": [{ "event": "FILTER_PRESSED", "payload": { "entity": "Task", "field": "q", "value": "x" } }] } },
+    { "from": "idle", "event": "FILTER_DATE_PICKED", "payload": { "key": "due", "to": "2026-02-01" }, "expect": { "fired": true, "emits": [{ "event": "FILTER_PRESSED", "payload": { "entity": "Task", "field": "due_to", "value": "2026-02-01" } }] } },
+    { "from": "idle", "event": "FILTER_RANGE_PICKED", "payload": { "key": "size", "max": 9 }, "expect": { "fired": true, "emits": [{ "event": "FILTER_PRESSED", "payload": { "entity": "Task", "field": "size_max", "value": "9" } }] } },
+    { "from": "idle", "event": "FILTER_RANGE_PICKED", "payload": { "key": "nope", "max": 9 }, "expect": { "neverEmits": ["FILTER_PRESSED"] } }
+   ]
   }
  ]
 }

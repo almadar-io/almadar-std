@@ -1,0 +1,105 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-notification.lolo",
+  "trait": "RasmNotification",
+  "cases": [
+    {
+      "id": "notify-shows-a-hidden-toast-and-the-ttl-hides-it",
+      "config": { "id": "n", "startHidden": true },
+      "entity": { "id": "n" },
+      "now": 1700000000000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_NOTIFY",
+          "payload": { "id": "n", "title": "Saved", "tone": "success", "ttlMs": 100 },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": true, "title": "Saved", "tone": "success", "ttlMs": 100, "dismissed": false },
+            "emits": [{ "event": "NOTIFICATION_PAINT", "payload": { "n": 1 } }]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "NOTIFICATION_TICK",
+          "payload": { "dtMs": 50 },
+          "expect": { "entity": { "elapsed": 50, "dismissed": false } }
+        },
+        {
+          "from": "ready",
+          "event": "NOTIFICATION_TICK",
+          "payload": { "dtMs": 50 },
+          "expect": {
+            "entity": { "dismissed": true, "leaving": false, "ttlMs": 0 },
+            "emits": [{ "event": "NOTIFICATION_PAINT", "payload": { "n": 2 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "hide-with-an-edge-leaves-before-it-is-gone",
+      "config": { "id": "n", "edge": "bottom", "motionMs": 100 },
+      "entity": { "id": "n" },
+      "now": 1700000000000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_NOTIFY_HIDE",
+          "payload": { "id": "n" },
+          "expect": {
+            "entity": { "leaving": true, "dismissed": false, "phaseMs": 1700000000000 },
+            "emits": [{ "event": "NOTIFICATION_PAINT", "payload": { "n": 1 } }]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "NOTIFICATION_TICK",
+          "payload": { "dtMs": 100 },
+          "expect": {
+            "entity": { "leaving": false, "dismissed": true },
+            "emits": [{ "event": "NOTIFICATION_PAINT", "payload": { "n": 2 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-close-mark-hides-at-once-and-emits-the-dismiss-event",
+      "config": { "id": "n", "dismissible": true },
+      "entity": { "id": "n" },
+      "now": 1700000000000,
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "n:dismiss", "x": 0, "y": 0 },
+          "expect": {
+            "state": "ready",
+            "entity": { "dismissed": true, "leaving": false },
+            "emits": [
+              { "event": "NOTIFICATION_PAINT", "payload": { "n": 1 } },
+              { "event": "RASM_DISMISS", "payload": {} }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-notify-or-hide-for-another-id-is-ignored",
+      "config": { "id": "n" },
+      "entity": { "id": "n" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_NOTIFY",
+          "payload": { "id": "other", "title": "Saved" },
+          "expect": { "state": "ready", "entity": { "live": false }, "emits": [] }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_NOTIFY_HIDE",
+          "payload": { "id": "other" },
+          "expect": { "state": "ready", "entity": { "dismissed": false }, "emits": [] }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,788 @@
+{
+  "atom": "dev/atoms/std-mock-random.lolo",
+  "trait": "MockRandom",
+  "cases": [
+    {
+      "id": "seed-set-restarts-the-stream",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 999
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEED_SET",
+          "payload": {
+            "seed": 7
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "seed": 7,
+              "state": 7
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-answers-integers-in-range-and-advances",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 7
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_RANGE",
+          "payload": {
+            "id": "a",
+            "count": 4,
+            "min": 1,
+            "max": 6
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 3981355051
+            },
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "a",
+                  "values": [
+                    2,
+                    6,
+                    4,
+                    6
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-same-seed-draws-the-same",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEED_SET",
+          "payload": {
+            "seed": 123
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "from": "ready",
+          "event": "DRAW_RANGE",
+          "payload": {
+            "id": "b",
+            "count": 3,
+            "min": 0,
+            "max": 99
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "b",
+                  "values": [
+                    28,
+                    43,
+                    3
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SEED_SET",
+          "payload": {
+            "seed": 123
+          },
+          "expect": {
+            "state": "ready"
+          }
+        },
+        {
+          "from": "ready",
+          "event": "DRAW_RANGE",
+          "payload": {
+            "id": "b",
+            "count": 3,
+            "min": 0,
+            "max": 99
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "b",
+                  "values": [
+                    28,
+                    43,
+                    3
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-draw-of-none-is-empty",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_RANGE",
+          "payload": {
+            "id": "c",
+            "count": 0,
+            "min": 0,
+            "max": 5
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            },
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "c",
+                  "values": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-backwards-range-is-empty",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_RANGE",
+          "payload": {
+            "id": "c",
+            "count": 2,
+            "min": 5,
+            "max": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            },
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "c",
+                  "values": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-weighted-draw-answers-indexes",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 7
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_WEIGHTED",
+          "payload": {
+            "id": "w",
+            "count": 5,
+            "weights": [
+              1,
+              0,
+              3
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "w",
+                  "values": [
+                    0,
+                    2,
+                    2,
+                    2,
+                    0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-weights-of-nothing-are-empty",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_WEIGHTED",
+          "payload": {
+            "id": "w",
+            "count": 2,
+            "weights": [
+              0,
+              0
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            },
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "w",
+                  "values": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-weighted-draw-of-none-is-empty",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_WEIGHTED",
+          "payload": {
+            "id": "w",
+            "count": 0,
+            "weights": [
+              1
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            },
+            "emits": [
+              {
+                "event": "DRAWN",
+                "payload": {
+                  "id": "w",
+                  "values": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-shuffle-is-a-permutation",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 7
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHUFFLE",
+          "payload": {
+            "id": "s",
+            "size": 5
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SHUFFLED",
+                "payload": {
+                  "id": "s",
+                  "order": [
+                    1,
+                    4,
+                    2,
+                    3,
+                    0
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-shuffle-of-none-is-empty",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SHUFFLE",
+          "payload": {
+            "id": "s",
+            "size": 0
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            },
+            "emits": [
+              {
+                "event": "SHUFFLED",
+                "payload": {
+                  "id": "s",
+                  "order": []
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-starts-the-stream-at-the-seed",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 999
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 42
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-corpus-is-answered",
+      "config": {
+        "words": [
+          "a",
+          "b"
+        ]
+      },
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "CORPUS_ASK",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CORPUS_IS",
+                "payload": {
+                  "words": [
+                    "a",
+                    "b"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "seed-resets-the-stream-and-clock",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SEED",
+          "payload": {
+            "seed": 7,
+            "nowMs": "2026-01-01T00:00:00.000Z"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "seed": 7,
+              "state": 7,
+              "nowMs": "2026-01-01T00:00:00.000Z"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-int-answers-in-range",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_INT",
+          "payload": {
+            "min": 1,
+            "max": 6
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 1083814273,
+              "int": 2
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-bool-answers-one-or-zero",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_BOOL",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 1083814273,
+              "int": 1
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-words-joins-corpus-words",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_WORDS",
+          "payload": {
+            "count": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 378494188,
+              "text": "meadow cedar"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-email-builds-an-address",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_EMAIL",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 378494188,
+              "text": "meadow@cedar.com"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-url-builds-a-link",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_URL",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 378494188,
+              "text": "https://example.com/meadow-cedar"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-phone-builds-a-number",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_PHONE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 2479403867,
+              "text": "+1 (401) 270-5772"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-uuid-builds-a-version-four-shape",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_UUID",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 96444503,
+              "text": "41936071-dfd7-4ad9-12fe-e8284fd2d700"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-past-date-counts-back-from-the-clock",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "nowMs": "2026-01-01T00:00:00.000Z",
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_PAST_DATE",
+          "payload": {
+            "years": 1
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 1083814273,
+              "ms": "2025-09-30T21:27:22.569Z"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-straddling-date-lands-near-the-clock",
+      "config": {},
+      "entity": {
+        "id": "r",
+        "seed": 42,
+        "state": 42,
+        "nowMs": "2026-01-01T00:00:00.000Z",
+        "int": 0,
+        "text": "",
+        "draws": []
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAW_STRADDLING_DATE",
+          "payload": {
+            "days": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "state": 1083814273,
+              "ms": "2025-12-31T00:13:30.492Z"
+            },
+            "emits": [
+              {
+                "event": "MOCK_DRAWN"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

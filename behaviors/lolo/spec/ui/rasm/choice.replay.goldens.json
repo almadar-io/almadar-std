@@ -2932,6 +2932,228 @@
    ]
   },
   {
+   "id": "searchable-typing-filters-backspace-edits-and-escape-clears-then-closes",
+   "config": {
+    "id": "season",
+    "searchable": true,
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Summer", "label": "summer" },
+     { "value": "Autumn", "label": "autumn" }
+    ],
+    "value": "Spring"
+   },
+   "entity": {
+    "id": "c",
+    "selected": 0,
+    "active": 0,
+    "rect": { "x": 0, "y": 0, "w": 200, "h": 40 },
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Summer", "label": "summer" },
+     { "value": "Autumn", "label": "autumn" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "U", "shift": true, "alt": false, "ctrl": false, "meta": false },
+     "expect": {
+      "state": "open",
+      "entity": { "query": "U", "active": 1 },
+      "emits": [
+       { "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "U" } },
+       { "event": "RASM_ANCHOR", "payload": { "id": "season:popup", "anchor": "season", "side": "below", "width": 200, "height": 110 } }
+      ]
+     }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "ArrowDown", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "state": "open", "entity": { "active": 2 } }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "Backspace", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": {
+      "state": "open",
+      "entity": { "query": "", "active": 0 },
+      "emits": [{ "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "" } }]
+     }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "a", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "state": "open", "entity": { "query": "a", "active": 2 } }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": {
+      "state": "open",
+      "entity": { "query": "" },
+      "emits": [{ "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "" } }]
+     }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "state": "focused" }
+    }
+   ]
+  },
+  {
+   "id": "searchable-with-no-match-paints-the-query-and-the-no-match-text",
+   "config": {
+    "id": "season",
+    "searchable": true,
+    "options": [{ "value": "Spring", "label": "spring" }],
+    "value": "Spring",
+    "label": "season",
+    "z": 0
+   },
+   "entity": {
+    "id": "season",
+    "looks": {
+     "choice/default/label": { "fill": "#000", "textColor": "#fff", "font": "body" },
+     "choice/default/open": { "fill": "#000", "textColor": "#fff", "font": "body" },
+     "choice/option/idle": { "fill": "#000", "textColor": "#fff", "font": "body" }
+    },
+    "hasLooks": true,
+    "rect": { "x": 10, "y": 20, "w": 300, "h": 60 },
+    "hasRect": true,
+    "selected": -1,
+    "active": 0,
+    "query": "zz",
+    "hasPopup": true,
+    "popupRect": { "x": 10, "y": 80, "w": 300, "h": 76 },
+    "options": [{ "value": "Spring", "label": "spring" }]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_DIRECTION",
+     "payload": { "direction": "ltr" },
+     "expect": {
+      "state": "open",
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "texts": [
+          { "id": "season:label", "key": "season", "x": 12, "y": 30, "z": 0, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" },
+          { "id": "season:query", "text": "zz", "x": 26, "y": 101, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" },
+          { "id": "season:no-match", "key": "choice.noMatch", "x": 26, "y": 135, "z": 12, "align": "left", "baseline": "middle", "color": "#fff", "font": "body" }
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "Enter", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
+   "id": "searchable-remote-filtering-leaves-every-option",
+   "config": {
+    "id": "season",
+    "searchable": true,
+    "filter": "remote",
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Summer", "label": "summer" }
+    ],
+    "value": "Spring"
+   },
+   "entity": {
+    "id": "c",
+    "selected": 0,
+    "active": 0,
+    "rect": { "x": 0, "y": 0, "w": 200, "h": 40 },
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Summer", "label": "summer" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "z", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": {
+      "state": "open",
+      "entity": { "query": "z", "active": 0 },
+      "emits": [
+       { "event": "RASM_CHOICE_QUERY", "payload": { "id": "season", "query": "z" } },
+       { "event": "RASM_ANCHOR", "payload": { "id": "season:popup", "anchor": "season", "side": "below", "width": 200, "height": 110 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-not-searchable-a-letter-still-jumps-and-builds-no-query",
+   "config": {
+    "id": "season",
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Autumn", "label": "autumn" }
+    ],
+    "value": "Spring"
+   },
+   "entity": {
+    "id": "c",
+    "selected": 0,
+    "active": 0,
+    "options": [
+     { "value": "Spring", "label": "spring" },
+     { "value": "Autumn", "label": "autumn" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "season", "key": "a", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "state": "open", "entity": { "active": 1, "query": "" } }
+    }
+   ]
+  },
+  {
+   "id": "control-searchable-a-key-for-another-id-is-ignored",
+   "config": {
+    "id": "season",
+    "searchable": true,
+    "options": [{ "value": "Spring", "label": "spring" }],
+    "value": "Spring"
+   },
+   "entity": {
+    "id": "c",
+    "selected": 0,
+    "active": 0,
+    "options": [{ "value": "Spring", "label": "spring" }]
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "RASM_KEYPRESS",
+     "payload": { "target": "other", "key": "s", "shift": false, "alt": false, "ctrl": false, "meta": false },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
    "id": "control-type-ahead-on-rows-does-not-match-the-row-value",
    "config": {
     "id": "assignee",

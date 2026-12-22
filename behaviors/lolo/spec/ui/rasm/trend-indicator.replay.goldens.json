@@ -1,0 +1,38 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-trend-indicator.lolo",
+  "trait": "RasmTrendIndicator",
+  "cases": [
+    {
+      "id": "a live figure for its own id is kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        { "from": "ready", "event": "RASM_TREND_INDICATOR_SET", "payload": { "id": "x", "value": 12, "label": "week" }, "expect": { "state": "ready", "entity": { "live": true, "liveValue": 12, "liveLabel": "week" }, "emits": [{ "event": "TREND_INDICATOR_PAINT" }] } }
+      ]
+    },
+    {
+      "id": "control a live figure for another id changes nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        { "from": "ready", "event": "RASM_TREND_INDICATOR_SET", "payload": { "id": "other", "value": 12, "label": "week" }, "expect": { "state": "ready", "entity": { "live": false }, "neverEmits": ["TREND_INDICATOR_PAINT"] } }
+      ]
+    },
+    {
+      "id": "a live zero paints the flat arrow in the stats look",
+      "config": { "id": "x", "size": "sm", "showValue": false },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 }, "live": true, "liveValue": 0, "looks": { "stats/trend-flat/idle": { "fill": "muted" } } },
+      "steps": [
+        { "from": "ready", "event": "TREND_INDICATOR_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "x", "nodes": [{ "type": "draw-shape", "id": "x:arrow", "shape": "path", "anchor": "top-left", "position": { "x": 0, "y": 4, "z": 0 }, "d": "M4 12 L16 12 M12 7 L18 12 L12 17", "scale": 0.5, "fill": "muted", "stroke": null, "strokeWidth": null, "hit": false }] } }] } }
+      ]
+    },
+    {
+      "id": "control the configured direction still paints with the atom's own look",
+      "config": { "id": "x", "size": "sm", "showValue": false, "direction": "up" },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 }, "looks": { "trend-indicator/positive": { "fill": "success" } } },
+      "steps": [
+        { "from": "ready", "event": "TREND_INDICATOR_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT", "payload": { "id": "x", "nodes": [{ "type": "draw-shape", "id": "x:arrow", "shape": "path", "anchor": "top-left", "position": { "x": 0, "y": 4, "z": 0 }, "d": "M12 4 L21 15 L3 15 Z", "scale": 0.5, "fill": "success", "stroke": null, "strokeWidth": null, "hit": false }] } }] } }
+      ]
+    }
+  ]
+}

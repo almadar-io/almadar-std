@@ -1,9 +1,11 @@
 app std-form-advanced [
   version: "1.3.0",
   locales: [en, ar, sl],
-  description: "std-form-advanced — full-typed form-section primitive split into a model and a web view. FormEntryModel holds the `editing` and `submitted` states, the fetches, the create persist and the emits, takes a configurable `fields` array (each entry mirrors @almadar/ui's `form-section` field schema: `{ name, label, type?, values?, relation?, required? }`) and announces every change as FORM_ENTRY_SCENE { scene } with a `phase` of editing or submitted. FormEntryFormAdvanced draws the scene as the web form and hands its submit, cancel and new-entry presses back as SUBMIT_PRESSED, CANCEL_PRESSED and RESET_PRESSED. There is no Rasm view: the form's fields are a dynamic list and the Rasm kit has no data-driven form atom (kit gap; std-rasm-textfield is one fixed field per id). Agents drive shape by overriding `config.fields` on the view per call site; the model keeps only maxRows."
+  description: "std-form-advanced — full-typed form-section primitive split into a model and a web view. FormEntryModel holds the `editing` and `submitted` states, the fetches, the create persist and the emits, takes a configurable `fields` array (each entry mirrors @almadar/ui's `form-section` field schema: `{ name, label, type?, values?, relation?, required? }`) and announces every change as FORM_ENTRY_SCENE { scene } with a `phase` of editing or submitted. FormEntryFormAdvanced draws the scene as the web form and hands its submit, cancel and new-entry presses back as SUBMIT_PRESSED, CANCEL_PRESSED and RESET_PRESSED. FormEntryRasm drives a std-rasm-form and kit atoms by id with the fields its formFields knob declares. Agents drive shape by overriding `config.fields` on the view per call site; the model keeps only maxRows."
 ]
 type FieldSpec = { name : string!, label : string, variant : string, icon : string, format : string, key : string, header : string }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number }
+type RasmChoiceRow = { value : string!, label : string! }
 orbital FormEntryOrbital {
     type FormRelationOption = {
       value : string!
@@ -206,6 +208,8 @@ orbital FormEntryOrbital {
       FormEntryFormAdvanced.SUBMIT_PRESSED -> SUBMIT
       FormEntryFormAdvanced.CANCEL_PRESSED -> CANCEL
       FormEntryFormAdvanced.RESET_PRESSED -> RESET
+      FormEntryRasm.CANCEL_PRESSED -> CANCEL
+      FormEntryRasm.RESET_PRESSED -> RESET
       SUBMIT {
         data : @entity!
       }
@@ -429,5 +433,200 @@ orbital FormEntryOrbital {
     }
   }
 
-  page "/formentrys/form" as FormEntryFormPage -> FormEntryModel, FormEntryFormAdvanced
+  entity FormEntryRasmView [runtime] {
+    id : string!
+    shown : string @description "The phase the kit controls show now, empty before the first scene." = ""
+    relations : Map string [FormRelationOption] @description "The relation options of the last editing scene." = {}
+    pushes : number @description "Counts walks, so each walk in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait FormEntryRasm -> FormEntryRasmView [client] {
+    @description "The Rasm view of std-form-advanced: it paints nothing. It drives a std-rasm-form `formId` with formFields and the scene's relation options, the title text, the submit and cancel pressables and a state block for the confirmation. A valid submit is SUBMIT_VALUES_PRESSED with the typed values, which the consumer maps to its entity and sends to the model as SUBMIT; cancel and new entry are CANCEL_PRESSED and RESET_PRESSED, which the consumer routes to CANCEL and RESET."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      FORM_ENTRY_SCENE -> ready when (and (== ?scene.phase "editing") (!= @entity.shown "editing"))
+        (set @entity.shown "editing")
+        (set @entity.relations (default ?scene.relations {}))
+        (emit RASM_VISIBLE { owner: @config.id, shown: (array/filter [@config.titleId, @config.submitId, (if @config.showCancel @config.cancelId "")] (fn c (!= @c ""))), hidden: (array/filter [@config.stateId, (if @config.showCancel "" @config.cancelId)] (fn c (!= @c ""))) })
+        (when (!= @config.titleId "") (emit RASM_TEXT_SET { id: @config.titleId, key: @config.title }))
+        (when (!= @config.stateId "") (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" }))
+        (emit RASM_FORM_SET { id: @config.formId, fields: @config.formFields, texts: {}, numbers: {}, flags: {}, errors: {} })
+        (set @entity.pushes (+ @entity.pushes 1))
+        (emit ENTRY_OPTIONS_PUSH { i: 0, n: @entity.pushes })
+      FORM_ENTRY_SCENE -> ready when (and (== ?scene.phase "editing") (= @entity.shown "editing"))
+        (set @entity.relations (default ?scene.relations {}))
+        (set @entity.pushes (+ @entity.pushes 1))
+        (emit ENTRY_OPTIONS_PUSH { i: 0, n: @entity.pushes })
+      FORM_ENTRY_SCENE -> ready when (== ?scene.phase "submitted")
+        (set @entity.shown "submitted")
+        (emit RASM_FORM_SET { id: @config.formId, fields: [], texts: {}, numbers: {}, flags: {}, errors: {} })
+        (emit RASM_VISIBLE { owner: @config.id, shown: (array/filter [@config.stateId] (fn c (!= @c ""))), hidden: (array/filter [@config.titleId, @config.submitId, @config.cancelId] (fn c (!= @c ""))) })
+        (when (!= @config.stateId "") (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", titleKey: @config.successTitle, bodyKey: @config.successMessage, actionLabelKey: @config.newEntryLabel }))
+      ENTRY_OPTIONS_PUSH -> ready when (< ?i (array/len @config.formFields))
+        (let ((f (default (array/nth @config.formFields ?i) { name: "", control: "", kind: "text", required: false, errorId: "" })))
+          (do
+            (when (and (= @f.kind "choice") (object/has @entity.relations @f.name))
+              (emit RASM_FORM_OPTIONS { id: @config.formId, name: @f.name, options: (array/map (default (object/get @entity.relations @f.name) []) (fn o { value: @o.value, label: @o.label })) }))
+            (emit ENTRY_OPTIONS_PUSH { i: (+ ?i 1), n: ?n })))
+      ENTRY_OPTIONS_PUSH -> ready when (>= ?i (array/len @config.formFields))
+      ENTRY_SUBMIT_PRESS -> ready when (= @entity.shown "editing")
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      ENTRY_CANCEL_PRESS -> ready when (= @entity.shown "editing")
+        (emit RASM_FORM_SET { id: @config.formId, fields: @config.formFields, texts: {}, numbers: {}, flags: {}, errors: {} })
+        (emit CANCEL_PRESSED {})
+      ENTRY_RESET_PRESS -> ready when (= @entity.shown "submitted")
+        (emit RESET_PRESSED {})
+      RASM_FORM_SUBMITTED -> ready when (and (= @entity.shown "editing") (= ?id @config.formId))
+        (emit SUBMIT_VALUES_PRESSED { texts: ?texts, numbers: ?numbers, flags: ?flags })
+    }
+
+    emits {
+      ENTRY_OPTIONS_PUSH -> internal {
+        i : number!
+        n : number!
+      }
+        @description "Send the i-th field's relation options to the form, then the next."
+        @tier "internal"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+        numbers : Map string number
+        flags : Map string boolean
+        errors : Map string string
+      }
+        @description "Open the std-rasm-form `formId` blank, or clear its fields after a submit."
+        @tier "presentation"
+      RASM_FORM_OPTIONS -> external {
+        id : string!
+        name : string!
+        options : [RasmChoiceRow]!
+      }
+        @description "The rows a relation choice field offers."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "The submit pressable was pressed: the form checks its fields."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "The form title."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : ("loading" | "empty" | "error" | "notice" | "hidden")?
+        titleKey : MessageKey
+        bodyKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "The confirmation block after a submit, hidden while editing."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Editing shows the title and buttons; submitted shows the state block."
+        @tier "presentation"
+      SUBMIT_VALUES_PRESSED -> external {
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The form was submitted valid: the typed values by field name. The consumer maps them to its entity and sends the model SUBMIT { data }."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed Cancel; the model's CANCEL."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "The person pressed the new-entry button; the model's RESET."
+        @tier "presentation"
+    }
+
+    listens {
+      FormEntryModel.FORM_ENTRY_SCENE -> FORM_ENTRY_SCENE
+      FORM_ENTRY_SCENE {
+        scene : FormEntrySceneView!
+      }
+        @description "The scene to show."
+        @tier "presentation"
+      RASM_FORM_SUBMITTED {
+        id : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The std-rasm-form `formId` was submitted valid."
+        @tier "presentation"
+      ENTRY_SUBMIT_PRESS { }
+        @description "The submit pressable's action event."
+        @tier "presentation"
+      ENTRY_CANCEL_PRESS { }
+        @description "The cancel pressable's action event."
+        @tier "presentation"
+      ENTRY_RESET_PRESS { }
+        @description "The state block's action event."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "form-entry"
+        @label "Id"
+        @description "The owner of this view's RASM_VISIBLE."
+        @tier "presentation"
+      formId : string = "entry-form"
+        @label "Form id"
+        @description "The std-rasm-form that holds formFields."
+        @tier "presentation"
+      formFields : [RasmFormField] = []
+        @label "Form fields"
+        @description "The fields of the std-rasm-form `formId`; a relation field is a choice named as the relation field."
+        @tier "presentation"
+      titleId : string = "entry-title"
+        @label "Title id"
+        @description "The std-rasm-text showing the title; empty for none."
+        @tier "presentation"
+      title : MessageKey = "form"
+        @label "Form title"
+        @description "Heading shown above the form."
+        @tier "presentation"
+      submitId : string = "entry-submit"
+        @label "Submit id"
+        @description "The std-rasm-pressable submitting the form; its action is ENTRY_SUBMIT_PRESS."
+        @tier "presentation"
+      cancelId : string = "entry-cancel"
+        @label "Cancel id"
+        @description "The std-rasm-pressable discarding the entry; its action is ENTRY_CANCEL_PRESS."
+        @tier "presentation"
+      showCancel : boolean = true
+        @label "Show cancel"
+        @description "Whether the cancel pressable shows."
+        @tier "presentation"
+      stateId : string = "entry-state"
+        @label "State id"
+        @description "The std-rasm-state showing the confirmation; its action is ENTRY_RESET_PRESS."
+        @tier "presentation"
+      successTitle : MessageKey = "formSubmitted"
+        @label "Confirmation title"
+        @description "Heading shown after a successful submit."
+        @tier "presentation"
+      successMessage : MessageKey = "submitted"
+        @label "Confirmation message"
+        @description "Message shown after a successful submit."
+        @tier "presentation"
+      newEntryLabel : MessageKey = "newEntry"
+        @label "New entry button"
+        @description "Label on the button that starts another entry after a submit."
+        @tier "presentation"
+    }
+  }
+
+  page "/formentrys/form" as FormEntryFormPage -> FormEntryModel, FormEntryFormAdvanced, FormEntryRasm
 }

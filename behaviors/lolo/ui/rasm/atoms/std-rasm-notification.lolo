@@ -1,6 +1,6 @@
 app std-rasm-notification [
   version: "0.1.0",
-  description: "std-rasm-notification — a notification painted on the orbital canvas: a variant plate, a title, a message, an optional action button and a close mark. The close mark hides it and emits `dismissEvent`. Covers the notification pattern; the auto-dismiss `duration` is not run here (gap: no timer in this atom), the owner sends nothing and hides it from its own dismissEvent handler."
+  description: "std-rasm-notification — a notification painted on the orbital canvas: a variant plate, a title, a message, an optional action button and a close mark. The close mark hides it and emits `dismissEvent`. Covers the notification pattern. It is also a live toast, opt-in: RASM_NOTIFY { id, title, message, tone, actionLabel, ttlMs } shows it with that text (titleKey, messageKey, actionLabelKey and params for catalog keys), RASM_NOTIFY_HIDE { id } hides it, ttlMs hides it after that long, startHidden keeps it away until notified, tone picks notification/<tone>/idle, and edge travels it in and out."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -9,9 +9,16 @@ type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "s
 type RasmSpring = { stiffness : number!, damping : number! }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
-type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
-type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmKeyframe = { at : number!, opacity : number, offsetX : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]!, startMs : number }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
 
@@ -23,7 +30,22 @@ orbital RasmNotificationOrbital {
     hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
-    dismissed : boolean @description "True once the close mark was released." = false
+    dismissed : boolean @description "True once hidden by the close mark, RASM_NOTIFY_HIDE or the ttl." = false
+    live : boolean @description "True once RASM_NOTIFY gave the text; the text knobs are then not read." = false
+    title : string @description "The live literal title." = ""
+    message : string @description "The live literal message." = ""
+    actionLabel : string @description "The live literal action label." = ""
+    titleKey : MessageKey? @description "The live title key; wins over the literal." = null
+    messageKey : MessageKey? @description "The live message key; wins over the literal." = null
+    actionLabelKey : MessageKey? @description "The live action label key; wins over the literal." = null
+    params : Map string string @description "The live params of the keys." = {}
+    tone : string @description "The live tone, empty when none." = ""
+    ttlMs : number @description "How long until it hides itself, 0 for never." = 0
+    elapsed : number @description "Ms counted by the tick toward the ttl or the end of the leave." = 0
+    leaving : boolean @description "True while it travels out." = false
+    phaseMs : number @description "The epoch-ms instant the travel started, 0 before any." = 0
+    reduced : boolean @description "The viewer's reduced-motion preference." = false
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
   }
 
   trait RasmNotification -> RasmNotificationRun [client] {
@@ -31,8 +53,54 @@ orbital RasmNotificationOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.ttlMs (if @config.startHidden 0 @config.ttlMs))
+      RASM_NOTIFY -> ready when (= ?id @config.id)
+        (set @entity.phaseMs (if (and (!= @config.edge "none") (not @entity.reduced) (or @entity.leaving @entity.dismissed (and @config.startHidden (not @entity.live)))) (time/epoch-ms @now) (if (or @entity.leaving @entity.dismissed) 0 @entity.phaseMs)))
+        (set @entity.live true)
+        (set @entity.dismissed false)
+        (set @entity.leaving false)
+        (set @entity.title (default ?title ""))
+        (set @entity.message (default ?message ""))
+        (set @entity.actionLabel (default ?actionLabel ""))
+        (set @entity.titleKey ?titleKey)
+        (set @entity.messageKey ?messageKey)
+        (set @entity.actionLabelKey ?actionLabelKey)
+        (set @entity.params (default ?params {}))
+        (set @entity.tone (default ?tone ""))
+        (set @entity.ttlMs (default ?ttlMs @config.ttlMs))
+        (set @entity.elapsed 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NOTIFICATION_PAINT { n: @entity.paints })
+      RASM_NOTIFY -> ready when (!= ?id @config.id)
+      RASM_NOTIFY_HIDE -> ready when (and (= ?id @config.id) (not @entity.dismissed) (not @entity.leaving) (or @entity.live (not @config.startHidden)))
+        (set @entity.leaving (and (!= @config.edge "none") (not @entity.reduced)))
+        (set @entity.dismissed (not @entity.leaving))
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.ttlMs 0)
+        (set @entity.elapsed 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NOTIFICATION_PAINT { n: @entity.paints })
+      RASM_NOTIFY_HIDE -> ready when (or (!= ?id @config.id) @entity.dismissed @entity.leaving (and @config.startHidden (not @entity.live)))
+      NOTIFICATION_TICK -> ready when (and @entity.leaving (>= (+ @entity.elapsed ?dtMs) (if (= @config.motionFrom "system") (default (if (= @entity.motion null) null @entity.motion.enterMs) @config.motionMs) @config.motionMs)))
+        (set @entity.leaving false)
+        (set @entity.dismissed true)
+        (set @entity.elapsed 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NOTIFICATION_PAINT { n: @entity.paints })
+      NOTIFICATION_TICK -> ready when (and (not @entity.leaving) (> @entity.ttlMs 0) (>= (+ @entity.elapsed ?dtMs) @entity.ttlMs))
+        (set @entity.leaving (and (!= @config.edge "none") (not @entity.reduced)))
+        (set @entity.dismissed (not @entity.leaving))
+        (set @entity.phaseMs (time/epoch-ms @now))
+        (set @entity.ttlMs 0)
+        (set @entity.elapsed 0)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit NOTIFICATION_PAINT { n: @entity.paints })
+      NOTIFICATION_TICK -> ready when (or @entity.leaving (> @entity.ttlMs 0))
+        (set @entity.elapsed (+ @entity.elapsed ?dtMs))
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
         (set @entity.paints (+ @entity.paints 1))
         (emit NOTIFICATION_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -44,22 +112,34 @@ orbital RasmNotificationOrbital {
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit NOTIFICATION_PAINT { n: @entity.paints })
-      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":action")))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":action")) (not @entity.leaving))
         (emit @config.actionEvent { })
-      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":dismiss")) @config.dismissible)
-        (set @entity.dismissed true)
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":dismiss")) @config.dismissible (not @entity.leaving))
+        (set @entity.leaving (and (!= @config.edge "none") (not @entity.reduced)))
+        (set @entity.dismissed (not @entity.leaving))
+        (set @entity.phaseMs (if @entity.leaving (time/epoch-ms @now) @entity.phaseMs))
+        (set @entity.ttlMs 0)
+        (set @entity.elapsed 0)
         (set @entity.paints (+ @entity.paints 1))
         (emit NOTIFICATION_PAINT { n: @entity.paints })
         (emit @config.dismissEvent { })
       NOTIFICATION_PAINT -> ready when @entity.hasRect
-        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (sl (default (object/get @entity.looks (object/get @config.variantLooks @config.variant @config.surfaceLook) null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (bl (default (object/get @entity.looks @config.bodyLook null) {})) (al (default (object/get @entity.looks @config.accentLook null) {})) (ctr (= @config.align "center")) (sx (if @ctr (+ @r.x (/ @r.w 2)) (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)))) (tal (if @ctr "center" (if @rtl "right" "left"))) (reserve (if (or @config.dismissible false) 36 0)) (tw (math/max 1 (- (- @r.w (* 2 @p)) @reserve))) (ib 0) (ty (+ @r.y (+ @p @ib))) (hasTitle (validate/required @config.title)) (hasMsg (validate/required @config.message)) (my (+ @ty (if @hasTitle @config.titleHeight 0))) (ay (+ @my (if @hasMsg @config.bodyHeight 0))) (hasAct (validate/required @config.actionLabel)))
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (p @config.pad) (toned (and @entity.live (!= @entity.tone ""))) (gone (or @entity.dismissed (and @config.startHidden (not @entity.live)))) (sl (default (object/get @entity.looks (if @toned (str/concat "notification/" @entity.tone "/idle") "") null) (default (object/get @entity.looks (object/get @config.variantLooks (if @toned (if (= @entity.tone "danger") "error" @entity.tone) @config.variant) @config.surfaceLook) null) {}))) (tl (default (object/get @entity.looks @config.titleLook null) {})) (bl (default (object/get @entity.looks @config.bodyLook null) {})) (al (default (object/get @entity.looks @config.accentLook null) {})) (ctr (= @config.align "center")) (sx (if @ctr (+ @r.x (/ @r.w 2)) (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)))) (tal (if @ctr "center" (if @rtl "right" "left"))) (reserve (if (or @config.dismissible false) 36 0)) (tw (math/max 1 (- (- @r.w (* 2 @p)) @reserve))) (ib 0) (ty (+ @r.y (+ @p @ib))) (hasTitle (if @entity.live (or (!= @entity.titleKey null) (!= @entity.title "")) (validate/required @config.title))) (hasMsg (if @entity.live (or (!= @entity.messageKey null) (!= @entity.message "")) (validate/required @config.message))) (my (+ @ty (if @hasTitle @config.titleHeight 0))) (ay (+ @my (if @hasMsg @config.bodyHeight 0))) (hasAct (if @entity.live (or (!= @entity.actionLabelKey null) (!= @entity.actionLabel "")) (validate/required @config.actionLabel)))
+              (dx (if (= @config.edge "start") (if @rtl @r.w (- 0 @r.w)) (if (= @config.edge "end") (if @rtl (- 0 @r.w) @r.w) 0)))
+              (dy (if (= @config.edge "top") (- 0 @r.h) (if (= @config.edge "bottom") @r.h 0))))
+          (let ((an : RasmAnimation? (if (or (= @config.edge "none") @entity.reduced (<= @entity.phaseMs 0)) null { durationMs: (if (= @config.motionFrom "system") (default (if (= @entity.motion null) null @entity.motion.enterMs) @config.motionMs) @config.motionMs), startMs: @entity.phaseMs, loop: false, keyframes: (if @entity.leaving [{ at: 0, opacity: 1, offsetX: 0, offsetY: 0 }, { at: 1, opacity: 0, offsetX: @dx, offsetY: @dy }] [{ at: 0, opacity: 0, offsetX: @dx, offsetY: @dy }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0 }]) })))
           (emit RASM_PAINT {
             id: @config.id,
             z: @config.z,
-            texts: (if @entity.dismissed [] (array/concat (if @hasTitle [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: @sx, y: @ty, z: (+ @config.z 2), align: @tal, baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @tw }] []) (if @hasMsg [{ id: (str/concat @config.id ":message"), key: (let ((kk (as { k: @config.message } RasmKey))) @kk.k), x: @sx, y: @my, z: (+ @config.z 2), align: @tal, baseline: "top", color: @bl.textColor, font: @bl.font, width: @tw, wrap: true }] []) (if (validate/required @config.badge) [{ id: (str/concat @config.id ":badge"), key: (let ((kk (as { k: @config.badge } RasmKey))) @kk.k), x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @reserve))), y: @ty, z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "top", color: @bl.textColor, font: @bl.font, maxWidth: 120 }] []) (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (let ((kk (as { k: @config.actionLabel } RasmKey))) @kk.k), x: (if @ctr @sx (if @rtl (- @sx (/ @config.actionWidth 2)) (+ @sx (/ @config.actionWidth 2)))), y: (+ @ay (/ @config.actionHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @config.actionWidth 16) }] []))),
-            nodes: (if @entity.dismissed [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (if @hasAct [{ type: draw-shape, id: (str/concat @config.id ":action"), shape: rect, anchor: "top-left", position: { x: (if @ctr (- @sx (/ @config.actionWidth 2)) (if @rtl (- @sx @config.actionWidth) @sx)), y: @ay, z: (+ @config.z 2) }, width: @config.actionWidth, height: @config.actionHeight, fill: @al.fill, stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, shadow: @al.shadow, material: @al.material, spring: @al.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":action:label"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }] []) (if @config.dismissible [{ type: draw-shape, id: (str/concat @config.id ":dismiss"), shape: rect, anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 3) }, width: 24, height: 24, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":dismiss:mark"), shape: "path", anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 4) }, d: "M6 6 L18 18 M18 6 L6 18", scale: 1, fill: "rgba(0,0,0,0)", stroke: @tl.textColor, strokeWidth: 1.8, hit: false }] [])))) @out))
-          }))
+            texts: (if @gone [] (array/concat (if @hasTitle [{ id: (str/concat @config.id ":title"), key: (if @entity.live @entity.titleKey (let ((kk (as { k: @config.title } RasmKey))) @kk.k)), text: (if (and @entity.live (= @entity.titleKey null)) @entity.title null), params: (if (and @entity.live (!= @entity.titleKey null)) @entity.params null), animation: @an, x: @sx, y: @ty, z: (+ @config.z 2), align: @tal, baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @tw }] []) (if @hasMsg [{ id: (str/concat @config.id ":message"), key: (if @entity.live @entity.messageKey (let ((kk (as { k: @config.message } RasmKey))) @kk.k)), text: (if (and @entity.live (= @entity.messageKey null)) @entity.message null), params: (if (and @entity.live (!= @entity.messageKey null)) @entity.params null), animation: @an, x: @sx, y: @my, z: (+ @config.z 2), align: @tal, baseline: "top", color: @bl.textColor, font: @bl.font, width: @tw, wrap: true }] []) (if (validate/required @config.badge) [{ id: (str/concat @config.id ":badge"), key: (let ((kk (as { k: @config.badge } RasmKey))) @kk.k), animation: @an, x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @reserve))), y: @ty, z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "top", color: @bl.textColor, font: @bl.font, maxWidth: 120 }] []) (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @entity.live @entity.actionLabelKey (let ((kk (as { k: @config.actionLabel } RasmKey))) @kk.k)), text: (if (and @entity.live (= @entity.actionLabelKey null)) @entity.actionLabel null), params: (if (and @entity.live (!= @entity.actionLabelKey null)) @entity.params null), animation: @an, x: (if @ctr @sx (if @rtl (- @sx (/ @config.actionWidth 2)) (+ @sx (/ @config.actionWidth 2)))), y: (+ @ay (/ @config.actionHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @config.actionWidth 16) }] []))),
+            nodes: (if @gone [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, animation: @an, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (if @hasAct [{ type: draw-shape, animation: @an, id: (str/concat @config.id ":action"), shape: rect, anchor: "top-left", position: { x: (if @ctr (- @sx (/ @config.actionWidth 2)) (if @rtl (- @sx @config.actionWidth) @sx)), y: @ay, z: (+ @config.z 2) }, width: @config.actionWidth, height: @config.actionHeight, fill: @al.fill, stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, shadow: @al.shadow, material: @al.material, spring: @al.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":action:label"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }] []) (if @config.dismissible [{ type: draw-shape, animation: @an, id: (str/concat @config.id ":dismiss"), shape: rect, anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 3) }, width: 24, height: 24, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, animation: @an, id: (str/concat @config.id ":dismiss:mark"), shape: "path", anchor: "top-left", position: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p 24))), y: @ty, z: (+ @config.z 4) }, d: "M6 6 L18 18 M18 6 L6 18", scale: 1, fill: "rgba(0,0,0,0)", stroke: @tl.textColor, strokeWidth: 1.8, hit: false }] [])))) @out))
+          })))
       NOTIFICATION_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    ticks {
+      toastTick every 50ms in ready when (or @entity.leaving (and (> @entity.ttlMs 0) (not @entity.dismissed)))
+        (emit NOTIFICATION_TICK { dtMs: 50 })
     }
 
     emits {
@@ -67,6 +147,11 @@ orbital RasmNotificationOrbital {
         n : number!
       }
         @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      NOTIFICATION_TICK -> internal {
+        dtMs : number!
+      }
+        @description "Count toward the ttl or the end of the leave."
         @tier "internal"
       RASM_PAINT -> external {
         id : string!
@@ -85,8 +170,14 @@ orbital RasmNotificationOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_NOTIFY { id : string!  title : string  message : string  tone : "info" | "success" | "warning" | "danger"  actionLabel : string  ttlMs : number  titleKey : MessageKey  messageKey : MessageKey  actionLabelKey : MessageKey  params : Map string string }
+        @description "Show the toast with this text; keys win over literals, and an absent part is not painted."
+      RASM_NOTIFY_HIDE { id : string! }
+        @description "Hide the toast with this id."
+      NOTIFICATION_TICK { dtMs : number! }
+        @description "One timer step; the tick sends it."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks, the style's motion (its enterMs times the travel when motionFrom is system) and the reduced-motion preference (reduced, it does not travel), and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -152,9 +243,9 @@ orbital RasmNotificationOrbital {
         @label "Variant"
         @description "Which of variantLooks paints the plate."
         @tier "presentation"
-      variantLooks : Map string string = { info: "panel/surface/idle", success: "panel/surface/idle", warning: "panel/surface/idle", error: "panel/surface/idle" }
+      variantLooks : Map string string = { info: "notification/info/idle", success: "notification/success/idle", warning: "notification/warning/idle", error: "notification/danger/idle" }
         @label "Variant looks"
-        @description "The plate look key per variant; a theme that ships alert looks names them here."
+        @description "The plate look key per variant."
         @tier "presentation"
       actionLabel : MessageKey
         @label "Action label"
@@ -184,6 +275,26 @@ orbital RasmNotificationOrbital {
         @label "Dismiss event"
         @description "The event emitted when the close mark is released."
         @tier "domain"
+      startHidden : boolean = false
+        @label "Start hidden"
+        @description "Paint nothing until RASM_NOTIFY."
+        @tier "presentation"
+      ttlMs : number = 0
+        @label "Time to live"
+        @description "Ms until it hides itself when RASM_NOTIFY names none; 0 stays."
+        @tier "presentation"
+      edge : "none" | "top" | "bottom" | "start" | "end" = "none"
+        @label "Edge"
+        @description "The edge it travels in from and out to; none appears and vanishes in place."
+        @tier "presentation"
+      motionMs : number = 200
+        @label "Travel time"
+        @description "How long the travel takes, in ms."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "knob times the travel with motionMs; system takes the style's enter time."
+        @tier "presentation"
       order : number = 0
         @label "Order"
         @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."

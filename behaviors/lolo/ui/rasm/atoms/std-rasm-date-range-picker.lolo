@@ -1,6 +1,7 @@
 app std-rasm-date-range-picker [
   version: "0.1.0",
   description: "std-rasm-date-range-picker — the preset ranges of a date range picker on the Rasm canvas: a header and one row per preset (this week, last 30 days); a release over a row emits the pick event with { id, selected }, which the call site maps to a range. The two-month calendar and the from and to inputs of the React component are not covered; day cells are std-rasm-day-cell."
+  locales: [en, ar, sl]
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -14,6 +15,7 @@ type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmK
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmRowItem = { id : string!, label : MessageKey?, text : string, depth : number, meta : MessageKey?, body : MessageKey?, disabled : boolean, group : string? }
+type RasmEdgeField = { edge : "from" | "to"!, value : string!, hint : MessageKey!, slot : number! }
 
 orbital RasmDateRangePickerOrbital {
   entity RasmDateRangePickerRun [runtime] {
@@ -23,6 +25,9 @@ orbital RasmDateRangePickerOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     selected : [string] @description "The ids currently selected." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    customOpen : boolean @description "True while the custom row is chosen and its from and to fields show." = false
+    from : date? @description "The first day of the custom range, null for none." = null
+    to : date? @description "The last day of the custom range, null for none." = null
   }
 
   trait RasmDateRangePicker -> RasmDateRangePickerRun [client] {
@@ -31,6 +36,8 @@ orbital RasmDateRangePickerOrbital {
     state ready {
       INIT -> ready
         (set @entity.selected @config.selected)
+        (set @entity.from @config.fromDate)
+        (set @entity.to @config.toDate)
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -48,6 +55,9 @@ orbital RasmDateRangePickerOrbital {
           (do
             (set @entity.selected (if @config.sticky (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) @entity.selected))
             (emit @config.select { id: @it.id, selected: (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) })
+            (set @entity.customOpen false)
+            (set @entity.from (if @config.custom null @entity.from))
+            (set @entity.to (if @config.custom null @entity.to))
             (set @entity.paints (+ @entity.paints 1))
             (emit DATE_RANGE_PICKER_PAINT { n: @entity.paints })))
       RASM_ACTIVATE -> ready when (array/some @config.items (fn it (and (= (str/concat @config.id ":row:" @it.id) ?id) (not (default @it.disabled false)))))
@@ -55,18 +65,46 @@ orbital RasmDateRangePickerOrbital {
           (do
             (set @entity.selected (if @config.sticky (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) @entity.selected))
             (emit @config.select { id: @it.id, selected: (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) })
+            (set @entity.customOpen false)
+            (set @entity.from (if @config.custom null @entity.from))
+            (set @entity.to (if @config.custom null @entity.to))
             (set @entity.paints (+ @entity.paints 1))
             (emit DATE_RANGE_PICKER_PAINT { n: @entity.paints })))
       DATE_RANGE_PICKER_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks "date-range-picker/frame/idle" null) {})) (rtl (= @entity.dir "rtl")) (tt : MessageKey? @config.title))
           (let ((hdr (if (!= @tt null) @config.headerHeight 0)) (n (array/len @config.items)))
+            (let ((open (and @config.custom @entity.customOpen))
+                  (vr (= @config.orientation "vertical"))
+                  (cw (/ @r.w (math/max 1 (+ @n 1))))
+                  (grown (if @config.expandable (* @config.bodyHeight (array/len (array/filter @config.items (fn p (array/includes @entity.selected @p.id))))) 0))
+                  (al (if @rtl "right" "left"))
+                  (mal (if @rtl "left" "right"))
+                  (fromText (let ((f @entity.from)) (if (= @f null) "" (default (time/format (default @f "1970-01-01") "YYYY-MM-DD") ""))))
+                  (toText (let ((t @entity.to)) (if (= @t null) "" (default (time/format (default @t "1970-01-01") "YYYY-MM-DD") "")))))
+              (let ((crx (if @vr @r.x (if @rtl (- (+ @r.x @r.w) (* (+ @n 1) @cw)) (+ @r.x (* @n @cw)))))
+                    (cry (if @vr (+ (+ @r.y @hdr) (+ (* @n @config.rowHeight) @grown)) (+ @r.y @hdr)))
+                    (crw (if @vr @r.w @cw))
+                    (crl (default (object/get @entity.looks (str/concat "date-range-picker/row/" (if @open "selected" "idle")) null) {}))
+                    (fl (default (object/get @entity.looks "date-range-picker/row/idle" null) {}))
+                    (edges : [RasmEdgeField] [{ edge: "from", value: @fromText, hint: @config.fromLabel, slot: 0 } { edge: "to", value: @toText, hint: @config.toLabel, slot: 1 }]))
+                (let ((fw (/ @r.w 2)) (fy (+ @cry @config.rowHeight)))
+                  (let ((customNodes : [node] (if @config.custom (array/concat
+                          [{ type: draw-shape, id: (str/concat @config.id ":custom"), shape: rect, anchor: "top-left", position: { x: @crx, y: @cry, z: (+ @config.z 1) }, width: @crw, height: @config.rowHeight, fill: @crl.fill, stroke: @crl.stroke, strokeWidth: @crl.strokeWidth, corners: @crl.corners, spring: @crl.spring, hit: true, semantic: { role: @config.rowRole, labelledBy: (str/concat @config.id ":custom:label"), disabled: false, focused: false } }]
+                          (if (and (not @open) @vr (!= @fromText "") (!= @toText "")) [{ type: draw-text, id: (str/concat @config.id ":range"), text: (str/concat @fromText " – " @toText), anchor: "top-left", position: { x: (if @rtl (+ @crx @config.padding) (- (+ @crx @crw) @config.padding)), y: (+ @cry (/ @config.rowHeight 2)), z: (+ @config.z 2) }, align: @mal, baseline: "middle", color: @crl.textColor, font: @crl.font, hit: false }] [])
+                          (if @open (array/flatten (array/map @edges (fn e (let ((ex (if (= (= @e.slot 0) (not @rtl)) @r.x (+ @r.x @fw))))
+                            (array/concat [{ type: draw-shape, id: (str/concat @config.id ":edge:" @e.edge), shape: rect, anchor: "top-left", position: { x: @ex, y: @fy, z: (+ @config.z 1) }, width: @fw, height: @config.rowHeight, fill: @fl.fill, stroke: @fl.stroke, strokeWidth: @fl.strokeWidth, corners: @fl.corners, spring: @fl.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":edge:" @e.edge ":label"), disabled: false, focused: false } }]
+                              (if (!= @e.value "") [{ type: draw-text, id: (str/concat @config.id ":edge:" @e.edge ":label"), text: @e.value, anchor: "top-left", position: { x: (if @rtl (- (+ @ex @fw) @config.padding) (+ @ex @config.padding)), y: (+ @fy (/ @config.rowHeight 2)), z: (+ @config.z 2) }, align: @al, baseline: "middle", color: @fl.textColor, font: @fl.font, hit: false }] [])))))) [])) []))
+                        (customTexts : [RasmText] (if @config.custom (array/concat
+                          [{ id: (str/concat @config.id ":custom:label"), key: @config.customLabel, x: (if @rtl (- (+ @crx @crw) @config.padding) (+ @crx @config.padding)), y: (+ @cry (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @al, baseline: "middle", color: @crl.textColor, font: @crl.font }]
+                          (if @open (array/flatten (array/map @edges (fn e (let ((ex (if (= (= @e.slot 0) (not @rtl)) @r.x (+ @r.x @fw))))
+                            (if (= @e.value "") [{ id: (str/concat @config.id ":edge:" @e.edge ":label"), key: @e.hint, x: (if @rtl (- (+ @ex @fw) @config.padding) (+ @ex @config.padding)), y: (+ @fy (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @al, baseline: "middle", color: @fl.textColor, font: @fl.font }] []))))) [])) [])))
             (emit RASM_PAINT {
               id: @config.id,
               z: @config.z,
-              texts: (array/concat (if (!= @tt null) [{ id: (str/concat @config.id ":title"), key: @tt, x: (if @rtl (- (+ @r.x @r.w) @config.padding) (+ @r.x @config.padding)), y: (+ @r.y (/ @hdr 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @fr.textColor, font: @fr.font }] []) (array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
+              texts: (array/concat @customTexts (if (!= @tt null) [{ id: (str/concat @config.id ":title"), key: @tt, x: (if @rtl (- (+ @r.x @r.w) @config.padding) (+ @r.x @config.padding)), y: (+ @r.y (/ @hdr 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @fr.textColor, font: @fr.font }] []) (array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
                 (let ((sel (array/includes @entity.selected @it.id))
                       (vert (= @config.orientation "vertical"))
-                      (itemW (/ @r.w (math/max 1 (array/len @config.items))))
+                      (itemW (/ @r.w (math/max 1 (+ (array/len @config.items) (if @config.custom 1 0)))))
                       (shift (if @config.expandable (* @config.bodyHeight (array/len (array/filter (array/slice @config.items 0 @i) (fn p (array/includes @entity.selected @p.id))))) 0)))
                   (let ((x (if @vert @r.x (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @itemW)) (+ @r.x (* @i @itemW)))))
                         (y (if @vert (+ (+ @r.y @hdr) (+ (* @i @config.rowHeight) @shift)) (+ @r.y @hdr)))
@@ -74,17 +112,37 @@ orbital RasmDateRangePickerOrbital {
                         (rl (default (object/get @entity.looks (str/concat "date-range-picker/row/" (if @sel "selected" "idle")) null) {})))
                     (let ((tx (if @rtl (- (- (+ @x @w) @config.padding) (* (default @it.depth 0) @config.indent)) (+ (+ @x @config.padding) (* (default @it.depth 0) @config.indent)))) (al (if @rtl "right" "left")) (mx (if @rtl (+ @x @config.padding) (- (+ @x @w) @config.padding))) (mal (if @rtl "left" "right")) (lb : MessageKey? @it.label) (m : MessageKey? @it.meta) (b : MessageKey? @it.body))
                       (array/concat (if (!= @lb null) [{ id: (str/concat @config.id ":label:" @it.id), key: @lb, x: @tx, y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @al, baseline: "middle", color: @rl.textColor, font: @rl.font }] []) (if (and (!= @m null) @vert) [{ id: (str/concat @config.id ":meta:" @it.id), key: @m, x: @mx, y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @mal, baseline: "middle", color: @rl.textColor, font: @rl.font }] []) (if (and (!= @b null) @config.expandable @sel) [{ id: (str/concat @config.id ":body:" @it.id), key: @b, x: @tx, y: (+ @y @config.rowHeight), z: (+ @config.z 2), align: @al, baseline: "top", color: @rl.textColor, font: @rl.font, width: (math/max 1 (- @w (* 2 @config.padding))), wrap: true }] [])))))))))),
-              nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, material: @fr.material, spring: @fr.spring, hit: false }] (array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
+              nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, material: @fr.material, spring: @fr.spring, hit: false }] @customNodes(array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
                 (let ((sel (array/includes @entity.selected @it.id))
                       (vert (= @config.orientation "vertical"))
-                      (itemW (/ @r.w (math/max 1 (array/len @config.items))))
+                      (itemW (/ @r.w (math/max 1 (+ (array/len @config.items) (if @config.custom 1 0)))))
                       (shift (if @config.expandable (* @config.bodyHeight (array/len (array/filter (array/slice @config.items 0 @i) (fn p (array/includes @entity.selected @p.id))))) 0)))
                   (let ((x (if @vert @r.x (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @itemW)) (+ @r.x (* @i @itemW)))))
                         (y (if @vert (+ (+ @r.y @hdr) (+ (* @i @config.rowHeight) @shift)) (+ @r.y @hdr)))
                         (w (if @vert @r.w @itemW))
                         (rl (default (object/get @entity.looks (str/concat "date-range-picker/row/" (if @sel "selected" "idle")) null) {})))
                     (array/concat [{ type: draw-shape, id: (str/concat @config.id ":row:" @it.id), shape: rect, anchor: "top-left", position: { x: @x, y: @y, z: (+ @config.z 1) }, width: @w, height: @config.rowHeight, fill: @rl.fill, stroke: @rl.stroke, strokeWidth: @rl.strokeWidth, corners: @rl.corners, spring: @rl.spring, hit: (not (default @it.disabled false)), semantic: { role: @config.rowRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: (default @it.disabled false), focused: false } }] (if (!= (default @it.text "") "") [{ type: draw-text, id: (str/concat @config.id ":label:" @it.id), text: @it.text, anchor: "top-left", position: { x: (if @rtl (- (- (+ @x @w) @config.padding) (* (default @it.depth 0) @config.indent)) (+ (+ @x @config.padding) (* (default @it.depth 0) @config.indent))), y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }] [])))))))))
-            })))
+            })))))))
+      RASM_POINTER -> ready when (and @config.custom (= ?kind "up") (= ?id (str/concat @config.id ":custom")))
+        (set @entity.customOpen true)
+        (set @entity.selected [])
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_PICKER_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and @config.custom (= ?id (str/concat @config.id ":custom")))
+        (set @entity.customOpen true)
+        (set @entity.selected [])
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_PICKER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and @config.custom @entity.customOpen (= ?kind "up") (or (= ?id (str/concat @config.id ":edge:from")) (= ?id (str/concat @config.id ":edge:to"))))
+        (emit @config.pickEvent { id: @config.id, edge: (if (= ?id (str/concat @config.id ":edge:from")) "from" "to") })
+      RASM_ACTIVATE -> ready when (and @config.custom @entity.customOpen (or (= ?id (str/concat @config.id ":edge:from")) (= ?id (str/concat @config.id ":edge:to"))))
+        (emit @config.pickEvent { id: @config.id, edge: (if (= ?id (str/concat @config.id ":edge:from")) "from" "to") })
+      RASM_DATE_RANGE_SET -> ready when (= ?id @config.id)
+        (set @entity.from (if (= ?from null) @entity.from ?from))
+        (set @entity.to (if (= ?to null) @entity.to ?to))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_PICKER_PAINT { n: @entity.paints })
+      RASM_DATE_RANGE_SET -> ready when (!= ?id @config.id)
       DATE_RANGE_PICKER_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -108,6 +166,12 @@ orbital RasmDateRangePickerOrbital {
       }
         @description "A row was released over or activated; the payload is { id, selected }."
         @tier "domain"
+      @config.pickEvent -> external {
+        id : string!
+        edge : "from" | "to"!
+      }
+        @description "A from or to field of the custom range was pressed; the page picks the day and answers with RASM_DATE_RANGE_SET."
+        @tier "domain"
     }
 
     listens {
@@ -121,6 +185,8 @@ orbital RasmDateRangePickerOrbital {
         @description "A pointer event from the surface; a release over a row selects it."
       RASM_ACTIVATE { id : string! }
         @description "Keyboard activation of the focused row."
+      RASM_DATE_RANGE_SET { id : string!  from : date?  to : date? }
+        @description "Set the custom range shown when `id` is this control's id; an end left out keeps the current one."
     }
 
     config {
@@ -188,6 +254,34 @@ orbital RasmDateRangePickerOrbital {
         @label "Row role"
         @description "The accessible role each row announces."
         @tier "presentation"
+      custom : boolean = false
+        @label "Custom range"
+        @description "On, a Custom row follows the presets; choosing it shows pressable from and to fields."
+        @tier "domain"
+      fromDate : date?
+        @label "From"
+        @description "The first day of the range before any change."
+        @tier "domain"
+      toDate : date?
+        @label "To"
+        @description "The last day of the range before any change."
+        @tier "domain"
+      customLabel : MessageKey = "date-range-picker.custom"
+        @label "Custom row text"
+        @description "The catalog key of the custom row label."
+        @tier "presentation"
+      fromLabel : MessageKey = "date-range-picker.from"
+        @label "From text"
+        @description "The catalog key painted in the from field while no day is set."
+        @tier "presentation"
+      toLabel : MessageKey = "date-range-picker.to"
+        @label "To text"
+        @description "The catalog key painted in the to field while no day is set."
+        @tier "presentation"
+      pickEvent : event = DATE_RANGE_EDGE_PICK
+        @label "Pick event"
+        @description "The event emitted with { id, edge } when a from or to field is pressed or activated."
+        @tier "domain"
       select : event = DATE_RANGE_PICK
         @label "Select event"
         @description "The event emitted with { id, selected } when a row is released over or activated from the keyboard."

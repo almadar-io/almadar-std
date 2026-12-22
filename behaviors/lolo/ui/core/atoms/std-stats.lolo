@@ -45,8 +45,18 @@ orbital StatsItemOrbital {
   type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
   type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
   type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmBreakpoint = { name : "phone" | "tablet" | "desktop" | "wide"!, min : number! }
   type RasmTextParams = Map string string
-  type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number? }
+  type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+  type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+  type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation? }
+  type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+  type RasmSafe = { action : number!, title : number! }
+  type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+  type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+  type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+  type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
+  type StatsRasmShape = { layout : "grid" | "hero" | "rail", minCardW : number, cardH : number, pad : number, gap : number }
   type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
   type RasmBackdrop = { blur : number!, tint : string, saturate : number }
   type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop, uri : string? }
@@ -66,6 +76,11 @@ orbital StatsItemOrbital {
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
     heights : Map string number @description "Measured text heights by text id." = {}
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    reduced : boolean @description "The viewer's reduced-motion preference, carried on RASM_THEME: when set tiles do not animate in." = false
+    enteredMs : number @description "The epoch-ms instant the tiles started entering, 0 before it." = 0
+    pressed : string @description "The tile id the pointer went down on, empty otherwise." = ""
   }
 
   trait StatsItemModel -> @rebindable StatsItem [client] {
@@ -510,13 +525,21 @@ orbital StatsItemOrbital {
   }
 
   trait StatsItemRasm -> StatsItemRasmView [client] {
-    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a wrapping grid (an optional title, then per card its label, value, trend and caption in the stats looks), mirrored for rtl."
+    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a figure band (a wrapping grid by default, or a hero or rail layout; an optional title, then per card its label, value, trend and caption in the stats looks, with optional tones, icons, trend mark, staggered entry and press), mirrored for rtl."
     initial: ready
 
     state ready {
       INIT -> ready
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
+        (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
+          (let ((table : [RasmBreakpoint] (default ?breakpoints [])))
+            (let ((cur (array/find @table (fn b (= @b.name ?breakpoint)))) (desk (array/find @table (fn b (= @b.name "desktop")))))
+              (let ((top (default @cur.min 0)) (floor (default @desk.min 0)))
+                (let ((chain (array/reverse (array/map (array/filter @table (fn b (and (<= @b.min @top) (or (< @top @floor) (>= @b.min @floor))))) (fn b @b.name)))))
+                  (set @entity.variant (default (array/find @chain (fn n (object/has @config.variants @n))) "")))))))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATS_RASM_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -537,6 +560,25 @@ orbital StatsItemOrbital {
         (set @entity.cards ?cards)
         (set @entity.paints (+ @entity.paints 1))
         (emit STATS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready
+        (let (
+            (tiles (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i))))
+          )
+          (let ((idx (array/indexOf @tiles ?id)))
+            (do
+              (when (and @config.pressable (= ?kind "up") (>= @idx 0) (= @entity.pressed ?id))
+                (let ((blank : StatCard { label: "" }) (mine (default (array/nth @entity.cards @idx) @blank)))
+                  (emit STAT_PRESSED { key: @mine.label })))
+              (when (and @config.pressable (= ?kind "down") (>= @idx 0))
+                (set @entity.pressed ?id))
+              (when (= ?kind "up")
+                (set @entity.pressed "")))))
+      RASM_ACTIVATE -> ready
+        (let ((tiles (array/map (array/range (array/len @entity.cards)) (fn i (str/concat @config.id ":card:" @i)))))
+          (let ((idx (array/indexOf @tiles ?id)))
+            (when (and @config.pressable (>= @idx 0))
+              (let ((blank : StatCard { label: "" }) (mine (default (array/nth @entity.cards @idx) @blank)))
+                (emit STAT_PRESSED { key: @mine.label })))))
 
       STATS_RASM_PAINT -> ready
         (let (
@@ -547,48 +589,125 @@ orbital StatsItemOrbital {
           (if (or (<= @r.w 0) (= (array/len @cards) 0))
             (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
             (let (
+                (sh (object/get @config.variants @entity.variant null))
                 (base (default (object/get @entity.looks "text/body/idle" null) {}))
                 (cardLook (default (object/get @entity.looks (str/concat @config.lookSet "/card/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
-                (labelLook (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) (default (object/get @entity.looks "text/eyebrow/idle" null) @base)))
+                (labelLook (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) (default (object/get @entity.looks "text/label/idle" null) @base)))
                 (valueLook (default (object/get @entity.looks (str/concat @config.lookSet "/value/idle") null) (default (object/get @entity.looks "text/title/idle" null) @base)))
-                (upLook (default (object/get @entity.looks (str/concat @config.lookSet "/up/idle") null) @base))
-                (downLook (default (object/get @entity.looks (str/concat @config.lookSet "/down/idle") null) @base))
-                (n (array/len @cards))
-                (cols (math/max 1 (math/floor (/ (+ @r.w @config.gap) (+ @config.minCardW @config.gap)))))
-                (cardW (/ (- @r.w (* @config.gap (- @cols 1))) @cols))
-                (rows (math/ceil (/ @n @cols)))
-                (top (if (= @config.title "") 0 (+ @config.lineH @config.gap)))
-                (innerW (- @cardW (* 2 @config.pad)))
-                (sa (if @rtl "right" "left"))
+                (upLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-up/idle") null) @base))
+                (downLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-down/idle") null) @base))
+                (flatLook (default (object/get @entity.looks (str/concat @config.lookSet "/trend-flat/idle") null) @base))
               )
               (let (
-                  (nodes : [node] (array/map @cards (fn c i (let ((col (math/mod @i @cols)) (row (math/floor (/ @i @cols)))) { type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @cardW (* @col (+ @cardW @config.gap)))) (+ @r.x (* @col (+ @cardW @config.gap)))), y: (+ @r.y (+ @top (* @row (+ @config.cardH @config.gap)))), z: @config.z }, width: @cardW, height: @config.cardH, fill: @cardLook.fill, stroke: @cardLook.stroke, strokeWidth: (default @cardLook.strokeWidth 0), corners: (default @cardLook.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cardLook.shadow, backdrop: @cardLook.backdrop, spring: @cardLook.spring, hit: false, semantic: { role: "group", labelledBy: (str/concat @config.id ":" (str/concat "" @i) ":label"), order: 0 } }))))
-                  (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
-                  (cardGroups : [[RasmText]] (array/map @cards (fn c i (let (
-                      (col (math/mod @i @cols))
-                      (row (math/floor (/ @i @cols)))
-                      (cx (if @rtl (- (+ @r.x @r.w) (+ @cardW (* @col (+ @cardW @config.gap)))) (+ @r.x (* @col (+ @cardW @config.gap)))))
-                      (cy (+ @r.y (+ @top (* @row (+ @config.cardH @config.gap)))))
-                      (tx (if @rtl (- (+ @cx @cardW) @config.pad) (+ @cx @config.pad)))
-                      (pre (str/concat @config.id ":" (str/concat "" @i)))
-                      (labelText (if (= (array/len @config.metricLabels) 0) @c.label (default (array/nth @config.metricLabels (default @c.position 0)) @c.label)))
-                      (pct (if (= @c.format percent) "%" ""))
-                      (valueText (str/concat (default @c.prefix "") (default (format/number (default @c.value 0)) "") @pct (default @c.suffix "")))
-                      (t (default @c.trend 0))
-                      (good (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") (< @t 0) (> @t 0)))
-                      (tLook (if @good @upLook @downLook))
-                      (tText (str/concat (if (> @t 0) "+" "") (default (format/number @t) "") (if (= (default @c.trendFormat "absolute") percent) "%" "")))
-                      (cap (default @c.caption ""))
-                    )
-                    (array/concat
-                      [{ id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @cy @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" }, { id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @cy (+ @config.pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @valueLook.textColor, font: @valueLook.font, spring: @valueLook.spring, role: "text" }]
-                      (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: @tx, y: (+ @cy (+ @config.pad (+ @config.lineH @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
-                      (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @cy (+ @config.pad (+ (* 2 @config.lineH) @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]))))))
-                  (cardTexts : [RasmText] (array/flatten @cardGroups))
+                  (heroLook (default (object/get @entity.looks (str/concat @config.lookSet "/hero-value/idle") null) (default (object/get @entity.looks "text/display/idle" null) @valueLook)))
+                  (lay (default (if (= @sh null) null @sh.layout) @config.layout))
+                  (minW (default (if (= @sh null) null @sh.minCardW) @config.minCardW))
+                  (ch (default (if (= @sh null) null @sh.cardH) @config.cardH))
+                  (pad (default (if (= @sh null) null @sh.pad) @config.pad))
+                  (gp (default (if (= @sh null) null @sh.gap) @config.gap))
+                  (n (array/len @cards))
+                  (top (if (= @config.title "") 0 (+ @config.lineH (default (if (= @sh null) null @sh.gap) @config.gap))))
+                  (sa (if @rtl "right" "left"))
                 )
-                (do
-                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/concat @titleTexts @cardTexts) })
-                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @top (+ (* @rows @config.cardH) (* (- @rows 1) @config.gap))) }))))))
+                (let (
+                    (cols (if (= @lay "rail") @n (math/max 1 (math/floor (default (/ (+ @r.w @gp) (+ @minW @gp)) 1)))))
+                  )
+                  (let (
+                      (cardW (if (= @lay "rail") @minW (default (/ (- @r.w (* @gp (- @cols 1))) @cols) @minW)))
+                      (beside (if (> @cols 2) (* (- @cols 2) 2) 0))
+                    )
+                    (let (
+                        (slots : [RasmRect] (array/map @cards (fn c i (let (
+                              (big (and (= @lay "hero") (= @i 0)))
+                              (j (- @i 1))
+                            )
+                            (let (
+                                (col (if (!= @lay "hero") (default (math/mod @i @cols) 0) (if @big 0 (if (< @j @beside) (+ 2 (default (math/mod @j (- @cols 2)) 0)) (default (math/mod (- @j @beside) @cols) 0)))))
+                                (row (if (!= @lay "hero") (math/floor (default (/ @i @cols) 0)) (if @big 0 (if (< @j @beside) (math/floor (default (/ @j (- @cols 2)) 0)) (+ 2 (math/floor (default (/ (- @j @beside) @cols) 0)))))))
+                                (w (if @big (if (> @cols 1) (+ (* 2 @cardW) @gp) @cardW) @cardW))
+                              )
+                              (let ((left (* @col (+ @cardW @gp))))
+                                { x: (if @rtl (- (+ @r.x @r.w) (+ @w @left)) (+ @r.x @left)), y: (+ @r.y (+ @top (* @row (+ @ch @gp)))), w: @w, h: (if @big (+ (* 2 @ch) @gp) @ch) }))))))
+                        (rows (if (= @lay "rail") 1 (if (= @lay "hero") (if (<= (- @n 1) @beside) 2 (+ 2 (math/ceil (default (/ (- (- @n 1) @beside) @cols) 0)))) (math/ceil (default (/ @n @cols) 0)))))
+                        (moving (and @config.entry (not @entity.reduced)))
+                        (mo (if (= @config.motionFrom "system") @entity.motion null))
+                      )
+                      (do
+                        (when (and @moving (= @entity.enteredMs 0))
+                          (set @entity.enteredMs (time/epoch-ms @now)))
+                        (let (
+                            (stag (if (= @mo null) @config.staggerMs @mo.stagger))
+                            (ems (default (if (= @mo null) null @mo.enterMs) @config.enterMs))
+                          )
+                          (let (
+                              (anims : [RasmAnimation?] (array/map @cards (fn c i (let ((delay (* @i @stag)))
+                                (if @moving
+                                  { durationMs: (+ @ems @delay), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: @config.rise }, { at: (default (/ @delay (+ @ems @delay)) 0), opacity: 0, offsetY: @config.rise }, { at: 1, opacity: 1, offsetY: 0 }] }
+                                  null)))))
+                            )
+                            (let (
+                                (nodeGroups : [[node]] (array/map @cards (fn c i (let (
+                                      (s (default (array/nth @slots @i) @r))
+                                      (tone (object/get @config.metricTones @c.label ""))
+                                      (icon (object/get @config.metricIcons @c.label ""))
+                                      (t (default @c.trend 0))
+                                      (pre (str/concat @config.id ":" (str/concat "" @i)))
+                                      (anim (array/nth @anims @i))
+                                    )
+                                    (let (
+                                        (cl (if (= @tone "") @cardLook (default (object/get @entity.looks (str/concat "card/tone-" (str/concat @tone "/idle")) null) @cardLook)))
+                                        (tl (if (> @t 0) (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") @downLook @upLook) (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") @upLook @downLook)))
+                                        (iset (if (str/includes @icon ":") (default (array/nth (str/split @icon ":") 0) "lucide") "lucide"))
+                                        (iname (if (str/includes @icon ":") (default (array/nth (str/split @icon ":") 1) "") @icon))
+                                        (tx (if @rtl (- (+ @s.x @s.w) @pad) (+ @s.x @pad)))
+                                        (ty (+ @s.y (+ @pad (+ @config.lineH (if (and (= @lay "hero") (= @i 0)) @config.heroValueH @config.valueH)))))
+                                      )
+                                      (array/concat
+                                        [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @s.x, y: @s.y, z: @config.z }, width: @s.w, height: @s.h, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: (default @cl.strokeWidth 0), corners: (default @cl.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cl.shadow, backdrop: @cl.backdrop, spring: @cl.spring, animation: @anim, hit: @config.pressable, semantic: { role: (if @config.pressable "button" "group"), labelledBy: (str/concat @pre ":label"), order: 0 } }]
+                                        (array/map (if (= @icon "") [] [0]) (fn k { type: draw-sprite, id: (str/concat @pre ":icon"), asset: { url: (str/concat "https://api.iconify.design/" @iset "/" @iname ".svg") }, anchor: "top-left", position: { x: (if @rtl (+ @s.x @pad) (- (- (+ @s.x @s.w) @pad) @config.iconSize)), y: (+ @s.y @pad), z: @config.z }, width: @config.iconSize, height: @config.iconSize, tint: @labelLook.textColor, animation: @anim }))
+                                        (array/map (if (and @config.trendMark (!= @t 0)) [0] []) (fn k { type: draw-shape, id: (str/concat @pre ":mark"), shape: "path", d: (if (> @t 0) "M12 5 L21 19 L3 19 Z" "M3 5 L21 5 L12 19 Z"), anchor: "top-left", position: { x: (if @rtl (- @tx 12) @tx), y: (+ @ty 4), z: @config.z }, scale: 0.5, fill: (default @tl.textColor "foreground"), animation: @anim, hit: false }))))))))
+                                (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
+                                (cardGroups : [[RasmText]] (array/map @cards (fn c i (let (
+                                    (s (default (array/nth @slots @i) @r))
+                                    (big (and (= @lay "hero") (= @i 0)))
+                                    (tone (object/get @config.metricTones @c.label ""))
+                                    (icon (object/get @config.metricIcons @c.label ""))
+                                    (pre (str/concat @config.id ":" (str/concat "" @i)))
+                                    (labelText (if (= (array/len @config.metricLabels) 0) @c.label (default (array/nth @config.metricLabels (default @c.position 0)) @c.label)))
+                                    (valueText (str/concat (default @c.prefix "") (default (format/number (default @c.value 0)) "") (if (= @c.format percent) "%" "") (default @c.suffix "")))
+                                    (t (default @c.trend 0))
+                                    (tText (str/concat (if (> (default @c.trend 0) 0) "+" "") (default (format/number (default @c.trend 0)) "") (if (= (default @c.trendFormat "absolute") percent) "%" "")))
+                                    (cap (default @c.caption ""))
+                                    (anim (array/nth @anims @i))
+                                  )
+                                  (let (
+                                      (good (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") (< @t 0) (> @t 0)))
+                                      (vBase (if @big @heroLook @valueLook))
+                                      (vh (if @big @config.heroValueH @config.valueH))
+                                      (tx (if @rtl (- (+ @s.x @s.w) @pad) (+ @s.x @pad)))
+                                      (innerW (- @s.w (* 2 @pad)))
+                                      (shift (if (and @config.trendMark (!= @t 0)) 16 0))
+                                    )
+                                    (let (
+                                        (tLook (if (= @t 0) @flatLook (if @good @upLook @downLook)))
+                                        (vl (if (= @tone "") @vBase (default (object/get @entity.looks (str/concat @config.lookSet (str/concat "/value-" (str/concat @tone "/idle"))) null) @vBase)))
+                                        (labelW (if (= @icon "") @innerW (- @innerW (+ @config.iconSize 8))))
+                                      )
+                                      (let (
+                                          (entries : [RasmText] (array/concat
+                                            [{ id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @s.y @pad), z: @config.z, align: @sa, baseline: "top", width: @labelW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" }, { id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @s.y (+ @pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @vl.textColor, font: @vl.font, spring: @vl.spring, role: "text" }]
+                                            (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: (if @rtl (- @tx @shift) (+ @tx @shift)), y: (+ @s.y (+ @pad (+ @config.lineH @vh))), z: @config.z, align: @sa, baseline: "top", width: (- @innerW @shift), wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
+                                            (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @s.y (+ @pad (+ (* 2 @config.lineH) @vh))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])))
+                                        )
+                                        (if (= @anim null) @entries (array/map @entries (fn e (object/merge @e { animation: @anim })))))))))))
+                              )
+                              (let (
+                                  (nodes : [node] (array/flatten @nodeGroups))
+                                  (cardTexts : [RasmText] (array/flatten @cardGroups))
+                                )
+                                (do
+                                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/concat @titleTexts @cardTexts) })
+                                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: (if (= @lay "rail") (+ (* @n @minW) (* (- @n 1) @gp)) @r.w), h: (+ @top (+ (* @rows @ch) (* (- @rows 1) @gp))) }))))))))))))))
     }
 
     listens {
@@ -598,14 +717,18 @@ orbital StatsItemOrbital {
       }
         @description "The stat cards to paint; none paints nothing."
         @tier "presentation"
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  breakpoints : [RasmBreakpoint]  breakpoint : string  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks, the style's motion (stagger and enter time shape the tile entry when motionFrom is system) and the reduced-motion preference (reduced, tiles do not animate in), pick the breakpoint variant (variantBy \"breakpoint\": the first of the announced breakpoint and each smaller declared one, stopping at desktop, that `variants` holds; none keeps the configured shape) and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The surface's reading direction: rtl mirrors the layout."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed and repaint."
       RASM_MEASURED { items : [RasmMeasureItem]! }
         @description "Store the measured text heights and lay out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "With pressable on, a press and release on a tile emits STAT_PRESSED."
+      RASM_ACTIVATE { id : string! }
+        @description "With pressable on, keyboard activation of a tile emits STAT_PRESSED."
     }
 
     emits {
@@ -614,6 +737,11 @@ orbital StatsItemOrbital {
       }
         @description "Repaint from the stored cards, rect and looks."
         @tier "internal"
+      STAT_PRESSED -> external {
+        key : string!
+      }
+        @description "A tile was pressed (pressable on); key is the metric's label as the model announced it, not the metricLabels override."
+        @tier "domain"
       RASM_PAINT -> external {
         n : number!
         id : string!
@@ -640,7 +768,7 @@ orbital StatsItemOrbital {
         @tier "presentation"
       lookSet : string = "stats"
         @label "Look set"
-        @description "The look prefix: <lookSet>/card, label, value, up and down states, each falling back to stack/card/idle or text/body/idle."
+        @description "The look prefix: <lookSet>/card, label, value, hero-value, trend-up, trend-down and trend-flat looks, each falling back to stack/card/idle or a system text look."
         @tier "presentation"
       z : number = 0
         @label "Z"
@@ -672,6 +800,62 @@ orbital StatsItemOrbital {
       valueH : number = 44
         @label "Value row height"
         @description "The height of the value row, which paints in the value look (the system's title look by default), so the trend and caption start below it."
+        @tier "presentation"
+      layout : "grid" | "hero" | "rail" = "grid"
+        @label "Layout"
+        @description "grid wraps equal cards; hero makes the first card two columns wide and two rows tall with a large value (lookSet/hero-value/idle, else text/display/idle); rail is one row of minCardW cards whose content width RASM_EXTENT reports."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "\"breakpoint\" picks a shape from `variants` by the surface's breakpoint name; empty keeps the configured shape."
+        @tier "presentation"
+      variants : Map string StatsRasmShape = {}
+        @label "Variants"
+        @description "Per breakpoint name: layout, minCardW, cardH, pad and gap; each absent field keeps the knob."
+        @tier "presentation"
+      heroValueH : number = 72
+        @label "Hero value row height"
+        @description "The height of the hero card's value row."
+        @tier "presentation"
+      metricTones : Map string string = {}
+        @label "Metric tones"
+        @description "By metric label: a tone (neutral, info, success, warning or danger); that card paints card/tone-<tone>/idle and <lookSet>/value-<tone>/idle where the looks exist."
+        @tier "presentation"
+      metricIcons : Map string string = {}
+        @label "Metric icons"
+        @description "By metric label: an Iconify set:name (lucide when no set is given) painted at the card's end corner. A metric not named paints no icon."
+        @tier "presentation"
+      iconSize : number = 20
+        @label "Icon size"
+        @description "The side of a metric icon."
+        @tier "presentation"
+      trendMark : boolean = false
+        @label "Trend mark"
+        @description "Paint an up or down triangle before a non-zero trend, by the sign of the trend; its colour follows trend-up (good) or trend-down (bad) by polarity."
+        @tier "presentation"
+      entry : boolean = false
+        @label "Entry"
+        @description "Cards fade and rise in, staggered, the first time they are painted."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "\"system\" takes the entry stagger and enter time from the style's motion (carried on RASM_THEME) once announced; \"knob\" uses staggerMs and enterMs."
+        @tier "presentation"
+      staggerMs : number = 70
+        @label "Stagger"
+        @description "Milliseconds between one card's entry and the next."
+        @tier "presentation"
+      enterMs : number = 420
+        @label "Enter time"
+        @description "Milliseconds one card takes to enter."
+        @tier "presentation"
+      rise : number = 14
+        @label "Rise"
+        @description "How far below its place, in px, a card starts its entry."
+        @tier "presentation"
+      pressable : boolean = false
+        @label "Pressable"
+        @description "Each card is a control: it takes hits, announces as a button and emits STAT_PRESSED."
         @tier "presentation"
     }
   }

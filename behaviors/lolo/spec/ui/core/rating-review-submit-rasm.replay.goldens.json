@@ -1,0 +1,63 @@
+{
+ "atom": "../ui/core/atoms/std-rating-review.lolo",
+ "trait": "RatingReviewSubmitRasm",
+ "cases": [
+  {
+   "id": "a composing scene hides the state block and enables the buttons",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "REVIEW_SUBMIT_SCENE",
+     "payload": { "scene": { "phase": "composing", "draftRating": 4, "draftComment": "", "errorMessage": "" } },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "exactEmits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "submitState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_CHOICE_SET", "payload": { "id": "submitRating", "value": "4" } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "submitButton", "label": "Submit review", "disabled": false } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "submitCancel", "disabled": false } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an error scene shows the message and offers to write another",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "REVIEW_SUBMIT_SCENE",
+     "payload": { "scene": { "phase": "error", "draftRating": 4, "draftComment": "", "errorMessage": "boom" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "submitState", "kind": "error", "title": "", "body": "boom", "action": "Write another" } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "submitButton", "label": "Submit review", "disabled": true } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "typed text travels with the submit",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "DRAFT_TYPED",
+     "payload": { "id": "submitComment", "value": "good" },
+     "expect": { "fired": true, "state": "shown" }
+    },
+    {
+     "from": "shown",
+     "event": "DRAFT_SUBMIT",
+     "payload": {},
+     "expect": { "fired": true, "exactEmits": [{ "event": "SUBMIT_REVIEW_PRESSED", "payload": { "comment": "good" } }] }
+    }
+   ]
+  }
+ ]
+}

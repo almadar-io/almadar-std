@@ -9,6 +9,7 @@ type FilterOptionSource = { field : string!, valueField : string!, labelField : 
 type FilterOptionRow = { id : string! }
 type FilterSelection = { field : string!, value : string! }
 type FilterChipKey = { id : string!, field : string!, value : string! }
+type FilterViewSync = { kind : "text" | "date" | "range", key : string!, id : string!, a : string!, b : string! }
 type RasmFacetChip = { id : string!, label : string!, labelKey : MessageKey?, count : number?, selected : boolean!, group : string!, groupKey : MessageKey?, disabled : boolean! }
 type FilterOptionsLoaded = Event { data : [FilterOptionRow]!, totalCount : number! } "The rows one data-driven facet reads its options from loaded"
 orbital FilterTargetOrbital {
@@ -33,6 +34,7 @@ orbital FilterTargetOrbital {
     id : string!
     scene : FilterSceneView = { filters: [], allCount: "", selections: [], entity: "" }
     chipKeys : [FilterChipKey] @description "Which facet and option each drawn chip id stands for, as last drawn." = []
+    fieldTexts : Map string string @description "What each text facet's field holds, by facet field, so a scene repeating it leaves the caret where it is." = {}
   }
 
   trait FilterTargetModel -> @rebindable FilterTarget {
@@ -334,15 +336,62 @@ orbital FilterTargetOrbital {
   }
 
   trait FilterTargetRasm -> FilterTargetRasmView [client] {
-    @description "The Rasm view of std-filter: it drives a std-rasm-facets chip group by id from the scene FilterTargetModel announces, one chip per option of every select or checkbox facet (its label as resolved, counts included, the facet's label as its group, selected when the selections hold it), and hands a chip toggle back as FILTER_PRESSED (the option, or an empty value when unselected) and the clear chip as CLEAR_PRESSED. Text, toggle, date and range facets are drawn by the web view only. It paints nothing itself."
+    @description "The Rasm view of std-filter: it drives a std-rasm-facets chip group by id from the scene FilterTargetModel announces, one chip per option of every select or checkbox facet (its label as resolved, counts included, the facet's label as its group, selected when the selections hold it) and one ungrouped on/off chip per toggle facet (its value the facet's first option, or true with none); with a selection no chip stands for, it sends the number of selections as `active`. A text facet with a field id in textFieldIds is sent to that std-rasm-textfield with RASM_TEXTFIELD_SET when its value changes, and a date or range facet's current value is announced on dateFacetEvent or rangeFacetEvent. It hands a chip toggle, a field change, a picked date and a picked range back as FILTER_PRESSED (an empty value unselects) and the clear chip as CLEAR_PRESSED. It paints nothing itself."
     initial: idle
 
     state idle {
       INIT -> idle
       FILTER_SCENE -> idle
         (set @entity.scene ?scene)
-        (set @entity.chipKeys (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), field: @d.field, value: @o }))))))
-        (emit RASM_FACETS_SET { id: @config.facetsId, chips: (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (let ((fl (default (array/find @config.facetLabels (fn x (= @x.field @d.field))) { field: "", label: "", optionLabels: {} }))) (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), label: (str/concat (default (object/get (default @fl.optionLabels {}) @o) (default (object/get (default @d.optionLabels {}) @o) @o)) (if (= (object/get (default @d.optionCounts {}) @o) null) "" (str/concat " " (object/get (default @d.optionCounts {}) @o)))), selected: (array/some ?scene.selections (fn s (and (= @s.field @d.field) (= @s.value @o)))), group: (if (!= (default @fl.label "") "") @fl.label (default @d.label @d.field)), groupKey: (default @fl.labelKey null), disabled: false })))))) })
+        (set @entity.chipKeys (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox") (= @d.filterType "toggle")))) (fn d (array/map (if (= @d.filterType "toggle") [(default (array/first (default @d.options [])) "true")] (default @d.options [])) (fn o { id: (str/concat @d.field "=" @o), field: @d.field, value: @o }))))))
+        (let ((chips : [RasmFacetChip] (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox") (= @d.filterType "toggle")))) (fn d (let ((fl (default (array/find @config.facetLabels (fn x (= @x.field @d.field))) { field: "", label: "", optionLabels: {} })) (tg (= @d.filterType "toggle"))) (let ((name (if (!= (default @fl.label "") "") @fl.label (default @d.label @d.field)))) (array/map (if @tg [(default (array/first (default @d.options [])) "true")] (default @d.options [])) (fn o { id: (str/concat @d.field "=" @o), label: (str/concat (default (object/get (default @fl.optionLabels {}) @o) (default (object/get (default @d.optionLabels {}) @o) (if @tg @name @o))) (if (= (object/get (default @d.optionCounts {}) @o) null) "" (str/concat " " (object/get (default @d.optionCounts {}) @o)))), selected: (array/some ?scene.selections (fn s (and (= @s.field @d.field) (= @s.value @o)))), group: (if @tg "" @name), groupKey: (if @tg null (default @fl.labelKey null)), disabled: false })))))))))
+          (do
+            (when (not (array/some ?scene.selections (fn s (not (array/some @entity.chipKeys (fn k (and (= @k.field @s.field) (= @k.value @s.value))))))))
+              (emit RASM_FACETS_SET { id: @config.facetsId, chips: @chips }))
+            (when (array/some ?scene.selections (fn s (not (array/some @entity.chipKeys (fn k (and (= @k.field @s.field) (= @k.value @s.value)))))))
+              (emit RASM_FACETS_SET { id: @config.facetsId, chips: @chips, active: (array/len ?scene.selections) }))))
+        (let ((texts : [FilterViewSync] (array/map (array/filter ?scene.filters (fn d (and (= @d.filterType "text") (!= (default (object/get @config.textFieldIds @d.field "") "") "") (!= (let ((s (default (array/find ?scene.selections (fn s (= @s.field @d.field))) { field: "", value: "" }))) @s.value) (default (object/get @entity.fieldTexts @d.field "") ""))))) (fn d (let ((s (default (array/find ?scene.selections (fn s (= @s.field @d.field))) { field: "", value: "" }))) { kind: "text", key: @d.field, id: (default (object/get @config.textFieldIds @d.field "") ""), a: @s.value, b: "" }))))
+              (dates : [FilterViewSync] (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "date") (= @d.filterType "daterange") (= @d.filterType "date-range")))) (fn d (let ((from (default (array/find ?scene.selections (fn s (= @s.field (if (= @d.filterType "date") @d.field (str/concat @d.field "_from"))))) { field: "", value: "" })) (to (default (array/find ?scene.selections (fn s (= @s.field (str/concat @d.field "_to")))) { field: "", value: "" }))) { kind: "date", key: @d.field, id: "", a: @from.value, b: @to.value }))))
+              (ranges : [FilterViewSync] (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "numberrange") (= @d.filterType "number-range")))) (fn d (let ((lo (default (array/find ?scene.selections (fn s (= @s.field (str/concat @d.field "_min")))) { field: "", value: "" })) (hi (default (array/find ?scene.selections (fn s (= @s.field (str/concat @d.field "_max")))) { field: "", value: "" }))) { kind: "range", key: @d.field, id: "", a: @lo.value, b: @hi.value })))))
+          (let ((pending : [FilterViewSync] (array/concat @texts @dates @ranges)))
+            (do
+              (set @entity.fieldTexts (array/reduce @texts @entity.fieldTexts (fn acc t (object/set @acc @t.key @t.a))))
+              (when (> (array/len @pending) 0)
+                (emit FILTER_SYNC { pending: @pending, at: 0 })))))
+      FILTER_SYNC -> idle
+        (let ((it (default (array/nth ?pending ?at) { kind: "text", key: "", id: "", a: "", b: "" })))
+          (do
+            (when (and (= @it.kind "text") (!= @it.id ""))
+              (emit RASM_TEXTFIELD_SET { id: @it.id, text: @it.a }))
+            (when (= @it.kind "date")
+              (emit @config.dateFacetEvent { key: @it.key, from: @it.a, to: @it.b }))
+            (when (= @it.kind "range")
+              (emit @config.rangeFacetEvent { key: @it.key, min: @it.a, max: @it.b }))
+            (when (< (+ ?at 1) (array/len ?pending))
+              (emit FILTER_SYNC { pending: ?pending, at: (+ ?at 1) }))))
+      FILTER_TEXT_CHANGED -> idle
+        (let ((d (array/find @entity.scene.filters (fn d (and (= @d.filterType "text") (= (default (object/get @config.textFieldIds @d.field "") "") ?id))))))
+          (when (and (!= ?id "") (!= @d null))
+            (do
+              (set @entity.fieldTexts (object/set @entity.fieldTexts (object/get @d field) ?value))
+              (emit FILTER_PRESSED { entity: @entity.scene.entity, field: (object/get @d field), value: ?value }))))
+      FILTER_DATE_PICKED -> idle
+        (let ((d (array/find @entity.scene.filters (fn d (and (= @d.field ?key) (or (= @d.filterType "date") (= @d.filterType "daterange") (= @d.filterType "date-range")))))))
+          (when (!= @d null)
+            (do
+              (when (and (= (object/get @d filterType) "date") (!= (default ?from null) null))
+                (emit FILTER_PRESSED { entity: @entity.scene.entity, field: ?key, value: (default ?from "") }))
+              (when (and (!= (object/get @d filterType) "date") (!= (default ?from null) null))
+                (emit FILTER_PRESSED { entity: @entity.scene.entity, field: (str/concat ?key "_from"), value: (default ?from "") }))
+              (when (and (!= (object/get @d filterType) "date") (!= (default ?to null) null))
+                (emit FILTER_PRESSED { entity: @entity.scene.entity, field: (str/concat ?key "_to"), value: (default ?to "") })))))
+      FILTER_RANGE_PICKED -> idle
+        (when (array/some @entity.scene.filters (fn d (and (= @d.field ?key) (or (= @d.filterType "numberrange") (= @d.filterType "number-range")))))
+          (do
+            (when (!= (default ?min null) null)
+              (emit FILTER_PRESSED { entity: @entity.scene.entity, field: (str/concat ?key "_min"), value: (str/concat "" (default ?min 0)) }))
+            (when (!= (default ?max null) null)
+              (emit FILTER_PRESSED { entity: @entity.scene.entity, field: (str/concat ?key "_max"), value: (str/concat "" (default ?max 0)) }))))
       FILTER_CHIP_TOGGLED -> idle
         (let ((k (default (array/find @entity.chipKeys (fn c (= @c.id ?id))) { id: "", field: "", value: "" })))
           (when (!= @k.id "") (emit FILTER_PRESSED { entity: @entity.scene.entity, field: @k.field, value: (if ?selected @k.value "") })))
@@ -368,14 +417,67 @@ orbital FilterTargetOrbital {
       }
         @description "The clear chip was pressed; the composing Rasm page routes the std-rasm-facets clear event to this event."
         @tier "presentation"
+      FILTER_SYNC {
+        pending : [FilterViewSync]!
+        at : number!
+      }
+        @description "Send the next text, date or range facet value out."
+        @tier "internal"
+      FILTER_TEXT_CHANGED {
+        id : string!
+        value : string!
+      }
+        @description "A text facet's field changed; the composing Rasm page routes the std-rasm-textfield changed event here."
+        @tier "presentation"
+      FILTER_DATE_PICKED {
+        key : string!
+        from : string?
+        to : string?
+      }
+        @description "A date was picked for the date facet `key`; the composing Rasm page maps its picker to this. A side left out is unchanged, an empty one is cleared; a single date facet takes from."
+        @tier "presentation"
+      FILTER_RANGE_PICKED {
+        key : string!
+        min : number?
+        max : number?
+      }
+        @description "A bound was picked for the range facet `key`; the composing Rasm page maps its sliders to this. A bound left out is unchanged."
+        @tier "presentation"
     }
 
     emits {
       RASM_FACETS_SET -> external {
         id : string!
         chips : [RasmFacetChip]!
+        active : number?
       }
-        @description "Sets the chips of the facet group."
+        @description "Sets the chips of the facet group, and the number of selections when some have no chip."
+        @tier "presentation"
+      FILTER_SYNC -> internal {
+        pending : [FilterViewSync]!
+        at : number!
+      }
+        @description "Send the next text, date or range facet value out."
+        @tier "internal"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Sets the text of a text facet's field."
+        @tier "presentation"
+      @config.dateFacetEvent -> external {
+        key : string!
+        from : string!
+        to : string!
+      }
+        @description "A date facet's current value, for a date picker; empty means unset."
+        @tier "presentation"
+      @config.rangeFacetEvent -> external {
+        key : string!
+        min : string!
+        max : string!
+      }
+        @description "A range facet's current bounds, for a range control; empty means unset."
         @tier "presentation"
       FILTER_PRESSED -> external {
         entity : string!
@@ -400,6 +502,18 @@ orbital FilterTargetOrbital {
       facetsId : string = "filterFacets"
         @label "Facets id"
         @description "The id of the std-rasm-facets group that paints the chips."
+        @tier "presentation"
+      textFieldIds : Map string string = {}
+        @label "Text field ids"
+        @description "By text facet field, the id of the std-rasm-textfield that holds it; a text facet with no entry has no Rasm field."
+        @tier "presentation"
+      dateFacetEvent : event = FILTER_DATE_FACET
+        @label "Date facet event"
+        @description "Emitted with { key, from, to } for each date facet when the scene changes."
+        @tier "presentation"
+      rangeFacetEvent : event = FILTER_RANGE_FACET
+        @label "Range facet event"
+        @description "Emitted with { key, min, max } for each range facet when the scene changes."
         @tier "presentation"
     }
   }

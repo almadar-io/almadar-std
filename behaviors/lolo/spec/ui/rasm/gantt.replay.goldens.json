@@ -1,0 +1,111 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-gantt.lolo",
+  "trait": "RasmGantt",
+  "cases": [
+    {
+      "id": "live rows for the chart's own id are kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_GANTT_SET",
+          "payload": {
+            "id": "x",
+            "rows": [{ "id": "a", "title": "A", "start": 1, "end": 3 }],
+            "from": 0,
+            "to": 7,
+            "today": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "live": true,
+              "rows": [{ "id": "a", "title": "A", "start": 1, "end": 3 }],
+              "from": 0,
+              "to": 7,
+              "today": 2
+            },
+            "emits": [{ "event": "GANTT_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control live rows for another id change nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_GANTT_SET",
+          "payload": {
+            "id": "other",
+            "rows": [{ "id": "a", "title": "A", "start": 1, "end": 3 }],
+            "from": 0,
+            "to": 7
+          },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": false },
+            "neverEmits": ["GANTT_PAINT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a configured bar released over still emits the bar event and the row event",
+      "config": { "id": "x", "tasks": [{ "id": "a", "title": "A", "start": 1, "end": 3 }] },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:bar:a", "x": 0, "y": 0 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              { "event": "GANTT_BAR", "payload": { "id": "a" } },
+              { "event": "GANTT_ROW", "payload": { "id": "a" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a live bar released over emits the row event",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "live": true, "rows": [{ "id": "b", "title": "B", "start": 1, "end": 3 }], "from": 0, "to": 7 },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:bar:b", "x": 0, "y": 0 },
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "GANTT_ROW", "payload": { "id": "b" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a placed chart reports its height",
+      "config": { "id": "x", "tasks": [{ "id": "a", "title": "A", "start": 1, "end": 3, "group": "g" }] },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 400, "h": 100 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GANTT_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "x", "w": 400, "h": 92 } },
+              { "event": "RASM_PAINT" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

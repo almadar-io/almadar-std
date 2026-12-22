@@ -7474,6 +7474,177 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-ratio-child-weighs-its-main-against-a-fill-sibling",
+      "config": {
+        "id": "s",
+        "axis": "horizontal",
+        "gap": 10,
+        "children": [
+          { "id": "a", "size": "ratio", "main": 2 },
+          { "id": "b", "size": "fill" }
+        ]
+      },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 310, "h": 40 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    { "id": "a", "rect": { "x": 0, "y": 0, "w": 200, "h": 40 }, "origin": "s" },
+                    { "id": "b", "rect": { "x": 210, "y": 0, "w": 100, "h": 40 }, "origin": "s" }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "wrap-moves-a-child-that-does-not-fit-to-the-next-line-and-reports-both-lines",
+      "config": {
+        "id": "s",
+        "axis": "horizontal",
+        "gap": 10,
+        "wrap": true,
+        "children": [
+          { "id": "a", "size": "fixed", "main": 40, "cross": 20 },
+          { "id": "b", "size": "fixed", "main": 40, "cross": 20 },
+          { "id": "c", "size": "fixed", "main": 40, "cross": 20 }
+        ]
+      },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 100, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    { "id": "a", "rect": { "x": 0, "y": 0, "w": 40, "h": 20 }, "origin": "s" },
+                    { "id": "b", "rect": { "x": 50, "y": 0, "w": 40, "h": 20 }, "origin": "s" },
+                    { "id": "c", "rect": { "x": 0, "y": 30, "w": 40, "h": 20 }, "origin": "s" }
+                  ]
+                }
+              },
+              { "event": "RASM_EXTENT", "payload": { "id": "s", "w": 100, "h": 50 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-wrap-a-horizontal-stack-stays-on-one-line",
+      "config": {
+        "id": "s",
+        "axis": "horizontal",
+        "gap": 10,
+        "children": [
+          { "id": "a", "size": "fixed", "main": 40, "cross": 20 },
+          { "id": "b", "size": "fixed", "main": 40, "cross": 20 },
+          { "id": "c", "size": "fixed", "main": 40, "cross": 20 }
+        ]
+      },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 100, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    { "id": "a", "rect": { "x": 0, "y": 0, "w": 40, "h": 20 }, "origin": "s" },
+                    { "id": "b", "rect": { "x": 50, "y": 0, "w": 40, "h": 20 }, "origin": "s" },
+                    { "id": "c", "rect": { "x": 100, "y": 0, "w": 40, "h": 20 }, "origin": "s" }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": ["RASM_EXTENT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "named-spacing-steps-replace-the-gap-and-paddings",
+      "config": {
+        "id": "s",
+        "gapBy": "tight",
+        "paddingBy": "group",
+        "paddingXBy": "gutter",
+        "children": [
+          { "id": "a", "size": "fixed", "main": 30 },
+          { "id": "b", "size": "fixed", "main": 30 }
+        ]
+      },
+      "entity": { "id": "s", "rect": { "x": 0, "y": 0, "w": 100, "h": 200 }, "space": { "tight": 4, "group": 10, "gutter": 20 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_LAYOUT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    { "id": "a", "rect": { "x": 20, "y": 10, "w": 60, "h": 30 }, "origin": "s" },
+                    { "id": "b", "rect": { "x": 20, "y": 44, "w": 60, "h": 30 }, "origin": "s" }
+                  ]
+                }
+              },
+              { "event": "RASM_EXTENT", "payload": { "id": "s", "w": 100, "h": 84 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-spacing-scale-changes-nothing-without-a-step-knob",
+      "config": { "id": "s" },
+      "entity": { "id": "s" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": { "name": "sand", "looks": {}, "space": { "tight": 4 } },
+          "expect": { "state": "ready", "exactEmits": [{ "event": "STACK_PAINT", "payload": { "n": 1 } }, { "event": "STACK_LAYOUT", "payload": { "n": 1 } }] }
+        }
+      ]
+    },
+    {
+      "id": "a-ratio-stack-ignores-a-place-for-another-id",
+      "config": { "id": "s", "wrap": true },
+      "entity": { "id": "s" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": { "placed": [{ "id": "other", "rect": { "x": 0, "y": 0, "w": 10, "h": 10 } }] },
+          "expect": { "exactEmits": [] }
+        }
+      ]
     }
   ]
 }

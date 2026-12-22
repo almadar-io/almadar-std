@@ -15,6 +15,7 @@ type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z :
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
 type RasmKey = { k : MessageKey! }
 type RasmNavItem = { id : string!, label : MessageKey!, detail : MessageKey, icon : string, href : string, disabled : boolean, tone : string }
+type RasmSegmentShape = { height : number, show : "labels" | "icons" | "both" }
 
 orbital RasmDateRangeSelectorOrbital {
   entity RasmDateRangeSelectorRun [runtime] {
@@ -25,6 +26,7 @@ orbital RasmDateRangeSelectorOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     active : string @description "The id of the active item." = ""
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
   }
 
   trait RasmDateRangeSelector -> RasmDateRangeSelectorRun [client] {
@@ -35,6 +37,8 @@ orbital RasmDateRangeSelectorOrbital {
         (set @entity.active @config.active)
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
+          (set @entity.variant (default (array/find (if (= ?breakpoint "wide") ["wide", "desktop"] (if (= ?breakpoint "desktop") ["desktop"] (if (= ?breakpoint "tablet") ["tablet", "phone"] ["phone"]))) (fn n (object/has @config.variants @n))) "")))
         (set @entity.paints (+ @entity.paints 1))
         (emit DATE_RANGE_SELECTOR_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -53,13 +57,13 @@ orbital RasmDateRangeSelectorOrbital {
             (set @entity.paints (+ @entity.paints 1))
             (emit DATE_RANGE_SELECTOR_PAINT { n: @entity.paints })
             (emit @config.itemEvent { id: @hit.id })
-            (when (!= @hit.href "") (navigate @hit.href))))
+            (when (!= (default @hit.href "") "") (navigate (default @hit.href "")))))
       RASM_ITEM_ACTIVE -> ready when (= ?id @config.id)
         (set @entity.active ?active)
         (set @entity.paints (+ @entity.paints 1))
         (emit DATE_RANGE_SELECTOR_PAINT { n: @entity.paints })
       DATE_RANGE_SELECTOR_PAINT -> ready when @entity.hasRect
-        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.options) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks (str/concat @config.tabLook "/idle") null) (default (object/get @entity.looks @config.itemLook null) {}))) (al (default (object/get @entity.looks (str/concat @config.tabLook "/selected") null) (default (object/get @entity.looks @config.activeLook null) {}))) (sh : RasmSegmentShape? (object/get @config.variants @entity.variant null)) (show (default (if (= @sh null) null @sh.show) @config.show)) (hgt (default (if (= @sh null) null @sh.height) 0)) (items : [RasmNavItem] @config.options) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @hgt 0) @hgt (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0)))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
           (emit RASM_PAINT {
             id: @config.id,
             z: @config.z,
@@ -67,15 +71,17 @@ orbital RasmDateRangeSelectorOrbital {
           (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
-            (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad 0)) (+ @cx (+ @pad 0))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
-            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (+ @cy (/ @ch 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 @pad))) }]
-              []))))) []))) @out),
+            (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (hasIcon (!= (default @it.icon "") "")))
+            (let ((room (if (and @hasIcon (= @show "both")) (+ @config.iconSize 8) 0)) (hide (and @hasIcon (= @show "icons"))))
+            (let ((tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad @room)) (+ @cx (+ @pad @room))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
+            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (+ @cy (/ @ch 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @hide "rgba(0,0,0,0)" (if @act @al.textColor @lk.textColor)), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 (+ @pad (if @ctr @room (/ @room 2)))))) }]
+              []))))))) []))) @out),
             nodes: (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (array/flatten (array/map (array/range @cnt) (fn i
           (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
             (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
             (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
             (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)))
-            (let ((cell : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":item:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 1) }, width: @cw, height: @ch, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: (not @dis), semantic: { role: @config.itemRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: @dis, order: (if (= @config.order 0) null @config.order), focused: false } }] (if (and @act (= @config.indicator "underline")) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: (- (+ @cy @ch) 2), z: (+ @config.z 2) }, width: @cw, height: 2, fill: @al.stroke, hit: false }] [])))) @cell)))))))) @out)
+            (let ((cell : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":item:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 1) }, width: @cw, height: @ch, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: (not @dis), semantic: { role: @config.itemRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: @dis, order: (if (= @config.order 0) null @config.order), focused: false } }] (if (and @act (= @config.indicator "underline")) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: (- (+ @cy @ch) 2), z: (+ @config.z 2) }, width: @cw, height: 2, fill: @al.stroke, hit: false }] []) (if (and (!= @show "labels") (!= (default @it.icon "") "")) [{ type: draw-shape, id: (str/concat @config.id ":icon:" @it.id), shape: "path", anchor: "top-left", position: { x: (if (= @show "icons") (+ @cx (/ (- @cw @config.iconSize) 2)) (if @rtl (- (+ @cx @cw) (+ @pad @config.iconSize)) (+ @cx @pad))), y: (+ @cy (/ (- @ch @config.iconSize) 2)), z: (+ @config.z 2) }, d: (default @it.icon ""), scale: (* @config.iconSize 0.041666666666666664), fill: "rgba(0,0,0,0)", stroke: (if @act @al.textColor @lk.textColor), strokeWidth: 1.8, hit: false }] [])))) @cell)))))))) @out)
           }))
       DATE_RANGE_SELECTOR_PAINT -> ready when (not @entity.hasRect)
     }
@@ -102,8 +108,8 @@ orbital RasmDateRangeSelectorOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  breakpoint : string }
+        @description "Store the looks and, with variantBy \"breakpoint\", the shape for the breakpoint, and repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -134,6 +140,26 @@ orbital RasmDateRangeSelectorOrbital {
       activeLook : string = "pressable/primary/idle"
         @label "Active look"
         @description "The theme look key of the active item."
+        @tier "presentation"
+      tabLook : string = "tabs/tab"
+        @label "Tab look"
+        @description "A look prefix preferred over itemLook and activeLook when the theme declares <tabLook>/idle and <tabLook>/selected; empty always uses the two knobs."
+        @tier "presentation"
+      show : "labels" | "icons" | "both" = "labels"
+        @label "Show"
+        @description "What an item paints: its label, its icon (an item without one keeps its label), or both."
+        @tier "presentation"
+      iconSize : number = 18
+        @label "Icon size"
+        @description "The icon size in px."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "\"breakpoint\" picks a shape from `variants` by the surface's breakpoint name; empty keeps the configured shape."
+        @tier "presentation"
+      variants : Map string RasmSegmentShape = {}
+        @label "Variants"
+        @description "Shapes by breakpoint name (phone, tablet, desktop, wide): the item height and `show` a variant names replace itemHeight and show while that breakpoint is current."
         @tier "presentation"
       options : [RasmNavItem] = []
         @label "Options"

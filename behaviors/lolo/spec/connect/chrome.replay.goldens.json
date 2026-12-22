@@ -10466,7 +10466,11 @@
      "path": "profile/Default/Preferences"
     }
    },
-   "defaults": ["Cdp", "ChromeCalls", "ChromeDelay"],
+   "defaults": [
+    "Cdp",
+    "ChromeCalls",
+    "ChromeDelay"
+   ],
    "steps": [
     {
      "event": "PAGE_CLICK",
@@ -10496,7 +10500,6 @@
          "key": "gesture-box",
          "method": "Runtime.evaluate",
          "sessionId": "DFDA41ED83A525C0D0EE03D01D740968"
-
         }
        }
       ]
@@ -10552,6 +10555,562 @@
          "method": "Runtime.evaluate",
          "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
          "paramsJson": "{\"expression\":\"((a)=>{const e=a.selector!==null?document.querySelector(a.selector):([...document.querySelectorAll(a.sel)][a.index]||null);if(!e){return JSON.stringify({found:false,url:location.href});}const u=location.href;if(e.focus)e.focus();e.click();return JSON.stringify({found:true,url:u});})({\\\"sel\\\":\\\"a[href], button, [role=button]\\\",\\\"index\\\":null,\\\"selector\\\":\\\"#buy\\\"})\",\"returnByValue\":true}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "viewport-touch-turns-real-touch-on",
+   "note": "touch emulation follows the declared touch of the viewport",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_VIEWPORT",
+     "payload": {
+      "key": "k1",
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 1,
+      "mobile": false,
+      "textZoom": 2,
+      "touch": true
+     },
+     "from": "ready",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156"
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "viewport",
+         "method": "Emulation.setDeviceMetricsOverride",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"width\":640,\"height\":400,\"deviceScaleFactor\":2,\"mobile\":false}"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "viewport",
+      "method": "Emulation.setDeviceMetricsOverride",
+      "frame": "{\"id\":29,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "viewport-touch",
+         "method": "Emulation.setTouchEmulationEnabled",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"enabled\":true,\"maxTouchPoints\":5}"
+        }
+       }
+      ],
+      "entity": {
+       "touch": true
+      }
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "viewport-touch",
+      "method": "Emulation.setTouchEmulationEnabled",
+      "frame": "{\"id\":30,\"result\":{}}"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PAGE_VIEWPORT_SET",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ]
+     },
+     "from": "busy"
+    }
+   ]
+  },
+  {
+   "id": "viewport-without-touch-turns-it-off-again",
+   "note": "touch emulation follows the declared touch of the viewport",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_VIEWPORT",
+     "payload": {
+      "key": "k1",
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 1,
+      "mobile": false,
+      "textZoom": 2
+     },
+     "from": "ready",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "touch": true
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "viewport",
+         "method": "Emulation.setDeviceMetricsOverride",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"width\":640,\"height\":400,\"deviceScaleFactor\":2,\"mobile\":false}"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "viewport",
+      "method": "Emulation.setDeviceMetricsOverride",
+      "frame": "{\"id\":29,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "viewport-touch",
+         "method": "Emulation.setTouchEmulationEnabled",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"enabled\":false,\"maxTouchPoints\":1}"
+        }
+       }
+      ],
+      "entity": {
+       "touch": false
+      }
+     },
+     "from": "busy"
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "viewport-touch",
+      "method": "Emulation.setTouchEmulationEnabled",
+      "frame": "{\"id\":30,\"result\":{}}"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PAGE_VIEWPORT_SET",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ]
+     },
+     "from": "busy"
+    }
+   ]
+  },
+  {
+   "id": "viewport-touch-control-already-on-sends-the-metrics-only",
+   "note": "touch emulation follows the declared touch of the viewport",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "PAGE_VIEWPORT",
+     "payload": {
+      "key": "k1",
+      "width": 1280,
+      "height": 800,
+      "deviceScaleFactor": 1,
+      "mobile": false,
+      "textZoom": 2,
+      "touch": true
+     },
+     "from": "ready",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "touch": true
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "viewport",
+         "method": "Emulation.setDeviceMetricsOverride",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"width\":640,\"height\":400,\"deviceScaleFactor\":2,\"mobile\":false}"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CHROME_REPLY",
+     "payload": {
+      "key": "viewport",
+      "method": "Emulation.setDeviceMetricsOverride",
+      "frame": "{\"id\":29,\"result\":{},\"sessionId\":\"DFDA41ED83A525C0D0EE03D01D740968\"}"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PAGE_VIEWPORT_SET",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ]
+     },
+     "from": "busy"
+    }
+   ]
+  },
+  {
+   "id": "touch-press-starts-with-a-touch",
+   "note": "a phone page is pressed with touches, a desktop page with the mouse",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_GESTURE_NEXT",
+     "payload": {},
+     "from": "busy",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "callerKey": "k1",
+      "op": "gesture",
+      "stage": "gesture-step",
+      "touch": true,
+      "gestKind": "press",
+      "gestI": 0,
+      "gestN": 3,
+      "gestMoves": 0,
+      "gx": 10,
+      "gy": 20,
+      "gx2": 30,
+      "gy2": 20
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "gesture-step",
+         "method": "Input.dispatchTouchEvent",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"type\":\"touchStart\",\"touchPoints\":[{\"x\":10,\"y\":20,\"id\":1}]}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "touch-press-ends-with-a-lift",
+   "note": "a phone page is pressed with touches, a desktop page with the mouse",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_GESTURE_NEXT",
+     "payload": {},
+     "from": "busy",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "callerKey": "k1",
+      "op": "gesture",
+      "stage": "gesture-step",
+      "touch": true,
+      "gestKind": "press",
+      "gestI": 2,
+      "gestN": 3,
+      "gestMoves": 0,
+      "gx": 10,
+      "gy": 20,
+      "gx2": 30,
+      "gy2": 20
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "gesture-step",
+         "method": "Input.dispatchTouchEvent",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"type\":\"touchEnd\",\"touchPoints\":[]}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "touch-drag-moves-the-finger",
+   "note": "a phone page is pressed with touches, a desktop page with the mouse",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_GESTURE_NEXT",
+     "payload": {},
+     "from": "busy",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "callerKey": "k1",
+      "op": "gesture",
+      "stage": "gesture-step",
+      "touch": true,
+      "gestKind": "drag",
+      "gestI": 3,
+      "gestN": 5,
+      "gestMoves": 2,
+      "gx": 10,
+      "gy": 20,
+      "gx2": 30,
+      "gy2": 20
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "gesture-step",
+         "method": "Input.dispatchTouchEvent",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"type\":\"touchMove\",\"touchPoints\":[{\"x\":30,\"y\":20,\"id\":1}]}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "mouse-press-control-without-touch-uses-the-mouse",
+   "note": "a phone page is pressed with touches, a desktop page with the mouse",
+   "config": {
+    "scriptDir": "node_modules/",
+    "profileDir": {
+     "anchor": "cwd",
+     "path": "profile"
+    },
+    "downloadDir": {
+     "anchor": "cwd",
+     "path": "downloads"
+    },
+    "preferencesDir": {
+     "anchor": "cwd",
+     "path": "profile/Default"
+    },
+    "preferencesFile": {
+     "anchor": "cwd",
+     "path": "profile/Default/Preferences"
+    }
+   },
+   "defaults": [],
+   "steps": [
+    {
+     "event": "CHROME_GESTURE_NEXT",
+     "payload": {},
+     "from": "busy",
+     "entity": {
+      "id": "t",
+      "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+      "targetId": "F0FA88D58EEA3C0C49F9A7330DCEDF9D",
+      "url": "",
+      "downloadPath": "/work/downloads",
+      "browser": "Chrome/156",
+      "callerKey": "k1",
+      "op": "gesture",
+      "stage": "gesture-step",
+      "touch": false,
+      "gestKind": "press",
+      "gestI": 1,
+      "gestN": 3,
+      "gestMoves": 0,
+      "gx": 10,
+      "gy": 20,
+      "gx2": 30,
+      "gy2": 20
+     },
+     "expect": {
+      "state": "busy",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "gesture-step",
+         "method": "Input.dispatchMouseEvent",
+         "sessionId": "DFDA41ED83A525C0D0EE03D01D740968",
+         "paramsJson": "{\"type\":\"mousePressed\",\"x\":10,\"y\":20,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}"
         }
        }
       ]

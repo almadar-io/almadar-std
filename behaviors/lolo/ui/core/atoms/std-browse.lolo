@@ -14,8 +14,11 @@ type BrowseItemRelatedRow = { id : string! }
 type BrowseKeptRow = { id : string! }
 type BrowseFilterSelection = { field : string!, value : string! }
 type RasmTextParams = Map string string
-type RasmBrowseCard = { title : string!, body : string, badge : string }
-type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]? }
+type RasmBrowseCard = { title : string!, body : string, badge : string, meta : string, value : string, avatar : string, tone : string, progress : number, amount : number, image : string, group : string }
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean?, actions : [RasmRowAction]?, avatar : string?, tone : string?, meta : string?, progress : number? }
+type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
+type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
+type BrowseTableColumn = { key : string!, field : string!, kind : "text" | "pill" | "number" | "progress" | "avatar"!, toneField : string }
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, intent : string, disabled : boolean, hidden : boolean }
 type BrowseRowCell = string | number | boolean | [BrowseRowCell] | Map string BrowseRowCell
 type CompareLeaf = { kind : "compare", field : string!, op : "==" | "!=" | "<" | "<=" | ">" | ">=", value : BrowseRowCell }
@@ -1386,7 +1389,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1399,7 +1402,7 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
@@ -1427,7 +1430,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r (object/merge { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""),subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField) string) "")), selected: false, actions: (array/map (array/filter @config.itemActions (fn a (or (= (array/len (default @a.roles [])) 0) (array/includes (default @a.roles []) @config.viewerRole)))) (fn a { id: @a.action, label: "", labelKey: @a.labelKey, intent: (default @a.intent ""), disabled: false, hidden: (if (= @a.rowWhen null) false (not (default (row/matches @a.rowWhen @r) false))) })) } (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
@@ -1605,6 +1608,22 @@ orbital BrowseItemOrbital {
         @label "Row trailing field"
         @description "The field each row shows as its trailing text, pressed as ROW_ACTION_PRESSED; unset shows none."
         @tier "presentation"
+      avatarField : (field (@entity @config.rowEntity))?
+        @label "Row avatar field"
+        @description "The field holding the name each row shows as an initials disc; unset shows none."
+        @tier "presentation"
+      toneField : (field (@entity @config.rowEntity))?
+        @label "Row tone field"
+        @description "The field whose value is each row's tone; unset sends none."
+        @tier "presentation"
+      metaField : (field (@entity @config.rowEntity))?
+        @label "Row meta field"
+        @description "The field each row shows as its meta line; unset shows none."
+        @tier "presentation"
+      progressField : (field (@entity @config.rowEntity) number)?
+        @label "Row progress field"
+        @description "The field (0 to 1) each row shows as a progress bar; unset, or empty on a row, shows none."
+        @tier "presentation"
       itemActions : [BrowseRasmAction] = []
         @label "Row actions"
         @description "The buttons each row shows, as { action, labelKey, intent, roles, rowWhen }: action is the name the composing page routes ITEM_ACTION_PRESSED by (the web view's itemActions event), labelKey a catalog key, intent the pressable look, roles who sees it (none = everyone), rowWhen the row condition it shows on (a RowPredicate the kernel decides per row with row/matches, e.g. { kind: \"member\", field: \"status\", values: [\"draft\", \"submitted\"] }; unset shows it on every row). Unset shows none."
@@ -1632,9 +1651,11 @@ orbital BrowseItemOrbital {
       INIT -> waiting
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_CARDS_LOADING { id: @config.cardsId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
+        (emit RASM_CARDS_LOADING { id: @config.cardsId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> waiting when (= ?phase "reopening")
         (set @entity.browseKeptKey (if ?kept ?keptKey ""))
@@ -1643,7 +1664,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?data (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> waiting when (= ?phase "failed")
@@ -1654,12 +1675,15 @@ orbital BrowseItemOrbital {
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
         (set @entity.browseRows ?rows)
-        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?rows (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?rows (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_CARD_PICKED -> waiting when (< ?index (array/len @entity.browseRows))
         (emit ROW_PRESSED { id: (let ((r (array/nth @entity.browseRows ?index))) @r.id) })
       BROWSE_CARD_PICKED -> waiting when (>= ?index (array/len @entity.browseRows))
+      BROWSE_CARD_ACTION -> waiting when (< ?index (array/len @entity.browseRows))
+        (let ((r (array/nth @entity.browseRows ?index))) (when (!= @r null) (emit ITEM_ACTION_PRESSED { id: @r.id, action: ?action, row: @r })))
+      BROWSE_CARD_ACTION -> waiting when (>= ?index (array/len @entity.browseRows))
       BROWSE_PAGE -> waiting when (= ?id @config.pagerId)
         (emit REFETCH_PAGE_PRESSED { page: ?page })
       BROWSE_PAGE -> waiting when (!= ?id @config.pagerId)
@@ -1671,9 +1695,11 @@ orbital BrowseItemOrbital {
       INIT -> shown
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_CARDS_LOADING { id: @config.cardsId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
         (set @entity.browseKeptKey "")
+        (emit RASM_CARDS_LOADING { id: @config.cardsId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
       BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
         (set @entity.browseKeptKey ?keptKey)
@@ -1682,7 +1708,7 @@ orbital BrowseItemOrbital {
         (set @entity.browsePage ?page)
         (set @entity.browsePageCount (math/max 1 ?pageCount))
         (set @entity.browseRows ?data)
-        (emit RASM_CARDS { id: @config.cardsId, cards: (array/map ?data (fn r { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) })) })
+        (emit RASM_CARDS{ id: @config.cardsId, cards: (array/map ?data (fn r (object/merge { title: (default (as (object/get @r @config.titleField "") string) ""), body: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), badge: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")) } (if (= @config.metaField null) {} { meta: (default (as (object/get @r @config.metaField "") string) "") }) (if (= @config.valueField null) {} { value: (let ((v (str/concat "" (default (as (object/get @r @config.valueField "") string) "")))) (if (= @v "") "" (str/concat @config.valuePrefix @v @config.valueSuffix))) }) (if (= @config.avatarField null) {} { avatar: (default (as (object/get @r @config.avatarField "") string) "") }) (if (= @config.toneField null) {} { tone: (default (as (object/get @r @config.toneField "") string) "") }) (if (or (= @config.progressField null) (= (object/get @r @config.progressField null) null)) {} { progress: (default (as (object/get @r @config.progressField 0) number) 0) }) (if (or (= @config.amountField null) (= (object/get @r @config.amountField null) null)) {} { amount: (default (as (object/get @r @config.amountField 0) number) 0) }) (if (= @config.imageField null) {} { image: (default (as (object/get @r @config.imageField "") string) "") })))) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
       BROWSE_SCENE -> shown when (= ?phase "failed")
@@ -1692,6 +1718,9 @@ orbital BrowseItemOrbital {
       BROWSE_CARD_PICKED -> shown when (< ?index (array/len @entity.browseRows))
         (emit ROW_PRESSED { id: (let ((r (array/nth @entity.browseRows ?index))) @r.id) })
       BROWSE_CARD_PICKED -> shown when (>= ?index (array/len @entity.browseRows))
+      BROWSE_CARD_ACTION -> shown when (< ?index (array/len @entity.browseRows))
+        (let ((r (array/nth @entity.browseRows ?index))) (when (!= @r null) (emit ITEM_ACTION_PRESSED { id: @r.id, action: ?action, row: @r })))
+      BROWSE_CARD_ACTION -> shown when (>= ?index (array/len @entity.browseRows))
       BROWSE_PAGE -> shown when (= ?id @config.pagerId)
         (emit REFETCH_PAGE_PRESSED { page: ?page })
       BROWSE_PAGE -> shown when (!= ?id @config.pagerId)
@@ -1719,7 +1748,19 @@ orbital BrowseItemOrbital {
         id : string!
         cards : [RasmBrowseCard]!
       }
-        @description "The same rows as cards, for a std-rasm-cards, deck or rail with the id `cardsId`: the title, the subtitle as the body and the mark as the badge; none after a failed first load."
+        @description "The same rows as cards, for a std-rasm-cards, deck or rail with the id `cardsId`: the title, the subtitle as the body, the mark as the badge and each optional field knob's column; none after a failed first load."
+        @tier "presentation"
+      RASM_CARDS_LOADING -> external {
+        id : string!
+      }
+        @description "The list is loading: the card atom drops its cards and paints its placeholders."
+        @tier "presentation"
+      ITEM_ACTION_PRESSED -> external {
+        id : string!
+        action : string!
+        row : BrowseKeptRow!
+      }
+        @description "The person pressed a card action; id and row are that card's row, action the action's id."
         @tier "presentation"
       ROW_PRESSED -> external {
         id : string!
@@ -1764,6 +1805,12 @@ orbital BrowseItemOrbital {
         index : number!
       }
         @description "A card was pressed; the composing Rasm page routes the card atom's action here and the row at that index is handed back by id."
+      BROWSE_CARD_ACTION {
+        index : number!
+        action : string!
+      }
+        @description "A card action was pressed; the composing Rasm page routes the card atom's RASM_CARD_ACTION here."
+        @tier "presentation"
       BROWSE_PAGE {
         id : string!
         page : number!
@@ -1805,6 +1852,253 @@ orbital BrowseItemOrbital {
         @label "Row mark field"
         @description "The field each row shows as its mark; unset shows none."
         @tier "presentation"
+      metaField : (field (@entity @config.rowEntity))?
+        @label "Card meta field"
+        @description "The field sent as each card's meta line; unset sends none."
+        @tier "presentation"
+      valueField : (field (@entity @config.rowEntity))?
+        @label "Card value field"
+        @description "The field sent as each card's value, between valuePrefix and valueSuffix; unset sends none."
+        @tier "presentation"
+      valuePrefix : string = ""
+        @label "Value prefix"
+        @description "Text before a non-empty card value."
+        @tier "presentation"
+      valueSuffix : string = ""
+        @label "Value suffix"
+        @description "Text after a non-empty card value."
+        @tier "presentation"
+      avatarField : (field (@entity @config.rowEntity))?
+        @label "Card avatar field"
+        @description "The field holding the name each card shows as initials; unset sends none."
+        @tier "presentation"
+      toneField : (field (@entity @config.rowEntity))?
+        @label "Card tone field"
+        @description "The field whose value is each card's tone; unset sends none."
+        @tier "presentation"
+      progressField : (field (@entity @config.rowEntity) number)?
+        @label "Card progress field"
+        @description "The field (0 to 1) sent as each card's progress; unset, or empty on a row, sends none."
+        @tier "presentation"
+      amountField : (field (@entity @config.rowEntity) number)?
+        @label "Card amount field"
+        @description "The number sent as each card's amount (the card atom's lane total); unset sends none."
+        @tier "presentation"
+      imageField : (field (@entity @config.rowEntity))?
+        @label "Card image field"
+        @description "The field holding each card's image URL, sent as `image` (the card atom's media: \"image\"); unset sends none."
+        @tier "presentation"
+      emptyKey : MessageKey = "emptyTitle"
+        @label "Empty title key"
+        @description "The catalog key the state block shows when the list has no rows."
+        @tier "presentation"
+      failedKey : MessageKey = "loadListFailed"
+        @label "Load failed key"
+        @description "The catalog key the state block shows when the first load failed."
+        @tier "presentation"
+    }
+  }
+
+  trait BrowseItemTable -> BrowseItemRasmView [client] {
+    @description "The table view of std-browse, run in the browser beside the kit atoms it drives: it hands the loaded rows, by id, to a std-rasm-table as cells (the `columns` knob says which row column fills which cell key), drives a std-rasm-state block for loading, empty and error and a std-rasm-pager with the page and the page count, hands a pressed row back by id and a row action back by name and id, and asks the model for the page the pager picked or for a search. It does not sort: the list's order is BrowseItemModel's orderBy."
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_TABLE_LOADING { id: @config.tableId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_TABLE_LOADING { id: @config.tableId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (= ?phase "reopening")
+        (set @entity.browseKeptKey (if ?kept ?keptKey ""))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browseKeptKey "")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (set @entity.browseRows ?data)
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
+      BROWSE_SCENE -> waiting when (= ?phase "failed")
+        (set @entity.browseKeptKey "")
+        (set @entity.browseRows [])
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> waiting when (= ?phase "reshown")
+      BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
+        (set @entity.browseRows ?rows)
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?rows (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+      BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
+      BROWSE_ROW_PICKED -> waiting
+        (emit ROW_PRESSED { id: ?id })
+      BROWSE_TABLE_ACTION -> waiting
+        (emit ITEM_ACTION_PRESSED { id: ?id, action: ?action, row: (default (array/find @entity.browseRows (fn r (= @r.id ?id))) { id: ?id }) })
+      BROWSE_PAGE -> waiting when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> waiting when (!= ?id @config.pagerId)
+      BROWSE_SEARCH_CHANGED -> waiting
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    state shown {
+      INIT -> shown
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_TABLE_LOADING { id: @config.tableId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_TABLE_LOADING { id: @config.tableId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+      BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (set @entity.browseRows ?data)
+        (emit RASM_TABLE_ROWS { id: @config.tableId, rows: (array/map ?data (fn r { id: @r.id, cells: (array/map @config.columns (fn c { key: @c.key, literal: (if (= @c.kind "progress") "" (str/concat "" (default (as (object/get @r @c.field "") string) ""))), tone: (if (= @c.toneField null) "default" (default (as (object/get @r @c.toneField "default") string) "default")), value: (if (= @c.kind "progress") (default (as (object/get @r @c.field 0) number) 0) 0) })) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?page, pages: (math/max 1 ?pageCount) })
+      BROWSE_SCENE -> shown when (= ?phase "failed")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> shown when (= ?phase "reshown")
+      BROWSE_KEPT -> shown
+      BROWSE_ROW_PICKED -> shown
+        (emit ROW_PRESSED { id: ?id })
+      BROWSE_TABLE_ACTION -> shown
+        (emit ITEM_ACTION_PRESSED { id: ?id, action: ?action, row: (default (array/find @entity.browseRows (fn r (= @r.id ?id))) { id: ?id }) })
+      BROWSE_PAGE -> shown when (= ?id @config.pagerId)
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      BROWSE_PAGE -> shown when (!= ?id @config.pagerId)
+      BROWSE_SEARCH_CHANGED -> shown
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    emits {
+      RASM_TABLE_ROWS -> external {
+        id : string!
+        rows : [RasmTableRow]!
+      }
+        @description "The loaded (or kept) rows as table cells, for the std-rasm-table with the id `tableId`; none after a failed first load."
+        @tier "presentation"
+      RASM_TABLE_LOADING -> external {
+        id : string!
+      }
+        @description "The list is loading: the table drops its rows and paints its placeholders."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+        titleKey : MessageKey
+      }
+        @description "The state block: loading while the list opens, empty (emptyKey) or hidden once loaded, error (failedKey, the error as its body) when the first load failed."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "The page shown and the page count, for the std-rasm-pager with the id `pagerId`."
+        @tier "presentation"
+      ROW_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed a row; the composing page opens it by id."
+        @tier "presentation"
+      ITEM_ACTION_PRESSED -> external {
+        id : string!
+        action : string!
+        row : BrowseKeptRow!
+      }
+        @description "The person pressed a row action; action is the action's id, id and row the row's."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page; BrowseItemModel fetches it."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search field; BrowseItemModel searches."
+        @tier "presentation"
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      *.BrowseKeptRead -> BROWSE_KEPT
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity @config.rowEntity]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      BROWSE_KEPT {
+        key : string
+        rows : [@entity @config.rowEntity]!
+      }
+        @description "Rows kept from a visit; shown while the list opens, and only when the key is this list's own."
+        @tier "internal"
+      BROWSE_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A row of the table was pressed; the composing Rasm page routes the std-rasm-table's rowPress here."
+        @tier "presentation"
+      BROWSE_TABLE_ACTION {
+        id : string!
+        action : string!
+      }
+        @description "A row action was pressed; the composing Rasm page routes the std-rasm-table's actionEvent here."
+        @tier "presentation"
+      BROWSE_PAGE {
+        id : string!
+        page : number!
+      }
+        @description "The pager picked a page; the composing Rasm page routes the std-rasm-pager change event here."
+        @tier "presentation"
+      BROWSE_SEARCH_CHANGED {
+        value : string!
+      }
+        @description "The search field changed; the composing Rasm page routes the std-rasm-textfield's changed event here."
+        @tier "presentation"
+    }
+
+    config {
+      tableId : string = "browseTable"
+        @label "Table id"
+        @description "The id of the std-rasm-table that paints the rows."
+        @tier "presentation"
+      stateId : string = "browseState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      pagerId : string = "browsePager"
+        @label "Pager id"
+        @description "The id of the std-rasm-pager."
+        @tier "presentation"
+      rowEntity : entity = BrowseItem
+        @label "Row entity"
+        @description "The entity of the rows BROWSE_SCENE carries: the entity BrowseItemModel is bound to."
+        @tier "internal"
+      columns : [BrowseTableColumn] = []
+        @label "Table cells"
+        @description "Which row column fills which cell: key is the table column's key, field the row column, kind the table's cell kind (text, pill, number, progress, avatar), toneField the row column holding the cell's tone (unset: default). Headers and widths are the table atom's own columns."
+        @tier "presentation"
       emptyKey : MessageKey = "emptyTitle"
         @label "Empty title key"
         @description "The catalog key the state block shows when the list has no rows."
@@ -1824,5 +2118,5 @@ orbital BrowseItemOrbital {
   ;; consumer or wired via call-site emits override.
   trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
 
-  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemKeptCache
+  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemCards, BrowseItemTable, BrowseItemKeptCache
 }

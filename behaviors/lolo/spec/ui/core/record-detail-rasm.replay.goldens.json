@@ -145,6 +145,69 @@
     { "from": "idle", "event": "DETAIL_EDIT_TAPPED", "payload": {}, "expect": { "neverEmits": ["EDIT_PRESSED"] } },
     { "from": "idle", "event": "DETAIL_DELETE_TAPPED", "payload": {}, "expect": { "neverEmits": ["DELETE_PRESSED"] } }
    ]
+  },
+  {
+   "id": "field kinds, tones and progress maximum shape the fields, and the avatar and status chip are fed",
+   "config": {
+    "fields": [
+     { "key": "status", "header": "Status", "labels": { "open": "Open" } },
+     { "key": "score", "header": "Score", "format": "number" },
+     { "key": "name", "header": "Name" }
+    ],
+    "fieldKinds": { "status": "pill", "score": "progress" },
+    "fieldTones": { "status": { "open": "success" } },
+    "progressMax": { "score": 100 },
+    "avatarId": "av",
+    "avatarField": "name",
+    "statusId": "chip",
+    "statusField": "status",
+    "statusTones": { "open": "success" }
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "name": "Aria", "status": "open", "score": 50 }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+       { "id": "status", "label": "Status", "labelKey": null, "value": "Open", "valueKey": null, "tone": "success", "section": "", "sectionKey": null, "link": false, "kind": "pill", "amount": null },
+       { "id": "score", "label": "Score", "labelKey": null, "value": "50", "valueKey": null, "tone": "", "section": "", "sectionKey": null, "link": false, "kind": "progress", "amount": 0.5 },
+       { "id": "name", "label": "Name", "value": "Aria", "tone": "", "section": "", "link": false }
+      ] } },
+      { "event": "RASM_AVATAR_SET", "payload": { "id": "av", "name": "Aria", "src": "", "status": "" } },
+      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "label": "Open", "tone": "success", "hidden": false } }
+     ] }
+    },
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "loading", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_AVATAR_SET", "payload": { "id": "av", "name": "", "src": "", "status": "" } },
+      { "event": "RASM_BADGE_SET", "payload": { "id": "chip", "label": "", "tone": "", "hidden": true } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a pressed link field is handed on as LINK_PRESSED",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "idle", "event": "FIELDS_LINK_PICKED", "payload": { "key": "owner", "value": "Aria" }, "expect": { "fired": true, "exactEmits": [{ "event": "LINK_PRESSED", "payload": { "field": "owner", "value": "Aria" } }] } }
+   ]
+  },
+  {
+   "id": "control: without the avatar and status knobs no avatar or chip is fed",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "name": "Aria", "status": "active" }, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_AVATAR_SET", "RASM_BADGE_SET"] }
+    }
+   ]
   }
  ]
 }

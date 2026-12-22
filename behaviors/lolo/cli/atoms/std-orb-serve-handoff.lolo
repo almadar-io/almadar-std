@@ -69,7 +69,7 @@ orbital ServeHandoffOrbital {
         (set @entity.serveDir @payload.serveDir)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
-        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: { env: "HOME" }, glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
+        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: { fs: [{ anchor: { env: "HOME" }, glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (and @payload.hasClient (not @payload.prepare))
         (set @entity.path @payload.path)
         (set @entity.prepare @payload.prepare)
@@ -79,13 +79,13 @@ orbital ServeHandoffOrbital {
         (set @entity.appName @payload.appName)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
-        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: { fs: [{ anchor: "cwd", glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
+        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: { fs: [{ anchor: "cwd", glob: (str/concat @payload.rel "/**"), modes: ["read"] }] } } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
       SERVE_COMPOSE_READY -> composing when (not @payload.hasClient)
         (set @entity.path @payload.path)
         (set @entity.prepare false)
         (set @entity.clean (default @payload.clean false))
         (set @entity.seed (default @payload.seed false))
-        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }], anchored: {} } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
+        (program/compose @payload.programs { appName: @payload.appName overrides: { grants: { net: (array/concat [{ target: (str/concat @payload.host ":" @payload.port), kinds: ["listen"] }] (if (= (default @payload.keysTarget "") "") [] [{ target: (default @payload.keysTarget ""), kinds: ["tcp"] }])), anchored: {} } } } { key: "compose" emit: { success: SERVE_COMPOSED, failure: SERVE_COMPOSE_REFUSED } })
     }
 
     state composing {
@@ -381,6 +381,7 @@ orbital ServeHandoffOrbital {
         serveDir : string!
         clean : boolean
         seed : boolean
+        keysTarget : string
       }
         @description "The resolved server, ready to compose with the app."
     }

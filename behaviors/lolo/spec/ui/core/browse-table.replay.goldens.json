@@ -1,0 +1,80 @@
+{
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemTable",
+  "note": "The table view of std-browse: it hands the rows to the table atom as cells, drives the state block and pager by id and hands presses back.",
+  "cases": [
+    {
+      "id": "a-loaded-scene-hands-the-rows-to-the-table-as-cells",
+      "config": { "columns": [{ "key": "title", "field": "name", "kind": "text" }, { "key": "state", "field": "status", "kind": "pill", "toneField": "status" }, { "key": "done", "field": "ratio", "kind": "progress" }] },
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "status": "pending", "ratio": 0.5 }], "totalCount": 25, "page": 2, "pageCount": 3, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_TABLE_ROWS", "payload": { "id": "browseTable", "rows": [{ "id": "r0", "cells": [{ "key": "title", "literal": "Row 0", "tone": "default", "value": 0 }, { "key": "state", "literal": "pending", "tone": "pending", "value": 0 }, { "key": "done", "literal": "", "tone": "default", "value": 0.5 }] }] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "hidden" } },
+            { "event": "RASM_PAGER_SET", "payload": { "id": "browsePager", "page": 2, "pages": 3 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "an-opening-list-shows-the-table-loading",
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "opening", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "waiting", "emits": [
+            { "event": "RASM_TABLE_LOADING", "payload": { "id": "browseTable" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "loading" } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-pressed-row-is-handed-back-by-id",
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1 },
+          "event": "BROWSE_ROW_PICKED",
+          "payload": { "index": 0, "id": "r0" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ROW_PRESSED", "payload": { "id": "r0" } }] }
+        }
+      ]
+    },
+    {
+      "id": "a-row-action-is-handed-back-by-name-and-id",
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_TABLE_ACTION",
+          "payload": { "id": "r0", "action": "edit" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ITEM_ACTION_PRESSED", "payload": { "id": "r0", "action": "edit", "row": { "id": "r0", "name": "Row 0" } } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-another-pager-picking-a-page-asks-for-nothing",
+      "steps": [
+        {
+          "trait": "BrowseItemTable",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_PAGE",
+          "payload": { "id": "otherPager", "page": 3 },
+          "expect": { "state": "shown", "neverEmits": ["REFETCH_PAGE_PRESSED"] }
+        }
+      ]
+    }
+  ]
+}

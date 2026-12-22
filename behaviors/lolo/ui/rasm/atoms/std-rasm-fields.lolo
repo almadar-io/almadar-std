@@ -1,6 +1,6 @@
 app std-rasm-fields [
   version: "0.1.0",
-  description: "std-rasm-fields — a labelled key/value detail list on the Rasm canvas, the Rasm counterpart of a detail panel's fields, fed by data and not virtualized (detail lists are short). RASM_FIELDS_SET for its id hands it the fields { id, label, value, tone?, section?, link? } (literal text: the program's own words, already formatted by the program; a field may instead carry labelKey, valueKey or sectionKey, a catalog key the surface translates; a key wins over the literal); `fields` in config declares the initial ones, shown from INIT. A section header row (text/eyebrow/idle) is painted whenever a field's section differs from the previous field's; an empty section paints no header. Each field is a row plate (fields/row/idle) with its label in text/eyebrow/idle and its value in text/body/idle; with a `tone` the value is written in fields/value/<tone> (text/body/idle when the theme has none) and, when the theme has fields/pill/<tone>, a pill plate is painted behind it. `layout` side puts the label at the start and the value after it on one line of `rowH`; stacked puts the label above a wrapping value on a row of 1.6 times `rowH`. `columns` (1 or 2) flows the fields into that many columns, a section header spanning the full width. A field with `link` true is a focusable, activatable control (hovered, focused and pressed looks fields/row/hovered, fields/row/focused, fields/row/pressed, role link, its label as its name): a release over it or keyboard activation emits `fieldPress` with { id, index }; other rows are plain and press nothing. Its RASM_EXTENT is the whole list's height, so a parent stack grows. Under rtl the label sits at the right edge, the value after it towards the left, and a second column starts at the right."
+  description: "std-rasm-fields — a labelled key/value detail list on the Rasm canvas, the Rasm counterpart of a detail panel's fields, fed by data and not virtualized (detail lists are short). RASM_FIELDS_SET for its id hands it the fields { id, label, value, tone?, section?, link?, kind?, amount? } (literal text: the program's own words, already formatted by the program; a field may instead carry labelKey, valueKey or sectionKey, a catalog key the surface translates; a key wins over the literal); `fields` in config declares the initial ones, shown from INIT. A section header row (fields/section/idle, else text/label/idle) is painted whenever a field's section differs from the previous field's; an empty section paints no header. Each field is a row plate (fields/row/idle) with its label in field/label/idle (else text/label/idle) and its value in field/value/idle (else text/body/idle); with a `tone` the value is written in fields/value/<tone> when the theme has it and, when the theme has fields/pill/<tone>, a pill plate is painted behind it. `kind` text is the plain value; pill paints the value as a toned pill; link is a pressable row that emits `linkEvent` with { key, value }; progress paints `amount` (0 to 1) as a bar (fields/track/idle, fields/bar/idle) in place of the value; avatar paints an initials disc (avatar/disc/idle) before the value; long spans every column and wraps, its row growing to the measured text. `layout` side puts the label at the start and the value after it on one line of `rowH`; stacked puts the label above a wrapping value on a row of 1.6 times `rowH`. `columns` (1 to 3) flows the fields into that many columns, a section header spanning the full width; with variantBy breakpoint, `variants` picks the columns by breakpoint. A field with `link` true is a focusable, activatable control (idle, hovered, focused and pressed looks list/row/idle, list/row/hovered, list/row/selected, list/row/pressed, role link, its label as its name): a release over it or keyboard activation emits `fieldPress` with { id, index }; other rows are plain and press nothing. Its RASM_EXTENT is the whole list's height, so a parent stack grows. Under rtl the label sits at the right edge, the value after it towards the left, and a second column starts at the right."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -13,8 +13,10 @@ type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
 type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate", uri : string? }
 type RasmPoint = { x : number!, y : number! }
-type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean? }
-type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, measure : boolean? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean, kind : ("text" | "pill" | "link" | "progress" | "avatar" | "long")?, amount : number? }
+type RasmFieldsShape = { columns : number }
 type RasmFieldsAcc = { y : number!, col : number!, prevSec : string!, prevKey : MessageKey?, nodes : [node]!, texts : [RasmText]! }
 type RasmFieldsOut = { nodes : [node]!, texts : [RasmText]! }
 
@@ -30,6 +32,9 @@ orbital RasmFieldsOrbital {
     hotId : string @description "The drawable id the pointer is over, empty for none." = ""
     focusId : string @description "The row plate id RASM_FOCUS last named, empty for none." = ""
     pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
+    space : Map string number @description "The theme's spacing scale for the current breakpoint, empty before RASM_THEME carries it." = {}
+    heights : [number] @description "By field index, the measured height of a long field's value, 0 before it." = []
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -41,6 +46,9 @@ orbital RasmFieldsOrbital {
         (set @entity.fields @config.fields)
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (set @entity.space (default ?space @entity.space))
+        (when (and (= @config.variantBy "breakpoint") (!= (default ?breakpoint "") ""))
+          (set @entity.variant (default (array/find (if (= ?breakpoint "wide") ["wide", "desktop"] (if (= ?breakpoint "desktop") ["desktop"] (if (= ?breakpoint "tablet") ["tablet", "phone"] ["phone"]))) (fn n (object/has @config.variants @n))) "")))
         (set @entity.paints (+ @entity.paints 1))
         (emit FIELDS_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
@@ -59,6 +67,11 @@ orbital RasmFieldsOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit FIELDS_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (let ((vids (array/map (array/range (array/len @entity.fields)) (fn k (if (= (default (let ((f (default (array/nth @entity.fields @k) { id: "", label: "", value: "" }))) @f.kind) "text") "long") (str/concat @config.id ":row:" @k ":value") ""))))) (array/some ?items (fn it (let ((i (array/indexOf @vids @it.id))) (and (>= @i 0) (!= @it.height (default (array/nth @entity.heights @i) 0)))))))
+        (set @entity.heights (array/map (array/range (array/len @entity.fields)) (fn k (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":row:" @k ":value")))))) (if (= @m null) (default (array/nth @entity.heights @k) 0) @m.height)))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FIELDS_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (let ((vids (array/map (array/range (array/len @entity.fields)) (fn k (if (= (default (let ((f (default (array/nth @entity.fields @k) { id: "", label: "", value: "" }))) @f.kind) "text") "long") (str/concat @config.id ":row:" @k ":value") ""))))) (array/some ?items (fn it (let ((i (array/indexOf @vids @it.id))) (and (>= @i 0) (!= @it.height (default (array/nth @entity.heights @i) 0))))))))
       RASM_FIELDS_SET -> ready when (= ?id @config.id)
         (set @entity.fields ?fields)
         (set @entity.hotId "")
@@ -69,11 +82,15 @@ orbital RasmFieldsOrbital {
       RASM_POINTER -> ready
         (let ((n (array/len @entity.fields)))
           (let ((plate (array/indexOf (array/map (array/range @n) (fn k (str/concat @config.id ":row:" @k))) ?id)))
-            (let ((mine (and (>= @plate 0) (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (default @f.link false)))))
+            (let ((mine (and (>= @plate 0) (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (or (default @f.link false) (= (default @f.kind "text") "link"))))))
               (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and @mine (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
                 (do
                   (when @release
-                    (emit @config.fieldPress { id: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), index: @plate }))
+                    (do
+                      (when (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (default @f.link false))
+                        (emit @config.fieldPress { id: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), index: @plate }))
+                      (when (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (= (default @f.kind "text") "link"))
+                        (emit @config.linkEvent { key: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), value: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.value) }))))
                   (when (or @down @release @enter @leave)
                     (do
                       (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
@@ -83,7 +100,7 @@ orbital RasmFieldsOrbital {
       RASM_FOCUS -> ready
         (let ((n (array/len @entity.fields)))
           (let ((idx (array/indexOf (array/map (array/range @n) (fn k (str/concat @config.id ":row:" @k))) ?id)))
-            (let ((id (if (and (>= @idx 0) (let ((f (default (array/nth @entity.fields @idx) { id: "", label: "", value: "" }))) (default @f.link false))) ?id "")))
+            (let ((id (if (and (>= @idx 0) (let ((f (default (array/nth @entity.fields @idx) { id: "", label: "", value: "" }))) (or (default @f.link false) (= (default @f.kind "text") "link")))) ?id "")))
               (when (!= @id @entity.focusId)
                 (do
                   (set @entity.focusId @id)
@@ -92,52 +109,76 @@ orbital RasmFieldsOrbital {
       RASM_ACTIVATE -> ready
         (let ((n (array/len @entity.fields)))
           (let ((plate (array/indexOf (array/map (array/range @n) (fn k (str/concat @config.id ":row:" @k))) ?id)))
-            (when (and (>= @plate 0) (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (default @f.link false)))
-              (emit @config.fieldPress { id: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), index: @plate }))))
+            (when (>= @plate 0)
+              (do
+                (when (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (default @f.link false))
+                  (emit @config.fieldPress { id: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), index: @plate }))
+                (when (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) (= (default @f.kind "text") "link"))
+                  (emit @config.linkEvent { key: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.id), value: (let ((f (default (array/nth @entity.fields @plate) { id: "", label: "", value: "" }))) @f.value) }))))))
       FIELDS_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (n (array/len @entity.fields)) (cols (math/max 1 (math/min 2 @config.columns))) (rtl (= @entity.dir "rtl")) (stacked (= @config.layout "stacked")) (pad @config.padding) (g @config.gap))
+        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (n (array/len @entity.fields)) (cols (math/max 1 (math/min 3 (default (let ((sh (object/get @config.variants @entity.variant null))) (if (= @sh null) null @sh.columns)) @config.columns)))) (rtl (= @entity.dir "rtl")) (stacked (= @config.layout "stacked")) (pad (object/get @entity.space @config.paddingBy @config.padding)) (g (object/get @entity.space @config.gapBy @config.gap)))
           (let ((rh (if @stacked (* @config.rowH 1.6) @config.rowH)))
             (let ((colW (/ (- (- @r.w (* 2 @pad)) (* @g (- @cols 1))) @cols)))
-              (let ((lw (* @colW @config.labelWidth))
-                    (eyebrow (default (object/get @entity.looks "text/eyebrow/idle" null) {}))
+              (let ((eyebrow (default (object/get @entity.looks "text/label/idle" null) {}))
                     (body (default (object/get @entity.looks "text/body/idle" null) {})))
-                (let ((init : RasmFieldsAcc { y: (+ @r.y @pad), col: 0, prevSec: "", prevKey: null, nodes: [], texts: [] }))
-                  (let ((acc : RasmFieldsAcc (array/reduce (array/range @n) @init (fn a i
-                    (let ((blank : RasmField { id: "", label: "", value: "" }))
-                      (let ((f (default (array/nth @entity.fields @i) @blank)))
-                        (let ((sec (default @f.section "")) (skey (default @f.sectionKey null)) (tone (default @f.tone "")) (isLink (default @f.link false)) (pid (str/concat @config.id ":row:" @i)) (lid (str/concat @config.id ":row:" @i ":label")) (vid (str/concat @config.id ":row:" @i ":value")))
-                          (let ((hasSec (or (!= @sec "") (!= @skey null))))
-                            (let ((changed (and @hasSec (or (!= @sec @a.prevSec) (!= @skey @a.prevKey)))))
-                              (let ((yf (if (and @changed (> @a.col 0)) (+ (+ @a.y @rh) @g) @a.y)) (cc (if @changed 0 @a.col)))
-                                (let ((yy (if @changed (+ (+ @yf @config.rowH) @g) @yf)) (hid (str/concat @config.id ":sec:" @i)))
-                                  (let ((hdr : [RasmText] (if @changed [{ id: @hid, key: @skey, text: (if (!= @skey null) null @sec), x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ @yf (/ @config.rowH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, width: (- @r.w (* 2 @pad)), wrap: false }] []))
-                                        (x0 (if @rtl (- (- (- (+ @r.x @r.w) @pad) @colW) (* @cc (+ @colW @g))) (+ (+ @r.x @pad) (* @cc (+ @colW @g)))))
-                                        (st (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle"))))
-                                        (y @yy))
-                                    (let ((rowLook (default (object/get @entity.looks (str/concat "fields/row/" (if @isLink @st "idle")) null) (default (object/get @entity.looks "fields/row/idle" null) {})))
-                                          (toneLook (if (!= @tone "") (default (object/get @entity.looks (str/concat "fields/value/" @tone) null) @body) @body))
-                                          (pill (if (!= @tone "") (object/get @entity.looks (str/concat "fields/pill/" @tone) null) null))
-                                          (lx (if @rtl (- (+ @x0 @colW) @g) (+ @x0 @g)))
-                                          (vx (if @stacked (if @rtl (- (+ @x0 @colW) @g) (+ @x0 @g)) (if @rtl (- (+ @x0 @colW) @lw) (+ @x0 @lw))))
-                                          (lwid (if @stacked (- @colW (* 2 @g)) (- @lw @g)))
-                                          (vwid (if @stacked (- @colW (* 2 @g)) (- (- @colW @lw) @g)))
-                                          (vleft (if @stacked (+ @x0 @g) (+ @x0 @lw)))
-                                          (al (if @rtl "right" "left"))
-                                          (ly (if @stacked (+ @y 8) (+ @y (/ @rh 2))))
-                                          (vy (if @stacked (+ @y (* @rh 0.42)) (+ @y (/ @rh 2))))
-                                          (bl (if @stacked "top" "middle"))
-                                          (py (if @stacked (+ @y (* @rh 0.38)) (+ @y (* @rh 0.15))))
-                                          (ph (if @stacked (* @rh 0.55) (* @rh 0.7))))
-                                      (let ((plateOpen : [node] (if @isLink [{ type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @x0, y: @y, z: @config.z }, width: @colW, height: @rh, fill: @rowLook.fill, stroke: @rowLook.stroke, strokeWidth: @rowLook.strokeWidth, inset: @rowLook.inset, corners: @rowLook.corners, shadow: @rowLook.shadow, material: @rowLook.material, spring: @rowLook.spring, hit: true, semantic: { role: "link", labelledBy: @lid, disabled: false, order: (+ @config.order @i), focused: (= @entity.focusId @pid) } }] [{ type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @x0, y: @y, z: @config.z }, width: @colW, height: @rh, fill: @rowLook.fill, stroke: @rowLook.stroke, strokeWidth: @rowLook.strokeWidth, inset: @rowLook.inset, corners: @rowLook.corners, shadow: @rowLook.shadow, material: @rowLook.material, spring: @rowLook.spring, hit: false }]))
-                                            (pillNodes : [node] (if (!= @pill null) [{ type: draw-shape, shape: "rect", id: (str/concat @pid ":pill"), anchor: "top-left", position: { x: @vleft, y: @py, z: (+ @config.z 1) }, width: @vwid, height: @ph, fill: @pill.fill, stroke: @pill.stroke, strokeWidth: @pill.strokeWidth, corners: @pill.corners, spring: @pill.spring, hit: false }] []))
-                                            (labelText : RasmText { id: @lid, key: (default @f.labelKey null), text: (if (!= (default @f.labelKey null) null) null @f.label), x: @lx, y: @ly, z: (+ @config.z 2), align: @al, baseline: @bl, color: @eyebrow.textColor, font: @eyebrow.font, width: @lwid, wrap: false })
-                                            (valueText : RasmText { id: @vid, key: (default @f.valueKey null), text: (if (!= (default @f.valueKey null) null) null @f.value), x: @vx, y: @vy, z: (+ @config.z 2), align: @al, baseline: @bl, color: @toneLook.textColor, font: @toneLook.font, width: @vwid, wrap: @stacked }))
-                                        (let ((full (>= (+ @cc 1) @cols)))
-                                          (let ((next : RasmFieldsAcc { y: (if @full (+ (+ @yy @rh) @g) @yy), col: (if @full 0 (+ @cc 1)), prevSec: @sec, prevKey: @skey, nodes: (array/concat @a.nodes @plateOpen @pillNodes), texts: (array/concat @a.texts @hdr [@labelText] [@valueText]) })) @next))))))))))))))))
-                    (let ((yEnd (if (> @acc.col 0) (+ (+ @acc.y @rh) @g) @acc.y)))
-                      (do
-                        (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (if (> @n 0) (+ (- (- @yEnd @r.y) @g) @pad) 0) })
-                        (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: @acc.nodes, texts: @acc.texts })))))))))
+                (let ((section (default (object/get @entity.looks "fields/section/idle" null) @eyebrow))
+                      (labelLook (default (object/get @entity.looks "field/label/idle" null) @eyebrow))
+                      (valueLook (default (object/get @entity.looks "field/value/idle" null) @body)))
+                  (let ((init : RasmFieldsAcc { y: (+ @r.y @pad), col: 0, prevSec: "", prevKey: null, nodes: [], texts: [] }))
+                    (let ((acc : RasmFieldsAcc (array/reduce (array/range @n) @init (fn a i
+                      (let ((blank : RasmField { id: "", label: "", value: "" }))
+                        (let ((f (default (array/nth @entity.fields @i) @blank)))
+                          (let ((sec (default @f.section "")) (skey (default @f.sectionKey null)) (tone (default @f.tone "")) (kind (default @f.kind "text")) (pid (str/concat @config.id ":row:" @i)) (lid (str/concat @config.id ":row:" @i ":label")) (vid (str/concat @config.id ":row:" @i ":value")))
+                            (let ((hasSec (or (!= @sec "") (!= @skey null))) (long (= @kind "long")) (isLink (or (default @f.link false) (= @kind "link"))))
+                              (let ((changed (and @hasSec (or (!= @sec @a.prevSec) (!= @skey @a.prevKey)))))
+                                (let ((brk (and (or @changed @long) (> @a.col 0))) (cc (if (or @changed @long) 0 @a.col)) (w (if @long (- @r.w (* 2 @pad)) @colW)) (stk (or @stacked @long)) (ih (if @long (math/max (* @config.rowH 1.6) (+ (+ (* @config.rowH 0.65) (default (array/nth @entity.heights @i) 0)) 8)) @rh)))
+                                  (let ((yf (if @brk (+ (+ @a.y @rh) @g) @a.y)))
+                                    (let ((yy (if @changed (+ (+ @yf @config.rowH) @g) @yf)) (hid (str/concat @config.id ":sec:" @i)))
+                                      (let ((hdr : [RasmText] (if @changed [{ id: @hid, key: @skey, text: (if (!= @skey null) null @sec), x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ @yf (/ @config.rowH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @section.textColor, font: @section.font, width: (- @r.w (* 2 @pad)), wrap: false }] []))
+                                            (x0 (if @rtl (- (- (- (+ @r.x @r.w) @pad) @w) (* @cc (+ @colW @g))) (+ (+ @r.x @pad) (* @cc (+ @colW @g)))))
+                                            (st (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle")))))
+                                        (let ((rowLook (default (object/get @entity.looks (if @isLink (str/concat "list/row/" (if (= @st "focused") "selected" @st)) "fields/row/idle") null) (default (object/get @entity.looks (if @isLink "list/row/idle" "fields/row/idle") null) {})))
+                                              (toneLook (if (!= @tone "") (default (object/get @entity.looks (str/concat "fields/value/" @tone) null) @valueLook) @valueLook))
+                                              (pill (if (= @kind "pill") (default (object/get @entity.looks (str/concat "badge/" (if (= @tone "") "neutral" (if (= @tone "error") "danger" @tone)) "/idle") null) { fill: "muted", corners: { radius: [999, 999, 999, 999], kind: "round" } }) (if (!= @tone "") (object/get @entity.looks (str/concat "fields/pill/" @tone) null) null)))
+                                              (lw (* @w @config.labelWidth)))
+                                          (let ((lx (if @rtl (- (+ @x0 @w) @g) (+ @x0 @g)))
+                                                (vx (if @stk (if @rtl (- (+ @x0 @w) @g) (+ @x0 @g)) (if @rtl (- (+ @x0 @w) @lw) (+ @x0 @lw))))
+                                                (lwid (if @stk (- @w (* 2 @g)) (- @lw @g)))
+                                                (vwid (if @stk (- @w (* 2 @g)) (- (- @w @lw) @g)))
+                                                (vleft (if @stk (+ @x0 @g) (+ @x0 @lw)))
+                                                (al (if @rtl "right" "left"))
+                                                (ly (if @stk (+ @yy 8) (+ @yy (/ @ih 2))))
+                                                (vy (if @long (+ @yy (* @config.rowH 0.65)) (if @stacked (+ @yy (* @ih 0.42)) (+ @yy (/ @ih 2)))))
+                                                (bl (if @stk "top" "middle"))
+                                                (py (if @stk (+ @yy (* @ih 0.38)) (+ @yy (* @ih 0.15))))
+                                                (ph (if @stk (* @ih 0.55) (* @ih 0.7)))
+                                                (dia (math/min 28 (* @config.rowH 0.7))))
+                                            (let ((vl (if (and @rtl (not @stk)) (- @vx @vwid) @vleft))
+                                                  (av (= @kind "avatar"))
+                                                  (frac (math/max 0 (math/min 1 (default @f.amount 0)))))
+                                              (let ((avx (if @rtl (- @vx @dia) @vx))
+                                                    (avy (if @stk @vy (- @vy (/ @dia 2))))
+                                                    (tx (if @av (if @rtl (- (- @vx @dia) @g) (+ (+ @vx @dia) @g)) @vx))
+                                                    (tw (if @av (- (- @vwid @dia) @g) @vwid))
+                                                    (bary (if @stk (+ @vy 4) (- @vy 4)))
+                                                    (avLook (default (object/get @entity.looks "avatar/disc/idle" null) { fill: "muted" }))
+                                                    (track (default (object/get @entity.looks "fields/track/idle" null) { fill: "muted" }))
+                                                    (bar (default (object/get @entity.looks "fields/bar/idle" null) { fill: "primary" }))
+                                                    (round { radius: [999, 999, 999, 999], kind: "round" }))
+                                                (let ((plateOpen : [node] (if @isLink [{ type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @x0, y: @yy, z: @config.z }, width: @w, height: @ih, fill: @rowLook.fill, stroke: @rowLook.stroke, strokeWidth: @rowLook.strokeWidth, inset: @rowLook.inset, corners: @rowLook.corners, shadow: @rowLook.shadow, material: @rowLook.material, spring: @rowLook.spring, hit: true, semantic: { role: "link", labelledBy: @lid, disabled: false, order: (+ @config.order @i), focused: (= @entity.focusId @pid) } }] [{ type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @x0, y: @yy, z: @config.z }, width: @w, height: @ih, fill: @rowLook.fill, stroke: @rowLook.stroke, strokeWidth: @rowLook.strokeWidth, inset: @rowLook.inset, corners: @rowLook.corners, shadow: @rowLook.shadow, material: @rowLook.material, spring: @rowLook.spring, hit: false }]))
+                                                      (pillNodes : [node] (if (!= @pill null) [{ type: draw-shape, shape: "rect", id: (str/concat @pid ":pill"), anchor: "top-left", position: { x: (if (= @kind "pill") @vl @vleft), y: @py, z: (+ @config.z 1) }, width: @vwid, height: @ph, fill: @pill.fill, stroke: @pill.stroke, strokeWidth: @pill.strokeWidth, corners: @pill.corners, spring: @pill.spring, hit: false }] []))
+                                                      (barNodes : [node] (if (= @kind "progress") [{ type: draw-shape, shape: "rect", id: (str/concat @pid ":track"), anchor: "top-left", position: { x: @vl, y: @bary, z: (+ @config.z 1) }, width: @vwid, height: 8, fill: @track.fill, corners: (default @track.corners @round), hit: false }, { type: draw-shape, shape: "rect", id: (str/concat @pid ":bar"), anchor: "top-left", position: { x: (if @rtl (- (+ @vl @vwid) (* @vwid @frac)) @vl), y: @bary, z: (+ @config.z 2) }, width: (* @vwid @frac), height: 8, fill: @bar.fill, corners: (default @bar.corners @round), hit: false }] []))
+                                                      (avNodes : [node] (if @av [{ type: draw-shape, shape: "rect", id: (str/concat @pid ":avatar"), anchor: "top-left", position: { x: @avx, y: @avy, z: (+ @config.z 1) }, width: @dia, height: @dia, fill: @avLook.fill, stroke: @avLook.stroke, strokeWidth: @avLook.strokeWidth, corners: (default @avLook.corners @round), hit: false }] []))
+                                                      (initials : [RasmText] (if @av [{ id: (str/concat @vid ":initials"), key: null, text: (str/upper (str/join (array/map (array/take (array/filter (str/split (str/trim @f.value) " ") (fn wd (!= @wd ""))) 2) (fn wd (str/slice @wd 0 1))) "")), x: (+ @avx (/ @dia 2)), y: (+ @avy (/ @dia 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: @avLook.textColor, font: @avLook.font, width: @dia, wrap: false }] []))
+                                                      (labelText : RasmText { id: @lid, key: (default @f.labelKey null), text: (if (!= (default @f.labelKey null) null) null @f.label), x: @lx, y: @ly, z: (+ @config.z 2), align: @al, baseline: @bl, color: @labelLook.textColor, font: @labelLook.font, width: @lwid, wrap: false }))
+                                                  (let ((valueText : [RasmText] (if (= @kind "progress") [] [{ id: @vid, key: (default @f.valueKey null), text: (if (!= (default @f.valueKey null) null) null @f.value), x: @tx, y: @vy, z: (+ @config.z 2), align: @al, baseline: @bl, color: @toneLook.textColor, font: @toneLook.font, width: @tw, wrap: @stk, measure: @long }]))
+                                                        (full (or @long (>= (+ @cc 1) @cols))))
+                                                    (let ((next : RasmFieldsAcc { y: (if @full (+ (+ @yy @ih) @g) @yy), col: (if @full 0 (+ @cc 1)), prevSec: @sec, prevKey: @skey, nodes: (array/concat @a.nodes @plateOpen @pillNodes @barNodes @avNodes), texts: (array/concat @a.texts @hdr [@labelText] @initials @valueText) }))
+                                                      @next))))))))))))))))))))
+                      (let ((yEnd (if (> @acc.col 0) (+ (+ @acc.y @rh) @g) @acc.y)))
+                        (do
+                          (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (if (> @n 0) (+ (- (- @yEnd @r.y) @g) @pad) 0) })
+                          (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: @acc.nodes, texts: @acc.texts }))))))))))
       FIELDS_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -152,6 +193,12 @@ orbital RasmFieldsOrbital {
         index : number!
       }
         @description "A link field was released over itself or activated from the keyboard; index is its position in the fields and id its record id."
+        @tier "domain"
+      @config.linkEvent -> external {
+        key : string!
+        value : string!
+      }
+        @description "A field of kind link was released over itself or activated from the keyboard: key is its record id, value its literal value."
         @tier "domain"
       RASM_PAINT -> external {
         n : number!
@@ -174,14 +221,16 @@ orbital RasmFieldsOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  space : Map string number  breakpoint : string }
+        @description "Store the looks, the theme's spacing scale (gapBy and paddingBy name its steps) and, with variantBy \"breakpoint\", the variant for the breakpoint, and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the list's rect when it is placed."
       RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
         @description "Every origin's page offset: the list's placed rect is read again at the page."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "Take the reading direction: rtl mirrors label and value and starts columns at the right."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Canvas text measurements: a long field's row grows to its wrapped value."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press and release over a link row emits fieldPress; enter and leave give the hovered look."
       RASM_FOCUS { id : string! }
@@ -203,7 +252,15 @@ orbital RasmFieldsOrbital {
         @tier "presentation"
       columns : number = 1
         @label "Columns"
-        @description "1 or 2: how many columns the fields flow into; a section header spans the full width."
+        @description "1 to 3: how many columns the fields flow into; a section header spans the full width."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "breakpoint picks a shape from `variants` by the surface's breakpoint name, falling back to the next smaller declared variant; empty keeps the configured shape."
+        @tier "presentation"
+      variants : Map string RasmFieldsShape = {}
+        @label "Variants"
+        @description "Shapes by breakpoint name (phone, tablet, desktop, wide): the columns a variant names replace `columns` while that breakpoint is current."
         @tier "presentation"
       layout : "side" | "stacked" = "side"
         @label "Layout"
@@ -221,9 +278,17 @@ orbital RasmFieldsOrbital {
         @label "Gap"
         @description "Space between rows and between columns in px."
         @tier "presentation"
+      gapBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Gap step"
+        @description "A step of the theme's spacing scale (carried on RASM_THEME) used instead of gap; empty, or before the scale is announced, uses gap."
+        @tier "presentation"
       padding : number = 16
         @label "Padding"
         @description "Space around the list's content in px."
+        @tier "presentation"
+      paddingBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Padding step"
+        @description "A step of the theme's spacing scale (carried on RASM_THEME) used instead of padding; empty, or before the scale is announced, uses padding."
         @tier "presentation"
       order : number = 0
         @label "Order"
@@ -232,6 +297,10 @@ orbital RasmFieldsOrbital {
       fieldPress : event = RASM_FIELDS_PRESS
         @label "Field press"
         @description "The event a link field release or activation emits, with { id, index }."
+        @tier "domain"
+      linkEvent : event = RASM_FIELDS_LINK
+        @label "Link event"
+        @description "The event a field of kind link emits on release or activation, with { key, value }."
         @tier "domain"
       fields : [RasmField] = []
         @label "Fields"

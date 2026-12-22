@@ -5,6 +5,8 @@ app std-graphs [
 ]
 orbital GraphItemOrbital {
     type GraphNumber = number
+    type GraphText = string
+    type GraphFlag = boolean
     type GraphLook = "bar-vertical" | "bar-horizontal" | "line" | "area" | "pie" | "donut" | "scatter" | "histogram"
     type GraphChartType = "bar" | "line" | "pie" | "area" | "donut" | "histogram" | "scatter"
     type GraphStack = "none" | "stack" | "normalize"
@@ -65,7 +67,7 @@ orbital GraphItemOrbital {
           (set @entity.chartData (if (= @config.chartType histogram) (array/map @rows (fn p {
           label: (object/get @p label)
           value: (object/get @p value)
-        })) (array/flatten (array/map (object/entries (if @config.timeAxis (array/groupBy (array/reduce (array/filter @rows (fn row (validate/required (object/get @row @config.timeField)))) [] (fn acc row (let ((ts (if (validate/required (object/get @row @config.timeField)) (if (= @config.dateEncoding "epochMs") (let ((n (as (object/get @row @config.timeField) GraphNumber))) (if (= @n null) null (time/add @config.epoch @n "ms"))) (time/parse (object/get @row @config.timeField))) null))) (if (= @ts null) @acc (array/append @acc (object/set @row "periodStart" (time/startOf @ts @config.period))))))) "periodStart") (array/groupBy (array/map (if (= @config.nullCategoryLabel "") (array/filter @rows (fn row (validate/required (object/get @row @config.categoryField)))) (array/map @rows (fn row (if (validate/required (object/get @row @config.categoryField)) @row (object/set @row @config.categoryField @config.nullCategoryLabel))))) (fn row { key: (if (validate/required (object/get @row @config.categoryField)) (str/concat "" (object/get @row @config.categoryField)) ""), row: @row })) "key"))) (fn entry (let ((members (if @config.timeAxis (object/get @entry "1") (array/map (object/get @entry "1") (fn m @m.row))))) (let ((v (if (= @config.aggregation sum) (array/sum @members @config.valueField) (if (= @config.aggregation avg) (array/avg @members @config.valueField) (if (= @config.aggregation min) (array/min @members @config.valueField) (if (= @config.aggregation max) (array/max @members @config.valueField) (array/len @members))))))) (if (= @v null) [] [{
+        })) (array/flatten (array/map (object/entries (if @config.timeAxis (array/groupBy (array/reduce (array/filter @rows (fn row (validate/required (if (= @config.timeField null) null (object/get @row @config.timeField))))) [] (fn acc row (let ((raw (if (= @config.timeField null) null (object/get @row @config.timeField)))) (let ((ts (if (= @raw null) null (if (= @config.dateEncoding "epochMs") (let ((n (as @raw GraphNumber))) (if (= @n null) null (time/add @config.epoch @n "ms"))) (time/parse @raw))))) (if (= @ts null) @acc (array/append @acc (object/set @row "periodStart" (time/startOf @ts @config.period)))))))) "periodStart") (array/groupBy (array/map (if (= @config.nullCategoryLabel "") (array/filter @rows (fn row (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))))) (array/map @rows (fn row (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) @row (object/set @row @config.categoryField @config.nullCategoryLabel))))) (fn row { key: (if (validate/required (if (= @config.categoryField null) null (object/get @row @config.categoryField))) (let ((cv (if (= @config.categoryField null) null (object/get @row @config.categoryField)))) (let ((cs (as @cv GraphText))) (if (= @cs null) (let ((cn (as @cv GraphNumber))) (if (= @cn null) (str/concat "" (default (as @cv GraphFlag) false)) (str/concat "" (default @cn 0)))) @cs))) ""), row: @row })) "key"))) (fn entry (let ((members (if @config.timeAxis (object/get @entry "1") (array/map (object/get @entry "1") (fn m @m.row))))) (let ((v (if (= @config.aggregation sum) (array/sum @members @config.valueField) (if (= @config.aggregation avg) (array/avg @members @config.valueField) (if (= @config.aggregation min) (array/min @members @config.valueField) (if (= @config.aggregation max) (array/max @members @config.valueField) (array/len @members))))))) (if (= @v null) [] [{
           label: (object/get @entry "0")
           value: @v
         }])))))))))
@@ -319,5 +321,66 @@ orbital GraphItemOrbital {
     }
   }
 
-  page "/graphitems" as GraphItemGraphPage -> GraphItemModel, GraphItemGraph
+
+  type GraphRasmKey = { k : MessageKey! }
+  type GraphRasmSeries = { id : string!, label : MessageKey, values : [number]! }
+  type GraphRasmType = "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter"
+
+  entity GraphItemRasmView [runtime] {
+    id : string!
+    sets : number @description "Counts the scenes handed to the chart." = 0
+  }
+
+  trait GraphItemRasm -> GraphItemRasmView [client] {
+    @description "The Rasm view of std-graphs: hands the scene GraphItemModel announces to the std-rasm-chart with id `chartId` as RASM_CHART_SET (its type, category labels and series). A scene of points is one series named values; a scene of several series keeps each over the first one's labels. With no chartType set, histogram draws as bars and scatter as a line; chartType overrides the form."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      GRAPH_SCENE -> ready
+        (set @entity.sets (+ @entity.sets 1))
+        (let ((multi (> (array/len ?scene.series) 0)) (first : SeriesSpec? (array/nth ?scene.series 0)) (pts : [ChartPoint] (if (> (array/len ?scene.series) 0) (let ((f : SeriesSpec? (array/nth ?scene.series 0))) (if (= @f null) [] @f.data)) ?scene.points)))
+          (emit RASM_CHART_SET {
+            id: @config.chartId,
+            chartType: (let ((t : GraphRasmType (if (= @config.chartType "") (if (or (= ?scene.chartType "bar") (= ?scene.chartType "histogram")) "bar" (if (or (= ?scene.chartType "line") (= ?scene.chartType "scatter")) "line" (if (= ?scene.chartType "area") "area" (if (= ?scene.chartType "pie") "pie" "donut")))) (default (as @config.chartType GraphRasmType) "bar")))) @t),
+            categories: (array/map @pts (fn p (let ((kk (as { k: (object/get @config.categoryLabels @p.label @p.label) } GraphRasmKey))) @kk.k))),
+            series: (let ((out : [GraphRasmSeries] (if @multi (array/map ?scene.series (fn s { id: @s.name, label: (let ((kk (as { k: @s.name } GraphRasmKey))) @kk.k), values: (array/map @s.data (fn p @p.value)) })) [{ id: "values", values: (array/map ?scene.points (fn p @p.value)) }]))) (if (and (= @config.chartType "scatter") (< (array/len @out) 2)) (array/concat [{ id: "x", values: (array/range (array/len @pts)) }] @out) @out))
+          }))
+    }
+
+    emits {
+      RASM_CHART_SET -> external {
+        id : string!
+        chartType : "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter"!
+        categories : [MessageKey]!
+        series : [GraphRasmSeries]!
+      }
+        @description "The chart's live data for the std-rasm-chart with this id."
+        @tier "presentation"
+    }
+
+    listens {
+      GraphItemModel.GRAPH_SCENE -> GRAPH_SCENE
+      GRAPH_SCENE {
+        scene : GraphSceneView!
+      }
+        @description "The chart to draw."
+        @tier "presentation"
+    }
+
+    config {
+      chartId : string = "chart"
+        @label "Chart id"
+        @description "The id of the std-rasm-chart this view feeds."
+        @tier "domain"
+      chartType : "" | "bar" | "line" | "area" | "pie" | "donut" | "hbar" | "stacked" | "funnel" | "gauge" | "heatmap" | "scatter" = ""
+        @label "Chart form"
+        @description "When set, the form sent to the chart instead of the scene's type; empty follows the scene. scatter sends two series (x then y): the scene's own series when it has two, else the point positions as x."
+        @tier "presentation"
+      categoryLabels : Map string string = {}
+        @label "Category labels"
+        @description "Catalog key or display name for each category key (such as a stage key to its translated name); a key without an entry shows as itself."
+        @tier "presentation"
+    }
+  }
 }

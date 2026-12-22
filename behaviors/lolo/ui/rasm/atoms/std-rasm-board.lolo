@@ -112,7 +112,7 @@ orbital RasmBoardOrbital {
         (emit BOARD_CARRY_PLACE { n: @entity.places })
       RASM_BOARD -> ready when (= ?id @config.id)
         (set @entity.actors (array/map ?actors (fn a (if (and (= @config.projection "iso") (!= @a.cx null) (!= @a.cy null)) (default (as (object/merge @a { x: (+ @config.originX (* (- @a.cx @a.cy) (/ @config.tileW 2))), y: (+ (+ (- @config.originY (* (+ @a.cx @a.cy) (/ @config.tileH 2))) (* @config.liftPerLevel (default @a.level (object/get @entity.heights (str/concat @a.cx ":" @a.cy) 0)))) (default @a.lift 0)) }) RasmBoardActor) @a) @a))))
-        (set @entity.poses (let ((none : Map string RasmBoardPose {})) (array/reduce @entity.actors @none (fn acc a (if (= (default @a.art "") "") @acc (let ((was (object/get @entity.poses @a.id null)) (st (default @a.state "idle"))) (object/merge @acc (object/fromEntries [[@a.id, (let ((dx (if (= @was null) 0 (- @a.x @was.x))) (dy (if (= @was null) 0 (- @a.y @was.y))) (fc : number (if (> @dx 0.01) 1 (if (< @dx -0.01) -1 (if (= @was null) 1 @was.face)))) (tn : number (if (> (math/abs @dx) 0.01) 0 (if (> @dy 0.01) -1 (if (< @dy -0.01) 1 (if (= @was null) 0 @was.turn)))))) { state: @st, at: (if (and (!= @was null) (= @was.state @st)) @was.at (time/epoch-ms @now)), x: @a.x, y: @a.y, face: @fc, turn: @tn, mv: (if (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)) (time/epoch-ms @now) (if (= @was null) 0 (default @was.mv 0))) })]]))))))))
+        (set @entity.poses (let ((none : Map string RasmBoardPose {})) (array/reduce @entity.actors @none (fn acc a (if (= (default @a.art "") "") @acc (let ((was (object/get @entity.poses @a.id null)) (st (default @a.state "idle"))) (object/merge @acc (object/fromEntries [[@a.id, (let ((dx (if (= @was null) 0 (- @a.x @was.x))) (dy (if (= @was null) 0 (- @a.y @was.y))) (ax (math/abs @dx)) (ry (if (= @config.projection "iso") (default (/ (* @dy @config.tileW) @config.tileH) 0) @dy)) (ay (math/abs @ry)) (eight (and (>= @config.headings 8) (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)))) (fc : number (if (and @eight (<= @ax (* 0.41421356 @ay))) 1 (if (> @dx 0.01) 1 (if (< @dx -0.01) -1 (if (= @was null) 1 @was.face))))) (tn : number (if @eight (if (<= @ay (* 0.41421356 @ax)) 0 (* (if (> @ry 0) -1 1) (if (<= @ax (* 0.41421356 @ay)) 1 0.5))) (if (> (math/abs @dx) 0.01) 0 (if (> @dy 0.01) -1 (if (< @dy -0.01) 1 (if (= @was null) 0 @was.turn))))))) { state: @st, at: (if (and (!= @was null) (= @was.state @st)) @was.at (time/epoch-ms @now)), x: @a.x, y: @a.y, face: @fc, turn: @tn, mv: (if (or (> (math/abs @dx) 0.01) (> (math/abs @dy) 0.01)) (time/epoch-ms @now) (if (= @was null) 0 (default @was.mv 0))) })]]))))))))
         (let ((hero (array/find @entity.actors (fn a (= @a.id @config.follow)))))
           (when (!= @hero null)
             (do
@@ -540,6 +540,10 @@ orbital RasmBoardOrbital {
       artBleed : number = 1.5
         @label "Art margin"
         @description "How much larger than an art actor's box its shader quad is drawn, centred on it, so a pose that reaches out (a swing, a jump, a fall) is not clipped at the box edge. It reaches the shader as px.b.x, which the kit library's frame uses to keep the figure at the box's size. Ground scenery is drawn at 1."
+        @tier "presentation"
+      headings : number = 4
+        @label "Headings"
+        @description "With `faceMotion`, how many ways an art actor faces: 4 turns it sideways on any sideways move; 8 adds the diagonals (px.a.z 0.5 toward, -0.5 away), each heading owning the 45-degree sector around it. On an iso board the move is measured on the floor, so a step along a grid axis is a diagonal."
         @tier "presentation"
       faceMotion : boolean = false
         @label "Face the way it moves"

@@ -1,6 +1,6 @@
 app std-geosearch [
   version: "1.1.0",
-  description: "std-geosearch — location-aware search variant split into a model and views. GeoSearchResultModel owns the GeoSearchResult runtime entity (term, center, radius) and the GEO_SEARCH emit that cross-trait listeners route into geo-aware data atoms, and announces every change as GEO_SCENE { scene }. GeoSearchResultSearch draws the scene as search-input + map-view + range-slider; GeoSearchRasm drives the Rasm text field and range slider (the Rasm kit has no map atom, so the map is not drawn on Rasm). Both views hand input back as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED."
+  description: "std-geosearch — location-aware search variant split into a model and views. GeoSearchResultModel owns the GeoSearchResult runtime entity (term, center, radius) and the GEO_SEARCH emit that cross-trait listeners route into geo-aware data atoms, and announces every change as GEO_SCENE { scene }. GeoSearchResultSearch draws the scene as search-input + map-view + range-slider; GeoSearchRasm drives the Rasm text field and range slider and, with `mapId` set, centres a std-rasm-map-view. Both views hand input back as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED."
 ]
 orbital GeoSearchResultOrbital {
   uses UiSearchInput from "std/behaviors/ui-search-input"
@@ -18,6 +18,8 @@ orbital GeoSearchResultOrbital {
     boundsEast : number @description "The eastern boundary coordinate of the search area." @synonyms "east, right, longitude"
     boundsWest : number @description "Western boundary coordinate of the search area." @synonyms "west, longitude, x"
   }
+
+  type RasmMapPoint = { lat : number!, lng : number! }
 
   type GeoSearchSceneView = {
     searchTerm : string!
@@ -188,13 +190,15 @@ orbital GeoSearchResultOrbital {
   }
 
   trait GeoSearchRasm -> GeoSearchRasmView [client] {
-    @description "The Rasm view of std-geosearch: a driver that stores the scene GeoSearchResultModel announces and relays the Rasm text field's GEO_TERM_CHANGED and the Rasm range's GEO_RADIUS_CHANGED as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED. It paints nothing itself. The map is not drawn on Rasm: the Rasm kit has no map atom (recorded gap)."
+    @description "The Rasm view of std-geosearch: a driver that stores the scene GeoSearchResultModel announces and relays the Rasm text field's GEO_TERM_CHANGED and the Rasm range's GEO_RADIUS_CHANGED as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED. It paints nothing itself. With `mapId` set it also centres the std-rasm-map-view of that id on the search centre; the scene carries no results, so it sends no markers."
     initial: ready
 
     state ready {
       INIT -> ready
       GEO_SCENE -> ready
         (set @entity.scene ?scene)
+        (when (!= @config.mapId "")
+          (emit RASM_MAP_SET { id: @config.mapId, center: { lat: ?scene.centerLat, lng: ?scene.centerLng }, zoom: @config.mapZoom }))
       GEO_TERM_CHANGED -> ready
         (emit GEO_TERM_PRESSED { searchTerm: ?value })
       GEO_RADIUS_CHANGED -> ready
@@ -230,6 +234,24 @@ orbital GeoSearchResultOrbital {
         value : number!
       }
         @description "The person moved the radius slider; GeoSearchResultModel answers GEO_RADIUS."
+        @tier "presentation"
+      RASM_MAP_SET -> external {
+        id : string!
+        center : RasmMapPoint
+        zoom : number
+      }
+        @description "Centres the std-rasm-map-view with this id on the search centre."
+        @tier "presentation"
+    }
+
+    config {
+      mapId : string = ""
+        @label "Map id"
+        @description "The id of a std-rasm-map-view to centre on the search centre; empty drives none."
+        @tier "domain"
+      mapZoom : number = 12
+        @label "Map zoom"
+        @description "The zoom level sent to the map."
         @tier "presentation"
     }
   }

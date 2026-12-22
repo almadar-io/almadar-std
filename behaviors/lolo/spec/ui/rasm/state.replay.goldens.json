@@ -1117,6 +1117,71 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-kind-with-an-icon-sends-it-to-the-icon-id",
+   "config": { "id": "s", "iconId": "s-icon", "iconByKind": { "empty": "lucide:inbox" } },
+   "entity": { "id": "s", "hasRect": true, "rect": { "x": 0, "y": 0, "w": 400, "h": 300 }, "kind": "empty" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "STATE_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "emits": [{ "event": "RASM_ICON_SET", "payload": { "id": "s-icon", "name": "lucide:inbox" } }, { "event": "RASM_EXTENT" }, { "event": "RASM_PAINT" }] }
+    }
+   ]
+  },
+  {
+   "id": "control-without-an-icon-id-no-icon-is-sent",
+   "config": { "id": "s", "iconByKind": { "empty": "lucide:inbox" } },
+   "entity": { "id": "s", "hasRect": true, "rect": { "x": 0, "y": 0, "w": 400, "h": 300 }, "kind": "empty" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "STATE_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "neverEmits": ["RASM_ICON_SET"] }
+    }
+   ]
+  },
+  {
+   "id": "a-rows-skeleton-fills-its-rect",
+   "config": { "id": "s", "skeleton": "rows" },
+   "entity": { "id": "s", "hasRect": true, "rect": { "x": 0, "y": 0, "w": 400, "h": 300 }, "kind": "loading" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "STATE_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "s", "w": 400, "h": 300 } }, { "event": "RASM_PAINT" }] }
+    }
+   ]
+  },
+  {
+   "id": "control-the-default-skeleton-keeps-the-bars-height",
+   "config": { "id": "s" },
+   "entity": { "id": "s", "hasRect": true, "rect": { "x": 0, "y": 0, "w": 400, "h": 300 }, "kind": "loading" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "STATE_PAINT",
+     "payload": { "n": 1 },
+     "expect": { "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "s", "w": 400, "h": 94 } }, { "event": "RASM_PAINT" }] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-skeleton-state-set-for-another-id-is-ignored",
+   "config": { "id": "s", "skeleton": "tiles" },
+   "entity": { "id": "s", "kind": "loading" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_STATE_SET",
+     "payload": { "id": "other", "kind": "empty" },
+     "expect": { "neverEmits": ["STATE_PAINT"] }
+    }
+   ]
   }
  ]
 }

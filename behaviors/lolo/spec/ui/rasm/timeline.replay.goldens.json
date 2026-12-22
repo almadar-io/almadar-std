@@ -1,0 +1,149 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-timeline.lolo",
+  "trait": "RasmTimeline",
+  "cases": [
+    {
+      "id": "live items set for the timeline's own id are kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "loading": true },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TIMELINE_SET",
+          "payload": {
+            "id": "x",
+            "items": [{ "id": "a", "text": "A", "time": "09:00", "group": "g1" }]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "live": true,
+              "loading": false,
+              "items": [{ "id": "a", "text": "A", "time": "09:00", "group": "g1" }]
+            },
+            "emits": [{ "event": "TIMELINE_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control live items for another id change nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TIMELINE_SET",
+          "payload": { "id": "other", "items": [{ "id": "a", "text": "A" }] },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": false },
+            "neverEmits": ["TIMELINE_PAINT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control config rows paint and report one line height each",
+      "config": {
+        "id": "x",
+        "rows": [{ "id": "a", "text": "A" }, { "id": "b", "text": "B" }]
+      },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TIMELINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "entity": { "enteredMs": 0 },
+            "emits": [
+              { "event": "RASM_EXTENT", "payload": { "id": "x", "w": 300, "h": 88 } },
+              { "event": "RASM_PAINT", "payload": { "id": "x" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "consecutive items of one group share a heading in the content height",
+      "config": { "id": "x" },
+      "entity": {
+        "id": "e",
+        "rect": { "x": 0, "y": 0, "w": 300, "h": 200 },
+        "live": true,
+        "items": [
+          { "id": "a", "text": "A", "group": "g1" },
+          { "id": "b", "text": "B", "group": "g1" },
+          { "id": "c", "text": "C", "group": "g2" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TIMELINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "id": "x", "w": 300, "h": 188 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "loading for the timeline's own id is kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TIMELINE_LOADING",
+          "payload": { "id": "x", "loading": true },
+          "expect": {
+            "state": "ready",
+            "entity": { "loading": true },
+            "emits": [{ "event": "TIMELINE_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control loading for another id changes nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_TIMELINE_LOADING",
+          "payload": { "id": "other", "loading": true },
+          "expect": {
+            "state": "ready",
+            "entity": { "loading": false },
+            "neverEmits": ["TIMELINE_PAINT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a released line emits the item event with its id",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:row:a", "x": 0, "y": 0 },
+          "expect": {
+            "state": "ready",
+            "entity": { "selected": "a" },
+            "emits": [
+              { "event": "RASM_TIMELINE_PICKED", "payload": { "id": "a" } },
+              { "event": "RASM_TIMELINE_ITEM", "payload": { "id": "a" } }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

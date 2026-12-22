@@ -1,1844 +1,1901 @@
 {
- "atom": "../ui/game/flow/atoms/std-game-menu.lolo",
- "trait": "GameMenu",
- "cases": [
-  {
-   "id": "init-changes-nothing",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "pause",
-    "level": 2
-   },
-   "steps": [
+  "atom": "../ui/game/flow/atoms/std-game-menu.lolo",
+  "trait": "GameMenu",
+  "cases": [
     {
-     "from": "ready",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "state": "ready",
+      "id": "init-changes-nothing",
+      "config": {},
       "entity": {
-       "screen": "pause",
-       "level": 2
+        "id": "m",
+        "screen": "pause",
+        "level": 2
       },
-      "neverEmits": [
-       "GAME_START",
-       "GAME_LIVE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "boot-shows-the-title-holds-the-game-and-stages-the-first-level",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "won",
-    "level": 2,
-    "difficulty": 0,
-    "cursor": 3
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_BOOT",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "title",
-       "back": "title",
-       "level": 0,
-       "difficulty": 1,
-       "cursor": 0
-      },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 0,
-         "difficulty": "normal"
-        }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_OPEN",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "names-are-kept-and-the-screen-redrawn",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_NAMES",
-     "payload": {
-      "title": "k.title",
-      "levels": [
-       "k.one"
-      ]
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "gameTitle": "k.title",
-       "levelNames": [
-        "k.one"
-       ]
-      },
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgTitle",
-         "key": "k.title"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "show-while-playing-closes-the-dialog",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_OVERLAY_CLOSE",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ],
-      "neverEmits": [
-       "RASM_OVERLAY_OPEN",
-       "RASM_TEXT_SET"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-show-on-a-menu-screen-opens-it-without-a-best",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "lost",
-    "score": 5,
-    "best": {
-     "0:normal": 9
-    }
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_score",
-         "params": {
-          "score": "5"
-         }
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_OPEN",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ],
-      "neverEmits": [
-       "RASM_OVERLAY_CLOSE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "keep-best-gives-the-body-the-best-of-this-level-and-difficulty",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "lost",
-    "score": 5,
-    "level": 1,
-    "difficulty": 2,
-    "best": {
-     "1:hard": 9,
-     "1:easy": 50,
-     "0:hard": 70
-    }
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_score_best",
-         "params": {
-          "score": "5",
-          "best": "9"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-unplayed-level-shows-a-best-of-zero",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "lost",
-    "score": 5,
-    "level": 2,
-    "best": {
-     "1:normal": 9
-    }
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_score_best",
-         "params": {
-          "score": "5",
-          "best": "0"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-keep-best-leaves-a-screen-without-the-score-line-alone",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "score": 5
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_tagline",
-         "params": {
-          "score": "5",
-          "best": "0"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-game-says-how-it-is-played",
-   "config": {
-    "howtoKey": "menu_tagline"
-   },
-   "entity": {
-    "id": "m",
-    "screen": "howto",
-    "score": 5
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "menu_tagline",
-         "params": {
-          "score": "5"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-its-own-text-the-general-how-to-shows",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "howto",
-    "score": 5
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_howto_body",
-         "params": {
-          "score": "5"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-how-to-text-stays-on-its-screen",
-   "config": {
-    "howtoKey": "menu_score"
-   },
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "score": 5
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_SHOW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_TEXT_SET",
-        "payload": {
-         "id": "dlgBody",
-         "key": "std-game-menu:menu_tagline",
-         "params": {
-          "score": "5"
-         }
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "draw-sends-the-rows",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ],
-    "cursor": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_DRAW",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "emits": [
-       {
-        "event": "RASM_LIST_ROWS"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-row-press-runs-its-command",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_ROW",
-     "payload": {
-      "index": 0,
-      "id": "a"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "howto",
-       "back": "title"
-      },
-      "emits": [
-       {
-        "event": "MENU_COMMAND",
-        "payload": {
-         "command": "open",
-         "target": "howto"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-row-press-while-playing-does-nothing",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_ROW",
-     "payload": {
-      "index": 0,
-      "id": "a"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
-      },
-      "neverEmits": [
-       "MENU_COMMAND"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "pause-holds-the-game",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "cursor": 2
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_PAUSE",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "pause",
-       "back": "pause",
-       "cursor": 0
-      },
-      "emits": [
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_OPEN",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-pause-on-a-menu-screen-does-nothing",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "won"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_PAUSE",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "won"
-      },
-      "neverEmits": [
-       "GAME_LIVE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-pause-key-pauses",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "Escape"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "pause"
-      },
-      "emits": [
-       {
-        "event": "MENU_PAUSE",
-        "payload": {}
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-pause-key-resumes",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "pause"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "Escape"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
-      },
-      "emits": [
-       {
-        "event": "MENU_COMMAND",
-        "payload": {
-         "command": "resume",
-         "target": ""
-        }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "up-moves-the-highlight",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ],
-    "cursor": 1
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "ArrowUp"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "cursor": 0
-      },
-      "emits": [
-       {
-        "event": "MENU_DRAW",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "down-moves-the-highlight",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ],
-    "cursor": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "ArrowDown"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "cursor": 1
-      },
-      "emits": [
-       {
-        "event": "MENU_DRAW",
-        "payload": {}
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "go-presses-the-highlighted-row",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ],
-    "cursor": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "Enter"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "howto"
-      },
-      "emits": [
-       {
-        "event": "MENU_COMMAND",
-        "payload": {
-         "command": "open",
-         "target": "howto"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-go-while-playing-does-nothing",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "rows": [
-     {
-      "id": "a",
-      "titleKey": "k.a",
-      "command": "open",
-      "target": "howto"
-     },
-     {
-      "id": "b",
-      "titleKey": "k.b",
-      "command": "quit",
-      "target": ""
-     }
-    ]
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "RASM_HOTKEY",
-     "payload": {
-      "code": "Enter"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
-      },
-      "neverEmits": [
-       "MENU_COMMAND",
-       "MENU_DRAW",
-       "MENU_PAUSE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-result-ends-the-stage-and-holds-the-game",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "cursor": 2
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "lost",
-      "score": 4
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "lost",
-       "back": "lost",
-       "score": 4,
-       "cursor": 0,
-       "best": {}
-      },
-      "emits": [
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_OPEN",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-second-result-in-the-same-stage-is-ignored",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "playing"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "lost",
-      "score": 4
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "lost"
-      }
-     }
-    },
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "won",
-      "score": 99
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "lost",
-       "score": 4
-      },
-      "neverEmits": [
-       "GAME_LIVE",
-       "MENU_SHOW"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-result-while-paused-is-ignored",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "pause",
-    "score": 1
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "won",
-      "score": 9
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "pause",
-       "score": 1
-      },
-      "neverEmits": [
-       "GAME_LIVE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "keep-best-raises-the-best-of-this-level-and-difficulty-only",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 1,
-    "difficulty": 2,
-    "best": {
-     "1:hard": 3,
-     "1:easy": 8
-    }
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "lost",
-      "score": 7
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "best": {
-        "1:hard": 7,
-        "1:easy": 8
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-lower-score-keeps-the-best",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "best": {
-     "0:normal": 10
-    }
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "won",
-      "score": 7
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "score": 7,
-       "best": {
-        "0:normal": 10
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-first-score-is-the-best",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "GAME_RESULT",
-     "payload": {
-      "result": "lost",
-      "score": 2
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "best": {
-        "0:normal": 2
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-advance-starts-the-next-level-and-play-goes-on",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing",
-       "level": 1,
-       "best": {}
-      },
-      "emits": [
-       {
-        "event": "GAME_ADVANCE",
-        "payload": {
-         "level": 1,
-         "difficulty": "normal"
-        }
-       }
-      ],
-      "neverEmits": [
-       "GAME_START",
-       "GAME_LIVE",
-       "MENU_SHOW"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-second-clear-of-the-same-level-is-ignored",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1
-      }
-     }
-    },
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1,
-       "screen": "playing"
-      },
-      "neverEmits": [
-       "GAME_ADVANCE",
-       "GAME_LIVE"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-advance-keeps-the-best-of-the-cleared-level",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1,
-       "best": {
-        "0:normal": 40
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "restart-after-an-advance-stages-the-level-being-played",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1
-      }
-     }
-    },
-    {
-     "from": "ready",
-     "event": "MENU_PAUSE",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "pause"
-      }
-     }
-    },
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "restart",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing",
-       "level": 1
-      },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 1,
-         "difficulty": "normal"
-        }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "clearing-the-last-level-wins-with-no-next-row",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 2
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 2,
-      "score": 90
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "won",
-       "back": "won",
-       "score": 90,
-       "level": 2,
-       "rows": [
+      "steps": [
         {
-         "id": "replay",
-         "titleKey": "std-game-menu:menu_replay",
-         "command": "restart"
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause",
+              "level": 2
+            },
+            "neverEmits": [
+              "GAME_START",
+              "GAME_LIVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "boot-shows-the-title-holds-the-game-and-stages-the-first-level",
+      "config": {
+        "levels": 3
+      },
+      "entity": {
+        "id": "m",
+        "screen": "won",
+        "level": 2,
+        "difficulty": 0,
+        "cursor": 3
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BOOT",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title",
+              "back": "title",
+              "level": 0,
+              "difficulty": 1,
+              "cursor": 0
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 0,
+                  "difficulty": "normal"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "names-are-kept-and-the-screen-redrawn",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_NAMES",
+          "payload": {
+            "title": "k.title",
+            "levels": [
+              "k.one"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "gameTitle": "k.title",
+              "levelNames": [
+                "k.one"
+              ]
+            },
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgTitle",
+                  "key": "k.title"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-while-playing-closes-the-dialog",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_OVERLAY_OPEN",
+              "RASM_TEXT_SET"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-show-on-a-menu-screen-opens-it-without-a-best",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "lost",
+        "score": 5,
+        "best": {
+          "0:normal": 9
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_score",
+                  "params": {
+                    "score": "5"
+                  }
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_OVERLAY_CLOSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "keep-best-gives-the-body-the-best-of-this-level-and-difficulty",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "lost",
+        "score": 5,
+        "level": 1,
+        "difficulty": 2,
+        "best": {
+          "1:hard": 9,
+          "1:easy": 50,
+          "0:hard": 70
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_score_best",
+                  "params": {
+                    "score": "5",
+                    "best": "9"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unplayed-level-shows-a-best-of-zero",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "lost",
+        "score": 5,
+        "level": 2,
+        "best": {
+          "1:normal": 9
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_score_best",
+                  "params": {
+                    "score": "5",
+                    "best": "0"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-keep-best-leaves-a-screen-without-the-score-line-alone",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "score": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_tagline",
+                  "params": {
+                    "score": "5",
+                    "best": "0"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-game-says-how-it-is-played",
+      "config": {
+        "howtoKey": "menu_tagline"
+      },
+      "entity": {
+        "id": "m",
+        "screen": "howto",
+        "score": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "menu_tagline",
+                  "params": {
+                    "score": "5"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-its-own-text-the-general-how-to-shows",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "howto",
+        "score": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_howto_body",
+                  "params": {
+                    "score": "5"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-how-to-text-stays-on-its-screen",
+      "config": {
+        "howtoKey": "menu_score"
+      },
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "score": 5
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_SHOW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_TEXT_SET",
+                "payload": {
+                  "id": "dlgBody",
+                  "key": "std-game-menu:menu_tagline",
+                  "params": {
+                    "score": "5"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draw-sends-the-rows",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_DRAW",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_LIST_ROWS"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-row-press-runs-its-command",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_ROW",
+          "payload": {
+            "index": 0,
+            "id": "a"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "howto",
+              "back": "title"
+            },
+            "emits": [
+              {
+                "event": "MENU_COMMAND",
+                "payload": {
+                  "command": "open",
+                  "target": "howto"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-row-press-while-playing-does-nothing",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_ROW",
+          "payload": {
+            "index": 0,
+            "id": "a"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "neverEmits": [
+              "MENU_COMMAND"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pause-holds-the-game",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "cursor": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_PAUSE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause",
+              "back": "pause",
+              "cursor": 0
+            },
+            "emits": [
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-pause-on-a-menu-screen-does-nothing",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "won"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_PAUSE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "won"
+            },
+            "neverEmits": [
+              "GAME_LIVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-pause-key-pauses",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "Escape"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause"
+            },
+            "emits": [
+              {
+                "event": "MENU_PAUSE",
+                "payload": {}
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-pause-key-resumes",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "Escape"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "MENU_COMMAND",
+                "payload": {
+                  "command": "resume",
+                  "target": ""
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "up-moves-the-highlight",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ],
+        "cursor": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "ArrowUp"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cursor": 0
+            },
+            "emits": [
+              {
+                "event": "MENU_DRAW",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "down-moves-the-highlight",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "ArrowDown"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "cursor": 1
+            },
+            "emits": [
+              {
+                "event": "MENU_DRAW",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "go-presses-the-highlighted-row",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ],
+        "cursor": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "Enter"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "howto"
+            },
+            "emits": [
+              {
+                "event": "MENU_COMMAND",
+                "payload": {
+                  "command": "open",
+                  "target": "howto"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-go-while-playing-does-nothing",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "rows": [
+          {
+            "id": "a",
+            "titleKey": "k.a",
+            "command": "open",
+            "target": "howto"
+          },
+          {
+            "id": "b",
+            "titleKey": "k.b",
+            "command": "quit",
+            "target": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_HOTKEY",
+          "payload": {
+            "code": "Enter"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "neverEmits": [
+              "MENU_COMMAND",
+              "MENU_DRAW",
+              "MENU_PAUSE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-result-ends-the-stage-and-holds-the-game",
+      "config": {
+        "levels": 3
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "cursor": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "lost",
+            "score": 4
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "lost",
+              "back": "lost",
+              "score": 4,
+              "cursor": 0,
+              "best": {}
+            },
+            "emits": [
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-result-in-the-same-stage-is-ignored",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "playing"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "lost",
+            "score": 4
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "lost"
+            }
+          }
         },
         {
-         "id": "quit",
-         "titleKey": "std-game-menu:menu_quit",
-         "command": "quit"
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "won",
+            "score": 99
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "lost",
+              "score": 4
+            },
+            "neverEmits": [
+              "GAME_LIVE",
+              "MENU_SHOW"
+            ]
+          }
         }
-       ]
-      },
-      "emits": [
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_OPEN",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ],
-      "neverEmits": [
-       "GAME_ADVANCE"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-without-auto-advance-a-clear-offers-the-next-level",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 0
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
+      "id": "control-a-result-while-paused-is-ignored",
+      "config": {},
       "entity": {
-       "screen": "won",
-       "level": 0,
-       "score": 40,
-       "best": {},
-       "rows": [
+        "id": "m",
+        "screen": "pause",
+        "score": 1
+      },
+      "steps": [
         {
-         "id": "next",
-         "titleKey": "std-game-menu:menu_next",
-         "command": "next"
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "won",
+            "score": 9
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause",
+              "score": 1
+            },
+            "neverEmits": [
+              "GAME_LIVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "keep-best-raises-the-best-of-this-level-and-difficulty-only",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 1,
+        "difficulty": 2,
+        "best": {
+          "1:hard": 3,
+          "1:easy": 8
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "lost",
+            "score": 7
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "best": {
+                "1:hard": 7,
+                "1:easy": 8
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-lower-score-keeps-the-best",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "best": {
+          "0:normal": 10
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "won",
+            "score": 7
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "score": 7,
+              "best": {
+                "0:normal": 10
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-first-score-is-the-best",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "GAME_RESULT",
+          "payload": {
+            "result": "lost",
+            "score": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "best": {
+                "0:normal": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-advance-starts-the-next-level-and-play-goes-on",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing",
+              "level": 1,
+              "best": {}
+            },
+            "emits": [
+              {
+                "event": "GAME_ADVANCE",
+                "payload": {
+                  "level": 1,
+                  "difficulty": "normal"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_START",
+              "GAME_LIVE",
+              "MENU_SHOW"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-clear-of-the-same-level-is-ignored",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1
+            }
+          }
         },
         {
-         "id": "replay",
-         "titleKey": "std-game-menu:menu_replay",
-         "command": "restart"
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1,
+              "screen": "playing"
+            },
+            "neverEmits": [
+              "GAME_ADVANCE",
+              "GAME_LIVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-advance-keeps-the-best-of-the-cleared-level",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1,
+              "best": {
+                "0:normal": 40
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-after-an-advance-stages-the-level-being-played",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1
+            }
+          }
         },
         {
-         "id": "quit",
-         "titleKey": "std-game-menu:menu_quit",
-         "command": "quit"
+          "from": "ready",
+          "event": "MENU_PAUSE",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause"
+            }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "restart",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing",
+              "level": 1
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 1,
+                  "difficulty": "normal"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              }
+            ]
+          }
         }
-       ]
-      },
-      "emits": [
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": false
-        }
-       }
-      ],
-      "neverEmits": [
-       "GAME_ADVANCE"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-won-screen-keeps-the-best",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 2
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 2,
-      "score": 90
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "won",
-       "best": {
-        "2:normal": 90
-       }
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-clear-naming-another-level-is-dropped",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "playing",
-    "level": 1
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing",
-       "level": 1
+      "id": "clearing-the-last-level-wins-with-no-next-row",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
       },
-      "neverEmits": [
-       "GAME_ADVANCE",
-       "GAME_LIVE",
-       "MENU_SHOW"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-clear-while-paused-is-dropped",
-   "config": {
-    "levels": 3,
-    "autoAdvance": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "pause",
-    "level": 0
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "LEVEL_CLEARED",
-     "payload": {
-      "level": 0,
-      "score": 40
-     },
-     "expect": {
-      "state": "ready",
       "entity": {
-       "screen": "pause",
-       "level": 0
+        "id": "m",
+        "screen": "playing",
+        "level": 2
       },
-      "neverEmits": [
-       "GAME_ADVANCE",
-       "GAME_LIVE",
-       "MENU_SHOW"
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 2,
+            "score": 90
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "won",
+              "back": "won",
+              "score": 90,
+              "level": 2,
+              "rows": [
+                {
+                  "id": "replay",
+                  "titleKey": "std-game-menu:menu_replay",
+                  "command": "restart"
+                },
+                {
+                  "id": "quit",
+                  "titleKey": "std-game-menu:menu_quit",
+                  "command": "quit"
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_OPEN",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_ADVANCE"
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "open-goes-to-the-screen",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "title",
-    "cursor": 1
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "open",
-      "target": "levels"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "levels",
-       "back": "title",
-       "cursor": 0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "back-returns",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "howto",
-    "back": "pause",
-    "cursor": 1
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "back",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "pause",
-       "cursor": 0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-level-choice-asks-the-difficulty",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "levels",
-    "difficulty": 2
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "level",
-      "target": "2"
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 2,
-       "screen": "difficulty",
-       "cursor": 2
+      "id": "control-without-auto-advance-a-clear-offers-the-next-level",
+      "config": {
+        "levels": 3
       },
-      "neverEmits": [
-       "GAME_START"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-difficulty-choice-plays-the-level-at-it",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "difficulty",
-    "level": 2
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "difficulty",
-      "target": "hard"
-     },
-     "expect": {
-      "state": "ready",
       "entity": {
-       "difficulty": 2,
-       "screen": "playing"
+        "id": "m",
+        "screen": "playing",
+        "level": 0
       },
-      "emits": [
-       {
-        "event": "MENU_PLAY",
-        "payload": {}
-       },
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 2,
-         "difficulty": "hard"
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "won",
+              "level": 0,
+              "score": 40,
+              "best": {},
+              "rows": [
+                {
+                  "id": "next",
+                  "titleKey": "std-game-menu:menu_next",
+                  "command": "next"
+                },
+                {
+                  "id": "replay",
+                  "titleKey": "std-game-menu:menu_replay",
+                  "command": "restart"
+                },
+                {
+                  "id": "quit",
+                  "titleKey": "std-game-menu:menu_quit",
+                  "command": "quit"
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_ADVANCE"
+            ]
+          }
         }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "next-plays-the-following-level",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "won",
-    "level": 0,
-    "score": 40
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "next",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1,
-       "screen": "playing"
+      "id": "a-won-screen-keeps-the-best",
+      "config": {
+        "levels": 3,
+        "keepBest": true
       },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 1,
-         "difficulty": "normal"
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 2,
+            "score": 90
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "won",
+              "best": {
+                "2:normal": 90
+              }
+            }
+          }
         }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "restart-plays-the-same-level-and-leaves-the-best-behind",
-   "config": {
-    "levels": 3,
-    "keepBest": true
-   },
-   "entity": {
-    "id": "m",
-    "screen": "lost",
-    "level": 1,
-    "best": {
-     "1:normal": 50
-    }
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "restart",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "level": 1,
-       "screen": "playing",
-       "best": {
-        "1:normal": 50
-       }
+      "id": "a-clear-naming-another-level-is-dropped",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
       },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 1,
-         "difficulty": "normal"
+      "entity": {
+        "id": "m",
+        "screen": "playing",
+        "level": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing",
+              "level": 1
+            },
+            "neverEmits": [
+              "GAME_ADVANCE",
+              "GAME_LIVE",
+              "MENU_SHOW"
+            ]
+          }
         }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "resume-runs-the-game",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "pause"
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "resume",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
+      "id": "a-clear-while-paused-is-dropped",
+      "config": {
+        "levels": 3,
+        "autoAdvance": true
       },
-      "emits": [
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
+      "entity": {
+        "id": "m",
+        "screen": "pause",
+        "level": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "LEVEL_CLEARED",
+          "payload": {
+            "level": 0,
+            "score": 40
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause",
+              "level": 0
+            },
+            "neverEmits": [
+              "GAME_ADVANCE",
+              "GAME_LIVE",
+              "MENU_SHOW"
+            ]
+          }
         }
-       },
-       {
-        "event": "RASM_OVERLAY_CLOSE",
-        "payload": {
-         "id": "dlg"
-        }
-       }
-      ],
-      "neverEmits": [
-       "GAME_START"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "quit-returns-to-the-title",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "pause",
-    "cursor": 2
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "quit",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "title",
-       "back": "title",
-       "cursor": 0
+      "id": "open-goes-to-the-screen",
+      "config": {
+        "levels": 3
       },
-      "neverEmits": [
-       "GAME_LIVE"
+      "entity": {
+        "id": "m",
+        "screen": "title",
+        "cursor": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "open",
+            "target": "levels"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "levels",
+              "back": "title",
+              "cursor": 0
+            }
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-unknown-command-does-nothing",
-   "config": {},
-   "entity": {
-    "id": "m",
-    "screen": "title"
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_COMMAND",
-     "payload": {
-      "command": "nope",
-      "target": ""
-     },
-     "expect": {
-      "state": "ready",
+      "id": "back-returns",
+      "config": {},
       "entity": {
-       "screen": "title"
+        "id": "m",
+        "screen": "howto",
+        "back": "pause",
+        "cursor": 1
       },
-      "neverEmits": [
-       "MENU_SHOW",
-       "MENU_PLAY"
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "back",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "pause",
+              "cursor": 0
+            }
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "play-stages-and-runs",
-   "config": {
-    "levels": 3
-   },
-   "entity": {
-    "id": "m",
-    "screen": "difficulty",
-    "level": 1,
-    "difficulty": 0
-   },
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "MENU_PLAY",
-     "payload": {},
-     "expect": {
-      "state": "ready",
-      "entity": {
-       "screen": "playing"
+      "id": "a-level-choice-asks-the-difficulty",
+      "config": {
+        "levels": 3
       },
-      "emits": [
-       {
-        "event": "GAME_START",
-        "payload": {
-         "level": 1,
-         "difficulty": "easy"
+      "entity": {
+        "id": "m",
+        "screen": "levels",
+        "difficulty": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "level",
+            "target": "2"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 2,
+              "screen": "difficulty",
+              "cursor": 2
+            },
+            "neverEmits": [
+              "GAME_START"
+            ]
+          }
         }
-       },
-       {
-        "event": "GAME_LIVE",
-        "payload": {
-         "live": true
-        }
-       },
-       {
-        "event": "RASM_OVERLAY_CLOSE",
-        "payload": {
-         "id": "dlg"
-        }
-       }
       ]
-     }
+    },
+    {
+      "id": "a-difficulty-choice-plays-the-level-at-it",
+      "config": {
+        "levels": 3
+      },
+      "entity": {
+        "id": "m",
+        "screen": "difficulty",
+        "level": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "difficulty",
+            "target": "hard"
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "difficulty": 2,
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "MENU_PLAY",
+                "payload": {}
+              },
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 2,
+                  "difficulty": "hard"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "next-plays-the-following-level",
+      "config": {
+        "levels": 3
+      },
+      "entity": {
+        "id": "m",
+        "screen": "won",
+        "level": 0,
+        "score": 40
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "next",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1,
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 1,
+                  "difficulty": "normal"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart-plays-the-same-level-and-leaves-the-best-behind",
+      "config": {
+        "levels": 3,
+        "keepBest": true
+      },
+      "entity": {
+        "id": "m",
+        "screen": "lost",
+        "level": 1,
+        "best": {
+          "1:normal": 50
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "restart",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "level": 1,
+              "screen": "playing",
+              "best": {
+                "1:normal": 50
+              }
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 1,
+                  "difficulty": "normal"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "resume-runs-the-game",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "resume",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ],
+            "neverEmits": [
+              "GAME_START"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "quit-returns-to-the-title",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "pause",
+        "cursor": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "quit",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title",
+              "back": "title",
+              "cursor": 0
+            },
+            "neverEmits": [
+              "GAME_LIVE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unknown-command-does-nothing",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "title"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "nope",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title"
+            },
+            "neverEmits": [
+              "MENU_SHOW",
+              "MENU_PLAY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "play-stages-and-runs",
+      "config": {
+        "levels": 3
+      },
+      "entity": {
+        "id": "m",
+        "screen": "difficulty",
+        "level": 1,
+        "difficulty": 0
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_PLAY",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "emits": [
+              {
+                "event": "GAME_START",
+                "payload": {
+                  "level": 1,
+                  "difficulty": "easy"
+                }
+              },
+              {
+                "event": "GAME_LIVE",
+                "payload": {
+                  "live": true
+                }
+              },
+              {
+                "event": "RASM_OVERLAY_CLOSE",
+                "payload": {
+                  "id": "dlg"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "leaving-a-run-for-the-title-says-so",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "quit",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "title"
+            },
+            "emits": [
+              {
+                "event": "GAME_QUIT",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-resuming-is-not-leaving",
+      "config": {},
+      "entity": {
+        "id": "m",
+        "screen": "pause"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MENU_COMMAND",
+          "payload": {
+            "command": "resume",
+            "target": ""
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "screen": "playing"
+            },
+            "neverEmits": [
+              "GAME_QUIT"
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }
