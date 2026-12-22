@@ -1,6 +1,6 @@
 app std-game-clock [
   version: "1.0.0",
-  description: "std-game-clock — fixed-timestep authoritative clock games compose to drive time; emits GameClockTicked every 100ms while running."
+  description: "std-game-clock — fixed-timestep authoritative clock games compose to drive time; steps every 100ms while running and emits GameClockTicked once per beatMs (every step by default)."
 ]
 orbital GameClockOrbital {
     type GameClockTicked = Event { elapsedMs : number } "Broadcast each tick while the clock is running."
@@ -36,7 +36,7 @@ orbital GameClockOrbital {
       GameClockTicked -> external {
         elapsedMs : number
       }
-        @description "Fires every clock tick while running; consumers use elapsedMs to drive animations and game logic."
+        @description "Fires once per beatMs while running; consumers use elapsedMs to drive animations and game logic."
         @synonyms "clock-tick, time-advance, tick, frame, elapsed"
         @tier "domain"
     }
@@ -50,7 +50,7 @@ orbital GameClockOrbital {
       clockTick every 100ms
         when (== @entity.running true)
         (set @entity.elapsedMs (+ @entity.elapsedMs 100))
-        (emit GameClockTicked { elapsedMs: @entity.elapsedMs })
+        (when (> (math/floor (/ @entity.elapsedMs @config.beatMs)) (math/floor (/ (- @entity.elapsedMs 100) @config.beatMs))) (emit GameClockTicked { elapsedMs: @entity.elapsedMs }))
     }
 
     config {
@@ -58,6 +58,11 @@ orbital GameClockOrbital {
         @label "Auto-start clock"
         @description "When true the clock begins ticking immediately on INIT without waiting for a RESUME event."
         @synonyms "start on init, auto-run, begin immediately"
+        @tier "domain"
+      beatMs : number = 100
+        @label "How often does the clock announce?"
+        @description "Milliseconds between two GameClockTicked; the clock steps every 100 ms, so a smaller beat announces every step. Use 1000 for a display that shows seconds, above all when a server trait listens."
+        @synonyms "tick rate, pace, cadence, interval"
         @tier "domain"
     }
   }
