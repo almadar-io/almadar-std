@@ -676,6 +676,447 @@
           }
         }
       ]
+    },
+    {
+      "id": "an append while an ask is in flight sends nothing until that ask succeeds",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_APPEND",
+          "payload": {
+            "clips": [
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ]
+          },
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "playing",
+            "effects": [],
+            "neverEmits": [
+              "TIMELINE_ERROR"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the success of the ask in flight sends the queued clips as the next ask",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_SCHEDULED",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              },
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "playing",
+            "effects": [
+              {
+                "type": "audio/schedule"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/schedule",
+              "ok": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "control: the success with nothing queued sends no ask",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_SCHEDULED",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "playing",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a stop while an ask is in flight stops only the keys that ask already started, after it succeeds",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_STOP",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              },
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [],
+            "emits": [
+              {
+                "event": "TIMELINE_STOPPED"
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TIMELINE_SCHEDULED",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "clips": [],
+            "pending": [],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": false,
+            "inflight": true,
+            "queuedStops": [
+              "a"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "audio/schedule"
+              }
+            ]
+          },
+          "answers": [
+            {
+              "operator": "audio/schedule",
+              "ok": {}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "control: a second stop names no key",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TIMELINE_STOP",
+          "payload": {},
+          "entity": {
+            "id": "t",
+            "clips": [],
+            "pending": [],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": false,
+            "inflight": false,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a replace while an ask is in flight drops the queued clips it replaces and stops only started ones later",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_REPLACE",
+          "payload": {
+            "after": 20,
+            "clips": [
+              {
+                "key": "c",
+                "source": "/tracks/c.wav",
+                "at": 24,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ]
+          },
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              },
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "playing",
+            "effects": [],
+            "neverEmits": [
+              "TIMELINE_ERROR"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed ask frees the line and clears the queue",
+      "steps": [
+        {
+          "from": "playing",
+          "event": "TIMELINE_SCHEDULE_FAILED",
+          "payload": {
+            "error": "no AudioContext",
+            "kind": "unavailable"
+          },
+          "entity": {
+            "id": "t",
+            "clips": [
+              {
+                "key": "a",
+                "source": "/tracks/a.wav",
+                "at": 0,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              },
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "pending": [
+              {
+                "key": "b",
+                "source": "/tracks/b.wav",
+                "at": 20,
+                "offset": 0,
+                "duration": 8,
+                "rate": 1,
+                "gain": 1,
+                "fadeIn": 1,
+                "fadeOut": 1
+              }
+            ],
+            "origin": 10.5,
+            "position": 1,
+            "wall": 0,
+            "playing": true,
+            "inflight": true,
+            "queuedStops": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "playing",
+            "effects": [],
+            "emits": [
+              {
+                "event": "TIMELINE_ERROR",
+                "payload": {
+                  "error": "no AudioContext",
+                  "kind": "unavailable"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

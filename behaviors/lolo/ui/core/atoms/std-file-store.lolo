@@ -1,7 +1,7 @@
 app std-file-store [
   version: "2.0.0",
   locales: [en, ar, sl],
-  description: "std-file-store — the generic file/page tree primitive. A file-tree + config-driven data table over a hierarchical collection; opens a row in `viewing_single` with config-driven detail actions. Rebindable: pass `fields`/`itemActions`/`detailActions`/`tree` to retarget it at any hierarchical entity (files, wiki pages, note trees). Folds in the former std-page-tree via `reorderable` + a page field/action set."
+  description: "std-file-store — the generic file/page tree primitive. A file-tree + config-driven data table over a hierarchical collection; opens a row in `viewing_single` with config-driven detail actions. Rebindable: pass `fields`/`itemActions`/`detailActions`/`tree` to retarget it at any hierarchical entity (files, wiki pages, note trees)."
 ]
 type FileStoreFieldSpec = { name : string!, label : string, variant : "h3" | "h4" | "body" | "caption" | "badge" | "small" | "progress", icon : string, format : "date" | "currency" | "number" | "boolean" | "percent", key : string, header : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
@@ -71,8 +71,6 @@ orbital StoredFileOrbital {
             itemClickEvent: @config.itemClickEvent
             itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
             look: @config.tableLook
-            reorderEvent: REORDER
-            reorderable: @config.reorderable
             type: data-list
           }, {
             currentPage: @entity.page
@@ -183,20 +181,6 @@ orbital StoredFileOrbital {
           emit: { failure: StoredFileLoadFailed, success: StoredFileLoaded }
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
-        })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
-      REORDER -> loading
-        (set @entity.id ?row.id)
-        (set @entity.page 1)
-        (fetch StoredFile {
-          emit: { failure: StoredFileLoadFailed, success: StoredFileLoaded }
-          limit: @config.pageSize
-          offset: 0
         })
         (render-ui main {
           type: stack
@@ -317,13 +301,6 @@ orbital StoredFileOrbital {
         @description "Signals a file is being moved to archive storage."
         @synonyms "archive, move to archive, delete permanently"
         @tier "presentation"
-      REORDER {
-        id : string!
-        row : StoredFile
-      }
-        @description "Indicates the order of items in the tree has changed."
-        @synonyms "sort, rearrange, move, change order"
-        @tier "presentation"
       StoredFileLoaded {
         data : [StoredFile]
         totalCount : number!
@@ -370,13 +347,6 @@ orbital StoredFileOrbital {
         @description "Signals a request to archive or delete the selected file."
         @synonyms "delete, remove, trash, discard"
         @tier "presentation"
-      REORDER {
-        id : string!
-        row : StoredFile
-      }
-        @description "Indicates a change in the order of items within the tree."
-        @synonyms "sort, rearrange, move, sequence"
-        @tier "presentation"
       StoredFileLoaded {
         data : [StoredFile]
         totalCount : number!
@@ -410,10 +380,6 @@ orbital StoredFileOrbital {
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
-        @tier "presentation"
-      reorderable : boolean = false
-        @label "Reorderable rows"
-        @description "Allow drag-reordering of rows (emits REORDER). On for ordered trees (e.g. wiki page nav)."
         @tier "presentation"
       fields : [FileStoreFieldSpec] = [{
         label: (i18n/t "name")
