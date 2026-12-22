@@ -1,6 +1,6 @@
 app dev-persona-picker-spec [
-  version: "1.0.0",
-  description: "Design contract for the in-app dev persona picker: on start it asks std-dev-personas for the personas (PERSONAS_REQUESTED) and lists them; a refused, unreadable or empty answer shows the empty state with the reason; picking one asks the persona sign-in (PERSONA_SIGN_IN_REQUESTED { id }) and, on its token, signs the session in through the server (TOKEN_SIGN_IN_REQUESTED { token }, then std-bearer-verify against the development issuer's keys and identity/sign-in); a refused or failed sign-in shows its error with a retry."
+  version: "1.1.0",
+  description: "Design contract for the in-app dev persona picker. PersonaPickerModel asks std-dev-personas for the personas (PERSONAS_REQUESTED); a refused, unreadable or empty answer is the empty phase with the reason; picking one runs the host ask auth/sign-in with method persona, which signs the visiting tab in; success is signedIn (and navigates to signedInHref when set), failure is failed with a retry. Every change is announced as PERSONA_PICKER_SCENE, which PersonaPicker (web) and PersonaPickerRasm (Rasm) draw."
 ]
 
 type PersonaOption = { id : string!, name : string }
@@ -11,7 +11,7 @@ orbital DevPersonaPickerSpec {
     selectedId : string
     message : string
   }
-  expects trait PersonaPicker {
+  expects trait PersonaPickerModel {
     state idle {
       INIT -> listing
     }
@@ -24,7 +24,6 @@ orbital DevPersonaPickerSpec {
       PERSONA_PICKED -> signing
     }
     state signing {
-      SIGN_IN_ANSWERED -> signing
       SIGNED_IN -> signedIn
       SIGN_IN_REFUSED -> failed
     }
@@ -39,11 +38,19 @@ orbital DevPersonaPickerSpec {
     }
     emits {
       PERSONAS_REQUESTED { }
-      PERSONA_SIGN_IN_REQUESTED { id : string! }
-      TOKEN_SIGN_IN_REQUESTED { token : string! }
       LIST_READ { personas : [PersonaOption]! }
       LIST_REFUSED { message : string! }
     }
   }
-  expects page "/dev/personas" -> PersonaPicker
+  expects trait PersonaPicker {
+    state waiting {
+      INIT -> waiting
+    }
+  }
+  expects trait PersonaPickerRasm {
+    state shown {
+      INIT -> shown
+    }
+  }
+  expects page "/dev/personas" -> PersonaPickerModel, PersonaPicker, PersonaPickerRasm
 }

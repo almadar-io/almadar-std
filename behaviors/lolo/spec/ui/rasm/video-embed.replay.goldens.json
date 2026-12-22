@@ -118,6 +118,38 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-set-for-its-id-replaces-the-video-and-the-play-ask-carries-it",
+   "config": { "id": "v", "videoId": "abc", "src": "p", "start": 0, "autoplay": false, "controls": true },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VIDEO_SET",
+     "payload": { "id": "v", "videoId": "zzz", "title": "A clip" },
+     "expect": { "state": "ready", "entity": { "liveVideoId": "zzz", "liveTitle": "A clip" }, "emits": [{ "event": "VIDEO_EMBED_PAINT" }] }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "v:hit", "x": 5, "y": 5 },
+     "expect": { "state": "ready", "emits": [{ "event": "RASM_VIDEO_PLAY", "payload": { "videoId": "zzz", "src": "", "start": 0, "autoplay": false, "controls": true } }] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-set-for-another-id-keeps-the-knobs",
+   "config": { "id": "v", "videoId": "abc" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VIDEO_SET",
+     "payload": { "id": "w", "videoId": "zzz" },
+     "expect": { "state": "ready", "entity": { "liveVideoId": null }, "neverEmits": ["VIDEO_EMBED_PAINT"] }
+    }
+   ]
   }
  ]
 }

@@ -1216,6 +1216,687 @@
           }
         }
       ]
+    },
+    {
+      "id": "every {run} in a call is the run's start time",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "round {run}, still {run}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "WRITE",
+                  "args": {
+                    "path": "a",
+                    "content": "round {run}, still {run}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2,
+            "runId": "1700"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IldSSVRFIiwiYXJndW1lbnRzIjp7InBhdGgiOiJhIiwiY29udGVudCI6InJvdW5kIDE3MDAsIHN0aWxsIDE3MDAifX19"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a call without {run} is sent as written",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "round run"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "WRITE",
+                  "args": {
+                    "path": "a",
+                    "content": "round run"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2,
+            "runId": "1700"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IldSSVRFIiwiYXJndW1lbnRzIjp7InBhdGgiOiJhIiwiY29udGVudCI6InJvdW5kIHJ1biJ9fX0="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the run starts by keeping its start time",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "x"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "INIT",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ],
+            "entity": {
+              "runId": "1700"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "with a sign-in it signs in before it asks",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "INIT",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SIGN_IN"
+              }
+            ],
+            "neverEmits": [
+              "AGENT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without a sign-in it asks at once",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "INIT",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ],
+            "neverEmits": [
+              "AGENT_SIGN_IN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the password read signs the person in",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_SECRET_READ",
+          "from": "running",
+          "payload": {
+            "value": {
+              "value": "pw"
+            }
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "sign-in",
+                  "target": "/auth/sign-in",
+                  "body": "eyJhcHAiOiJhcHAtMSIsImVtYWlsIjoiYUBleGFtcGxlLnRlc3QiLCJwYXNzd29yZCI6InB3In0="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a password that is not set sends nothing",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_SECRET_READ",
+          "from": "running",
+          "payload": {
+            "value": {
+              "value": null
+            }
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "neverEmits": [
+              "AGENT_SEND",
+              "AGENT_ASK"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the sign-in answer is kept and it asks for work",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "sign-in",
+            "status": 200,
+            "body": "eyJpZFRva2VuIjoidG9rLTEifQ=="
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ],
+            "entity": {
+              "token": "tok-1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a refused sign-in is tried again and never asks",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "sign-in",
+            "status": 401,
+            "body": "eyJlcnJvciI6Indyb25nIn0="
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "sign-in"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AGENT_ASK"
+            ],
+            "entity": {
+              "token": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an unanswered sign-in is tried again",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_UNANSWERED",
+          "from": "running",
+          "payload": {
+            "key": "sign-in",
+            "error": "refused"
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_WAIT",
+                "payload": {
+                  "key": "sign-in"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "after the wait it signs in again",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_WAITED",
+          "from": "running",
+          "payload": {
+            "key": "sign-in"
+          },
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SIGN_IN"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "asking carries the token",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ASK",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": "tok-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "ask-1",
+                  "headers": [
+                    {
+                      "name": "content-type",
+                      "value": "application/json"
+                    },
+                    {
+                      "name": "accept",
+                      "value": "application/json, text/event-stream"
+                    },
+                    {
+                      "name": "authorization",
+                      "value": "Bearer tok-1"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: asking without a token carries no authorization",
+      "config": {
+        "plans": [],
+        "nextTool": "NEXT",
+        "signInTarget": "/auth/sign-in",
+        "signInApp": "app-1",
+        "signInEmail": "a@example.test"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_ASK",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": "1700",
+            "token": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "ask-1",
+                  "headers": [
+                    {
+                      "name": "content-type",
+                      "value": "application/json"
+                    },
+                    {
+                      "name": "accept",
+                      "value": "application/json, text/event-stream"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the HTTP client sends the run's own token",
+      "steps": [
+        {
+          "trait": "AgentE2eHttp",
+          "event": "HTTP_SEND",
+          "from": "ready",
+          "payload": {
+            "key": "ask-1",
+            "method": "POST",
+            "target": "/mcp",
+            "headers": [
+              {
+                "name": "authorization",
+                "value": "Bearer tok-1"
+              }
+            ],
+            "body": "e30=",
+            "stream": "none"
+          },
+          "expect": {
+            "fired": true,
+            "state": "connecting"
+          },
+          "session": "s1"
+        }
+      ]
+    },
+    {
+      "id": "control: the HTTP client still refuses a cookie",
+      "steps": [
+        {
+          "trait": "AgentE2eHttp",
+          "event": "HTTP_SEND",
+          "from": "ready",
+          "payload": {
+            "key": "ask-1",
+            "method": "POST",
+            "target": "/mcp",
+            "headers": [
+              {
+                "name": "cookie",
+                "value": "a=1"
+              }
+            ],
+            "body": "e30=",
+            "stream": "none"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "HTTP_FAILED",
+                "payload": {
+                  "key": "ask-1"
+                }
+              }
+            ]
+          },
+          "session": "s1"
+        }
+      ]
     }
   ]
 }

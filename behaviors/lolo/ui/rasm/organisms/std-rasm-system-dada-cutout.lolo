@@ -5,16 +5,34 @@ app std-rasm-system-dada-cutout [
 ]
 
 uses Shell from "std/behaviors/std-rasm-page"
+uses LayersAtom from "std/behaviors/std-rasm-system-layers"
 uses NotFound from "std/behaviors/std-not-found"
 
 orbital RasmPage = Shell.orbitals.RasmPage {
+  omit { Layers }
   config {
     system: "dada-cutout"
-    palette: { background: "#F1E7D0", foreground: "#1C1C1C", card: "#F9F4EA", "card-foreground": "#1C1C1C", surface: "#EBE1CB", muted: "#E0D7C2", "muted-foreground": "#4F4C46", border: "#7B776C", input: "#706C61", primary: "#3D5AFE", "primary-hover": "#2D47DB", "primary-foreground": "#FFFFFF", secondary: "#F9F4EA", "secondary-foreground": "#1C1C1C", "secondary-hover": "#E8DCC0", accent: "#3D5AFE", "accent-foreground": "#FFFFFF", ring: "#3D5AFE", "series-1": "#3D5AFE", "series-2": "#E0301E", "series-3": "#F2C21B", "series-4": "#1C1C1C", "series-5": "#7B776C" }
+    sounds: { down: { path: "press.wav", volume: 0.5 } }
+    soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/social/"
+  }
+
+  trait Layers = LayersAtom.traits.RasmSystemLayers -> RasmPageView {
+    config {
+    system: "dada-cutout"
+    wearOnBoot: true
+    palette: { background: "#F1E7D0", foreground: "#1C1C1C", card: "#F9F4EA", "card-foreground": "#1C1C1C", surface: "#EBE1CB", muted: "#E0D7C2", "muted-foreground": "#4F4C46", border: "#7B776C", input: "#706C61", primary: "#3D5AFE", "primary-hover": "#2D47DB", "primary-foreground": "#FFFFFF", secondary: "#F9F4EA", "secondary-foreground": "#1C1C1C", "secondary-hover": "#E8DCC0", accent: "#3D5AFE", "accent-foreground": "#FFFFFF", ring: "#3D5AFE", "series-1": "#3D5AFE", "series-2": "#E0301E", "series-3": "#F2C21B", "series-4": "#1C1C1C", "series-5": "#7B776C", "series-6": "#1E8C5A", "series-7": "#E86FA6", "series-8": "#8A5A2B", success: "#1F7A4D", "success-foreground": "#FFFFFF", warning: "#F2A30F", "warning-foreground": "#1C1C1C", danger: "#B81F2E", "danger-foreground": "#FFFFFF", info: "#1D6A96", "info-foreground": "#FFFFFF" }
     fonts: { display: { family: "Permanent Marker", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/permanentmarker/PermanentMarker-Regular.ttf", generic: "sans-serif" }, body: { family: "Anybody", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/anybody/Anybody%5Bwdth%2Cwght%5D.ttf", generic: "sans-serif" } }
     looks: {
         "surface/ground/idle": { fill: "background", material: { wgsl: "fn dh(p: vec2<f32>) -> f32 { return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453); }\nfn shade(px: Pixel) -> vec4<f32> {\n  let fib = dh(floor(px.local / 3.0)) * 0.06;\n  let cell = fract(px.local / 9.0) - vec2<f32>(0.5, 0.5);\n  let ramp = smoothstep(0.1, 1.0, px.uv.y);\n  let ht = (1.0 - smoothstep(0.1, 0.3 + ramp * 0.25, length(cell))) * ramp * 0.07;\n  let col = px.color.rgb - vec3<f32>(fib + ht);\n  return vec4<f32>(col, px.color.a);\n}\n", params: [0, 0, 0, 0], live: false } },
-        "stack/card/idle": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 } },
+        "stack/card/idle": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.28)", blur: 40, offsetX: 3, offsetY: 18 } },
+        "nav/bar/idle": { fill: "card", corners: { radius: [12, 3, 20, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.28)", blur: 26, offsetX: 3, offsetY: 10 } },
+        "nav/item/idle": { textColor: "muted-foreground", font: "500 12px body" },
+        "nav/item/active": { textColor: "primary", stroke: "primary", font: "800 12px body" },
+        "text/poster/idle": { textColor: "foreground", font: "400 132px display" },
+        "text/numeral/idle": { textColor: "primary", font: "400 116px display" },
+        "stats/card/idle": { fill: "transparent" },
+        "stats/label/idle": { textColor: "muted-foreground", font: "700 13px body" },
+        "stats/value/idle": { textColor: "primary", font: "400 96px display" },
         "stack/panel/idle": { fill: "surface", corners: { radius: [0, 12, 3, 18], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 } },
         "stack/hero/idle": { corners: { radius: [16, 0, 30, 0], kind: "bevel" } },
         "stack/coupon/idle": { fill: "card", stroke: "foreground", strokeWidth: 3, strokeDash: [12, 8], corners: { radius: [0, 0, 0, 0], kind: "round" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 } },
@@ -40,9 +58,9 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "range/default/thumb-dragging": { stroke: "primary-foreground", textColor: "primary-foreground" },
         "range/default/thumb-idle": { stroke: "input" },
         "range/default/thumb-hovered": { stroke: "foreground" },
-        "card/surface/idle": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 } },
-        "card/surface/hovered": { fill: "card", corners: { radius: [14, 3, 56, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 6, offsetY: 9 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 } },
-        "card/surface/focused": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 }, stroke: "ring", strokeWidth: 3 },
+        "card/surface/idle": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.28)", blur: 40, offsetX: 3, offsetY: 18 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 } },
+        "card/surface/hovered": { fill: "card", corners: { radius: [14, 3, 56, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 44, offsetX: 6, offsetY: 24 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 } },
+        "card/surface/focused": { fill: "card", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.28)", blur: 40, offsetX: 3, offsetY: 18 }, decor: "deckle-edge", spring: { stiffness: 420, damping: 14 }, stroke: "ring", strokeWidth: 3 },
         "card/surface/pressed": { fill: "muted", corners: { radius: [14, 3, 24, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 1, offsetY: 1 }, decor: "deckle-edge", spring: { stiffness: 520, damping: 18 } },
         "card/header/idle": { fill: "series-3", corners: { radius: [14, 0, 0, 0], kind: "bevel" }, textColor: "foreground", font: "400 20px display", on: "card/header/idle" },
         "card/divider/idle": { stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4] },
@@ -66,13 +84,126 @@ orbital RasmPage = Shell.orbitals.RasmPage {
         "grid/rule/idle": { stroke: "foreground", strokeWidth: 2, strokeDash: [10, 6] },
         "grid/border/idle": { stroke: "foreground", strokeWidth: 3, strokeDash: [12, 8] },
         "morph/default/idle": { fill: "series-2", corners: { radius: [6, 0, 14, 0], kind: "bevel" } },
-        "ornament/signature/idle": { fill: "foreground", material: { wgsl: "fn sg_out(px: Pixel, col: vec3<f32>, a: f32) -> vec4<f32> { let k = clamp(a, 0.0, 1.0) * px.color.a; return vec4<f32>(col, k); }\nfn sg_line(d: f32, w: f32) -> f32 { return 1.0 - smoothstep(w - 0.7, w + 0.7, abs(d)); }\nfn shade(px: Pixel) -> vec4<f32> {\n  let c = px.size * 0.5;\n  let zig = 0.5 + 0.22 * sin(px.local.x / 9.0) * step(0.5, fract(px.local.x / 90.0));\n  let line = sg_line(px.local.y - px.size.y * zig, 1.2);\n  return sg_out(px, px.color.rgb, line);\n}\n", params: [0, 0, 0, 0], live: false } }
+        "list/row/idle": { fill: "card", corners: { radius: [0, 8, 2, 10], kind: "bevel" }, textColor: "card-foreground", font: "500 15px body" },
+        "list/row/hovered": { fill: "secondary-hover", corners: { radius: [0, 8, 2, 22], kind: "bevel" }, textColor: "foreground", font: "500 15px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 4 } },
+        "list/row/selected": { fill: "series-3", stroke: "foreground", strokeWidth: 3, strokeDash: [12, 8], corners: { radius: [0, 8, 2, 10], kind: "bevel" }, textColor: "foreground", font: "800 15px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 } },
+        "list/row/pressed": { fill: "muted", corners: { radius: [0, 8, 2, 10], kind: "bevel" }, textColor: "foreground", font: "500 15px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 1, offsetY: 1 } },
+        "list/divider/idle": { stroke: "border", strokeWidth: 2, strokeDash: [8, 5] },
+        "list/group/idle": { fill: "foreground", corners: { radius: [0, 10, 0, 3], kind: "bevel" }, textColor: "background", font: "400 17px display" },
+        "list/meta/idle": { textColor: "muted-foreground", font: "500 13px body", on: "list/row/idle" },
+        "list/pill-neutral/idle": { fill: "surface", textColor: "foreground", stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4], corners: { radius: [0, 6, 2, 8], kind: "bevel" }, font: "700 12px body" },
+        "list/pill-info/idle": { fill: "info", textColor: "info-foreground", corners: { radius: [6, 0, 8, 2], kind: "bevel" }, font: "700 12px body" },
+        "list/pill-success/idle": { fill: "success", textColor: "success-foreground", corners: { radius: [0, 8, 2, 6], kind: "bevel" }, font: "700 12px body" },
+        "list/pill-warning/idle": { fill: "warning", textColor: "warning-foreground", corners: { radius: [8, 2, 6, 0], kind: "bevel" }, font: "700 12px body" },
+        "list/pill-danger/idle": { fill: "danger", textColor: "danger-foreground", corners: { radius: [2, 8, 0, 6], kind: "bevel" }, font: "700 12px body" },
+        "list/progress/track": { fill: "muted", stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4], corners: { radius: [0, 4, 0, 4], kind: "bevel" } },
+        "list/progress/fill": { fill: "primary", corners: { radius: [0, 4, 0, 4], kind: "bevel" } },
+        "list/skeleton/idle": { fill: "muted", corners: { radius: [0, 8, 2, 10], kind: "bevel" } },
+        "table/header/idle": { fill: "foreground", corners: { radius: [0, 12, 0, 3], kind: "bevel" }, textColor: "background", font: "400 16px display" },
+        "table/row/idle": { fill: "card", stroke: "border", strokeWidth: 1, strokeDash: [8, 5], textColor: "card-foreground", font: "500 14px body" },
+        "table/row/hovered": { fill: "secondary-hover", stroke: "foreground", strokeWidth: 2, strokeDash: [8, 5], textColor: "foreground", font: "500 14px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 2, offsetY: 3 } },
+        "table/row/selected": { fill: "series-3", stroke: "foreground", strokeWidth: 3, strokeDash: [12, 8], textColor: "foreground", font: "800 14px body" },
+        "table/cell/idle": { textColor: "card-foreground", font: "500 14px body", on: "table/row/idle" },
+        "table/pill-neutral/idle": { fill: "surface", textColor: "foreground", stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4], corners: { radius: [0, 6, 2, 8], kind: "bevel" }, font: "700 12px body" },
+        "table/pill-info/idle": { fill: "info", textColor: "info-foreground", corners: { radius: [6, 0, 8, 2], kind: "bevel" }, font: "700 12px body" },
+        "table/pill-success/idle": { fill: "success", textColor: "success-foreground", corners: { radius: [0, 8, 2, 6], kind: "bevel" }, font: "700 12px body" },
+        "table/pill-warning/idle": { fill: "warning", textColor: "warning-foreground", corners: { radius: [8, 2, 6, 0], kind: "bevel" }, font: "700 12px body" },
+        "table/pill-danger/idle": { fill: "danger", textColor: "danger-foreground", corners: { radius: [2, 8, 0, 6], kind: "bevel" }, font: "700 12px body" },
+        "card/tone-neutral/idle": { fill: "card", stroke: "foreground", strokeWidth: 2, strokeDash: [10, 6], textColor: "card-foreground" },
+        "card/tone-info/idle": { fill: "card", stroke: "info", strokeWidth: 4, strokeDash: [12, 8], textColor: "card-foreground" },
+        "card/tone-success/idle": { fill: "card", stroke: "success", strokeWidth: 4, strokeDash: [12, 8], textColor: "card-foreground" },
+        "card/tone-warning/idle": { fill: "card", stroke: "warning", strokeWidth: 4, strokeDash: [12, 8], textColor: "card-foreground" },
+        "card/tone-danger/idle": { fill: "card", stroke: "danger", strokeWidth: 4, strokeDash: [12, 8], textColor: "card-foreground" },
+        "lane/header/idle": { fill: "series-3", corners: { radius: [0, 16, 3, 6], kind: "bevel" }, textColor: "foreground", font: "400 18px display", shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 4 } },
+        "lane/surface/idle": { fill: "surface", stroke: "border", strokeWidth: 2, strokeDash: [10, 6], corners: { radius: [3, 14, 0, 18], kind: "bevel" } },
+        "chart/series-1/idle": { fill: "series-1", stroke: "series-1", strokeWidth: 3 },
+        "chart/series-2/idle": { fill: "series-2", stroke: "series-2", strokeWidth: 3 },
+        "chart/series-3/idle": { fill: "series-3", stroke: "series-3", strokeWidth: 3 },
+        "chart/series-4/idle": { fill: "series-4", stroke: "series-4", strokeWidth: 3 },
+        "chart/series-5/idle": { fill: "series-5", stroke: "series-5", strokeWidth: 3 },
+        "chart/series-6/idle": { fill: "series-6", stroke: "series-6", strokeWidth: 3 },
+        "chart/series-7/idle": { fill: "series-7", stroke: "series-7", strokeWidth: 3 },
+        "chart/series-8/idle": { fill: "series-8", stroke: "series-8", strokeWidth: 3 },
+        "chart/axis/idle": { stroke: "foreground", strokeWidth: 3 },
+        "chart/grid/idle": { stroke: "muted", strokeWidth: 2, strokeDash: [6, 6] },
+        "chart/label/idle": { textColor: "muted-foreground", font: "700 12px body" },
+        "chart/value/idle": { textColor: "foreground", font: "400 16px display" },
+        "sparkline/line/idle": { stroke: "primary", strokeWidth: 3 },
+        "sparkline/area/idle": { fill: "surface" },
+        "stats/trend-up/idle": { textColor: "success", font: "800 14px body" },
+        "stats/trend-down/idle": { textColor: "danger", font: "800 14px body" },
+        "stats/trend-flat/idle": { textColor: "muted-foreground", font: "600 13px body" },
+        "stats/hero-value/idle": { textColor: "primary", font: "400 88px display" },
+        "meter/track/idle": { fill: "surface", stroke: "foreground", strokeWidth: 2, strokeDash: [8, 5], corners: { radius: [0, 6, 0, 6], kind: "bevel" } },
+        "meter/fill/idle": { fill: "primary", corners: { radius: [0, 6, 0, 6], kind: "bevel" } },
+        "meter/fill-success/idle": { fill: "success", corners: { radius: [0, 6, 0, 6], kind: "bevel" } },
+        "meter/fill-warning/idle": { fill: "warning", corners: { radius: [0, 6, 0, 6], kind: "bevel" } },
+        "meter/fill-danger/idle": { fill: "danger", corners: { radius: [0, 6, 0, 6], kind: "bevel" } },
+        "badge/neutral/idle": { fill: "card", textColor: "foreground", stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4], corners: { radius: [0, 6, 2, 8], kind: "bevel" }, font: "700 12px body" },
+        "badge/info/idle": { fill: "info", textColor: "info-foreground", corners: { radius: [6, 0, 8, 2], kind: "bevel" }, font: "700 12px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 2, offsetX: 2, offsetY: 3 } },
+        "badge/success/idle": { fill: "success", textColor: "success-foreground", corners: { radius: [0, 8, 2, 6], kind: "bevel" }, font: "700 12px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 2, offsetX: 2, offsetY: 3 } },
+        "badge/warning/idle": { fill: "warning", textColor: "warning-foreground", corners: { radius: [8, 2, 6, 0], kind: "bevel" }, font: "700 12px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 2, offsetX: 2, offsetY: 3 } },
+        "badge/danger/idle": { fill: "danger", textColor: "danger-foreground", corners: { radius: [2, 8, 0, 6], kind: "bevel" }, font: "700 12px body", shadow: { color: "rgba(28,28,28,0.38)", blur: 2, offsetX: 2, offsetY: 3 } },
+        "avatar/disc/idle": { fill: "series-3", stroke: "foreground", strokeWidth: 2, textColor: "foreground", font: "400 15px display", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "avatar/status-online/idle": { fill: "success", stroke: "card", strokeWidth: 3 },
+        "avatar/status-away/idle": { fill: "warning", stroke: "card", strokeWidth: 3 },
+        "avatar/status-offline/idle": { fill: "muted-foreground", stroke: "card", strokeWidth: 3 },
+        "timeline/line/idle": { stroke: "foreground", strokeWidth: 3, strokeDash: [10, 6] },
+        "timeline/dot/idle": { fill: "primary", stroke: "foreground", strokeWidth: 3 },
+        "timeline/dot-success/idle": { fill: "success", stroke: "foreground", strokeWidth: 3 },
+        "timeline/dot-warning/idle": { fill: "warning", stroke: "foreground", strokeWidth: 3 },
+        "timeline/dot-danger/idle": { fill: "danger", stroke: "foreground", strokeWidth: 3 },
+        "timeline/card/idle": { fill: "card", textColor: "card-foreground", font: "500 14px body", corners: { radius: [3, 0, 8, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.42)", blur: 4, offsetX: 4, offsetY: 7 }, decor: "deckle-edge" },
+        "timeline/group/idle": { fill: "foreground", textColor: "background", font: "400 18px display", corners: { radius: [0, 10, 0, 3], kind: "bevel" } },
+        "gantt/bar/idle": { fill: "series-3", textColor: "foreground", font: "700 12px body", corners: { radius: [0, 8, 2, 6], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 2, offsetY: 3 } },
+        "gantt/bar-success/idle": { fill: "success", textColor: "success-foreground", font: "700 12px body", corners: { radius: [0, 8, 2, 6], kind: "bevel" } },
+        "gantt/bar-warning/idle": { fill: "warning", textColor: "warning-foreground", font: "700 12px body", corners: { radius: [8, 0, 6, 2], kind: "bevel" } },
+        "gantt/bar-danger/idle": { fill: "danger", textColor: "danger-foreground", font: "700 12px body", corners: { radius: [2, 6, 0, 8], kind: "bevel" } },
+        "gantt/progress/idle": { fill: "primary", corners: { radius: [0, 8, 2, 6], kind: "bevel" } },
+        "gantt/today/idle": { stroke: "danger", strokeWidth: 3, strokeDash: [8, 5] },
+        "gantt/grid/idle": { stroke: "muted", strokeWidth: 2, strokeDash: [6, 6] },
+        "map/marker/idle": { fill: "primary", stroke: "card", strokeWidth: 4, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 2, offsetY: 4 } },
+        "map/marker/selected": { fill: "series-3", stroke: "foreground", strokeWidth: 4, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 4, offsetY: 7 } },
+        "map/route/idle": { stroke: "series-2", strokeWidth: 4, strokeDash: [12, 8] },
+        "map/control/idle": { fill: "card", textColor: "card-foreground", font: "400 18px display", corners: { radius: [0, 10, 2, 14], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 5 } },
+        "overlay/backdrop/idle": { fill: "rgba(28,28,28,0.6)" },
+        "overlay/surface/idle": { fill: "card", textColor: "card-foreground", corners: { radius: [18, 3, 30, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.45)", blur: 48, offsetX: 6, offsetY: 24 }, decor: "deckle-edge" },
+        "overlay/sheet/idle": { fill: "card", textColor: "card-foreground", corners: { radius: [28, 6, 0, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.45)", blur: 48, offsetX: 3, offsetY: -12 }, decor: "deckle-edge" },
+        "overlay/handle/idle": { fill: "foreground", corners: { radius: [0, 4, 0, 4], kind: "bevel" } },
+        "facets/chip/idle": { fill: "card", stroke: "foreground", strokeWidth: 2, strokeDash: [6, 4], textColor: "card-foreground", font: "600 13px body", corners: { radius: [0, 8, 2, 10], kind: "bevel" } },
+        "facets/chip/selected": { fill: "primary", textColor: "primary-foreground", font: "800 13px body", corners: { radius: [0, 8, 2, 10], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 4 } },
+        "facets/group/idle": { textColor: "foreground", font: "400 18px display" },
+        "pager/button/idle": { fill: "card", textColor: "card-foreground", font: "400 17px display", corners: { radius: [4, 0, 10, 0], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 4 } },
+        "pager/button/disabled": { fill: "muted", stroke: "border", strokeWidth: 2, strokeDash: [6, 4], textColor: "muted-foreground", font: "400 17px display", corners: { radius: [4, 0, 10, 0], kind: "bevel" } },
+        "tabs/tab/idle": { textColor: "muted-foreground", font: "400 17px display" },
+        "tabs/tab/selected": { fill: "series-3", textColor: "foreground", stroke: "foreground", strokeWidth: 2, font: "400 19px display", corners: { radius: [0, 12, 0, 3], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 3, offsetY: 4 } },
+        "state/empty/idle": { textColor: "muted-foreground", font: "400 24px display" },
+        "state/error/idle": { fill: "card", stroke: "danger", strokeWidth: 4, strokeDash: [12, 8], textColor: "card-foreground", font: "700 15px body", corners: { radius: [3, 14, 0, 18], kind: "bevel" } },
+        "state/loading/idle": { fill: "surface", textColor: "muted-foreground", font: "400 20px display", corners: { radius: [0, 12, 3, 18], kind: "bevel" } },
+        "state/skeleton/idle": { fill: "muted", corners: { radius: [0, 12, 3, 18], kind: "bevel" } },
+        "field/label/idle": { textColor: "muted-foreground", font: "700 13px body" },
+        "field/value/idle": { textColor: "foreground", font: "500 16px body" },
+        "fields/section/idle": { textColor: "foreground", stroke: "foreground", strokeWidth: 2, strokeDash: [10, 6], font: "400 22px display" },
+        "fields/track/idle": { fill: "muted", corners: { radius: [0, 4, 0, 4], kind: "bevel" } },
+        "fields/bar/idle": { fill: "primary", corners: { radius: [0, 4, 0, 4], kind: "bevel" } },
+        "notification/info/idle": { fill: "card", stroke: "info", strokeWidth: 4, textColor: "card-foreground", font: "600 15px body", corners: { radius: [0, 12, 3, 18], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 4, offsetY: 7 } },
+        "notification/success/idle": { fill: "card", stroke: "success", strokeWidth: 4, textColor: "card-foreground", font: "600 15px body", corners: { radius: [0, 12, 3, 18], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 4, offsetY: 7 } },
+        "notification/warning/idle": { fill: "card", stroke: "warning", strokeWidth: 4, textColor: "card-foreground", font: "600 15px body", corners: { radius: [0, 12, 3, 18], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 4, offsetY: 7 } },
+        "notification/danger/idle": { fill: "card", stroke: "danger", strokeWidth: 4, textColor: "card-foreground", font: "600 15px body", corners: { radius: [0, 12, 3, 18], kind: "bevel" }, shadow: { color: "rgba(28,28,28,0.38)", blur: 3, offsetX: 4, offsetY: 7 } },
+        "ornament/signature/idle":{ fill: "foreground", material: { wgsl: "fn sg_out(px: Pixel, col: vec3<f32>, a: f32) -> vec4<f32> { let k = clamp(a, 0.0, 1.0) * px.color.a; return vec4<f32>(col, k); }\nfn sg_line(d: f32, w: f32) -> f32 { return 1.0 - smoothstep(w - 0.7, w + 0.7, abs(d)); }\nfn shade(px: Pixel) -> vec4<f32> {\n  let c = px.size * 0.5;\n  let zig = 0.5 + 0.22 * sin(px.local.x / 9.0) * step(0.5, fract(px.local.x / 90.0));\n  let line = sg_line(px.local.y - px.size.y * zig, 1.2);\n  return sg_out(px, px.color.rgb, line);\n}\n", params: [0, 0, 0, 0], live: false } }
       }
     layout: { hero: "collage", columns: 12, asymmetry: 0.6, ornament: "stamp", align: "start", imageTreatment: "halftone", sectionGap: 56, gutter: 20 }
     motion: { signature: "scissor", stiffness: 420, damping: 14, stagger: 40, enterMs: 520, keyframes: [{ at: 0, opacity: 0, offsetX: 120, offsetY: -90, scale: 1.15, rotate: 14 }, { at: 0.1, opacity: 0, offsetX: 126.983, offsetY: -95.237, scale: 1.159, rotate: 14.815 }, { at: 0.2, opacity: 0, offsetX: 120.247, offsetY: -90.186, scale: 1.15, rotate: 14.029 }, { at: 0.3, opacity: 0.128, offsetX: 104.612, offsetY: -78.459, scale: 1.131, rotate: 12.205 }, { at: 0.4, opacity: 0.303, offsetX: 83.583, offsetY: -62.687, scale: 1.104, rotate: 9.751 }, { at: 0.5, opacity: 0.5, offsetX: 60, offsetY: -45, scale: 1.075, rotate: 7 }, { at: 0.6, opacity: 0.697, offsetX: 36.417, offsetY: -27.313, scale: 1.046, rotate: 4.249 }, { at: 0.7, opacity: 0.872, offsetX: 15.388, offsetY: -11.541, scale: 1.019, rotate: 1.795 }, { at: 0.8, opacity: 1, offsetX: -0.247, offsetY: 0.186, scale: 1, rotate: -0.029 }, { at: 0.9, opacity: 1, offsetX: -6.983, offsetY: 5.237, scale: 0.991, rotate: -0.815 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
     sounds: { down: { path: "press.wav", volume: 0.5 } }
     soundBase: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/sounds/social/"
+    }
+    listens {
+      Cycle.RASM_SYSTEM_ASK -> RASM_SYSTEM_ASK
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
   }
+
+  pages { "/page": "/page" -> Theme, Trend, Layers, Surface, Focus, InputKind, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle }
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

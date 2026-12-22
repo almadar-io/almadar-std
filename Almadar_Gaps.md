@@ -8,6 +8,16 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 - **Close by deleting.** Remove the entry in the same commit as the fix. There is no "closed" section; git history is the record.
 - **Cross-repo gaps don't go here.** If fixing it needs another repo, describe it in your report or PR body; the monorepo coordinator files it.
 
+- **G-STD-803** [mechanical] — A persona picked in the launchpad could not sign in to a mock guest that brings none of its own. Three causes, all in `dev/atoms/std-guest-session.lolo`: the composed DevPersonas had no listener for PERSONA_BEARER, its list showed generated rows in place of the app's own people, and a guest whose first page needs a sign-in was never told it was signed in (tukaj-lej: no leg is ever sent, so no viewer is known). Fixed in the working tree 2026-12-22, delete with its commit: the mock copy links the personas to the program's own binder, checked with the development issuer's keys the personas already hold (`std-http-server` and production sign-in unchanged); std-dev-persona-info names the identity collection; the session emits GUEST_VIEWER when a persona signs in before any viewer. The checkpoint commit 617468d4a holds an earlier version of this whose browser sign-in is refused on Friday. Goldens: `g-std-798-*` and `control-split-a-persona-signed-in-before-the-program-is-handed-over-goes-with-it` in `spec/dev/guest-session`. Seen live: Friday (six own people, switch works), std-accounting, tukaj-lej. The composed value itself is covered live only: the goldens host has no substrate for `program/compose`. Still open: an app with an identity entity but no binder is not linked, and tukaj-lej's list shows nameless members. Prevention rung: (3) a guest walk that signs in as a composed persona.
+  Severity: high.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+- **G-STD-797** [mechanical] — std-guest-session's GuestStage shows the info alert "Nothing to show here on its own / The behavior painted nothing when it opened" for a guest that is still opening: the skeleton shows only while `guestHandle` is empty (std-guest-session.lolo ~2171), and the alert takes over as soon as the guest has a handle but no paint yet. A guest whose first paint waits on its INIT reads (Project Friday on the :4795 launchpad, 2026-12-21: registered, lazy parts registered, Person and AnalyticsEvent fetched, then painted) shows the alert first and paints seconds later; the owner saw the alert on every cold open. Owner: almadar-std `dev/atoms/std-guest-session.lolo`. Reproduce: open /almadar-behaviors/project-friday on a fresh launchpad. Fix: the skeleton stays until the guest's first paint or an explicit settled signal from the guest session (no timer, no label match); the alert is for a guest that settled with no paint. Prevention rung: verifier (a runtime-verify walk of a slow-opening guest asserts no alert frame before the first paint). Fixed 2026-12-22 in 617468d4a (checkpoint), delete with the next commit here: the session says GUEST_CLIENT_AWAITED when a split guest opens and the stage keeps the skeleton until GUEST_CLIENT; the same change ends the double load (the server's paint from before the persona sign-in was drawn, then replaced; std-accounting). Goldens `g-std-797-*` in `spec/dev/guest-session`.
+  Severity: high.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
 - **G-STD-793** [mechanical] — A ranks-shape `RasmMachine` waits in `measuring` forever when a re-open relays no new name widths: the ring-shape fast path (re-open reuses the stored widths and goes straight to `MACHINE_RELAY`) is ring-only, so a ranks machine that is re-opened or re-subjected with the same names never gets the `RASM_MEASURED` it waits for and never reaches `laying`/`showing`. Owner: packages/almadar-std/behaviors/lolo/ui/rasm/atoms/std-rasm-machine.lolo. Same class as the ring re-open fix; reproduction: a goldens case with `shape: "ranks"`, state `measuring`, widths already stored, and no `RASM_MEASURED` arriving after a re-open; the prevention rung is a goldens control case per shape for every re-open path.
   Severity: medium.
   Evidence: latent.
@@ -288,6 +298,7 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Root cause: OK2.
   Evidence: observed.
   Validate-preventable: yes (orb validate rule).
+  2026-12-21, e2e round 19 (release 28, box restarted 20:16:25 UTC; box warnings at +192 s, +1218 s, +1314 s, +1572 s): the scripted agents' own logs show 4 answers of status 500 among about 2,500 polls, two per agent, and every one was a NEXT_REQUEST poll (`std-agent-e2e` logs a poll's answer as "no plan for this answer, status 500"). Every edit and FINISH call of that round was answered. The scripted agent asks again after a 500, so it cost nothing there; whether a real coding agent retries is not tested. That round's failed check had another cause (the test fixture, see P-093), so no failed review is tied to this gap yet. Ruled out: a second message held behind a running call (the test above). Unlikely: a tool call that never answers, since McpRpc gives up a call after `toolTimeoutMs` (300 s) and logs `mcp.tool-timeout`, which does not appear in that round's box log. Not known: which arm took the poll. Next: name the JSON-RPC method and tool in the warning, or repeat NEXT_REQUEST from two people at about one a second (1 in 600 failed) against a small program until one returns 500.
 - **G-STD-774** [architectural] — The film path cannot make a frame-exact video with sound. std-film plays the gaps between recorded dispatches on std-delay's wall clock (`maxGapMs`). std-film-export takes JPEG screenshots from Chrome at wall-clock `atMs`. Mp4JpegWriter writes Motion JPEG with no audio track. So two exports of one film differ, frames can be uneven, the voice has to be joined outside `.lolo`, and H.264 needs a separate ffmpeg step. Found 2026-12-21 (P-096 scouts). Owner: almadar-std (`dev/atoms/std-film.lolo`, `dev/organisms/std-film-export.lolo`, `codec/atoms/std-mp4.lolo`); the frame-exact path is P-096 1.1/1.2, with G-CROSS-1274. Reproduce: export the same film twice with std-film-export and compare frame counts and `atMs`. Related: G-STD-604. Prevention rung: (3) the verifiers (a film-export golden that pins frame times to the film clock).
   Severity: medium.
   Root cause: OK5.
@@ -357,7 +368,31 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
   Evidence: finding.
   Validate-preventable: yes (orb validate rule).
 
-Next code: `G-STD-799`
+- **G-STD-801** [mechanical] — Mock data can leave out a required field: Tukaj Lej opened as a mock guest shows `store row FamilyMember "FamilyMember Id 1" does not fit its declaration: FamilyMember.channel is absent and declares no default` and its member list is empty (seen live 2026-12-22; `channel : string!` in `tukaj-lej.lolo`). Why the mock seed skips the field is not known. Owner: almadar-std (mock seed). Prevention rung: (3) a mock seed whose rows are checked against their declaration before the app opens.
+  Severity: medium.
+  Root cause: one-off.
+  Evidence: observed.
+  Validate-preventable: no.
+
+Next code: `G-STD-804`
+
+- **G-STD-802** [architectural] — `orb tailwind-content` reads and lowers every std and behaviors program on each run, so every erlang install (`make install-erlang`, and any `build-web-client.mjs --workspace`) waits on it although no behavior changed. Observed 2026-12-22 installing a one-file kernel fix: over 12 min and over 10 min of CPU in this step alone, 1.1 GB, not finished when written, on a Mac at load 46 from other sessions' runs; the same morning the whole web client step took under 4 min. Owner: `cli/atoms/std-orb-tailwind-content.lolo`. In the atom: `TAILWIND_NEXT` asks `behavior/source` for one behavior at a time and waits for each; every node of each program is tested against every class prop; `acc` keeps every repeated token until one `array/unique` at the end; nothing is kept between runs. A 3 s sample of the process was mostly in the registry index and its freshness hashing (`behavior_packages::indexed_registry`, `read_set::recorded_state`, `content_hash`), so the index may be checked again on each `behavior/source` call; not confirmed, and if so that half belongs to orbital-core. Next, in order: time a run on an idle Mac with `orb profile` and split it between index, lowering and token walk; keep each behavior's tokens under its content hash and read only the changed ones; collect tokens as a set. The list must stay identical (`spec/cli/orb-tailwind-content.replay.goldens.json`, `--check`). Prevention rung: none today; a time budget for this command in the release check would have caught it.
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
+
+- **G-STD-800** [mechanical] — std-browser-e2e's `check errors` step does not see a canvas render error. Found 2026-12-22 (erlang): a Rasm page's first cold visit showed "Error: `width`: must be a number above zero" on the canvas over smeared glyphs, and the scenario still passed. The render error itself is fixed at the surface, the one place every atom's texts pass through: std-rasm-surface keeps no text painted with a width of 0 or less (golden `spec/ui/rasm/surface` case "a-text-painted-with-no-room-is-not-kept-for-the-canvas", red then green; a cold-profile visit then painted correctly). What is left is the check: `check errors` must fail a scenario when the canvas reports a render error. Owner: std `dev/atoms/std-browser-e2e`.
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: periphery.
+
+- **G-STD-799** [mechanical] — `orb fleet preview` refuses an app whose lowered program is over 64 MiB: its validate step answers ORB_LINT_INPUT_UNREAD because the lint reads the `.orb` with one `os/read-file` call, capped at 67108864 bytes. Owner: almadar-std lint input read (`std-orb-lint-*` shared index) and `std-fleet-cli` preview. Reproduce (2026-12-22, erlang): `orb-erlang fleet preview packages/almadar-behaviors/behaviors/lolo/app/organisms/std-notes-rasm.lolo --name p098-notes --target erlang` writes a 68,555,962-byte `preview-p098-notes.orb` and fails; `orb validate` on that file prints the cap message. The preview prints only "Validating schema" with no reason. Workaround: `orb serve <file> --port N`. The size itself is a finding: a three-page notes app lowers to 68 MB.
+  Severity: medium.
+  Evidence: observed.
+  Validate-preventable: no.
+  Root cause: one-off.
 
 - **G-STD-713** [mechanical] — std-behavior-catalog `BehaviorCatalogData` `LISTED -> ready` counts each (package, topic) with an `array/count` over the whole catalog (n×T over ~3.6k entries): 652,338 evaluator steps per listing on the erlang launchpad, run 3-20 times per playground open, on the owner's behavior-open path. Owner: almadar-std (ui/core/atoms/std-behavior-catalog.lolo:281). Reproduce: open the playground on :4795 and read `heaviest unit so far trait_name=BehaviorCatalogData event=LISTED` in the launchpad log. Fix in the working tree (2026-12-17): one `array/groupBy` pass; atom tests 20/20. Prevention rung: std lint atom (a count or filter over a collection inside a map over the same collection).
   Severity: high.

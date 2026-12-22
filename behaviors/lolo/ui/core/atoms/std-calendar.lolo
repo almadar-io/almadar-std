@@ -1,7 +1,7 @@
 app std-calendar [
   version: "2.0.0",
   locales: [en, ar, sl],
-  description: "std-calendar as a Function, split into a model and a web view. CalendarEventCalendarModel owns the fetch, the range (SELECT_DAY), the week (CALENDAR_PREV_WEEK / CALENDAR_NEXT_WEEK), search (REFETCH_QUERY, with a relation search), filters (REFETCH_FILTER), the caps and RETRY, and announces CALENDAR_SCENE { scene } with phase loading|loaded|failed, the rows (rowWhen applied), the selected range, the week anchor and the start column. CalendarEventCalendar is the web view: `config.calendarLook` draws the scene as the month grid + upcoming events ('month'), a day-grouped agenda list ('agenda-list') or a 7-column week timeline ('week-timeline'), and hands presses back as *_PRESSED. CalendarEventCalendarRasm is the Rasm view: it drives a std-rasm-calendar (week or month) from the same scene and hands event presses and week moves back. A consumer composes the model and the views it shows, rebinds both with `linkedEntity`, puts fetch knobs (scopeField, parentField, rowWhen, include, startField, searchField, caps, relation search) on the model and presentation knobs on the view, and restates the model's `<View>.*_PRESSED` listens and the view's `<Model>.CALENDAR_SCENE` listen. External SELECT_DAY / REFETCH_QUERY / REFETCH_FILTER / week events go to the model."
+  description: "std-calendar as a Function, split into a model and a web view. CalendarEventCalendarModel owns the fetch, the range (SELECT_DAY), the week (CALENDAR_PREV_WEEK / CALENDAR_NEXT_WEEK), search (REFETCH_QUERY, with a relation search), filters (REFETCH_FILTER), the caps and RETRY, and announces CALENDAR_SCENE { scene } with phase loading|loaded|failed, the rows (rowWhen applied), the selected range, the week anchor and the start column. CalendarEventCalendar is the web view: `config.calendarLook` draws the scene as the month grid + upcoming events ('month'), a day-grouped agenda list ('agenda-list') or a 7-column week timeline ('week-timeline'), and hands presses back as *_PRESSED. CalendarEventCalendarRasm is the Rasm view: it drives a std-rasm-calendar (week or month) from the same scene and hands event presses and week moves back; with `agendaId` set it also feeds a std-rasm-list agenda (the pressed day's events, else the next `agendaLimit` upcoming). A consumer composes the model and the views it shows, rebinds both with `linkedEntity`, puts fetch knobs (scopeField, parentField, rowWhen, include, startField, searchField, caps, relation search) on the model and presentation knobs on the view, and restates the model's `<View>.*_PRESSED` listens and the view's `<Model>.CALENDAR_SCENE` listen. External SELECT_DAY / REFETCH_QUERY / REFETCH_FILTER / week events go to the model."
 ]
 type CalendarInstant = instant
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
@@ -10,6 +10,7 @@ type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 |
 type CalendarEventRelatedRow = { id : string! }
 type CalendarFilterSelection = { field : string!, value : string! }
 type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
+type RasmAgendaRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 orbital CalendarEventOrbital {
     type IncludeRows = Event { rows : [CalendarEvent]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
 
@@ -36,6 +37,7 @@ orbital CalendarEventOrbital {
     selectedRange : string @intrinsic = month
     weekAnchor : instant @intrinsic
     rasmRows : [CalendarEvent] @intrinsic @description "The rows the Rasm view last painted, so a pressed event id opens its row." = []
+    rasmDay : string @intrinsic @description "The day (YYYY-MM-DD) pressed in the Rasm view whose agenda shows; empty shows upcoming events." = ""
     calendarParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     calendarFilterSelections : [CalendarFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
@@ -899,7 +901,7 @@ orbital CalendarEventOrbital {
   }
 
   trait CalendarEventCalendarRasm -> @rebindable CalendarEvent {
-    @description "The Rasm view of std-calendar: drives a std-rasm-calendar (by config.calendarId) from the scene CalendarEventCalendarModel announces. Each loaded row becomes a calendar event { id, title from titleBinding, day and start (HH:mm) from the scene's start column }; mode week anchors on the model's week, mode month on today. A press on an event plate or chip (the kit's eventPress set to CALENDAR_RASM_EVENT_TAPPED) emits config.onEventClick { event, id, row } with the row; the kit's prev / next in week mode (its navigate set to CALENDAR_RASM_NAVIGATED) hand CALENDAR_PREV_WEEK_PRESSED / CALENDAR_NEXT_WEEK_PRESSED back. Loading and failed scenes clear the events; the Rasm view has no error text or Retry, no agenda list, no range bar, search or filter bar."
+    @description "The Rasm view of std-calendar: drives a std-rasm-calendar (by config.calendarId) from the scene CalendarEventCalendarModel announces. Each loaded row becomes a calendar event { id, title from titleBinding, day and start (HH:mm) from the scene's start column }; mode week anchors on the model's week, mode month on today. A press on an event plate or chip (the kit's eventPress set to CALENDAR_RASM_EVENT_TAPPED) emits config.onEventClick { event, id, row } with the row; the kit's prev / next in week mode (its navigate set to CALENDAR_RASM_NAVIGATED) hand CALENDAR_PREV_WEEK_PRESSED / CALENDAR_NEXT_WEEK_PRESSED back. Loading and failed scenes clear the events. With agendaId set it also feeds the std-rasm-list with that id (RASM_LIST_ROWS { id, title, subtitle: formatted start }): the events of the day last pressed (CALENDAR_RASM_DAY_PRESSED, the kit's dayPress; pressing it again clears it), else the next agendaLimit upcoming; a row press routed to CALENDAR_RASM_AGENDA_PICKED emits onEventClick. The Rasm view has no error text or Retry, no range bar, search or filter bar."
     initial: ready
 
     state ready {
@@ -907,9 +909,22 @@ orbital CalendarEventOrbital {
       CALENDAR_SCENE -> ready when (= ?phase "loaded")
         (set @entity.rasmRows ?data)
         (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: @config.mode, anchor: (if (and (= @config.mode "week") (!= ?weekAnchor null)) (time/format ?weekAnchor "YYYY-MM-DD") (time/format (time/now) "YYYY-MM-DD")), events: (array/map (array/filter ?data (fn item (validate/required (as (object/get @item @config.startField) CalendarInstant)))) (fn item (let ((t (default (as (object/get @item @config.startField) CalendarInstant) (time/now)))) { id: @item.id, title: @config.titleBinding, day: (time/format @t "YYYY-MM-DD"), start: (time/format @t "HH:mm"), end: "", tone: "" }))), today: (time/format (time/now) "YYYY-MM-DD") })
+        (when (!= @config.agendaId "")
+          (emit CALENDAR_AGENDA_PAINT {}))
       CALENDAR_SCENE -> ready when (!= ?phase "loaded")
         (set @entity.rasmRows [])
         (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: @config.mode, anchor: (time/format (time/now) "YYYY-MM-DD"), events: [], today: (time/format (time/now) "YYYY-MM-DD") })
+        (when (!= @config.agendaId "")
+          (emit CALENDAR_AGENDA_PAINT {}))
+      CALENDAR_RASM_DAY_PRESSED -> ready when (!= @config.agendaId "")
+        (set @entity.rasmDay (let ((d (default (time/format ?day "YYYY-MM-DD") ""))) (if (= @d @entity.rasmDay) "" @d)))
+        (emit CALENDAR_AGENDA_PAINT {})
+      CALENDAR_AGENDA_PAINT -> ready when (!= @config.agendaId "")
+        (let ((timed (array/sort (array/filter @entity.rasmRows (fn r (validate/required (as (object/get @r @config.startField) CalendarInstant)))) @config.startField "asc")))
+          (let ((picked (if (= @entity.rasmDay "") (array/take (array/filter @timed (fn r (not (time/isBefore (default (as (object/get @r @config.startField) CalendarInstant) (time/now)) (time/now))))) @config.agendaLimit) (array/filter @timed (fn r (= (time/format (default (as (object/get @r @config.startField) CalendarInstant) (time/now)) "YYYY-MM-DD") @entity.rasmDay))))))
+            (emit RASM_LIST_ROWS { id: @config.agendaId, rows: (array/map @picked (fn item { id: @item.id, title: @config.titleBinding, subtitle: (time/format (default (as (object/get @item @config.startField) CalendarInstant) (time/now)) (if (= @entity.rasmDay "") @config.agendaUpcomingFormat @config.agendaDayFormat)), mark: "", trailing: "", selected: false })) })))
+      CALENDAR_RASM_AGENDA_PICKED -> ready
+        (emit @config.onEventClick { event: (array/find @entity.rasmRows (fn r (= @r.id ?id))), id: ?id, row: (array/find @entity.rasmRows (fn r (= @r.id ?id))) })
       CALENDAR_RASM_EVENT_TAPPED -> ready
         (emit @config.onEventClick { event: (array/find @entity.rasmRows (fn r (= @r.id ?id))), id: ?id, row: (array/find @entity.rasmRows (fn r (= @r.id ?id))) })
       CALENDAR_RASM_NAVIGATED -> ready when (and (= @config.mode "week") (= ?direction "prev"))
@@ -929,6 +944,16 @@ orbital CalendarEventOrbital {
       }
         @description "Hand the calendar kit atom its mode, anchor, events and today."
         @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmAgendaRow]!
+      }
+        @description "The agenda rows for the std-rasm-list with id agendaId."
+        @tier "presentation"
+      CALENDAR_AGENDA_PAINT -> internal {
+      }
+        @description "Recompute the agenda rows."
+        @tier "internal"
       CALENDAR_PREV_WEEK_PRESSED -> external {
       }
         @description "The kit's previous control was pressed in week mode; the model moves the week back."
@@ -957,6 +982,17 @@ orbital CalendarEventOrbital {
       }
         @description "The scene to draw."
         @tier "presentation"
+      CALENDAR_RASM_DAY_PRESSED {
+        day : date!
+      }
+        @description "A day cell of the calendar kit was pressed (its dayPress, routed here by the page): the agenda shows that day; the same day again returns to upcoming."
+        @tier "presentation"
+      CALENDAR_RASM_AGENDA_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "An agenda row was pressed; the page routes the std-rasm-list's row action here."
+        @tier "presentation"
       CALENDAR_RASM_EVENT_TAPPED {
         id : string!
         day : date
@@ -979,6 +1015,22 @@ orbital CalendarEventOrbital {
       calendarId : string = "calendar"
         @label "Calendar kit id"
         @description "The id of the std-rasm-calendar this view drives (its RASM_CALENDAR_SET address)."
+        @tier "presentation"
+      agendaId : string = ""
+        @label "Agenda list id"
+        @description "The id of a std-rasm-list to feed with the agenda; empty feeds none."
+        @tier "presentation"
+      agendaLimit : number = 5
+        @label "Upcoming events"
+        @description "How many upcoming events the agenda lists when no day is pressed."
+        @tier "presentation"
+      agendaDayFormat : string = "HH:mm"
+        @label "Agenda time format"
+        @description "time/format pattern of a row's start when a day is pressed."
+        @tier "presentation"
+      agendaUpcomingFormat : string = "DD.MM HH:mm"
+        @label "Upcoming time format"
+        @description "time/format pattern of a row's start in the upcoming agenda."
         @tier "presentation"
       mode : "week" | "month" = "month"
         @label "Calendar mode"

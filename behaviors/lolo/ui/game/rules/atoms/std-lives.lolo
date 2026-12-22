@@ -1,6 +1,6 @@
 app std-lives [
   version: "1.0.0",
-  description: "Headless lives + checkpoint authority for boards with stakes: owns lives, the current respawn point, and nothing else. DAMAGE (call sites rename their hazard sources — BODY_HAZARD, BODY_FELL, PATROL_HIT — onto it) costs one life, respecting an invulnerability window so overlapping hazards can't chain-drain; losing a life emits LIFE_LOST plus RESPAWN with the current checkpoint (boards route RESPAWN to the body authority's PLACE), and losing the last emits GAME_OVER instead. Checkpoints advance automatically: BODY_MOVED crossing a configured checkpoint's atX moves the respawn point forward and emits CHECKPOINT_REACHED once per checkpoint (tracked by furthest atX reached, so checkpoints are ordered along the run). RESTART reseeds lives and respawn to the spawn. Renders nothing — HUDs read lives off the shared entity. Corresponds to the design-sheet field(s): challenge, feedback."
+  description: "Headless lives + checkpoint authority for boards with stakes: owns lives, the current respawn point, and nothing else. DAMAGE (call sites rename their hazard sources — BODY_HAZARD, BODY_FELL, PATROL_HIT — onto it) costs one life, respecting an invulnerability window so overlapping hazards can't chain-drain (counted in milliseconds, or in GRACE_TICK events when invulnTicks is set; graceSignals announces GRACE_STARTED and GRACE_ENDED); FELL is the pit or off-world hit, which respawns even inside the window without costing a life; losing a life emits LIFE_LOST plus RESPAWN with the current checkpoint (boards route RESPAWN to the body authority's PLACE), and losing the last emits GAME_OVER instead. Checkpoints advance automatically: BODY_MOVED crossing a configured checkpoint's atX moves the respawn point forward and emits CHECKPOINT_REACHED once per checkpoint (tracked by furthest atX reached, so checkpoints are ordered along the run). RESTART reseeds lives and respawn to the spawn. Renders nothing — HUDs read lives off the shared entity. Corresponds to the design-sheet field(s): challenge, feedback."
 ]
 orbital LivesOrbital {
   type Checkpoint = {
@@ -17,6 +17,8 @@ orbital LivesOrbital {
     respawnY : number = 0
     cpX : number = -1000000
     lastHitAt : instant?
+    graced : boolean = false
+    graceLeft : number = 0
   }
 
   trait Lives -> @rebindable LivesData [client] {
@@ -29,18 +31,56 @@ orbital LivesOrbital {
         (set @entity.respawnY @config.spawnY)
         (set @entity.cpX (- 0 1000000))
         (set @entity.lastHitAt null)
+        (set @entity.graced false)
+        (set @entity.graceLeft 0)
 
       DAMAGE -> active when (and @config.running (> @entity.lives 0))
-        (if (or (= @entity.lastHitAt null) (>= (time/diff (time/now) @entity.lastHitAt "ms") @config.invulnMs))
+        (if (if (> @config.invulnTicks 0) (<= @entity.graceLeft 0) (or (= @entity.lastHitAt null) (>= (time/diff (time/now) @entity.lastHitAt "ms") @config.invulnMs)))
           (do
             (set @entity.lastHitAt (time/now))
             (set @entity.lives (- @entity.lives 1))
             (if (> @entity.lives 0)
               (do
                 (emit LIFE_LOST { lives: @entity.lives })
-                (emit RESPAWN { x: @entity.respawnX, y: @entity.respawnY }))
+                (emit RESPAWN { x: @entity.respawnX, y: @entity.respawnY })
+                (set @entity.graceLeft @config.invulnTicks)
+                (if (and @config.graceSignals (or (> @config.invulnTicks 0) (> @config.invulnMs 0)))
+                  (do
+                    (set @entity.graced true)
+                    (emit GRACE_STARTED { }))
+                  null))
               (emit GAME_OVER { id: "lives" })))
           null)
+
+      FELL -> active when (and @config.running (> @entity.lives 0))
+        (if (if (> @config.invulnTicks 0) (<= @entity.graceLeft 0) (or (= @entity.lastHitAt null) (>= (time/diff (time/now) @entity.lastHitAt "ms") @config.invulnMs)))
+          (do
+            (set @entity.lastHitAt (time/now))
+            (set @entity.lives (- @entity.lives 1))
+            (if (> @entity.lives 0)
+              (do
+                (emit LIFE_LOST { lives: @entity.lives })
+                (emit RESPAWN { x: @entity.respawnX, y: @entity.respawnY })
+                (set @entity.graceLeft @config.invulnTicks)
+                (if (and @config.graceSignals (or (> @config.invulnTicks 0) (> @config.invulnMs 0)))
+                  (do
+                    (set @entity.graced true)
+                    (emit GRACE_STARTED { }))
+                  null))
+              (emit GAME_OVER { id: "lives" })))
+          (emit RESPAWN { x: @entity.respawnX, y: @entity.respawnY }))
+
+      GRACE_TICK -> active when (> @entity.graceLeft 0)
+        (set @entity.graceLeft (- @entity.graceLeft 1))
+        (if (and @entity.graced (= @entity.graceLeft 0))
+          (do
+            (set @entity.graced false)
+            (emit GRACE_ENDED { }))
+          null)
+
+      GRACE_CHECK -> active when (and @entity.graced (= @config.invulnTicks 0) (or (= @entity.lastHitAt null) (>= (time/diff (time/now) @entity.lastHitAt "ms") @config.invulnMs)))
+        (set @entity.graced false)
+        (emit GRACE_ENDED { })
 
       BODY_MOVED -> active when @config.running
         (let ((reached (array/filter @config.checkpoints (fn c (and (<= (object/get @c atX) @payload.x) (> (object/get @c atX) @entity.cpX))))))
@@ -59,6 +99,9 @@ orbital LivesOrbital {
         (set @entity.respawnY ?y)
         (set @entity.cpX (- 0 1000000))
         (set @entity.lastHitAt null)
+        (if @entity.graced (emit GRACE_ENDED { }) null)
+        (set @entity.graced false)
+        (set @entity.graceLeft 0)
 
       RESTART -> active
         (set @entity.lives @config.maxLives)
@@ -66,6 +109,15 @@ orbital LivesOrbital {
         (set @entity.respawnY @config.spawnY)
         (set @entity.cpX (- 0 1000000))
         (set @entity.lastHitAt null)
+        (if @entity.graced (emit GRACE_ENDED { }) null)
+        (set @entity.graced false)
+        (set @entity.graceLeft 0)
+    }
+
+    ticks {
+      graceClock every 40ms
+        when (and @entity.graced (= @config.invulnTicks 0))
+        (emit GRACE_CHECK { })
     }
 
     emits {
@@ -90,10 +142,22 @@ orbital LivesOrbital {
       }
         @description "The player crossed a checkpoint's atX for the first time this run; the respawn point moved to it. Boards layer flag/save fx."
         @tier "domain"
+      GRACE_STARTED -> external { }
+        @description "With graceSignals on, a hit opened the invulnerability window; boards start the hero's blink."
+        @tier "presentation"
+      GRACE_ENDED -> external { }
+        @description "With graceSignals on, the invulnerability window closed (or ARM/RESTART cut it); boards stop the blink."
+        @tier "presentation"
+      GRACE_CHECK -> internal { }
+        @tier "internal"
     }
 
     listens {
       DAMAGE { source : string }
+      FELL { source : string }
+        @description "The body is in a pit or off the world: costs a life like DAMAGE, but inside the invulnerability window it still emits RESPAWN, at no cost."
+      GRACE_TICK { }
+        @description "One game tick of the invulnerability window, for invulnTicks above zero."
       BODY_MOVED { x : number!, y : number!, vx : number!, vy : number!, grounded : boolean!, skating : boolean!, speed : number! }
       RESTART { id : string }
       ARM { lives : number!, x : number!, y : number! }
@@ -113,6 +177,14 @@ orbital LivesOrbital {
         @label "Invulnerability Window (ms)"
         @description "Milliseconds after a accepted hit during which further DAMAGE is ignored, so a hazard overlapping the respawn can't chain-drain."
         @tier "domain"
+      invulnTicks : number = 0
+        @label "Invulnerability Window (ticks)"
+        @description "Above zero, the window lasts this many GRACE_TICK events and invulnMs is not used."
+        @tier "domain"
+      graceSignals : boolean = false
+        @label "Grace Signals"
+        @description "Emit GRACE_STARTED and GRACE_ENDED around the invulnerability window."
+        @tier "presentation"
       spawnX : number = 0
         @label "Spawn X"
         @description "Respawn x before any checkpoint is reached (match the body authority's spawn)."

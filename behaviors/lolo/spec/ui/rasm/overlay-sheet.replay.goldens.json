@@ -582,10 +582,10 @@
           "payload": {
             "name": "t",
             "looks": {
-              "overlay/scrim/idle": {
+              "overlay/backdrop/idle": {
                 "fill": "rgba(0,0,0,0.5)"
               },
-              "overlay/dialog/idle": {
+              "overlay/surface/idle": {
                 "fill": "#222"
               }
             }
@@ -716,10 +716,10 @@
           "payload": {
             "name": "t",
             "looks": {
-              "overlay/scrim/idle": {
+              "overlay/backdrop/idle": {
                 "fill": "rgba(0,0,0,0.5)"
               },
-              "overlay/dialog/idle": {
+              "overlay/surface/idle": {
                 "fill": "#222"
               }
             }
@@ -902,6 +902,96 @@
             "state": "closed",
             "emits": []
           }
+        }
+      ]
+    },
+    {
+      "id": "a-phone-variant-turns-a-side-panel-into-a-bottom-sheet",
+      "config": { "id": "dlg", "placement": "end", "height": 200, "content": "body", "contents": ["body"], "variantBy": "breakpoint", "variants": { "phone": { "placement": "bottom" } } },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "RASM_THEME",
+          "payload": { "name": "t", "looks": {}, "chain": ["phone"] },
+          "expect": { "state": "closed", "entity": { "variant": "phone" }, "emits": [] }
+        },
+        {
+          "from": "closed",
+          "event": "RASM_OVERLAY_OPEN",
+          "payload": { "id": "dlg" },
+          "expect": { "state": "open", "emits": [ { "event": "RASM_PLACE", "payload": { "placed": [ { "id": "body", "rect": { "x": 0, "y": 320, "w": 720, "h": 200 }, "origin": "" } ] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "control-variants-are-ignored-without-variant-by",
+      "config": { "id": "dlg", "placement": "end", "height": 200, "content": "body", "contents": ["body"], "variants": { "phone": { "placement": "bottom" } } },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "RASM_THEME",
+          "payload": { "name": "t", "looks": {}, "chain": ["phone"] },
+          "expect": { "state": "closed", "entity": { "variant": "" }, "emits": [] }
+        },
+        {
+          "from": "closed",
+          "event": "RASM_OVERLAY_OPEN",
+          "payload": { "id": "dlg" },
+          "expect": { "state": "open", "emits": [ { "event": "RASM_PLACE", "payload": { "placed": [ { "id": "body", "rect": { "x": 360, "y": 0, "w": 360, "h": 520 }, "origin": "" } ] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "a-handle-and-a-header-move-the-sheet-content-down",
+      "config": { "id": "dlg", "placement": "bottom", "height": 200, "content": "body", "contents": ["body"], "handle": true, "titleKey": "overlay.title", "closeLabelKey": "overlay.close" },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "RASM_OVERLAY_OPEN",
+          "payload": { "id": "dlg" },
+          "expect": { "state": "open", "emits": [ { "event": "RASM_PLACE", "payload": { "placed": [ { "id": "body", "rect": { "x": 0, "y": 388, "w": 720, "h": 132 }, "origin": "" } ] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "releasing-the-header-close-dismisses-with-close",
+      "config": { "id": "dlg", "content": "body", "contents": ["body"], "closeLabelKey": "overlay.close" },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "open",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "dlg:close", "x": 0, "y": 0 },
+          "expect": { "state": "closed", "emits": [ { "event": "RASM_OVERLAY_DISMISSED", "payload": { "id": "dlg", "reason": "close" } } ] }
+        }
+      ]
+    },
+    {
+      "id": "width-fraction-is-capped-by-max-width",
+      "config": { "id": "dlg", "placement": "center", "height": 240, "content": "body", "contents": ["body"], "widthFrac": 0.5, "maxWidth": 300 },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "RASM_OVERLAY_OPEN",
+          "payload": { "id": "dlg" },
+          "expect": { "state": "open", "emits": [ { "event": "RASM_PLACE", "payload": { "placed": [ { "id": "body", "rect": { "x": 210, "y": 140, "w": 300, "h": 240 }, "origin": "" } ] } } ] }
+        }
+      ]
+    },
+    {
+      "id": "an-open-for-another-id-while-closed-leaves-it-closed",
+      "config": { "id": "dlg", "content": "body", "contents": ["body"], "handle": true },
+      "entity": { "id": "dlg" },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "RASM_OVERLAY_OPEN",
+          "payload": { "id": "other" },
+          "expect": { "fired": false, "state": "closed", "neverEmits": ["RASM_VISIBLE", "OVERLAY_LAYOUT"] }
         }
       ]
     }

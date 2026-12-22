@@ -1,0 +1,47 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-date-range-picker.lolo",
+  "trait": "RasmDateRangePicker",
+  "cases": [
+    {
+      "id": "custom-on-choosing-the-custom-row-opens-the-fields-and-a-field-press-asks-for-a-day",
+      "config": { "id": "dr", "custom": true },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "dr:custom", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["DATE_RANGE_PICK"] } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "dr:edge:to", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "DATE_RANGE_EDGE_PICK", "payload": { "id": "dr", "edge": "to" } }] } }
+      ]
+    },
+    {
+      "id": "custom-on-a-range-set-for-its-id-repaints",
+      "config": { "id": "dr", "custom": true },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_DATE_RANGE_SET", "payload": { "id": "dr", "from": "2026-03-02", "to": "2026-03-09" }, "expect": { "fired": true, "emitCounts": { "DATE_RANGE_PICKER_PAINT": 1 } } }
+      ]
+    },
+    {
+      "id": "control-a-range-set-for-another-id-is-ignored",
+      "config": { "id": "dr", "custom": true },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_DATE_RANGE_SET", "payload": { "id": "other", "from": "2026-03-02", "to": "2026-03-09" }, "expect": { "neverEmits": ["DATE_RANGE_PICKER_PAINT"] } }
+      ]
+    },
+    {
+      "id": "control-custom-off-has-no-custom-row",
+      "config": { "id": "dr" },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "dr:custom", "x": 1, "y": 1 }, "expect": { "neverEmits": ["DATE_RANGE_PICKER_PAINT", "DATE_RANGE_EDGE_PICK"] } }
+      ]
+    },
+    {
+      "id": "control-a-preset-release-emits-the-pick-as-before",
+      "config": { "id": "dr", "items": [{ "id": "week", "text": "Week" }] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "dr:row:week", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "DATE_RANGE_PICK", "payload": { "id": "week", "selected": ["week"] } }] } }
+      ]
+    }
+  ]
+}

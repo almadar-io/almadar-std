@@ -1,0 +1,60 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-animated-counter.lolo",
+  "trait": "RasmAnimatedCounter",
+  "cases": [
+    {
+      "id": "a live number counts from the start value and lands on the target",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        { "from": "ready", "event": "RASM_COUNTER_SET", "payload": { "id": "x", "value": 100, "label": "rows" }, "expect": { "state": "ready", "entity": { "live": true, "counting": true, "from": 0, "to": 100, "shown": 0, "durationMs": 600, "liveLabel": "rows" }, "emits": [{ "event": "ANIMATED_COUNTER_PAINT" }] } },
+        { "from": "ready", "event": "ANIMATED_COUNTER_FRAME", "payload": { "dtMs": 300 }, "expect": { "state": "ready", "entity": { "shown": 75, "counting": true } } },
+        { "from": "ready", "event": "ANIMATED_COUNTER_FRAME", "payload": { "dtMs": 300 }, "expect": { "state": "ready", "entity": { "shown": 100, "counting": false } } }
+      ]
+    },
+    {
+      "id": "reduced motion jumps to the target",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "reduced": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_COUNTER_SET", "payload": { "id": "x", "value": 40, "label": "rows" }, "expect": { "state": "ready", "entity": { "live": true, "counting": false, "shown": 40 }, "emits": [{ "event": "ANIMATED_COUNTER_PAINT" }] } }
+      ]
+    },
+    {
+      "id": "control a live number for another id changes nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        { "from": "ready", "event": "RASM_COUNTER_SET", "payload": { "id": "other", "value": 100, "label": "rows" }, "expect": { "state": "ready", "entity": { "live": false, "counting": false }, "neverEmits": ["ANIMATED_COUNTER_PAINT"] } }
+      ]
+    },
+    {
+      "id": "control the configured text paints as given",
+      "config": { "id": "x", "value": "1,204", "label": "rows" },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 200, "h": 80 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ANIMATED_COUNTER_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "x",
+                  "texts": [{ "id": "x:label", "key": "rows", "x": 8, "y": 40, "z": 1, "align": "left", "baseline": "top", "color": null, "font": null, "width": 184, "wrap": true }],
+                  "nodes": [
+                    { "type": "draw-shape", "id": "x", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 0 }, "width": 200, "height": 80, "fill": null, "stroke": null, "strokeWidth": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": false, "semantic": null },
+                    { "type": "draw-text", "id": "x:value", "text": "1,204", "anchor": "top-left", "position": { "x": 8, "y": 8, "z": 1 }, "align": "left", "baseline": "top", "color": null, "font": null, "hit": false }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

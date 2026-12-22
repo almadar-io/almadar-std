@@ -1,8 +1,10 @@
 app std-mock-random [
   version: "1.0.0",
-  description: "std-mock-random — the seeded mock-data stream. One 32-bit linear congruential generator (state' = (state * 1664525 + 1013904223) mod 2^32, draw = state / 2^32) held on the entity; SEED resets it, every DRAW_* event advances it by a fixed number of draws and answers one value (integer, boolean, words, email, url, phone, uuid, a past date, a date straddling now). The same seed yields the same values on every host, matching the stream @almadar/core/mock seeds."
+  description: "std-mock-random — the seeded mock-data stream. One 32-bit linear congruential generator (state' = (state * 1664525 + 1013904223) mod 2^32, draw = state / 2^32) held on the entity; SEED resets it, every DRAW_* event advances it by a fixed number of draws and answers one value (integer, boolean, words, email, url, phone, uuid, a past date, a date straddling now). SEED_SET, DRAW_RANGE, DRAW_WEIGHTED and SHUFFLE answer repeatable lists from the same stream, each answer carrying the asker's id. The same seed yields the same values on every host, matching the stream @almadar/core/mock seeds."
 ]
 uses Spec from "almadar-std/mock-random"
+
+type SeededPick = { pool : [number]!, out : [number]! }
 
 orbital MockRandomOrbital {
   entity MockStream [runtime] {
@@ -73,6 +75,32 @@ orbital MockRandomOrbital {
         (set @entity.state (default (array/last @entity.draws) @entity.state))
         (set @entity.ms (time/add (default @entity.nowMs (time/add @config.epoch 0 "ms")) (- (math/floor (* (/ @entity.state 4294967296) (* ?days 86400000 2))) (* ?days 86400000)) "ms"))
         (emit MOCK_DRAWN { text: @entity.text, int: @entity.int, ms: @entity.ms })
+      SEED_SET -> ready
+        (set @entity.seed (default (math/mod ?seed 4294967296) 0))
+        (set @entity.state @entity.seed)
+      DRAW_RANGE -> ready when (and (> ?count 0) (>= ?max ?min))
+        (set @entity.draws (array/reduce (array/range 0 ?count) [@entity.state] (fn acc i (array/append @acc (math/mod (+ (* (default (array/last @acc) 0) 1664525) 1013904223) 4294967296)))))
+        (set @entity.state (default (array/last @entity.draws) @entity.state))
+        (emit DRAWN { id: ?id, values: (array/map (array/drop @entity.draws 1) (fn s (+ ?min (math/floor (default (/ (* @s (+ (- ?max ?min) 1)) 4294967296) 0))))) })
+      DRAW_RANGE -> ready
+        (emit DRAWN { id: ?id, values: [] })
+      DRAW_WEIGHTED -> ready when (and (> ?count 0) (> (array/sum ?weights) 0))
+        (set @entity.draws (array/reduce (array/range 0 ?count) [@entity.state] (fn acc i (array/append @acc (math/mod (+ (* (default (array/last @acc) 0) 1664525) 1013904223) 4294967296)))))
+        (set @entity.state (default (array/last @entity.draws) @entity.state))
+        (emit DRAWN { id: ?id, values: (array/map (array/drop @entity.draws 1) (fn s (array/findIndex (array/range 0 (array/len ?weights)) (fn i (> (array/sum (array/take ?weights (+ @i 1))) (default (/ (* @s (array/sum ?weights)) 4294967296) 0)))))) })
+      DRAW_WEIGHTED -> ready
+        (emit DRAWN { id: ?id, values: [] })
+      SHUFFLE -> ready when (> ?size 0)
+        (set @entity.draws (array/reduce (array/range 0 ?size) [@entity.state] (fn acc i (array/append @acc (math/mod (+ (* (default (array/last @acc) 0) 1664525) 1013904223) 4294967296)))))
+        (set @entity.state (default (array/last @entity.draws) @entity.state))
+        (let ((start : SeededPick { pool: (array/range 0 ?size), out: [] }))
+          (let ((done : SeededPick (array/reduce (array/drop @entity.draws 1) @start
+                  (fn acc s
+                    (let ((value (default (array/nth (object/get @acc pool) (math/floor (default (/ (* @s (array/len (object/get @acc pool))) 4294967296) 0))) 0)))
+                      { pool: (array/filter (object/get @acc pool) (fn p (!= @p @value))), out: (array/append (object/get @acc out) @value) })))))
+            (emit SHUFFLED { id: ?id, order: @done.out })))
+      SHUFFLE -> ready
+        (emit SHUFFLED { id: ?id, order: [] })
     }
     emits {
       CORPUS_IS -> external {
@@ -88,9 +116,23 @@ orbital MockRandomOrbital {
         @description "A value was drawn from the stream."
         @synonyms "drawn, random value"
         @tier "domain"
+      DRAWN -> external { id : string!  values : [number]! }
+        @description "The answer to DRAW_RANGE or DRAW_WEIGHTED; empty when the request could not be met."
+        @tier "domain"
+      SHUFFLED -> external { id : string!  order : [number]! }
+        @description "0..size-1 in drawn order."
+        @tier "domain"
     }
 
     listens {
+      SEED_SET { seed : number! }
+        @description "Restart the stream at this seed."
+      DRAW_RANGE { id : string!  count : number!  min : number!  max : number! }
+        @description "count integers in [min, max]."
+      DRAW_WEIGHTED { id : string!  count : number!  weights : [number]! }
+        @description "count indexes into weights, each as likely as its weight."
+      SHUFFLE { id : string!  size : number! }
+        @description "An order of 0..size-1."
       CORPUS_ASK { }
         @description "Ask for the word corpus."
         @synonyms "corpus"

@@ -1,6 +1,6 @@
 app std-rasm-annotated-media [
   version: "0.1.0",
-  description: "std-rasm-annotated-media — a picture that reviewers comment on in place, on the Rasm canvas: the `src` picture contained in the placed rect with a numbered round pin at each declared fraction position; a release over the picture emits the place event with { x, y } as fractions of the rect (to ask for a new comment there), and a release over a pin (when selectable) makes it active and emits the pin select event. Video timestamps, live content, the draft slot and children are not covered. Looks annotated-media/media/idle, annotated-media/pin/idle and annotated-media/pin/active."
+  description: "std-rasm-annotated-media — a picture that reviewers comment on in place, on the Rasm canvas: the `src` picture contained in the placed rect with a numbered round pin at each declared fraction position; a release over the picture emits the place event with { x, y } as fractions of the rect (to ask for a new comment there), and a release over a pin (when selectable) makes it active and emits the pin select event. Video timestamps, live content, the draft slot and children are not covered. Looks annotated-media/media/idle, annotated-media/pin/idle and annotated-media/pin/active. RASM_MEDIA_SET { id, src, pins } for its id replaces the src and pins knobs."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -22,6 +22,8 @@ orbital RasmAnnotatedMediaOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     active : string @description "The id of the active pin." = ""
+    liveSrc : string? @description "The picture RASM_MEDIA_SET gave; null reads the knob." = null
+    livePins : [RasmPin]? @description "The pins RASM_MEDIA_SET gave; null reads the knob." = null
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -43,10 +45,16 @@ orbital RasmAnnotatedMediaOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
-      RASM_POINTER -> ready when (and (= ?kind "up") @config.placing (= ?id (str/concat @config.id ":media")) (!= @entity.rect null) (> @entity.rect.w 0) (> @entity.rect.h 0))
+      RASM_MEDIA_SET -> ready when (= ?id @config.id)
+        (set @entity.liveSrc ?src)
+        (set @entity.livePins ?pins)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
+      RASM_MEDIA_SET -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready when (and (= ?kind "up") @config.placing(= ?id (str/concat @config.id ":media")) (!= @entity.rect null) (> @entity.rect.w 0) (> @entity.rect.h 0))
         (emit @config.placeEvent { x: (math/clamp (default (/ (- ?x @entity.rect.x) @entity.rect.w) 0) 0 1), y: (math/clamp (default (/ (- ?y @entity.rect.y) @entity.rect.h) 0) 0 1) })
-      RASM_POINTER -> ready when (and (= ?kind "up") @config.selectable (array/some @config.pins (fn p (= (str/concat @config.id ":pin:" @p.id) ?id))))
-        (let ((p (default (array/find @config.pins (fn q (= (str/concat @config.id ":pin:" @q.id) ?id))) { id: "", x: 0, y: 0, number: "" })))
+      RASM_POINTER -> ready when (and (= ?kind "up") @config.selectable (array/some (default @entity.livePins @config.pins) (fn p (= (str/concat @config.id ":pin:" @p.id) ?id))))
+        (let ((p (default (array/find (default @entity.livePins @config.pins)(fn q (= (str/concat @config.id ":pin:" @q.id) ?id))) { id: "", x: 0, y: 0, number: "" })))
           (do
             (set @entity.active @p.id)
             (emit @config.pinSelectEvent { id: @p.id }
@@ -62,8 +70,8 @@ orbital RasmAnnotatedMediaOrbital {
             texts: (if (!= @tt null) [{ id: (str/concat @config.id ":title"), key: @tt, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "transparent", font: "400 1px body" }] []),
             nodes: (array/concat
               [{ type: draw-shape, id: (str/concat @config.id ":media"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @md.fill, corners: @md.corners, hit: @config.placing, semantic: (if @config.placing { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, focused: false } null) }]
-              (if (!= @config.src "") [{ type: draw-sprite, id: (str/concat @config.id ":picture"), asset: { url: @config.src }, fit: "contain", anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @r.h }] [])
-              (array/flatten (array/map @config.pins (fn p (let ((on (= @p.id @entity.active)) (px (+ @r.x (* @r.w @p.x))) (py (+ @r.y (* @r.h @p.y)))) [{ type: draw-shape, id: (str/concat @config.id ":pin:" @p.id), shape: ellipse, anchor: "top-left", position: { x: (- @px (/ @config.pinSize 2)), y: (- @py (/ @config.pinSize 2)), z: (+ @config.z 2) }, width: @config.pinSize, height: @config.pinSize, fill: (if @on @pa.fill @pn.fill), stroke: (if @on @pa.stroke @pn.stroke), strokeWidth: @pn.strokeWidth, spring: @pn.spring, hit: @config.selectable, semantic: { role: "button", labelledBy: (str/concat @config.id ":pin:" @p.id ":number"), disabled: false, focused: false } } { type: draw-text, id: (str/concat @config.id ":pin:" @p.id ":number"), text: @p.number, anchor: "top-left", position: { x: @px, y: @py, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @on @pa.textColor @pn.textColor), font: @pn.font, hit: false }])))))
+              (if (!= (default @entity.liveSrc @config.src) "") [{ type: draw-sprite, id: (str/concat @config.id ":picture"), asset: { url: (default @entity.liveSrc @config.src) }, fit: "contain", anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @r.h }] [])
+              (array/flatten (array/map (default @entity.livePins @config.pins)(fn p (let ((on (= @p.id @entity.active)) (px (+ @r.x (* @r.w @p.x))) (py (+ @r.y (* @r.h @p.y)))) [{ type: draw-shape, id: (str/concat @config.id ":pin:" @p.id), shape: ellipse, anchor: "top-left", position: { x: (- @px (/ @config.pinSize 2)), y: (- @py (/ @config.pinSize 2)), z: (+ @config.z 2) }, width: @config.pinSize, height: @config.pinSize, fill: (if @on @pa.fill @pn.fill), stroke: (if @on @pa.stroke @pn.stroke), strokeWidth: @pn.strokeWidth, spring: @pn.spring, hit: @config.selectable, semantic: { role: "button", labelledBy: (str/concat @config.id ":pin:" @p.id ":number"), disabled: false, focused: false } } { type: draw-text, id: (str/concat @config.id ":pin:" @p.id ":number"), text: @p.number, anchor: "top-left", position: { x: @px, y: @py, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @on @pa.textColor @pn.textColor), font: @pn.font, hit: false }])))))
           }))
       ANNOTATED_MEDIA_PAINT -> ready when (= @entity.rect null)
     }
@@ -104,6 +112,8 @@ orbital RasmAnnotatedMediaOrbital {
         @description "Take the control's rect when it is placed."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A release over the picture or a pin."
+      RASM_MEDIA_SET { id : string!  src : string!  pins : [RasmPin]! }
+        @description "Live data for the media with this id: the picture and its pins replace the src and pins knobs."
     }
 
     config {

@@ -1,0 +1,77 @@
+{
+ "atom": "../ui/core/atoms/std-form-advanced.lolo",
+ "trait": "FormEntryRasm",
+ "cases": [
+  {
+   "id": "the first editing scene opens the form blank and shows title and buttons",
+   "config": { "formFields": [{ "name": "name", "control": "c-name", "kind": "text", "required": true, "errorId": "" }], "title": "T" },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "FORM_ENTRY_SCENE",
+     "payload": { "scene": { "phase": "editing" } },
+     "expect": {
+      "fired": true,
+      "entity": { "shown": "editing" },
+      "emits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "form-entry", "shown": ["entry-title", "entry-submit", "entry-cancel"], "hidden": ["entry-state"] } },
+       { "event": "RASM_FORM_SET", "payload": { "id": "entry-form", "fields": [{ "name": "name", "control": "c-name", "kind": "text", "required": true, "errorId": "" }], "texts": {}, "numbers": {}, "flags": {}, "errors": {} } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a later editing scene keeps the typed values",
+   "entity": { "id": "v", "shown": "editing" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "FORM_ENTRY_SCENE",
+     "payload": { "scene": { "phase": "editing" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_FORM_SET"] }
+    }
+   ]
+  },
+  {
+   "id": "a valid submit hands the typed values over",
+   "entity": { "id": "v", "shown": "editing" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FORM_SUBMITTED",
+     "payload": { "id": "entry-form", "texts": { "name": "x" }, "numbers": {}, "flags": {} },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "SUBMIT_VALUES_PRESSED", "payload": { "texts": { "name": "x" }, "numbers": {}, "flags": {} } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another form's submit is ignored",
+   "entity": { "id": "v", "shown": "editing" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FORM_SUBMITTED",
+     "payload": { "id": "other", "texts": {}, "numbers": {}, "flags": {} },
+     "expect": { "neverEmits": ["SUBMIT_VALUES_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "cancel is handed over as CANCEL_PRESSED",
+   "entity": { "id": "v", "shown": "editing" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "ENTRY_CANCEL_PRESS",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "CANCEL_PRESSED", "payload": {} }] }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,811 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-navigation.lolo",
+  "trait": "RasmNavigation",
+  "cases": [
+    {
+      "id": "a-breakpoint-with-a-declared-shape-becomes-the-worn-variant",
+      "config": {
+        "id": "nav",
+        "orientation": "vertical",
+        "labelAlign": "start",
+        "variantBy": "breakpoint",
+        "variants": {
+          "phone": {
+            "orientation": "horizontal",
+            "labelAlign": "center",
+            "iconPlace": "above"
+          }
+        },
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a",
+            "icon": "M0 0H24",
+            "href": "/a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b",
+            "icon": "M0 0H24",
+            "href": "/b"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BREAKPOINT",
+          "payload": {
+            "name": "phone",
+            "width": 390,
+            "chain": [
+              "phone"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "variant": "phone"
+            },
+            "emits": [
+              {
+                "event": "NAVIGATION_PAINT"
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_BREAKPOINT",
+          "payload": {
+            "name": "desktop",
+            "width": 1280,
+            "chain": [
+              "desktop",
+              "tablet",
+              "phone"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "variant": "phone"
+            }
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_BREAKPOINT",
+          "payload": {
+            "name": "desktop",
+            "width": 1280,
+            "chain": [
+              "desktop",
+              "tablet"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "variant": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-variantBy-a-breakpoint-changes-nothing",
+      "config": {
+        "id": "nav",
+        "orientation": "vertical",
+        "variants": {
+          "phone": {
+            "orientation": "horizontal",
+            "labelAlign": "center",
+            "iconPlace": "above"
+          }
+        },
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_BREAKPOINT",
+          "payload": {
+            "name": "phone",
+            "width": 390,
+            "chain": [
+              "phone"
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "variant": ""
+            },
+            "neverEmits": [
+              "NAVIGATION_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-phone-shape-lays-items-in-a-row-with-the-icon-above-a-centred-label",
+      "config": {
+        "id": "nav",
+        "orientation": "vertical",
+        "labelAlign": "start",
+        "iconSize": 20,
+        "pad": 12,
+        "variantBy": "breakpoint",
+        "variants": {
+          "phone": {
+            "orientation": "horizontal",
+            "labelAlign": "center",
+            "iconPlace": "above"
+          }
+        },
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a",
+            "icon": "M0 0H24",
+            "href": "/a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b",
+            "icon": "M0 0H24",
+            "href": "/b"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "variant": "phone",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 780,
+          "w": 390,
+          "h": 64
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 97.5,
+                      "y": 832,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 171
+                    },
+                    {
+                      "id": "nav:label:b",
+                      "key": "nav.b",
+                      "x": 292.5,
+                      "y": 832,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 171
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-plain-shape-lays-items-in-a-column-with-the-label-after-the-icon",
+      "config": {
+        "id": "nav",
+        "orientation": "vertical",
+        "labelAlign": "start",
+        "iconSize": 20,
+        "pad": 12,
+        "itemHeight": 44,
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a",
+            "icon": "M0 0H24",
+            "href": "/a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b",
+            "icon": "M0 0H24",
+            "href": "/b"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 88,
+          "h": 800
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 40,
+                      "y": 22,
+                      "z": 2,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 64
+                    },
+                    {
+                      "id": "nav:label:b",
+                      "key": "nav.b",
+                      "x": 40,
+                      "y": 66,
+                      "z": 2,
+                      "align": "left",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 64
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-item-whose-roles-leave-out-the-viewer-takes-no-room",
+      "config": {
+        "id": "nav",
+        "pad": 12,
+        "viewerRole": "member",
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b",
+            "roles": [
+              "admin"
+            ]
+          },
+          {
+            "id": "c",
+            "label": "nav.c"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 60
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 75,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 126
+                    },
+                    {
+                      "id": "nav:label:c",
+                      "key": "nav.c",
+                      "x": 225,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 126
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-viewer-in-the-items-roles-sees-it",
+      "config": {
+        "id": "nav",
+        "pad": 12,
+        "viewerRole": "admin",
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b",
+            "roles": [
+              "admin"
+            ]
+          },
+          {
+            "id": "c",
+            "label": "nav.c"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 60
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 50,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    },
+                    {
+                      "id": "nav:label:b",
+                      "key": "nav.b",
+                      "x": 150,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    },
+                    {
+                      "id": "nav:label:c",
+                      "key": "nav.c",
+                      "x": 250,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "more-items-than-the-limit-end-in-a-more-cell",
+      "config": {
+        "id": "nav",
+        "pad": 12,
+        "limit": 3,
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b"
+          },
+          {
+            "id": "c",
+            "label": "nav.c"
+          },
+          {
+            "id": "d",
+            "label": "nav.d"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 60
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 50,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    },
+                    {
+                      "id": "nav:label:b",
+                      "key": "nav.b",
+                      "x": 150,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    },
+                    {
+                      "id": "nav:label:more",
+                      "key": "std-rasm-navigation:navigation.more",
+                      "x": 250,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 76
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "up",
+            "id": "nav:item:more",
+            "x": 250,
+            "y": 30
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_NAV_MORE",
+                "payload": {
+                  "id": "nav"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RASM_NAV_PICKED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-items-that-fit-the-limit-show-no-more-cell",
+      "config": {
+        "id": "nav",
+        "pad": 12,
+        "limit": 4,
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b"
+          },
+          {
+            "id": "c",
+            "label": "nav.c"
+          },
+          {
+            "id": "d",
+            "label": "nav.d"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 60
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:a",
+                      "key": "nav.a",
+                      "x": 37.5,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 51
+                    },
+                    {
+                      "id": "nav:label:b",
+                      "key": "nav.b",
+                      "x": 112.5,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 51
+                    },
+                    {
+                      "id": "nav:label:c",
+                      "key": "nav.c",
+                      "x": 187.5,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 51
+                    },
+                    {
+                      "id": "nav:label:d",
+                      "key": "nav.d",
+                      "x": 262.5,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 51
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "up",
+            "id": "nav:item:more",
+            "x": 250,
+            "y": 30
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_NAV_MORE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-skip-lists-the-items-after-the-skipped-ones",
+      "config": {
+        "id": "nav",
+        "pad": 12,
+        "skip": 2,
+        "items": [
+          {
+            "id": "a",
+            "label": "nav.a"
+          },
+          {
+            "id": "b",
+            "label": "nav.b"
+          },
+          {
+            "id": "c",
+            "label": "nav.c"
+          },
+          {
+            "id": "d",
+            "label": "nav.d"
+          }
+        ]
+      },
+      "entity": {
+        "id": "x",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 60
+        }
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "NAVIGATION_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "nav",
+                  "texts": [
+                    {
+                      "id": "nav:label:c",
+                      "key": "nav.c",
+                      "x": 75,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 126
+                    },
+                    {
+                      "id": "nav:label:d",
+                      "key": "nav.d",
+                      "x": 225,
+                      "y": 30,
+                      "z": 2,
+                      "align": "center",
+                      "baseline": "middle",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 126
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

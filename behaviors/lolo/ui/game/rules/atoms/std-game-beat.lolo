@@ -18,7 +18,8 @@ orbital GameBeatOrbital {
       INIT -> active
       BEAT_SET -> active
         (set @entity.stride ?stride)
-        (set @entity.beat 0)
+        ;; beats since the last step; only a finished level restarts the count
+        (set @entity.beat (if @entity.over 0 @entity.beat))
         (set @entity.over false)
       GAME_LIVE -> active
         (set @entity.live ?live)
@@ -31,7 +32,11 @@ orbital GameBeatOrbital {
       step every 40ms
         when (and @config.running @entity.live (not @entity.over))
         (set @entity.beat (+ @entity.beat 1))
-        (if (= (math/mod @entity.beat @entity.stride) 0) (emit BEAT_STEP { }) null)
+        (if (>= @entity.beat @entity.stride)
+          (do
+            (set @entity.beat 0)
+            (emit BEAT_STEP { }))
+          null)
     }
 
     emits {
@@ -42,7 +47,7 @@ orbital GameBeatOrbital {
 
     listens {
       BEAT_SET { stride : number! }
-        @description "A level begins: beats between steps."
+        @description "Beats between steps. A running clock keeps its count; after a result it starts over."
       GAME_LIVE { live : boolean! }
         @description "Tick only while live."
       GAME_RESULT { }

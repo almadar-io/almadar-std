@@ -1,0 +1,32 @@
+{
+ "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
+ "trait": "TaskGanttScheduleRasm",
+ "cases": [
+  { "id": "a chart scene becomes day-numbered rows for the named chart",
+    "config": { "ganttId": "plan", "stateId": "planState", "showToday": false, "tones": { "blocked": "danger" } },
+    "entity": { "id": "v" },
+    "steps": [ { "from": "ready", "event": "GANTT_SCENE", "payload": { "scene": { "phase": "chart", "rows": [{ "id": "1", "title": "A", "start": "2026-01-05", "end": "2026-01-07", "status": "blocked", "group": "" }], "zoom": "month", "zoomable": false, "error": "" } },
+      "expect": { "state": "ready", "emits": [
+        { "event": "RASM_GANTT_SET", "payload": { "id": "plan", "rows": [{ "id": "1", "title": "A", "start": 20458, "end": 20461, "status": "blocked", "group": "", "tone": "danger", "milestone": false }], "from": 20456, "to": 20463, "today": -1 } },
+        { "event": "RASM_STATE_SET", "payload": { "id": "planState", "kind": "hidden" } } ] } } ] },
+  { "id": "a row the milestone rule names is marked",
+    "config": { "ganttId": "plan", "showToday": false, "milestoneWhen": ["=", "@item.status", "blocked"] },
+    "entity": { "id": "v" },
+    "steps": [ { "from": "ready", "event": "GANTT_SCENE", "payload": { "scene": { "phase": "chart", "rows": [{ "id": "1", "title": "A", "start": "2026-01-05", "end": "2026-01-05", "status": "blocked", "group": "" }], "zoom": "month", "zoomable": false, "error": "" } },
+      "expect": { "state": "ready", "emits": [
+        { "event": "RASM_GANTT_SET", "payload": { "id": "plan", "rows": [{ "id": "1", "title": "A", "start": 20458, "end": 20459, "status": "blocked", "group": "", "tone": "", "milestone": true }], "from": 20456, "to": 20461, "today": -1 } } ] } } ] },
+  { "id": "control without a state id a failed scene emits nothing",
+    "entity": { "id": "v" },
+    "steps": [ { "from": "ready", "event": "GANTT_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "zoom": "month", "zoomable": false, "error": "offline" } },
+      "expect": { "state": "ready", "neverEmits": ["RASM_STATE_SET", "RASM_GANTT_SET"] } } ] },
+  { "id": "a failed scene sets the state block to error",
+    "config": { "stateId": "planState" },
+    "entity": { "id": "v" },
+    "steps": [ { "from": "ready", "event": "GANTT_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "zoom": "month", "zoomable": false, "error": "offline" } },
+      "expect": { "state": "ready", "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "planState", "kind": "error", "body": "offline" } }] } } ] },
+  { "id": "a picked row emits the bar event",
+    "entity": { "id": "v" },
+    "steps": [ { "from": "ready", "event": "GANTT_ROW_PICKED", "payload": { "id": "1" },
+      "expect": { "state": "ready", "emits": [{ "event": "BAR_PRESSED", "payload": { "id": "1" } }] } } ] }
+ ]
+}

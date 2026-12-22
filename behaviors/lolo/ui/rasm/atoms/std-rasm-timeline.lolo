@@ -1,6 +1,6 @@
 app std-rasm-timeline [
   version: "0.1.0",
-  description: "std-rasm-timeline — a vertical timeline on the Rasm canvas: one line per event, a status swatch in the look `<look>/<kind>`, the event text, and the date as meta at the reading end. A line released over emits the configured event with { id }."
+  description: "std-rasm-timeline — a vertical activity timeline on the Rasm canvas: one line per item, a status dot, the item text, an optional time under it and the meta at the reading end, under optional group headings. Items come from the `rows` knob or live from RASM_TIMELINE_SET for its id; RASM_TIMELINE_LOADING paints placeholders. A line released over emits the `action` and `itemEvent` events with { id }. Its RASM_EXTENT is the content height, so a measure-sized stack slot fits it. Looks, all optional: panel/surface/idle (frame), list/row/selected, timeline/row-<kind>/idle, timeline/line/idle, timeline/dot/idle, timeline/dot-<tone>/idle, timeline/card/idle, text/body/idle (text), list/meta/idle (meta), text/caption/idle (time), timeline/group/idle, state/skeleton/idle. `variants` reshapes density by breakpoint; a staggered entry is opt-in."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -13,8 +13,15 @@ type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 
-type RasmListRow = { id : string!, text : string!, meta : string, value : string, kind : string, depth : number }
+type RasmListRow = { id : string!, text : string!, meta : string, value : string, kind : string, depth : number, time : string?, tone : string?, group : string? }
+type RasmTimelineShape = { rowH : number, pad : number, gutter : number, groupH : number }
 
 orbital RasmTimelineOrbital {
   entity RasmTimelineRun [runtime] {
@@ -24,6 +31,13 @@ orbital RasmTimelineOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     selected : string @description "The id of the line last chosen." = ""
+    live : boolean @description "True once RASM_TIMELINE_SET gave the timeline its items; the rows knob is then not read." = false
+    items : [RasmListRow] @description "The live items." = []
+    loading : boolean @description "RASM_TIMELINE_LOADING asked for placeholders." = false
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    reduced : boolean @description "The viewer's reduced-motion preference: no entry animation." = false
+    enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
   }
 
   trait RasmTimeline -> RasmTimelineRun [client] {
@@ -33,6 +47,10 @@ orbital RasmTimelineOrbital {
       INIT -> ready
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
+        (when (and (= @config.variantBy "breakpoint") (> (array/len (default ?chain [])) 0))
+          (set @entity.variant (default (array/find (default ?chain []) (fn n (object/has @config.variants @n))) "")))
         (set @entity.paints (+ @entity.paints 1))
         (emit TIMELINE_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -43,21 +61,77 @@ orbital RasmTimelineOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit TIMELINE_PAINT { n: @entity.paints })
+      RASM_TIMELINE_SET -> ready when (= ?id @config.id)
+        (set @entity.live true)
+        (set @entity.items ?items)
+        (set @entity.loading false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMELINE_PAINT { n: @entity.paints })
+      RASM_TIMELINE_SET -> ready when (!= ?id @config.id)
+      RASM_TIMELINE_LOADING -> ready when (= ?id @config.id)
+        (set @entity.loading ?loading)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TIMELINE_PAINT { n: @entity.paints })
+      RASM_TIMELINE_LOADING -> ready when (!= ?id @config.id)
       RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":row:")))
         (let ((rid (str/slice ?id (str/len (str/concat @config.id ":row:")) (str/len ?id))))
           (do
             (set @entity.selected @rid)
-        (set @entity.paints (+ @entity.paints 1))
-        (emit TIMELINE_PAINT { n: @entity.paints })
-            (emit @config.action { id: @rid })))
+            (set @entity.paints (+ @entity.paints 1))
+            (emit TIMELINE_PAINT { n: @entity.paints })
+            (emit @config.action { id: @rid })
+            (emit @config.itemEvent { id: @rid })))
       TIMELINE_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
-          (let ((hy 0) (rows (default @config.rows []))) (emit RASM_PAINT {
-            id: @config.id,
-            z: @config.z,
-            texts: [],
-            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }] (array/flatten (array/map (array/range (array/len @rows)) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" }))) (let ((rl (default (object/get @entity.looks (str/concat @config.look "/" (default @row.kind "default")) null) @lk)) (sl (default (object/get @entity.looks @config.selectedLook null) @lk))) [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (* @i @config.rowH))), z: @config.z }, width: @r.w, height: @config.rowH, fill: (if (= @entity.selected @row.id) (default @sl.fill @rl.fill) @rl.fill), corners: @lk.corners, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "sw:" @row.id)), shape: ellipse, anchor: center, position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 5) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 5)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: @rl.fill, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: (if @rtl (- (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 18) (+ (if @rtl (- (+ @r.x @r.w) (+ @config.pad 0)) (+ @r.x (+ @config.pad 0))) 18)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "m:" @row.id)), text: (default @row.meta ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @config.pad) (- (+ @r.x @r.w) @config.pad)), y: (+ (+ @r.y (+ @hy (* @i @config.rowH))) (/ @config.rowH 2)), z: (+ @config.z 1) }, align: (if @rtl "left" "right"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }, { type: draw-shape, id: (str/concat @config.id ":" (str/concat "row:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (+ @hy (* @i @config.rowH))), z: (+ @config.z 3) }, width: @r.w, height: @config.rowH, hit: true, semantic: { role: "button", order: (+ @config.order @i), focused: false } }])))))))) @out)
-          })))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")) (sh (object/get @config.variants @entity.variant null)))
+          (let ((rows : [RasmListRow] (if @entity.live @entity.items (default @config.rows []))) (rowH (default @sh.rowH @config.rowH)) (pad (default @sh.pad @config.pad)) (gutter (default @sh.gutter @config.gutter)) (groupH (default @sh.groupH @config.groupH)))
+            (let ((n (array/len @rows)) (start (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad))) (sm (if (= @config.motionFrom "system") @entity.motion null)))
+              (let ((heads (array/map (array/range @n) (fn i (let ((g (default (let ((a (array/nth @rows @i))) @a.group) "")) (pg (if (= @i 0) "" (default (let ((b (array/nth @rows (- @i 1)))) @b.group) "")))) (and (!= @g "") (or (= @i 0) (!= @g @pg)))))))
+                    (stag (if (!= @sm null) @sm.stagger @config.staggerMs))
+                    (enterMs (if (!= @sm null) (default @sm.enterMs 520) 520))
+                    (dotX (if @rtl (- @start 5) (+ @start 5)))
+                    (textX (if @rtl (- @start @gutter) (+ @start @gutter))))
+                (let ((animOn (and (> @stag 0) (not @entity.reduced) (not @entity.loading) (> @n 0)))
+                      (began (if (= @entity.enteredMs 0) (time/epoch-ms @now) @entity.enteredMs))
+                      (contentH (if @entity.loading (* @config.skeletonRows @rowH) (+ (* @n @rowH) (* (array/len (array/filter @heads (fn h @h))) @groupH)))))
+                  (let ((frame : [node] [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @lk.fill, corners: @lk.corners, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, hit: false }])
+                        (ghost (default (object/get @entity.looks "state/skeleton/idle" null) {})))
+                    (let ((body : [node] (if @entity.loading
+                            (array/flatten (array/map (array/range @config.skeletonRows) (fn i (let ((cy (+ @r.y (+ (* @i @rowH) (/ @rowH 2)))))
+                              [{ type: draw-shape, id: (str/concat @config.id ":skdot:" @i), shape: ellipse, anchor: center, position: { x: @dotX, y: @cy, z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: (default @ghost.fill @lk.stroke), hit: false }, { type: draw-shape, id: (str/concat @config.id ":skbar:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @textX (* @r.w 0.5)) @textX), y: (- @cy 5), z: (+ @config.z 1) }, width: (* @r.w 0.5), height: 10, fill: (default @ghost.fill @lk.stroke), corners: @ghost.corners, hit: false }]))))
+                            (array/flatten (array/map (array/range @n) (fn i (let ((row (default (array/nth @rows @i) { id: "", text: "" })))
+                              (let ((top (+ @r.y (+ (* @i @rowH) (* (array/len (array/filter (array/take @heads (+ @i 1)) (fn h @h))) @groupH))))
+                                    (rl (default (object/get @entity.looks (str/concat "timeline/row-" (default @row.kind "default") "/idle") null) @lk))
+                                    (sl (default (object/get @entity.looks @config.selectedLook null) @lk))
+                                    (dk (default (object/get @entity.looks (str/concat "timeline/dot-" (default @row.tone "") "/idle") null) (default (object/get @entity.looks "timeline/dot/idle" null) {})))
+                                    (card (object/get @entity.looks "timeline/card/idle" null))
+                                    (ln (object/get @entity.looks "timeline/line/idle" null))
+                                    (isHead (default (array/nth @heads @i) false))
+                                    (nextHead (default (array/nth @heads (+ @i 1)) false))
+                                    (clock (default @row.time ""))
+                                    (chosen (= @entity.selected @row.id)))
+                                (let ((cy (+ @top (/ @rowH 2)))
+                                      (tl (default (object/get @entity.looks "text/body/idle" null) @rl))
+                                      (ml (default (object/get @entity.looks "list/meta/idle" null) @rl))
+                                      (ql (default (object/get @entity.looks "text/caption/idle" null) @rl))
+                                      (hl (default (object/get @entity.looks "timeline/group/idle" null) @lk))
+                                      (inset (- (+ @pad @gutter) 8)))
+                                  (let ((ty (if (!= @clock "")(+ @top (* @rowH 0.36)) @cy)))
+                                    (let ((header : [node] (if @isHead [{ type: draw-text, id: (str/concat @config.id ":g:" @row.id), text: (default @row.group ""), anchor: "top-left", position: { x: @start, y: (- @top (/ @groupH 2)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @hl.textColor, font: @hl.font, hit: false }] []))
+                                          (bg : [node] [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "bg:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: @top, z: @config.z }, width: @r.w, height: @rowH, fill: (if @chosen (default @sl.fill @rl.fill) @rl.fill), corners: @lk.corners, hit: false }])
+                                          (plate : [node] (if (!= @card null) [{ type: draw-shape, id: (str/concat @config.id ":card:" @row.id), shape: rect, anchor: "top-left", position: { x: (if @rtl (+ @r.x (/ @pad 2)) (+ @r.x @inset)), y: (+ @top 3), z: (+ @config.z 0.5) }, width: (math/max 1 (- (- @r.w @inset) (/ @pad 2))), height: (math/max 1 (- @rowH 6)), fill: (if @chosen (default @sl.fill @card.fill) @card.fill), stroke: @card.stroke, strokeWidth: @card.strokeWidth, corners: @card.corners, shadow: @card.shadow, hit: false }] []))
+                                          (link : [node] (if (and (!= @ln null) (< @i (- @n 1)) (not @nextHead)) [{ type: draw-shape, id: (str/concat @config.id ":line:" @row.id), shape: rect, anchor: "top-left", position: { x: (- @dotX (/ (default @ln.strokeWidth 2) 2)), y: @cy, z: (+ @config.z 1) }, width: (default @ln.strokeWidth 2), height: @rowH, fill: (default @ln.stroke @ln.fill), hit: false }] []))
+                                          (marks : [node] [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "sw:" @row.id)), shape: ellipse, anchor: center, position: { x: @dotX, y: @cy, z: (+ @config.z 2) }, radiusX: 5, radiusY: 5, fill: (default @dk.fill @rl.fill), stroke: @dk.stroke, strokeWidth: @dk.strokeWidth, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "t:" @row.id)), text: @row.text, anchor: "top-left", position: { x: @textX, y: @ty, z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @tl.textColor, font: @tl.font, hit: false }, { type: draw-text, id: (str/concat @config.id ":" (str/concat "m:" @row.id)), text: (default @row.meta ""), anchor: "top-left", position: { x: (if @rtl (+ @r.x @pad) (- (+ @r.x @r.w) @pad)), y: @cy, z: (+ @config.z 1) }, align: (if @rtl "left" "right"), baseline: "middle", color: @ml.textColor, font: @ml.font, hit: false }])
+                                          (stamp : [node] (if (!= @clock "") [{ type: draw-text, id: (str/concat @config.id ":time:" @row.id), text: @clock, anchor: "top-left", position: { x: @textX, y: (+ @top (* @rowH 0.7)), z: (+ @config.z 1) }, align: (if @rtl "right" "left"), baseline: "middle", color: @ql.textColor, font: @ql.font, hit: false }] []))
+                                          (press : [node] [{ type: draw-shape, id: (str/concat @config.id ":" (str/concat "row:" @row.id)), shape: rect, anchor: "top-left", position: { x: @r.x, y: @top, z: (+ @config.z 3) }, width: @r.w, height: @rowH, hit: true, semantic: { role: "button", order: (+ @config.order @i), focused: false } }]))
+                                      (let ((cells : [node] (array/concat @header @bg @plate @link @marks @stamp @press))
+                                            (delay (* @i @stag)))
+                                        (let ((dur (+ @enterMs @delay)))
+                                          (let ((moved : [node] (if @animOn [{ type: draw-group, id: (str/concat @config.id ":enter:" @row.id), position: { x: 0, y: 0, z: @config.z }, animation: { durationMs: @dur, startMs: @began, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ @delay @dur) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] }, items: @cells }] @cells))) @moved))))))))))))))
+                      (do
+                        (when (and @animOn (= @entity.enteredMs 0))
+                          (set @entity.enteredMs @began))
+                        (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @contentH })
+                        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: (let ((out : [node] (array/concat @frame @body))) @out) })))))))))
       TIMELINE_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -75,22 +149,39 @@ orbital RasmTimelineOrbital {
       }
         @description "The control as drawables for the surface to collect."
         @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The content height: every line plus the group headings (or the placeholders while loading). A parent stack measures the timeline by it."
+        @tier "primary"
       @config.action -> external {
         id : string!
       }
         @description "A line was chosen; its id."
         @tier "domain"
+      @config.itemEvent -> external {
+        id : string!
+      }
+        @description "An item was pressed; its id."
+        @tier "domain"
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  chain : [string]  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks, the style's motion (it times the entry when motionFrom is \"system\") and the reduced-motion preference; with variantBy \"breakpoint\" the variant is the first name of the announced breakpoint chain that `variants` holds. Repaint."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; the control acts on its own ids."
+      RASM_TIMELINE_SET { id : string!  items : [RasmListRow]! }
+        @description "Live items for the timeline with this id: they replace the rows knob and end loading."
+      RASM_TIMELINE_LOADING { id : string!  loading : boolean! }
+        @description "Show or hide placeholder lines for the timeline with this id."
     }
 
     config {
@@ -106,13 +197,13 @@ orbital RasmTimelineOrbital {
         @label "Order"
         @description "Reading and tab order of the control."
         @tier "domain"
-      look : string = "timeline/default/body"
+      look : string = "panel/surface/idle"
         @label "Look"
         @description "The theme look key that paints the body, stroke, text and font."
         @tier "presentation"
       rows : [RasmListRow] = []
         @label "rows"
-        @description "The records, one line each: text, optional meta, value, kind (selects the look <look>/<kind>) and depth."
+        @description "The records, one line each: text, optional meta, value, kind (selects the look timeline/row-<kind>/idle), depth, time (text under the title), tone (selects timeline/dot-<tone>/idle) and group (consecutive items with the same group share one heading)."
         @tier "domain"
       rowH : number = 44
         @label "rowH"
@@ -122,11 +213,43 @@ orbital RasmTimelineOrbital {
         @label "pad"
         @description "The inset of a line from the rect edge in px."
         @tier "domain"
+      gutter : number = 18
+        @label "Gutter"
+        @description "The distance in px from the line's inset to its text; the dot sits in it."
+        @tier "presentation"
+      groupH : number = 28
+        @label "Group height"
+        @description "The height in px of a group heading."
+        @tier "presentation"
+      skeletonRows : number = 3
+        @label "Skeleton rows"
+        @description "How many placeholder lines loading paints."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "\"breakpoint\" picks a shape from `variants` by the surface's breakpoint name; empty keeps the configured shape."
+        @tier "presentation"
+      variants : Map string RasmTimelineShape = {}
+        @label "Variants"
+        @description "Shapes by breakpoint name: the rowH, pad, gutter and groupH a variant names replace the knobs while that breakpoint is current."
+        @tier "presentation"
+      staggerMs : number = 0
+        @label "Entry stagger"
+        @description "The delay in ms between lines entering; 0 is no entry animation."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "\"system\" times the entry with the style's stagger and enter duration carried on RASM_THEME; \"knob\" uses staggerMs."
+        @tier "presentation"
       action : event = "RASM_TIMELINE_PICKED"
         @label "action"
         @description "The event emitted with { id } when a line is released over."
         @tier "domain"
-      selectedLook : string = "timeline/default/selected"
+      itemEvent : event = "RASM_TIMELINE_ITEM"
+        @label "Item event"
+        @description "The event emitted with { id } when an item is pressed."
+        @tier "domain"
+      selectedLook : string = "list/row/selected"
         @label "selectedLook"
         @description "The look key of the chosen line."
         @tier "domain"

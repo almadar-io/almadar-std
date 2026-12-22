@@ -1,7 +1,7 @@
 app std-file-upload [
   version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-file-upload — uploads one chosen file through object storage, split into a model and two views. FileUploadModel takes UPLOAD with the chosen files, emits STORAGE_UPLOAD with the first file, the configured bucket, access level and size limit, reports the storage answer (FILE_STORED, FILE_STORE_FAILED) as a toast and emits FILE_UPLOADED, and announces the phase (form or uploading) as FILE_UPLOAD_SCENE { scene }. FileUpload draws the scene on the web: the form slot (formTrait) or the uploading slot (uploadingTrait), nothing when headless. FileUploadRasm shows the Rasm kit nodes of the phase (formIds or uploadingIds) and hides the other's; Rasm has no file chooser, so UPLOAD is raised from the web form. Rebind linkedEntity and restate the storage client's STORAGE_UPLOADED and STORAGE_FAILED routes on the model."
+  description: "std-file-upload — uploads one chosen file through object storage, split into a model and two views. FileUploadModel takes UPLOAD with the chosen files, emits STORAGE_UPLOAD with the first file, the configured bucket, access level and size limit, reports the storage answer (FILE_STORED, FILE_STORE_FAILED) as a toast and emits FILE_UPLOADED, and announces the phase (form or uploading) as FILE_UPLOAD_SCENE { scene }. FileUpload draws the scene on the web: the form slot (formTrait) or the uploading slot (uploadingTrait), nothing when headless. FileUploadRasm shows the Rasm kit nodes of the phase (formIds or uploadingIds) and hides the other's; FILE_UPLOAD_PICK { accept? } (route a Rasm button or drop zone press to it) opens the host file picker on FileUploadRasm and hands the chosen file to the model as UPLOAD_PRESSED. Rebind linkedEntity and restate the storage client's STORAGE_UPLOADED and STORAGE_FAILED routes on the model."
 ]
 ;; @capabilities "upload a file to object storage, choose file and upload, upload with uploading view, stored or failed toast"
 uses Spec from "almadar-std/file-upload"
@@ -9,6 +9,10 @@ uses Spec from "almadar-std/file-upload"
 orbital FileUploadOrbital {
   type FileUploadSceneView = {
     phase : "form" | "uploading"!
+  }
+
+  type FileUploadPicked = {
+    files : [file]!
   }
 
   entity UploadTarget [runtime, shared] {
@@ -117,6 +121,7 @@ orbital FileUploadOrbital {
     }
 
     listens {
+      FileUploadRasm.UPLOAD_PRESSED -> UPLOAD
       UPLOAD {
         files : [file]!
       }
@@ -223,7 +228,7 @@ orbital FileUploadOrbital {
   }
 
   trait FileUploadRasm -> FileUploadRasmView [client] {
-    @description "The Rasm view of std-file-upload: from the announced phase it shows the Rasm kit nodes of the form (formIds) or of the uploading view (uploadingIds) and hides the other's. Rasm has no file chooser, so UPLOAD is raised from the web form."
+    @description "The Rasm view of std-file-upload: from the announced phase it shows the Rasm kit nodes of the form (formIds) or of the uploading view (uploadingIds) and hides the other's. FILE_UPLOAD_PICK opens the host file picker for one file and hands it to the model as UPLOAD_PRESSED; a closed picker changes nothing."
     initial: ready
 
     state ready {
@@ -234,9 +239,33 @@ orbital FileUploadOrbital {
       FILE_UPLOAD_SCENE -> ready when (== ?scene.phase "uploading")
         (set @entity.scene ?scene)
         (emit RASM_VISIBLE { owner: @config.id, shown: @config.uploadingIds, hidden: @config.formIds })
+      FILE_UPLOAD_PICK -> ready
+        (browser/open-file-picker { multiple: false, accept: (default ?accept @config.accept) }
+          { emit: { success: FILES_CHOSEN, failure: PICK_FAILED } })
+      FILES_CHOSEN -> ready when (> (array/len ?result.files) 0)
+        (emit UPLOAD_PRESSED { files: ?result.files })
+      PICK_FAILED -> ready when (!= (default ?kind "") "cancelled")
+        (notify error ?error)
+      PICK_FAILED -> ready when (= (default ?kind "") "cancelled")
     }
 
     emits {
+      UPLOAD_PRESSED -> external {
+        files : [file]!
+      }
+        @description "A file was chosen on the Rasm view; FileUploadModel answers UPLOAD."
+        @tier "presentation"
+      FILES_CHOSEN {
+        result : FileUploadPicked!
+      }
+        @description "The host file picker answered the chosen file."
+        @tier "internal"
+      PICK_FAILED {
+        error : string!
+        kind : string
+      }
+        @description "The file picker was closed or could not open."
+        @tier "internal"
       RASM_VISIBLE -> external {
         owner : string!
         shown : [string]!
@@ -253,6 +282,12 @@ orbital FileUploadOrbital {
       }
         @description "The phase to show."
         @tier "presentation"
+      FILE_UPLOAD_PICK {
+        accept : string
+      }
+        @description "Open the file picker; accept overrides the accept knob."
+        @synonyms "choose file, attach, browse"
+        @tier "presentation"
     }
 
     config {
@@ -268,6 +303,10 @@ orbital FileUploadOrbital {
         @label "Uploading ids"
         @description "Kit node ids shown while the file is being stored."
         @tier "presentation"
+      accept : string = ""
+        @label "Accept"
+        @description "The file types the picker offers, such as \"image/*\"; empty is any."
+        @tier "domain"
     }
   }
 

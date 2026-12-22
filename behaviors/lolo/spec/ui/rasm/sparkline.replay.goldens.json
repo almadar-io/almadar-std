@@ -1,0 +1,106 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-sparkline.lolo",
+  "trait": "RasmSparkline",
+  "cases": [
+    {
+      "id": "live points set for its own id are kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SPARKLINE_SET",
+          "payload": { "id": "x", "points": [1, 4, 2], "tone": "info" },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": true, "points": [1, 4, 2], "tone": "info" },
+            "emits": [{ "event": "SPARKLINE_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control live points for another id change nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_SPARKLINE_SET",
+          "payload": { "id": "other", "points": [1, 4, 2], "tone": "info" },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": false, "points": [], "tone": "auto" },
+            "neverEmits": ["SPARKLINE_PAINT", "RASM_PAINT"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control configured data paints without any live set",
+      "config": { "id": "x", "data": [1, 3, 2] },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SPARKLINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "entity": { "live": false, "enteredMs": 0 },
+            "emits": [{ "event": "RASM_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a single value paints a level line",
+      "config": { "id": "x", "data": [5], "endDot": true, "area": true },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SPARKLINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT" }] }
+        }
+      ]
+    },
+    {
+      "id": "control no values paint nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SPARKLINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "neverEmits": ["RASM_PAINT"] }
+        }
+      ]
+    },
+    {
+      "id": "draw-in under reduced motion still paints",
+      "config": { "id": "x", "data": [2, 2], "drawIn": true },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 100, "h": 20 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": { "name": "t", "looks": {}, "reduced": true },
+          "expect": {
+            "state": "ready",
+            "entity": { "reduced": true },
+            "emits": [{ "event": "SPARKLINE_PAINT" }]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "SPARKLINE_PAINT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "emits": [{ "event": "RASM_PAINT" }] }
+        }
+      ]
+    }
+  ]
+}

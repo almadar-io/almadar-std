@@ -1,0 +1,38 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-date-range-selector.lolo",
+  "trait": "RasmDateRangeSelector",
+  "cases": [
+    {
+      "id": "a-breakpoint-with-a-declared-variant-repaints",
+      "config": { "id": "seg", "variantBy": "breakpoint", "variants": { "phone": { "height": 44, "show": "icons" } } },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_THEME", "payload": { "name": "s", "looks": {}, "breakpoint": "phone" }, "expect": { "fired": true, "entity": { "variant": "phone" }, "emitCounts": { "DATE_RANGE_SELECTOR_PAINT": 1 } } }
+      ]
+    },
+    {
+      "id": "control-without-variantBy-a-breakpoint-is-ignored",
+      "config": { "id": "seg" },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_THEME", "payload": { "name": "s", "looks": {}, "breakpoint": "phone" }, "expect": { "entity": { "variant": "" } } }
+      ]
+    },
+    {
+      "id": "control-a-release-on-an-option-selects-it-as-before",
+      "config": { "id": "seg", "options": [{ "id": "week", "label": "range.week" }] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "seg:item:week", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "RASM_RANGE_SELECTED", "payload": { "id": "week" } }] } }
+      ]
+    },
+    {
+      "id": "an-active-set-for-another-id-is-ignored",
+      "config": { "id": "seg" },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_ITEM_ACTIVE", "payload": { "id": "other", "active": "week" }, "expect": { "neverEmits": ["DATE_RANGE_SELECTOR_PAINT"] } }
+      ]
+    }
+  ]
+}

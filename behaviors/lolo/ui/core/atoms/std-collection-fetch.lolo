@@ -1,6 +1,6 @@
 app std-collection-fetch [
   version: "1.0.0",
-  description: "std-collection-fetch — headless row loading for views. CollectionItemFetcher fetches every row of the linked entity on INIT and emits CollectionItemLoaded; CollectionItemRowFetcher fetches the one row INIT names by id and emits CollectionItemRowLoaded. A sibling view (a ui-* factory, stats, a Rasm view) listens to them. A failure emits the matching LoadFailed event and, unless notifyFailure is false, notifies with config.failureMessage followed by the error. Renders nothing."
+  description: "std-collection-fetch — headless row loading for views. CollectionItemFetcher fetches every row of the linked entity on INIT and emits CollectionItemLoaded; CollectionItemRowFetcher fetches the one row INIT names by id and emits CollectionItemRowLoaded. A sibling view (a ui-* factory, stats, a Rasm view) listens to them. A failure emits the matching LoadFailed event and, unless notifyFailure is false, notifies with config.failureMessage (or the failureMessageKey catalog text) followed by the error. CollectionItemReload fetches the rows again and CollectionItemRowReload { id } that row. Renders nothing."
 ]
 uses Spec from "almadar-std/collection-fetch"
 
@@ -18,8 +18,15 @@ orbital CollectionItemOrbital {
           limit: @config.maxRows
           emit: { failure: CollectionItemLoadFailed, success: CollectionItemLoaded }
         })
+      CollectionItemReload -> idle
+        (fetch CollectionItem {
+          limit: @config.maxRows
+          emit: { failure: CollectionItemLoadFailed, success: CollectionItemLoaded }
+        })
       CollectionItemLoadFailed -> idle when @config.notifyFailure
-        (notify error (if (validate/required ?error) (str/concat @config.failureMessage " — " ?error) @config.failureMessage))
+        (notify error (if (validate/required ?error)
+          (str/concat (if (= @config.failureMessageKey null) @config.failureMessage (i18n/t (default @config.failureMessageKey "loadListFailed"))) " — " ?error)
+          (if (= @config.failureMessageKey null) @config.failureMessage (i18n/t (default @config.failureMessageKey "loadListFailed")))))
       CollectionItemLoadFailed -> idle when (not @config.notifyFailure)
     }
 
@@ -39,6 +46,10 @@ orbital CollectionItemOrbital {
     }
 
     listens {
+      CollectionItemReload {
+      }
+        @description "Fetch the rows again."
+        @tier "domain"
       CollectionItemLoadFailed {
         error : string
         code : string
@@ -51,6 +62,10 @@ orbital CollectionItemOrbital {
       failureMessage : string = "Couldn't load the collection"
         @label "Failure message"
         @description "Shown in the error toast when the fetch fails; the error text follows it."
+        @tier "presentation"
+      failureMessageKey : MessageKey? = null
+        @label "Failure message key"
+        @description "A catalog key shown in place of failureMessage, in the viewer's language; unset keeps failureMessage."
         @tier "presentation"
       maxRows : number = 10000
         @label "Most rows per load"
@@ -74,8 +89,15 @@ orbital CollectionItemOrbital {
           emit: { failure: CollectionItemRowLoadFailed, success: CollectionItemRowLoaded }
         })
       INIT -> idle when (= (default ?id "") "")
+      CollectionItemRowReload -> idle
+        (fetch CollectionItem {
+          id: ?id
+          emit: { failure: CollectionItemRowLoadFailed, success: CollectionItemRowLoaded }
+        })
       CollectionItemRowLoadFailed -> idle when @config.notifyFailure
-        (notify error (if (validate/required ?error) (str/concat @config.failureMessage " — " ?error) @config.failureMessage))
+        (notify error (if (validate/required ?error)
+          (str/concat (if (= @config.failureMessageKey null) @config.failureMessage (i18n/t (default @config.failureMessageKey "loadListFailed"))) " — " ?error)
+          (if (= @config.failureMessageKey null) @config.failureMessage (i18n/t (default @config.failureMessageKey "loadListFailed")))))
       CollectionItemRowLoadFailed -> idle when (not @config.notifyFailure)
     }
 
@@ -105,12 +127,21 @@ orbital CollectionItemOrbital {
       }
         @description "Indicates the row failed to load."
         @tier "internal"
+      CollectionItemRowReload {
+        id : string!
+      }
+        @description "Fetch this row again."
+        @tier "domain"
     }
 
     config {
       failureMessage : string = "Couldn't load the record"
         @label "Failure message"
         @description "Shown in the error toast when the fetch fails; the error text follows it."
+        @tier "presentation"
+      failureMessageKey : MessageKey? = null
+        @label "Failure message key"
+        @description "A catalog key shown in place of failureMessage, in the viewer's language; unset keeps failureMessage."
         @tier "presentation"
       notifyFailure : boolean = true
         @label "Toast a failed load?"

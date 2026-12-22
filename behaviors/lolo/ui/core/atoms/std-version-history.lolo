@@ -1,12 +1,13 @@
 app std-version-history [
   version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-version-history — wiki/CMS revision history with diff + rollback, split into a model and a web view. RevisionModel holds the revisions: it browses them, opens detail, compares the opened revision with the newest, rolls back by emitting RevisionRolledBack { row } for the consumer to restore onto its source document, and announces every change as REVISION_SCENE { scene } with a phase (loading, browsing, single, comparing, failed, rollingBack) and the values that phase draws. RevisionManage is the web view: a rebindable single-entity trait that draws the scene as the skeleton, the revision grid with its pager, the single-revision page, the side-by-side diff, the error alert or the rolling-back spinner, and hands its presses (OPEN_REVISION, COMPARE, CLOSE_VIEW, ROLLBACK, REFETCH_PAGE) back to the model. RevisionRasm drives the Rasm kit's list, pager, state block, fields and Back, Compare and Restore buttons from the same scene and hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED. A consumer rebinds both to its own entity via `linkedEntity`. `config.scopeField` (on the model) names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
+  description: "std-version-history — wiki/CMS revision history with diff + rollback, split into a model and a web view. RevisionModel holds the revisions: it browses them, opens detail, compares the opened revision with the newest, rolls back by emitting RevisionRolledBack { row } for the consumer to restore onto its source document, and announces every change as REVISION_SCENE { scene } with a phase (loading, browsing, single, comparing, failed, rollingBack) and the values that phase draws. RevisionManage is the web view: a rebindable single-entity trait that draws the scene as the skeleton, the revision grid with its pager, the single-revision page, the side-by-side diff, the error alert or the rolling-back spinner, and hands its presses (OPEN_REVISION, COMPARE, CLOSE_VIEW, ROLLBACK, REFETCH_PAGE) back to the model. RevisionRasm drives the Rasm kit's list, pager, state block, fields and Back, Compare and Restore buttons from the same scene and hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED; with `timelineId` set it also feeds a std-rasm-timeline with the same revisions. A consumer rebinds both to its own entity via `linkedEntity`. `config.scopeField` (on the model) names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type RasmTextParams = Map string string
 type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
 type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmHistoryItem = { id : string!, text : string!, meta : string, time : string? }
 type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
 orbital RevisionOrbital {
     type RevisionLoaded = Event { data : [Revision]!, totalCount : number! } "Fired when the revision collection finishes loading"
@@ -958,25 +959,33 @@ orbital RevisionOrbital {
     state shown {
       INIT -> shown
       REVISION_SCENE -> shown when (= ?scene.phase "browsing")
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len (default ?scene.rows [])) 0) "empty" "hidden"), title: "", body: "", action: "" })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: (default @r.authorName ""), selected: false, actions: [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }] })) })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: (default ?scene.page 1), pages: (default ?scene.totalPages 1) })
+        (when (!= @config.timelineId "")
+          (emit RASM_TIMELINE_SET { id: @config.timelineId, items: (array/map (default ?scene.rows []) (fn r { id: @r.id, text: (default @r.summary ""), meta: (str/concat "v" @r.versionNumber (if (= (default @r.authorName "") "") "" (str/concat " · " (default @r.authorName "")))), time: (default (time/format @r.createdAt @config.timelineTimeFormat) "") })) }))
       REVISION_SCENE -> shown when (= ?scene.phase "loading")
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (when (!= @config.timelineId "")
+          (emit RASM_TIMELINE_LOADING { id: @config.timelineId, loading: true }))
       REVISION_SCENE -> shown when (= ?scene.phase "rollingBack")
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", titleKey: @config.rollingBackKey })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (when (!= @config.timelineId "")
+          (emit RASM_TIMELINE_LOADING { id: @config.timelineId, loading: true }))
       REVISION_SCENE -> shown when (= ?scene.phase "failed")
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])), hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?scene.error ""), actionLabelKey: @config.retryKey })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (when (!= @config.timelineId "")
+          (emit RASM_TIMELINE_SET { id: @config.timelineId, items: [] }))
       REVISION_SCENE -> shown when (= ?scene.phase "single")
         (set @entity.rasmOpenedId (default ?scene.opened.id ""))
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId], hidden: [@config.listId, @config.pagerId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId], hidden: (array/concat [@config.listId, @config.pagerId] (if (= @config.timelineId "") [] [@config.timelineId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [
           { id: "version", label: "", labelKey: @config.versionKey, value: (str/concat "v" (default ?scene.opened.versionNumber 0)), tone: "", section: "", link: false },
@@ -988,7 +997,7 @@ orbital RevisionOrbital {
         ] })
       REVISION_SCENE -> shown when (= ?scene.phase "comparing")
         (set @entity.rasmOpenedId (default ?scene.opened.id ""))
-        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.restoreId], hidden: [@config.listId, @config.pagerId, @config.compareId] })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.restoreId], hidden: (array/concat [@config.listId, @config.pagerId, @config.compareId] (if (= @config.timelineId "") [] [@config.timelineId])) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/flatten (array/map (array/concat (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.beforeId "")))) (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.afterId ""))))) (fn e [
           { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @e.author, tone: "", section: @e.label, link: false },
@@ -996,6 +1005,8 @@ orbital RevisionOrbital {
           { id: (str/concat @e.id ":content"), label: "", labelKey: @config.contentKey, value: @e.content, tone: "", section: @e.label, link: false }
         ]))) })
       REVISION_ROW_PICKED -> shown
+        (emit OPEN_PRESSED { id: ?id })
+      REVISION_TIMELINE_PICKED -> shown
         (emit OPEN_PRESSED { id: ?id })
       REVISION_ROW_ACTION -> shown when (= ?action "open")
         (emit OPEN_PRESSED { id: ?id })
@@ -1025,6 +1036,11 @@ orbital RevisionOrbital {
         id : string!
       }
         @description "A revision row was picked; the composing Rasm page routes the std-rasm-list's row action to this event."
+        @tier "presentation"
+      REVISION_TIMELINE_PICKED {
+        id : string!
+      }
+        @description "A timeline line was pressed; the composing Rasm page routes the std-rasm-timeline's action to this event."
         @tier "presentation"
       REVISION_ROW_ACTION {
         index : number!
@@ -1082,6 +1098,18 @@ orbital RevisionOrbital {
       }
         @description "Sets the revision rows; empty unless the list is browsing."
         @tier "presentation"
+      RASM_TIMELINE_SET -> external {
+        id : string!
+        items : [RasmHistoryItem]!
+      }
+        @description "The revisions as timeline items; empty when there are none or the load failed."
+        @tier "presentation"
+      RASM_TIMELINE_LOADING -> external {
+        id : string!
+        loading : boolean!
+      }
+        @description "Placeholder lines while revisions load or a rollback reloads them."
+        @tier "presentation"
       RASM_PAGER_SET -> external {
         id : string!
         page : number!
@@ -1129,6 +1157,14 @@ orbital RevisionOrbital {
       listId : string = "revisionList"
         @label "List id"
         @description "The id of the std-rasm-list of revisions."
+        @tier "presentation"
+      timelineId : string = ""
+        @label "Timeline id"
+        @description "The id of a std-rasm-timeline to feed with the revisions (text summary, meta version and author, time); empty feeds none. Shown and hidden with the list."
+        @tier "presentation"
+      timelineTimeFormat : string = "YYYY-MM-DD HH:mm"
+        @label "Timeline time format"
+        @description "time/format pattern of each timeline item's time."
         @tier "presentation"
       pagerId : string = "revisionPager"
         @label "Pager id"

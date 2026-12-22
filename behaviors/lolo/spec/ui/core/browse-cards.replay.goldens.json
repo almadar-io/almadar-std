@@ -1,0 +1,213 @@
+{
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemCards",
+  "note": "The card view of std-browse: it hands the rows to a card atom, drives the state block and the std pager by id and hands a pressed card back by its row id.",
+  "cases": [
+    {
+      "id": "a-loaded-scene-hands-the-rows-to-the-cards-and-the-page-to-the-pager",
+      "config": { "titleField": "name", "subtitleField": "body", "markField": "tag" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "body": "First lines", "tag": "ideas" }], "totalCount": 25, "page": 2, "pageCount": 3, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "First lines", "badge": "ideas" }] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "hidden" } },
+            { "event": "RASM_PAGER_SET", "payload": { "id": "browsePager", "page": 2, "pages": 3 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "optional-field-knobs-fill-the-card-record",
+      "config": { "titleField": "name", "metaField": "body", "valueField": "tag", "valuePrefix": "#", "avatarField": "owner", "toneField": "status", "progressField": "ratio", "amountField": "total", "imageField": "photo" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "body": "Line", "tag": "7", "owner": "Ada Byron", "status": "pending", "ratio": 0.5, "total": 12, "photo": "p.png" }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "meta": "Line", "value": "#7", "avatar": "Ada Byron", "tone": "pending", "progress": 0.5, "amount": 12, "image": "p.png" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "progress-format-and-label-maps-are-computed-per-row",
+      "config": { "titleField": "name", "metaField": "due", "metaFormat": "date", "markField": "status", "markLabels": { "pending": "emptyTitle" }, "toneField": "status", "valueTones": { "pending": "warning" }, "progressNumeratorField": "done", "progressDenominatorField": "total" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "due": "2026-03-04T10:00:00Z", "status": "pending", "done": 1, "total": 4 }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "", "badgeKey": "emptyTitle", "meta": "2026-03-04", "tone": "warning", "progress": 0.25 }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-zero-denominator-sends-no-progress",
+      "config": { "titleField": "name", "progressNumeratorField": "done", "progressDenominatorField": "total" },
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [{ "id": "r0", "name": "Row 0", "done": 1, "total": 0 }], "totalCount": 1, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [{ "title": "Row 0", "body": "", "badge": "" }] } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-card-action-is-handed-back-by-its-row-id",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_ACTION",
+          "payload": { "index": 0, "action": "edit" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ITEM_ACTION_PRESSED", "payload": { "id": "r0", "action": "edit", "row": { "id": "r0", "name": "Row 0" } } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-card-action-past-the-rows-hands-nothing-back",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_ACTION",
+          "payload": { "index": 4, "action": "edit" },
+          "expect": { "state": "shown", "neverEmits": ["ITEM_ACTION_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "an-opening-list-shows-the-cards-loading",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "opening", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "waiting", "emits": [
+            { "event": "RASM_CARDS_LOADING", "payload": { "id": "browseCards" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "loading" } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-load-hands-no-cards-and-shows-the-empty-state",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "loaded", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "" },
+          "expect": { "fired": true, "state": "shown", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "empty" } },
+            { "event": "RASM_PAGER_SET", "payload": { "id": "browsePager", "page": 1, "pages": 1 } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-first-load-clears-the-cards-and-shows-the-error",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "waiting",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0 },
+          "event": "BROWSE_SCENE",
+          "payload": { "phase": "failed", "data": [], "totalCount": 0, "page": 1, "pageCount": 0, "parentId": "", "kept": false, "keptKey": "", "error": "offline" },
+          "expect": { "fired": true, "state": "waiting", "emits": [
+            { "event": "RASM_CARDS", "payload": { "id": "browseCards", "cards": [] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "error", "body": "offline" } }
+          ] }
+        }
+      ]
+    },
+    {
+      "id": "a-picked-card-is-handed-back-by-its-row-id",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 2, "browseRows": [{ "id": "r0", "name": "Row 0" }, { "id": "r1", "name": "Row 1" }] },
+          "event": "BROWSE_CARD_PICKED",
+          "payload": { "index": 1 },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "ROW_PRESSED", "payload": { "id": "r1" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-a-picked-card-past-the-rows-hands-nothing-back",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 1, "browseRows": [{ "id": "r0", "name": "Row 0" }] },
+          "event": "BROWSE_CARD_PICKED",
+          "payload": { "index": 4 },
+          "expect": { "state": "shown", "neverEmits": ["ROW_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "the-pager-picking-a-page-asks-the-model-for-it",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_PAGE",
+          "payload": { "id": "browsePager", "page": 3 },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 3 } }] }
+        }
+      ]
+    },
+    {
+      "id": "control-another-pager-picking-a-page-asks-for-nothing",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_PAGE",
+          "payload": { "id": "otherPager", "page": 3 },
+          "expect": { "state": "shown", "neverEmits": ["REFETCH_PAGE_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "a-search-asks-the-model-with-the-term",
+      "steps": [
+        {
+          "trait": "BrowseItemCards",
+          "from": "shown",
+          "entity": { "id": "b", "name": "n", "browsePage": 1, "browsePageCount": 3 },
+          "event": "BROWSE_SEARCH_CHANGED",
+          "payload": { "value": "moss" },
+          "expect": { "fired": true, "state": "shown", "emits": [{ "event": "REFETCH_QUERY_PRESSED", "payload": { "searchTerm": "moss" } }] }
+        }
+      ]
+    }
+  ]
+}

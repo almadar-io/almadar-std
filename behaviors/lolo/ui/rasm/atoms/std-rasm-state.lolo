@@ -1,6 +1,6 @@
 app std-rasm-state [
   version: "0.1.0",
-  description: "std-rasm-state — the Rasm kit's page state block: what a page paints in place of its content while it loads, when it has nothing to show, when something failed and when it has a notice. One `kind` (loading, empty, error, notice or hidden) set by the knob and, at runtime, by RASM_STATE_SET {id, kind, title, body, action}. loading paints pulsing skeleton bars in the state/skeleton/idle look. empty, error and notice paint an icon mark (state/mark/<kind>), a title, a body and an optional action button (state/action/idle, state/action/focused). hidden paints nothing and reports a height of 0. The title, the body and the action label RASM_STATE_SET carries are the program's own literal text; one it leaves empty falls back to the kind's catalog key (emptyTitle, errorBody, noticeTitle and so on, loadingLabel for the loading status) and the action button shows only when a literal action label exists or the `actionShown` knob is on (labelled by `actionKey`). Pressing the button (pointer release, or RASM_ACTIVATE from the keyboard) emits the `action` event (for example RETRY); RASM_FOCUS gives it the focused look and the focused flag. The region is announced to assistive technology as `status`, or `alert` for an error. RASM_MEASURED hands back the title, body and label sizes, so the block reports its whole height on RASM_EXTENT after every paint and its parent stack can size it. `align` center centres the block, start puts it on the reading edge; under rtl the bars, the mark, the text and the button mirror. RASM_ENTER plays its entry choreography.",
+  description: "std-rasm-state — the Rasm kit's page state block: what a page paints in place of its content while it loads, when it has nothing to show, when something failed and when it has a notice. One `kind` (loading, empty, error, notice or hidden) set by the knob and, at runtime, by RASM_STATE_SET {id, kind, title, body, action}. loading paints pulsing skeleton bars in the state/skeleton/idle look. empty, error and notice paint an icon mark (state/mark-<kind>/idle), a title (text/title/idle), a body (text/body/idle) and an optional action button (pressable/primary/idle, pressable/primary/focused). hidden paints nothing and reports a height of 0. The title, the body and the action label RASM_STATE_SET carries are the program's own literal text; one it leaves empty falls back to the kind's catalog key (emptyTitle, errorBody, noticeTitle and so on, loadingLabel for the loading status) and the action button shows only when a literal action label exists or the `actionShown` knob is on (labelled by `actionKey`). Pressing the button (pointer release, or RASM_ACTIVATE from the keyboard) emits the `action` event (for example RETRY); RASM_FOCUS gives it the focused look and the focused flag. The region is announced to assistive technology as `status`, or `alert` for an error. RASM_MEASURED hands back the title, body and label sizes, so the block reports its whole height on RASM_EXTENT after every paint and its parent stack can size it. `align` center centres the block, start puts it on the reading edge; under rtl the bars, the mark, the text and the button mirror. RASM_ENTER plays its entry choreography. `skeleton` rows, cards or tiles fills the rect with placeholder shapes while loading; `iconByKind` with `iconId` sends RASM_ICON_SET in place of the built-in mark; the looks state/empty/idle, state/error/idle, state/notice/idle and state/loading/idle style the region; `motionFrom` system fades a new kind in.",
   locales: [en, ar, sl]
 ]
 
@@ -20,6 +20,8 @@ type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners 
 
 type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
 type RasmEntryItem = { id : string!, durationMs : number!, keyframes : [RasmEntryKey]! }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 
 orbital RasmStateOrbital {
   entity RasmStateRun [runtime] {
@@ -46,6 +48,9 @@ orbital RasmStateOrbital {
     enterIndex : number @description "This block's position in the RASM_ENTER order, -1 when it is not in it." = -1
     enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
     staggerMs : number = 70
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    reduced : boolean @description "The viewer's reduced-motion preference carried on RASM_THEME: when set the system entry fade and the skeleton pulse rest." = false
+    shownMs : number @description "The epoch-ms instant the current kind was taken, 0 before it." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -55,6 +60,7 @@ orbital RasmStateOrbital {
     state ready {
       INIT -> ready when (= @entity.kind "")
         (set @entity.kind @config.kind)
+        (set @entity.shownMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
       INIT -> ready when (!= @entity.kind "")
@@ -64,6 +70,8 @@ orbital RasmStateOrbital {
         (emit STATE_PAINT { n: @entity.paints })
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
       RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h))))
@@ -75,6 +83,7 @@ orbital RasmStateOrbital {
       RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= ?kind null))
         (set @entity.kind ?kind)
+        (set @entity.shownMs (time/epoch-ms @now))
         (set @entity.title (default ?title ""))
         (set @entity.body (default ?body ""))
         (set @entity.titleKey (default ?titleKey null))
@@ -128,24 +137,36 @@ orbital RasmStateOrbital {
       STATE_PAINT -> ready when (and @entity.hasRect (or (<= @entity.rect.w 0) (= @entity.kind "") (= @entity.kind "hidden")))
         (emit RASM_EXTENT { n: ?n, id: @config.id, w: @entity.rect.w, h: 0 })
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
-      STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (= @entity.kind "loading"))
+      STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (= @entity.kind "loading") (!= @config.skeleton "none"))
+        (let ((r @entity.rect) (form @config.skeleton) (gap @config.barGap) (bh @config.barH))
+          (let ((sk (default (object/get @entity.looks "state/skeleton/idle" null) {})) (rg (default (object/get @entity.looks "state/loading/idle" null) {})) (iw (math/max 0 (- @r.w (* 2 @config.padX)))) (ih (math/max 0 (- @r.h (* 2 @config.padY)))) (minW (if (= @form "cards") (* @bh 16) (* @bh 7))))
+            (let ((cols (if (= @form "rows") 1 (math/max 1 (math/floor (default (/ (+ @iw @gap) (+ @minW @gap)) 1))))))
+              (let ((cw (default (/ (- @iw (* (- @cols 1) @gap)) @cols) 0)))
+                (let ((ch (math/min @ih (if (= @form "rows") (* @bh 3) (if (= @form "cards") (* @bh 9) @cw)))))
+                  (let ((rows (if (> @ch 0) (math/max 1 (math/floor (/ (+ @ih @gap) (+ @ch @gap)))) 0)))
+                    (do
+                      (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @r.h })
+                      (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [{ id: (str/concat @config.id ":label"), key: @config.loadingLabel, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: "400 1px body", measure: true }], nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: (default @rg.fill "rgba(0,0,0,0)"), stroke: @rg.stroke, strokeWidth: @rg.strokeWidth, corners: @rg.corners, hit: false, semantic: { role: "status", labelledBy: (str/concat @config.id ":label") } }] (array/map (array/range (* @rows @cols)) (fn i (let ((row (math/floor (default (/ @i @cols) 0)))) { type: draw-shape, id: (str/concat @config.id ":skeleton:" @i), shape: rect, anchor: "top-left", position: { x: (+ (+ @r.x @config.padX) (* (- @i (* @row @cols)) (+ @cw @gap))), y: (+ (+ @r.y @config.padY) (* @row (+ @ch @gap))), z: @config.z }, width: @cw, height: @ch, fill: (default @sk.fill "muted"), corners: (default @sk.corners { radius: [6, 6, 6, 6], kind: "round" }), animation: (if @entity.reduced null { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }), hit: false })))) }))))))))
+      STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (= @entity.kind "loading") (= @config.skeleton "none"))
         (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (n (array/len @config.barWidths)))
-          (let ((sk (default (object/get @entity.looks "state/skeleton/idle" null) {})) (iw (math/max 0 (- @r.w (* 2 @config.padX)))) (h (+ (* 2 @config.padY) (- (+ (* @n @config.barH) (* @n @config.barGap)) @config.barGap))))
+          (let ((sk (default (object/get @entity.looks "state/skeleton/idle" null) {})) (rg (default (object/get @entity.looks "state/loading/idle" null) {})) (iw (math/max 0 (- @r.w (* 2 @config.padX)))) (h (+ (* 2 @config.padY) (- (+ (* @n @config.barH) (* @n @config.barGap)) @config.barGap))))
             (do
               (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
-              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [{ id: (str/concat @config.id ":label"), key: @config.loadingLabel, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: "400 1px body", measure: true }], nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: "status", labelledBy: (str/concat @config.id ":label") } }] (array/map (array/range @n) (fn i (let ((bw (* @iw (default (array/nth @config.barWidths @i) 1)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @config.padX) @bw) (+ @r.x @config.padX)), y: (+ (+ @r.y @config.padY) (* @i (+ @config.barH @config.barGap))), z: @config.z }, width: @bw, height: @config.barH, fill: (default @sk.fill "muted"), corners: (default @sk.corners { radius: [6, 6, 6, 6], kind: "round" }), animation: { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }, hit: false })))) }))))
+              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [{ id: (str/concat @config.id ":label"), key: @config.loadingLabel, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: "400 1px body", measure: true }], nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @h, fill: (default @rg.fill "rgba(0,0,0,0)"), stroke: @rg.stroke, strokeWidth: @rg.strokeWidth, corners: @rg.corners, hit: false, semantic: { role: "status", labelledBy: (str/concat @config.id ":label") } }] (array/map (array/range @n) (fn i (let ((bw (* @iw (default (array/nth @config.barWidths @i) 1)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @config.padX) @bw) (+ @r.x @config.padX)), y: (+ (+ @r.y @config.padY) (* @i (+ @config.barH @config.barGap))), z: @config.z }, width: @bw, height: @config.barH, fill: (default @sk.fill "muted"), corners: (default @sk.corners { radius: [6, 6, 6, 6], kind: "round" }), animation: { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }, hit: false })))) }))))
       STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (!= @entity.kind "") (!= @entity.kind "hidden") (!= @entity.kind "loading"))
         (let ((r @entity.rect) (k @entity.kind) (rtl (= @entity.dir "rtl")) (st (= @config.align "start")))
-          (let ((pad @config.padX) (padY @config.padY) (gap @config.gap) (ms @config.markSize) (anim (if (>= @entity.enterIndex 0) (if (= @entity.entry null) { durationMs: (+ 520 (* @entity.enterIndex @entity.staggerMs)), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @entity.enterIndex @entity.staggerMs) (+ 520 (* @entity.enterIndex @entity.staggerMs))) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) null)) (hasAct (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)) (tlit (and (= @entity.titleKey null) (!= @entity.title ""))) (blit (and (= @entity.bodyKey null) (!= @entity.body ""))) (alit (and (= @entity.actionLabelKey null) (!= @entity.action ""))))
+          (let ((pad @config.padX) (padY @config.padY) (gap @config.gap) (ms @config.markSize) (anim (if (>= @entity.enterIndex 0) (if (= @entity.entry null) { durationMs: (+ 520 (* @entity.enterIndex @entity.staggerMs)), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @entity.enterIndex @entity.staggerMs) (+ 520 (* @entity.enterIndex @entity.staggerMs))) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) (if (and (= @config.motionFrom "system") (not @entity.reduced) (!= @entity.motion null) (> @entity.shownMs 0)) { durationMs: (let ((mo @entity.motion)) (if (= @mo null) 520 (default @mo.enterMs 520))), startMs: @entity.shownMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] } null))) (hasAct (or (!= @entity.action "") (!= @entity.actionLabelKey null) @config.actionShown)) (tlit (and (= @entity.titleKey null) (!= @entity.title ""))) (blit (and (= @entity.bodyKey null) (!= @entity.body ""))) (alit (and (= @entity.actionLabelKey null) (!= @entity.action ""))))
             (let ((iw (math/max 0 (- @r.w (* 2 @pad)))) (z @config.z)
-                  (mk (default (object/get @entity.looks (str/concat "state/mark/" @k) null) {}))
-                  (tl (default (object/get @entity.looks "state/title/idle" null) {}))
-                  (bl (default (object/get @entity.looks "state/body/idle" null) {}))
-                  (ac (default (object/get @entity.looks (if @entity.focused "state/action/focused" "state/action/idle") null) {}))
+                  (mk (default (object/get @entity.looks (str/concat "state/mark-" @k "/idle") null) {}))
+                  (tl (default (object/get @entity.looks "text/title/idle" null) {}))
+                  (bl (default (object/get @entity.looks "text/body/idle" null) {}))
+                  (ac (default (object/get @entity.looks (if @entity.focused "pressable/primary/focused" "pressable/primary/idle") null) {}))
                   (tk : MessageKey (if (!= @entity.titleKey null) @entity.titleKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle))))
                   (bk : MessageKey (if (!= @entity.bodyKey null) @entity.bodyKey (if (= @k "empty") @config.emptyBody (if (= @k "error") @config.errorBody @config.noticeBody))))
                   (ak : MessageKey (if (!= @entity.actionLabelKey null) @entity.actionLabelKey @config.actionKey))
-                  (ty (+ (+ (+ @r.y @padY) @ms) @gap)))
+                  (ty (+ (+ (+ @r.y @padY) @ms) @gap))
+                  (rg (default (object/get @entity.looks (str/concat "state/" @k "/idle") null) {}))
+                  (useIcon (and (!= @config.iconId "") (object/has @config.iconByKind @k))))
               (let ((by (+ (+ @ty @entity.titleH) @config.textGap)))
                 (let ((tx (+ @r.x @pad))
                       (ta (if @st (if @rtl "right" "left") "center"))
@@ -154,11 +175,13 @@ orbital RasmStateOrbital {
                       (ay (+ (+ @by @entity.bodyH) @gap)))
                   (let ((bx (if @st (if @rtl (- (- (+ @r.x @r.w) @pad) @bw) (+ @r.x @pad)) (+ @r.x (/ (- @r.w @bw) 2))))
                         (h (- (+ (if @hasAct (+ @ay @config.actionH) (+ @by @entity.bodyH)) @padY) @r.y)))
-                    (let ((markNodes : [node] [{ type: draw-shape, id: (str/concat @config.id ":mark"), shape: rect, anchor: "top-left", position: { x: @mx, y: (+ @r.y @padY), z: @z }, width: @ms, height: @ms, fill: (default @mk.fill (if (= @k "error") "error" (if (= @k "notice") "primary" "muted"))), corners: { radius: [999, 999, 999, 999], kind: "round" }, animation: @anim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":glyph"), shape: "path", anchor: "top-left", position: { x: (+ @mx (/ @ms 4)), y: (+ (+ @r.y @padY) (/ @ms 4)), z: (+ @z 1) }, d: (if (= @k "error") "M12 6 L12 13 M12 17 L12 18" (if (= @k "notice") "M12 11 L12 18 M12 6 L12 7" "M4 13 L8 13 L10 16 L14 16 L16 13 L20 13 L17 5 L7 5 Z M4 13 L4 19 L20 19 L20 13")), scale: (/ (/ @ms 2) 24), fill: "rgba(0,0,0,0)", stroke: (default @mk.textColor (if (= @k "empty") "muted-foreground" (if (= @k "error") "error-foreground" "primary-foreground"))), strokeWidth: 2, animation: @anim, hit: false }]))
+                    (let ((markNodes : [node] (if @useIcon [] [{ type: draw-shape, id: (str/concat @config.id ":mark"), shape: rect, anchor: "top-left", position: { x: @mx, y: (+ @r.y @padY), z: @z }, width: @ms, height: @ms, fill: (default @mk.fill (if (= @k "error") "error" (if (= @k "notice") "primary" "muted"))), corners: { radius: [999, 999, 999, 999], kind: "round" }, animation: @anim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":glyph"), shape: "path", anchor: "top-left", position: { x: (+ @mx (/ @ms 4)), y: (+ (+ @r.y @padY) (/ @ms 4)), z: (+ @z 1) }, d: (if (= @k "error") "M12 6 L12 13 M12 17 L12 18" (if (= @k "notice") "M12 11 L12 18 M12 6 L12 7" "M4 13 L8 13 L10 16 L14 16 L16 13 L20 13 L17 5 L7 5 Z M4 13 L4 19 L20 19 L20 13")), scale: (/ (/ @ms 2) 24), fill: "rgba(0,0,0,0)", stroke: (default @mk.textColor (if (= @k "empty") "muted-foreground" (if (= @k "error") "error-foreground" "primary-foreground"))), strokeWidth: 2, animation: @anim, hit: false }])))
                       (let (                                                        (btn : [node] (if @hasAct [{ type: draw-shape, id: (str/concat @config.id ":action"), shape: rect, anchor: "top-left", position: { x: @bx, y: @ay, z: (+ @z 1) }, width: @bw, height: @config.actionH, fill: (default @ac.fill "primary"), stroke: (if @entity.focused (default @ac.stroke "foreground") (default @ac.stroke null)), strokeWidth: (if @entity.focused (default @ac.strokeWidth 3) (default @ac.strokeWidth null)), corners: (default @ac.corners { radius: [10, 10, 10, 10], kind: "round" }), animation: @anim, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":action:label"), disabled: false, order: 0, focused: @entity.focused } }] [])))
                         (do
+                          (when @useIcon
+                            (emit RASM_ICON_SET { id: @config.iconId, name: (object/get @config.iconByKind @k "") }))
                           (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
-                          (emit RASM_PAINT { n: ?n, id: @config.id, z: @z, texts: (array/concat [{ id: (str/concat @config.id ":title"), key: (if @tlit null @tk), text: (if @tlit @entity.title null), params: @entity.titleParams, x: @tx, y: @ty, z: @z, align: @ta, baseline: "top", color: (default @tl.textColor "foreground"), font: (default @tl.font "700 18px display"), width: @iw, wrap: true, measure: true, role: "heading", level: 2, animation: @anim }, { id: (str/concat @config.id ":body"), key: (if @blit null @bk), text: (if @blit @entity.body null), params: @entity.bodyParams, x: @tx, y: @by, z: @z, align: @ta, baseline: "top", color: (default @bl.textColor "muted-foreground"), font: (default @bl.font "400 15px body"), width: @iw, wrap: true, measure: true, animation: @anim }] (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @alit null @ak), text: (if @alit @entity.action null), params: @entity.actionParams, x: (+ @bx (/ @bw 2)), y: (+ @ay (/ @config.actionH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: (default @ac.textColor "primary-foreground"), font: (default @ac.font "600 15px body"), wrap: false, measure: true, animation: @anim }] [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: (if (= @k "error") "alert" "status"), labelledBy: (str/concat @config.id ":title") } }] @markNodes @btn) }))))))))))
+                          (emit RASM_PAINT { n: ?n, id: @config.id, z: @z, texts: (array/concat [{ id: (str/concat @config.id ":title"), key: (if @tlit null @tk), text: (if @tlit @entity.title null), params: @entity.titleParams, x: @tx, y: @ty, z: @z, align: @ta, baseline: "top", color: (default @tl.textColor "foreground"), font: (default @tl.font "700 18px display"), width: @iw, wrap: true, measure: true, role: "heading", level: 2, animation: @anim }, { id: (str/concat @config.id ":body"), key: (if @blit null @bk), text: (if @blit @entity.body null), params: @entity.bodyParams, x: @tx, y: @by, z: @z, align: @ta, baseline: "top", color: (default @bl.textColor "muted-foreground"), font: (default @bl.font "400 15px body"), width: @iw, wrap: true, measure: true, animation: @anim }] (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @alit null @ak), text: (if @alit @entity.action null), params: @entity.actionParams, x: (+ @bx (/ @bw 2)), y: (+ @ay (/ @config.actionH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: (default @ac.textColor "primary-foreground"), font: (default @ac.font "600 15px body"), wrap: false, measure: true, animation: @anim }] [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @h, fill: (default @rg.fill "rgba(0,0,0,0)"), stroke: @rg.stroke, strokeWidth: @rg.strokeWidth, corners: @rg.corners, hit: false, semantic: { role: (if (= @k "error") "alert" "status"), labelledBy: (str/concat @config.id ":title") } }] @markNodes @btn) }))))))))))
     }
 
     emits {
@@ -184,6 +207,12 @@ orbital RasmStateOrbital {
       }
         @description "The block's height after each paint (0 when hidden or unplaced wide), so a parent stack can size it."
         @tier "primary"
+      RASM_ICON_SET -> external {
+        id : string!
+        name : string!
+      }
+        @description "The icon of the current kind, for the std-rasm-icon whose id is iconId."
+        @tier "presentation"
       @config.action -> external { }
         @description "The action button was released over itself or activated from the keyboard."
         @tier "domain"
@@ -192,8 +221,8 @@ orbital RasmStateOrbital {
     listens {
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The surface's reading direction: the bars, the mark, the text and the button mirror under rtl."
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks and repaint; take the style's motion (with motionFrom system its enterMs times the entry fade) and the viewer's reduced-motion preference."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this block's rect when it is placed and repaint."
       RASM_ENTER { order : [string]!  staggerMs : number!  entries : [RasmEntryItem] }
@@ -306,6 +335,22 @@ orbital RasmStateOrbital {
       actionPadX : number = 20
         @label "Button padding"
         @description "The padding each side of the action label, in px."
+        @tier "presentation"
+      skeleton : "none" | "rows" | "cards" | "tiles" = "none"
+        @label "Skeleton"
+        @description "The loading form: none paints the skeleton bars of barWidths; rows, cards or tiles fill the whole rect with quiet placeholder shapes of that form."
+        @tier "presentation"
+      iconByKind : Map string string = {}
+        @label "Icon by kind"
+        @description "Iconify names by kind (empty, error, notice). For a kind listed here, with iconId set, the built-in mark is left out (its space kept) and the name is sent to that icon."
+        @tier "presentation"
+      iconId : string = ""
+        @label "Icon id"
+        @description "The id of the std-rasm-icon the page places over the mark's space; empty sends no icon."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "system fades a newly shown kind in over the style's enterMs (carried on RASM_THEME), except under reduced motion; knob adds no fade."
         @tier "presentation"
       z : number = 0
         @label "Z"

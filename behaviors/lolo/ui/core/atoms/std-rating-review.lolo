@@ -2441,6 +2441,10 @@ orbital RatingReviewOrbital {
       RatingReviewSubmit.SUBMIT_REVIEW_PRESSED -> SUBMIT_REVIEW
       RatingReviewSubmit.CANCEL_REVIEW_PRESSED -> CANCEL_REVIEW
       RatingReviewSubmit.RESTART_PRESSED -> RESTART
+      RatingReviewSubmitRasm.RATE_DRAFT_PRESSED -> RATE_DRAFT
+      RatingReviewSubmitRasm.SUBMIT_REVIEW_PRESSED -> SUBMIT_REVIEW
+      RatingReviewSubmitRasm.CANCEL_REVIEW_PRESSED -> CANCEL_REVIEW
+      RatingReviewSubmitRasm.RESTART_PRESSED -> RESTART
       RATE_DRAFT {
         value : number
       }
@@ -2905,5 +2909,162 @@ orbital RatingReviewOrbital {
 
   page "/reviews" as RatingReviewPage -> RatingReviewBoardModel, RatingReviewBoard, RatingReviewRasm, RatingReviewPageNav
 
-  page "/reviews/new" as RatingReviewSubmitPage -> RatingReviewSubmitModel, RatingReviewSubmit
+  entity RatingReviewSubmitRasmView [runtime] {
+    id : string!
+    draftComment : string @description "The comment typed so far, sent with the submit." = ""
+    scene : ReviewSubmitScene = { phase: "composing", draftRating: 0, draftComment: "", errorMessage: "" }
+  }
+
+  trait RatingReviewSubmitRasm -> RatingReviewSubmitRasmView [client] {
+    @description "The Rasm view of the standalone review form: it drives a std-rasm-choice rating, a std-rasm-textfield comment, std-rasm-pressable submit and cancel buttons and a std-rasm-state block, by id from the scene RatingReviewSubmitModel announces, and hands the presses back as the same *_PRESSED the web view emits. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      REVIEW_SUBMIT_SCENE -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "error") "error" (if (= ?scene.phase "composing") "hidden" "notice")), title: (if (= ?scene.phase "submitting") @config.submittingLabel (if (= ?scene.phase "submitted") @config.thanksLabel "")), body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: (if (or (= ?scene.phase "submitted") (= ?scene.phase "error")) @config.restartLabel "") })
+        (emit RASM_CHOICE_SET { id: @config.ratingId, value: (str/concat ?scene.draftRating) })
+        (emit RASM_PRESS_SET { id: @config.submitId, label: (if (= ?scene.phase "submitting") @config.submittingLabel @config.submitLabel), disabled: (!= ?scene.phase "composing") })
+        (emit RASM_PRESS_SET { id: @config.cancelId, disabled: (!= ?scene.phase "composing") })
+        (when (= ?scene.phase "submitted")
+          (set @entity.draftComment ""))
+        (when (= ?scene.phase "submitted")
+          (emit RASM_TEXTFIELD_SET { id: @config.commentId, text: "" }))
+      DRAFT_RATED -> shown
+        (let ((n (str/to-number ?value))) (when (validate/required @n) (emit RATE_DRAFT_PRESSED { value: @n })))
+      DRAFT_TYPED -> shown
+        (set @entity.draftComment ?value)
+      DRAFT_SUBMIT -> shown
+        (emit SUBMIT_REVIEW_PRESSED { comment: @entity.draftComment })
+      DRAFT_CANCEL -> shown
+        (set @entity.draftComment "")
+        (emit RASM_TEXTFIELD_SET { id: @config.commentId, text: "" })
+        (emit CANCEL_REVIEW_PRESSED {})
+      DRAFT_RESTART -> shown
+        (emit RESTART_PRESSED {})
+    }
+
+    listens {
+      RatingReviewSubmitModel.REVIEW_SUBMIT_SCENE -> REVIEW_SUBMIT_SCENE
+      REVIEW_SUBMIT_SCENE {
+        scene : ReviewSubmitScene!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      DRAFT_RATED {
+        value : string!
+      }
+        @description "A rating option was chosen; the page routes the std-rasm-choice's changed event to this event."
+        @tier "presentation"
+      DRAFT_TYPED {
+        id : string!
+        value : string!
+      }
+        @description "The comment changed; the page routes the std-rasm-textfield's changed event to this event."
+        @tier "presentation"
+      DRAFT_SUBMIT {
+      }
+        @description "The submit button was pressed; the page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      DRAFT_CANCEL {
+      }
+        @description "The cancel button was pressed; the page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      DRAFT_RESTART {
+      }
+        @description "The state block's write-another action was pressed; the page routes the std-rasm-state's action to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Hidden while composing, a notice while submitting and after, the error message on failure; after success or failure it offers to write another."
+        @tier "presentation"
+      RASM_CHOICE_SET -> external {
+        id : string!
+        value : string!
+      }
+        @description "Selects the rating option matching the draft rating."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        label : string
+        disabled : boolean
+      }
+        @description "Disables submit and cancel outside composing and shows the submitting label while busy."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Clears the comment field after success or cancel."
+        @tier "presentation"
+      RATE_DRAFT_PRESSED -> external {
+        value : number
+      }
+        @description "The person chose a rating."
+        @tier "presentation"
+      SUBMIT_REVIEW_PRESSED -> external {
+        comment : string
+      }
+        @description "The person submitted the form with its comment."
+        @tier "presentation"
+      CANCEL_REVIEW_PRESSED -> external {
+      }
+        @description "The person cancelled the form."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The person asked to write another review."
+        @tier "presentation"
+    }
+
+    config {
+      ratingId : string = "submitRating"
+        @label "Rating choice id"
+        @description "The id of the rating std-rasm-choice, whose option values are the numbers of the scale."
+        @tier "presentation"
+      commentId : string = "submitComment"
+        @label "Comment field id"
+        @description "The id of the comment std-rasm-textfield."
+        @tier "presentation"
+      submitId : string = "submitButton"
+        @label "Submit button id"
+        @description "The id of the submit std-rasm-pressable; set its disableBy to data so it can be disabled."
+        @tier "presentation"
+      cancelId : string = "submitCancel"
+        @label "Cancel button id"
+        @description "The id of the cancel std-rasm-pressable; set its disableBy to data so it can be disabled."
+        @tier "presentation"
+      stateId : string = "submitState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for progress, thanks and errors."
+        @tier "presentation"
+      submitLabel : string = "Submit review"
+        @label "Submit label"
+        @description "The submit button's text."
+        @tier "presentation"
+      submittingLabel : string = "Submitting your review…"
+        @label "Submitting text"
+        @description "The submit button's text and the notice title while saving."
+        @tier "presentation"
+      thanksLabel : string = "Thanks for your review!"
+        @label "Thanks title"
+        @description "The notice title after the review was saved."
+        @tier "presentation"
+      restartLabel : string = "Write another"
+        @label "Write-another label"
+        @description "The state block's action label after success or failure."
+        @tier "presentation"
+    }
+  }
+
+  page "/reviews/new" as RatingReviewSubmitPage -> RatingReviewSubmitModel, RatingReviewSubmit, RatingReviewSubmitRasm
 }

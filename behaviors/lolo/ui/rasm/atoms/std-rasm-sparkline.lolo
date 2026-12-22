@@ -1,6 +1,6 @@
 app std-rasm-sparkline [
   version: "0.1.0",
-  description: "std-rasm-sparkline — a tiny trend line on the Rasm canvas: the `data` values drawn as one stroked path across the placed rect, scaled between their smallest and largest, from the reading start (mirrored under rtl), optionally with the area under it filled. The stroke comes from the look sparkline/<variant>/idle; auto picks success for a series ending at or above its start and error for one ending below. Fewer than two values paint nothing."
+  description: "std-rasm-sparkline — a tiny trend line on the Rasm canvas: the `data` values drawn as one stroked path across the placed rect, scaled between their smallest and largest, from the reading start (mirrored under rtl), optionally with the area under it filled and a dot on the last value. A flat series draws a level line across the middle, and a single value draws one too. RASM_SPARKLINE_SET { id, points, tone } replaces the values and tone live. The stroke comes from the look sparkline/line/idle, else the tone look (meter/fill-success, -warning or -danger, chart/series-1 for primary, chart/series-2 for info, chart/axis for muted, each /idle); the area fill from sparkline/area/idle, else the same tone look; auto picks success for a series ending at or above its start and error for one ending below. With drawIn on, the line draws itself in on its first paint (not under reduced motion). No values paint nothing."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -13,6 +13,9 @@ type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 
 orbital RasmSparklineOrbital {
   entity RasmSparklineRun [runtime] {
@@ -21,6 +24,12 @@ orbital RasmSparklineOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
     dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    live : boolean @description "Set by RASM_SPARKLINE_SET: points and tone replace the data and variant knobs." = false
+    points : [number] @description "The live values." = []
+    tone : "auto" | "primary" | "success" | "warning" | "error" | "info" | "muted" @description "The live tone." = "auto"
+    reduced : boolean @description "The viewer's reduced-motion preference, carried on RASM_THEME." = false
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    enteredMs : number @description "The epoch-ms instant the draw-in started, 0 before it." = 0
   }
 
   trait RasmSparkline -> RasmSparklineRun [client] {
@@ -30,6 +39,8 @@ orbital RasmSparklineOrbital {
       INIT -> ready
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
         (set @entity.paints (+ @entity.paints 1))
         (emit SPARKLINE_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -40,19 +51,37 @@ orbital RasmSparklineOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SPARKLINE_PAINT { n: @entity.paints })
-      SPARKLINE_PAINT -> ready when (and (!= @entity.rect null) (> (array/len @config.data) 1))
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (n (array/len @config.data)) (first (default (array/nth @config.data 0) 0)) (lo (array/reduce @config.data (default (array/nth @config.data 0) 0) (fn a v (math/min (default @a 0) @v)))) (hi (array/reduce @config.data (default (array/nth @config.data 0) 0) (fn a v (math/max (default @a 0) @v)))) (last (default (array/nth @config.data (- (array/len @config.data) 1)) 0)))
-          (let ((span (math/max 0.000001 (- @hi @lo))) (tone (if (= @config.variant "auto") (if (>= @last @first) "success" "error") @config.variant)))
-            (let ((lk (default (object/get @entity.looks (str/concat "sparkline/" @tone "/idle") null) {})) (pts (array/map (array/range @n) (fn i (let ((fx (default (/ @i (- @n 1)) 0)) (vv (default (array/nth @config.data @i) 0))) { x: (* @r.w (if @rtl (- 1 @fx) @fx)), y: (* @r.h (- 1 (default (/ (- @vv @lo) @span) 0))) })))))
-              (let ((line (str/join (array/map (array/range @n) (fn i (let ((p (array/nth @pts @i))) (str/concat (if (= @i 0) "M " "L ") @p.x " " @p.y)))) " ")))
-                (emit RASM_PAINT {
-                  id: @config.id,
-                  z: @config.z,
-                  texts: [],
-                  nodes: (array/concat (if @config.area [{ type: draw-shape, id: (str/concat @config.id ":area"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat @line " L " (if @rtl 0 @r.w) " " @r.h " L " (if @rtl @r.w 0) " " @r.h " Z"), scale: 1, fill: @lk.fill, hit: false }] [])
-                    [{ type: draw-shape, id: (str/concat @config.id ":line"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, d: @line, scale: 1, fill: "rgba(0,0,0,0)", stroke: @lk.stroke, strokeWidth: @config.strokeWidth, hit: false }])
-                })))))
-      SPARKLINE_PAINT -> ready when (or (= @entity.rect null) (<= (array/len @config.data) 1))
+      RASM_SPARKLINE_SET -> ready when (= ?id @config.id)
+        (set @entity.live true)
+        (set @entity.points ?points)
+        (set @entity.tone ?tone)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SPARKLINE_PAINT { n: @entity.paints })
+      RASM_SPARKLINE_SET -> ready when (!= ?id @config.id)
+      SPARKLINE_PAINT -> ready when (and (!= @entity.rect null) (> (array/len (if @entity.live @entity.points @config.data)) 0))
+        (set @entity.enteredMs (if (and @config.drawIn (= @entity.enteredMs 0)) (time/epoch-ms @now) @entity.enteredMs))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (src (if @entity.live @entity.points @config.data)) (variant (if @entity.live @entity.tone @config.variant)))
+          (let ((vals (if (= (array/len @src) 1) (array/concat @src @src) @src)))
+            (let ((n (array/len @vals)) (first (default (array/nth @vals 0) 0)) (lo (array/reduce @vals (default (array/nth @vals 0) 0) (fn a v (math/min (default @a 0) @v)))) (hi (array/reduce @vals (default (array/nth @vals 0) 0) (fn a v (math/max (default @a 0) @v)))) (last (default (array/nth @vals (- (array/len @vals) 1)) 0)))
+              (let ((span (math/max 0.000001 (- @hi @lo))) (tone (if (= @variant "auto") (if (>= @last @first) "success" "error") @variant)))
+                (let ((lk (default (object/get @entity.looks (if (= @tone "success") "meter/fill-success/idle" (if (= @tone "warning") "meter/fill-warning/idle" (if (= @tone "error") "meter/fill-danger/idle" (if (= @tone "info") "chart/series-2/idle" (if (= @tone "muted") "chart/axis/idle" "chart/series-1/idle"))))) null) {}))(lineLk (default (object/get @entity.looks "sparkline/line/idle" null) {})) (areaLk (default (object/get @entity.looks "sparkline/area/idle" null) {})) (pts (array/map (array/range @n) (fn i (let ((fx (default (/ @i (- @n 1)) 0)) (vv (default (array/nth @vals @i) 0))) { x: (* @r.w (if @rtl (- 1 @fx) @fx)), y: (* @r.h (- 1 (if (= @hi @lo) 0.5 (default (/ (- @vv @lo) @span) 0)))) })))))
+                  (let ((line (str/join (array/map (array/range @n) (fn i (let ((p (array/nth @pts @i))) (str/concat (if (= @i 0) "M " "L ") @p.x " " @p.y)))) " "))
+                        (len (array/reduce (array/range (- @n 1)) 0 (fn acc i (let ((a (array/nth @pts @i)) (b (array/nth @pts (+ @i 1)))) (+ @acc (math/hypot (- @b.x @a.x) (- @b.y @a.y)))))))
+                        (end (array/nth @pts (- @n 1)))
+                        (draw (and @config.drawIn (not @entity.reduced)))
+                        (dur (if (= @config.motionFrom "system") (default (if (= @entity.motion null) null @entity.motion.enterMs) @config.drawInMs) @config.drawInMs)))
+                    (let ((fade (if @draw { durationMs: @dur, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] } null)))
+                      (emit RASM_PAINT {
+                        id: @config.id,
+                        z: @config.z,
+                        texts: [],
+                        nodes: (array/concat (if @config.area [{ type: draw-shape, id: (str/concat @config.id ":area"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, d: (str/concat @line " L " (if @rtl 0 @r.w) " " @r.h " L " (if @rtl @r.w 0) " " @r.h " Z"), scale: 1, fill: (default @areaLk.fill @lk.fill), animation: @fade, hit: false }] [])
+                          [{ type: draw-shape, id: (str/concat @config.id ":line"), shape: path, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, d: @line, scale: 1, fill: "rgba(0,0,0,0)", stroke: (default @lineLk.stroke (default @lk.fill @lk.stroke)), strokeWidth: (default @lineLk.strokeWidth @config.strokeWidth), strokeDash: (if @draw [@len, @len] null), animation: (if @draw { durationMs: @dur, startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, strokeDashOffset: @len }, { at: 1, strokeDashOffset: 0 }] } null), hit: false }]
+                          (if @config.endDot [{ type: draw-shape, id: (str/concat @config.id ":dot"), shape: "ellipse", anchor: "center", position: { x: (+ @r.x @end.x), y: (+ @r.y @end.y), z: (+ @config.z 2) }, radiusX: @config.dotRadius, radiusY: @config.dotRadius, fill: (default @lineLk.stroke (default @lk.fill @lk.stroke)), animation: @fade, hit: false }] []))
+                      }))))))))
+      SPARKLINE_PAINT -> ready when (and (!= @entity.rect null) @entity.live (= (array/len @entity.points) 0))
+        (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: [] })
+      SPARKLINE_PAINT -> ready when (or (= @entity.rect null) (and (not @entity.live) (= (array/len @config.data) 0)))
     }
 
     emits {
@@ -72,12 +101,14 @@ orbital RasmSparklineOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks and repaint. The motion's enterMs times the draw-in when motionFrom is system; reduced, the line is not drawn in."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      RASM_SPARKLINE_SET { id : string!  points : [number]!  tone : "auto" | "primary" | "success" | "warning" | "error" | "info" | "muted"! }
+        @description "Live data for the sparkline with this id: its points and tone replace the data and variant knobs."
     }
 
     config {
@@ -95,15 +126,35 @@ orbital RasmSparklineOrbital {
         @tier "domain"
       variant : "auto" | "primary" | "success" | "warning" | "error" | "info" | "muted" = "auto"
         @label "Variant"
-        @description "The look sparkline/<variant>/idle whose stroke draws the line; auto takes success when the last value is at or above the first and error when it is below."
+        @description "The tone whose look draws the line when the theme has no sparkline/line/idle; auto takes success when the last value is at or above the first and error when it is below."
         @tier "presentation"
       strokeWidth : number = 2
         @label "Stroke width"
-        @description "The line width in px."
+        @description "The line width in px when the look sparkline/line/idle names none."
         @tier "presentation"
       area : boolean = false
         @label "Area"
-        @description "On, the area under the line is filled with the look fill."
+        @description "On, the area under the line is filled with the fill of sparkline/area/idle, else of the tone look."
+        @tier "presentation"
+      endDot : boolean = false
+        @label "End dot"
+        @description "On, a dot marks the last value."
+        @tier "presentation"
+      dotRadius : number = 3
+        @label "Dot radius"
+        @description "The radius in px of the end dot."
+        @tier "presentation"
+      drawIn : boolean = false
+        @label "Draw in"
+        @description "On, the line draws itself from the reading start on its first paint; off under reduced motion."
+        @tier "presentation"
+      drawInMs : number = 600
+        @label "Draw-in duration"
+        @description "Milliseconds the draw-in takes."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "system times the draw-in by the style's motion enterMs when it names one; knob keeps drawInMs."
         @tier "presentation"
     }
   }

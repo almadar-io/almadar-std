@@ -266,6 +266,77 @@
       ]
     },
     {
+      "id": "set-carries-max-label-caption-and-tone",
+      "config": { "id": "bar" },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": { "id": "p" },
+          "event": "PROGRESS_BAR_SET",
+          "payload": { "id": "bar", "value": 30, "max": 60, "label": "bar.label", "caption": "bar.caption", "tone": "warning" },
+          "expect": {
+            "state": "ready",
+            "entity": { "value": 30, "max": 60, "label": "bar.label", "caption": "bar.caption", "tone": "warning" },
+            "emits": [{ "event": "PROGRESS_BAR_PAINT", "payload": { "n": 1 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-set-with-only-a-value-keeps-the-rest",
+      "config": { "id": "bar" },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": { "id": "p", "max": 60, "tone": "warning" },
+          "event": "PROGRESS_BAR_SET",
+          "payload": { "id": "bar", "value": 10 },
+          "expect": {
+            "state": "ready",
+            "entity": { "value": 10, "max": 60, "tone": "warning" },
+            "emits": [{ "event": "PROGRESS_BAR_PAINT", "payload": { "n": 1 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-band-of-the-value-tones-the-fill",
+      "config": { "id": "bar", "bands": [{ "upTo": 40, "tone": "success" }, { "upTo": 100, "tone": "error" }] },
+      "steps": [
+        {
+          "from": "ready",
+          "entity": {
+            "id": "p",
+            "value": 50,
+            "rect": { "x": 0, "y": 0, "w": 100, "h": 6 },
+            "looks": {
+              "meter/track/idle": { "fill": "#222222" },
+              "meter/fill/idle": { "fill": "#d4a017" },
+              "meter/fill-danger/idle": { "fill": "#ff0000" }
+            }
+          },
+          "event": "PROGRESS_BAR_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "bar",
+                  "z": 0,
+                  "nodes": [
+                    { "type": "draw-shape", "id": "bar:track", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 0 }, "width": 100, "height": 6, "fill": "#222222", "corners": null, "hit": false },
+                    { "type": "draw-shape", "id": "bar:fill", "shape": "rect", "anchor": "top-left", "position": { "x": 0, "y": 0, "z": 1 }, "width": 50, "height": 6, "fill": "#ff0000", "corners": null, "spring": null, "hit": false }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "control-set-for-another-id-changes-nothing",
       "config": {
         "id": "bar",
@@ -402,16 +473,16 @@
           "payload": {
             "name": "t",
             "looks": {
-              "progress-bar/primary/track": {
+              "meter/track/idle": {
                 "fill": "#222222"
               },
-              "progress-bar/primary/fill": {
+              "meter/fill/idle": {
                 "fill": "#d4a017"
               },
-              "progress-bar/primary/tick": {
+              "meter/tick/idle": {
                 "fill": "#ffffff"
               },
-              "progress-bar/primary/name": {
+              "text/caption/idle": {
                 "textColor": "#ffffff",
                 "font": "600 28px sans-serif"
               }
@@ -484,16 +555,16 @@
               "h": 6
             },
             "looks": {
-              "progress-bar/primary/track": {
+              "meter/track/idle": {
                 "fill": "#222222"
               },
-              "progress-bar/primary/fill": {
+              "meter/fill/idle": {
                 "fill": "#d4a017"
               },
-              "progress-bar/primary/tick": {
+              "meter/tick/idle": {
                 "fill": "#ffffff"
               },
-              "progress-bar/primary/name": {
+              "text/caption/idle": {
                 "textColor": "#ffffff",
                 "font": "600 28px sans-serif"
               }
@@ -584,16 +655,16 @@
               "h": 6
             },
             "looks": {
-              "progress-bar/primary/track": {
+              "meter/track/idle": {
                 "fill": "#222222"
               },
-              "progress-bar/primary/fill": {
+              "meter/fill/idle": {
                 "fill": "#d4a017"
               },
-              "progress-bar/primary/tick": {
+              "meter/tick/idle": {
                 "fill": "#ffffff"
               },
-              "progress-bar/primary/name": {
+              "text/caption/idle": {
                 "textColor": "#ffffff",
                 "font": "600 28px sans-serif"
               }

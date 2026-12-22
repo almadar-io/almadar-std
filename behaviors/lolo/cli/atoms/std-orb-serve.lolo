@@ -1,9 +1,9 @@
 app std-orb-serve [
   version: "1.0.0",
   inbound: ["cli-serve"],
-  env: ["HOME"],
+  env: ["HOME", "AUTH_PROVIDER", "OIDC_ISSUER_URL"],
   fs: { "~/.almadar/serve": [create], "~/.almadar/serve/**": [write, create, read], env HOME: ".almadar/serve/**": [write, create] },
-  description: "std-orb-serve — the `orb serve <file> [--port N] [--host H] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]` command (spec/cli/orb-serve.lolo; port of orbital-cli program_command.rs serve_program and server_overrides). It resolves the app with program/read { resolve: true, path }. An app that declares its own http endpoint is composed alone, and --port, --host or --client-dir is refused (status 400): its server's options are set in the program. Without --client-dir the app gets a browser client prepared first: program/eval generate { mode: client, webClient: true } compiles it client-mode into ~/.almadar/serve/<source>.web and lays the typescript shell's prebuilt web client, with the app's runtime files over it, out in ~/.almadar/serve/<source>.web/web-client, which becomes the clientDir; when FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_PROJECT_ID are both set, that folder's __/firebase/init.json names the Auth emulator for the page. Otherwise it writes ~/.almadar/serve/<app path with / as _>.server.lolo, which imports std-http-server's HttpServerOrbital with the serve options as its call-site config (host, port, portFromEnv false and, with --client-dir made absolute against the working directory and required to lie under it, clientDir relative to the working directory), resolves it with program/read so each knob reaches the trait bodies, and composes the app with std-http-server's resolved program (behavior/resolve, for its header grants) carrying that configured orbital, adding the listen grant for host:port and the anchored cwd read grant of the client dir. The compose, prepare-client and answer half is std-orb-serve-handoff's ServeHandoff, which std-orb-launchpad composes as well. The command never runs the program: it answers a hand-off the bootloader acts on, status 200 with headers orb-run: server, orb-app: the absolute app path, and the composed program's JSON as the body. --session-expiry MINUTES (a whole number, at least 1) adds the header orb-session-expiry-minutes, the time a session whose live stream never opened may stay quiet before the served kernel frees it (EXEC-DIST-9); without it such a session is never freed, and a value that is not a whole number of at least 1 answers the usage. --open and --no-emulators answer status 500 on stderr with the texts the Rust command bailed with; a port that is not an integer in 0..65535 answers status 400 on stderr; a client dir outside the working directory, an app that names no app or a program that does not resolve or compose answers status 500 on stderr `Error: <reason>`; a missing or second file or an unknown flag answers the usage (status 400, exit 2). Defaults: port 3030, host 127.0.0.1. The resolved app is written (with its catalogs and lazy behaviors) to ~/.almadar/serve/<app path with / as _>.orb, the directory read from the HOME env grant and written under the fs grant ~/.almadar/serve/**; orb-app names that file, so the bootloader finds the catalogs. Without --seed the store starts empty, the server program writes no rows and no personas text is added. With --seed the dev personas text is composed when the app declares an [identity] entity no trait of it signs in (std-dev-persona-info answers the text), so persona sign-in works and the session starts as the first declared role."
+  description: "std-orb-serve — the `orb serve <file> [--port N] [--host H] [--seed] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]` command (spec/cli/orb-serve.lolo; port of orbital-cli program_command.rs serve_program and server_overrides). It resolves the app with program/read { resolve: true, path }. An app that declares its own http endpoint is composed alone, and --port, --host or --client-dir is refused (status 400): its server's options are set in the program. Without --client-dir the app gets a browser client prepared first: program/eval generate { mode: client, webClient: true } compiles it client-mode into ~/.almadar/serve/<source>.web and lays the typescript shell's prebuilt web client, with the app's runtime files over it, out in ~/.almadar/serve/<source>.web/web-client, which becomes the clientDir; when FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_PROJECT_ID are both set, that folder's __/firebase/init.json names the Auth emulator for the page. Otherwise it writes ~/.almadar/serve/<app path with / as _>.server.lolo, which imports std-http-server's HttpServerOrbital with the serve options as its call-site config (host, port, portFromEnv false and, with --client-dir made absolute against the working directory and required to lie under it, clientDir relative to the working directory), resolves it with program/read so each knob reaches the trait bodies, and composes the app with std-http-server's resolved program (behavior/resolve, for its header grants) carrying that configured orbital, adding the listen grant for host:port and the anchored cwd read grant of the client dir. The compose, prepare-client and answer half is std-orb-serve-handoff's ServeHandoff, which std-orb-launchpad composes as well. The command never runs the program: it answers a hand-off the bootloader acts on, status 200 with headers orb-run: server, orb-app: the absolute app path, and the composed program's JSON as the body. --session-expiry MINUTES (a whole number, at least 1) adds the header orb-session-expiry-minutes, the time a session whose live stream never opened may stay quiet before the served kernel frees it (EXEC-DIST-9); without it such a session is never freed, and a value that is not a whole number of at least 1 answers the usage. --open and --no-emulators answer status 500 on stderr with the texts the Rust command bailed with; a port that is not an integer in 0..65535 answers status 400 on stderr; a client dir outside the working directory, an app that names no app or a program that does not resolve or compose answers status 500 on stderr `Error: <reason>`; a missing or second file or an unknown flag answers the usage (status 400, exit 2). Defaults: port 3030, host 127.0.0.1. With AUTH_PROVIDER=oidc and an http(s) OIDC_ISSUER_URL in the environment, the server program names that issuer's key set (keysHost, keysPort, keysTls, keysPath /.well-known/jwks.json, keysMethod POST) and the composed program is granted tcp to it. The resolved app is written (with its catalogs and lazy behaviors) to ~/.almadar/serve/<app path with / as _>.orb, the directory read from the HOME env grant and written under the fs grant ~/.almadar/serve/**; orb-app names that file, so the bootloader finds the catalogs. Without --seed the store starts empty, the server program writes no rows and no personas text is added. With --seed the dev personas text is composed when the app declares an [identity] entity no trait of it signs in (std-dev-persona-info answers the text), so persona sign-in works and the session starts as the first declared role."
 ]
 uses Spec from "almadar-std/orb-serve"
 uses Args from "std/behaviors/std-args"
@@ -54,6 +54,12 @@ orbital OrbServeOrbital {
     declaredDir : string @description "The clientDir the app's own server orbital declares." = ""
     declaredAnchor : string = ""
     sessionExpiry : string @description "--session-expiry: the minutes a session whose live stream never opened may stay quiet before the served kernel frees it; empty never frees one." = ""
+    personas : string = ""
+    issuer : string @description "OIDC_ISSUER_URL when AUTH_PROVIDER is oidc, else empty." = ""
+    authority : string = ""
+    keysHost : string @description "The issuer's key set host; empty leaves std-http-server's own key set." = ""
+    keysPort : number = 0
+    keysTls : boolean = false
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -265,8 +271,28 @@ orbital OrbServeOrbital {
         (emit SERVE_PERSONA_ASK { program: @entity.app })
       SERVE_PERSONA_READ -> writing
         (emit SERVE_SEED_DECIDED { seed: @payload.personas })
-      SERVE_SEED_DECIDED -> resolving
-        (os/write-file (str/concat "~/.almadar/serve/" @entity.serverName) (bytes/from-string (str/concat
+      SERVE_SEED_DECIDED -> issuing
+        (set @entity.personas @payload.seed)
+        (os/getenv "AUTH_PROVIDER" { key: "authProvider" emit: { success: SERVE_PROVIDER, failure: SERVE_ENV_ABSENT } })
+    }
+
+    state issuing {
+      INIT -> issuing
+      SERVE_ENV_ABSENT -> issuing
+        (emit SERVE_KEYS_DECIDED { issuer: "" })
+      SERVE_PROVIDER -> issuing when (= (default @payload.value.value "") "oidc")
+        (os/getenv "OIDC_ISSUER_URL" { key: "issuerUrl" emit: { success: SERVE_ISSUER, failure: SERVE_ENV_ABSENT } })
+      SERVE_PROVIDER -> issuing when (!= (default @payload.value.value "") "oidc")
+        (emit SERVE_KEYS_DECIDED { issuer: "" })
+      SERVE_ISSUER -> issuing
+        (emit SERVE_KEYS_DECIDED { issuer: (default @payload.value.value "") })
+      SERVE_KEYS_DECIDED -> resolving
+        (set @entity.issuer @payload.issuer)
+        (set @entity.authority (if (or (str/startsWith @entity.issuer "http://") (str/startsWith @entity.issuer "https://")) (default (array/nth (str/split @entity.issuer "/") 2) "") ""))
+        (set @entity.keysTls (str/startsWith @entity.issuer "https://"))
+        (set @entity.keysHost (default (array/first (str/split @entity.authority ":")) ""))
+        (set @entity.keysPort (if (> (array/len (str/split @entity.authority ":")) 1) (default (str/to-number (default (array/nth (str/split @entity.authority ":") 1) "")) 0) (if @entity.keysTls 443 80)))
+        (emit SERVE_SERVER_TEXT { text: (str/concat
           "app orb-served-server [version: \"1.0.0\"]\n"
           "uses Server from \"std/behaviors/std-http-server\"\n"
           "orbital HttpServerOrbital = Server.orbitals.HttpServerOrbital {\n  config {\n"
@@ -277,13 +303,15 @@ orbital OrbServeOrbital {
           (if @entity.hasClient (str/concat "    clientDir: " (json/stringify @entity.rel) "\n") "")
           (if @entity.prepare "    clientAnchor: \"home\"\n" "")
           "    authDeclaration: " (json/stringify (!= (default @entity.app.site.signIn "") "")) "\n"
+          (if (= @entity.keysHost "") "" (str/concat "    keysHost: " (json/stringify @entity.keysHost) "\n    keysPort: " (json/stringify @entity.keysPort) "\n    keysTls: " (json/stringify @entity.keysTls) "\n    keysPath: \"/.well-known/jwks.json\"\n    keysMethod: \"GET\"\n"))
           "  }\n}\n"
-          @payload.seed)) { key: "serverText" emit: { success: SERVE_SERVER_WRITTEN, failure: SERVE_REFUSED } })
+          @entity.personas) })
     }
-
 
     state resolving {
       INIT -> resolving
+      SERVE_SERVER_TEXT -> resolving
+        (os/write-file (str/concat "~/.almadar/serve/" @entity.serverName) (bytes/from-string @payload.text) { key: "serverText" emit: { success: SERVE_SERVER_WRITTEN, failure: SERVE_REFUSED } })
       SERVE_REFUSED -> idle
         (emit SERVE_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
       SERVE_SERVER_WRITTEN -> resolving
@@ -292,7 +320,7 @@ orbital OrbServeOrbital {
         (set @entity.serverOrbitals (object/get (object/get @payload.value "program") "orbitals" []))
         (behavior/resolve { behavior: "std/behaviors/std-http-server" } {} { key: "serverHeader" emit: { success: SERVE_SERVER_RESOLVED, failure: SERVE_REFUSED } })
       SERVE_SERVER_RESOLVED -> idle
-        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.value "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir, clean: @entity.clean, seed: @entity.seed })
+        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.value "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir, clean: @entity.clean, seed: @entity.seed, keysTarget: (if (= @entity.keysHost "") "" (str/concat @entity.keysHost ":" @entity.keysPort)) })
     }
 
     emits {
@@ -341,6 +369,21 @@ orbital OrbServeOrbital {
       }
         @description "The dev personas .lolo the served server program appends: non-empty only with --seed and when the resolved app declares an [identity] entity no trait of it signs in."
         @tier "internal"
+      SERVE_PROVIDER { value : { value : string? }! }
+        @description "os/getenv: AUTH_PROVIDER."
+        @tier "internal"
+      SERVE_ISSUER { value : { value : string? }! }
+        @description "os/getenv: OIDC_ISSUER_URL."
+        @tier "internal"
+      SERVE_ENV_ABSENT { error : string }
+        @description "os/getenv failed: the variable counts as unset."
+        @tier "internal"
+      SERVE_KEYS_DECIDED { issuer : string! }
+        @description "The local OIDC issuer whose key set the server names, or empty."
+        @tier "internal"
+      SERVE_SERVER_TEXT { text : string! }
+        @description "The server program's text, to be written."
+        @tier "internal"
       SERVE_SERVER_WRITTEN { value : { bytes : number }! }
         @description "os/write-file: the server program, std-http-server imported with the serve options as its call-site config, is written."
         @tier "internal"
@@ -388,6 +431,7 @@ orbital OrbServeOrbital {
         serveDir : string!
         clean : boolean!
         seed : boolean!
+        keysTarget : string!
       }
         @description "Internal: the resolved server, ready to compose with the app."
         @tier "internal"
@@ -419,6 +463,12 @@ orbital OrbServeOrbital {
         @tier "internal"
       SERVE_SEED_DECIDED { seed : string! }
         @description "The seed decision, which the server program write reads."
+        @tier "internal"
+      SERVE_KEYS_DECIDED { issuer : string! }
+        @description "The key set decision, which the server text reads."
+        @tier "internal"
+      SERVE_SERVER_TEXT { text : string! }
+        @description "The server program's text, which the write reads."
         @tier "internal"
     }
   }

@@ -12839,6 +12839,81 @@
    ]
   },
   {
+   "id": "lane-headers-paint-an-empty-board",
+   "config": { "id": "menu", "groupBy": "badge", "groups": ["x", "y"], "laneHeader": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [] }, "expect": { "state": "ready", "emitCounts": { "RASM_PAINT": 1 } } }
+   ]
+  },
+  {
+   "id": "lane-labels-carried-by-the-records-are-taken",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [], "laneLabels": { "x": "lane.x" } }, "expect": { "state": "ready", "entity": { "laneLabels": { "x": "lane.x" } }, "emitCounts": { "RASM_PAINT": 1 } } }
+   ]
+  },
+  {
+   "id": "control-records-with-no-lane-labels-keep-none",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x"], "laneHeader": true },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [] }, "expect": { "state": "ready", "entity": { "laneLabels": {} } } }
+   ]
+  },
+  {
+   "id": "lane-snap-takes-the-phone-breakpoint",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"], "laneSnap": true },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "phone", "width": 390, "chain": ["phone", "tablet", "desktop"] }, "expect": { "state": "ready", "entity": { "phone": true } } }
+   ]
+  },
+  {
+   "id": "control-without-lane-snap-or-actions-the-phone-breakpoint-is-not-taken",
+   "config": { "id": "menu", "groupBy": "group", "groups": ["x", "y"] },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_BREAKPOINT", "payload": { "name": "phone", "width": 390, "chain": ["phone", "tablet", "desktop"] }, "expect": { "state": "ready", "entity": { "phone": false }, "neverEmits": ["RASM_PAINT"] } }
+   ]
+  },
+  {
+   "id": "control-without-lane-headers-an-empty-board-paints-nothing",
+   "config": { "id": "menu", "groupBy": "badge", "groups": ["x", "y"] },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 } },
+   "steps": [
+    { "from": "ready", "event": "RASM_CARDS", "payload": { "id": "menu", "cards": [] }, "expect": { "state": "ready", "neverEmits": ["RASM_PAINT"] } }
+   ]
+  },
+  {
+   "id": "a-lane-header-press-emits-its-group",
+   "config": { "id": "menu", "groupBy": "badge", "groups": ["x", "y"], "laneHeader": true },
+   "entity": { "id": "c" },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressingAction": "menu:lane:1:header" } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "menu:lane:1:header", "x": 1, "y": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_LANE", "payload": { "group": "y" } }] } }
+   ]
+  },
+  {
+   "id": "a-card-action-emits-its-index-and-id-and-not-the-card-action",
+   "config": { "id": "menu", "interactive": true, "actions": [{ "id": "open", "labelKey": "menu.open" }] },
+   "entity": { "id": "c", "cards": [{ "title": "A" }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "menu:card:0:action:open", "x": 1, "y": 1 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "menu:card:0:action:open", "x": 1, "y": 1 }, "expect": { "state": "ready", "emits": [{ "event": "RASM_CARD_ACTION", "payload": { "index": 0, "action": "open" } }], "neverEmits": ["RASM_ACTION"] } }
+   ]
+  },
+  {
+   "id": "control-a-scroller-of-another-id-moves-nothing",
+   "config": { "id": "menu", "scroller": "board" },
+   "entity": { "id": "c", "rect": { "x": 0, "y": 0, "w": 900, "h": 340 }, "cards": [{ "title": "A" }] },
+   "steps": [
+    { "from": "ready", "event": "RASM_SCROLLED", "payload": { "id": "other", "offset": 40, "max": 100 }, "expect": { "state": "ready", "entity": { "scrollX": 0 }, "neverEmits": ["RASM_PAINT"] } },
+    { "from": "ready", "event": "RASM_SCROLLED", "payload": { "id": "board", "offset": 40, "max": 100 }, "expect": { "state": "ready", "entity": { "scrollX": 40 }, "emitCounts": { "RASM_PAINT": 1 } } }
+   ]
+  },
+  {
    "id": "control-cards-with-no-anchor-report-no-focus-group",
    "config": {
     "id": "menu",

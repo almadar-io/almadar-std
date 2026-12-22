@@ -851,10 +851,10 @@
      "payload": {
       "name": "t",
       "looks": {
-       "overlay/scrim/idle": {
+       "overlay/backdrop/idle": {
         "fill": "rgba(0,0,0,0.5)"
        },
-       "overlay/dialog/idle": {
+       "overlay/surface/idle": {
         "fill": "#222",
         "stroke": "#c90",
         "strokeWidth": 2,
@@ -1699,10 +1699,10 @@
      "payload": {
       "name": "t",
       "looks": {
-       "overlay/scrim/idle": {
+       "overlay/backdrop/idle": {
         "fill": "rgba(0,0,0,0.5)"
        },
-       "overlay/dialog/idle": {
+       "overlay/surface/idle": {
         "fill": "#222",
         "stroke": "#c90",
         "strokeWidth": 2,
@@ -1768,10 +1768,10 @@
      "payload": {
       "name": "t",
       "looks": {
-       "overlay/scrim/idle": {
+       "overlay/backdrop/idle": {
         "fill": "rgba(0,0,0,0.5)"
        },
-       "overlay/dialog/idle": {
+       "overlay/surface/idle": {
         "fill": "#222",
         "stroke": "#c90",
         "strokeWidth": 2,
@@ -2663,6 +2663,39 @@
        "OVERLAY_PLACED"
       ]
      }
+    }
+   ]
+  },
+  {
+   "id": "a-size-set-widens-the-open-dialog-and-replaces-its-content",
+   "config": { "id": "dlg", "placement": "center", "width": 300, "height": 200, "padding": 10, "content": "body", "contents": ["body"] },
+   "entity": { "id": "dlg" },
+   "steps": [
+    { "from": "closed", "event": "RASM_OVERLAY_OPEN", "payload": { "id": "dlg" }, "expect": { "state": "open" } },
+    {
+     "from": "open",
+     "event": "RASM_OVERLAY_SIZE",
+     "payload": { "id": "dlg", "width": 400 },
+     "expect": {
+      "state": "open",
+      "emits": [
+       { "event": "RASM_PLACE", "payload": { "placed": [ { "id": "body", "rect": { "x": 170, "y": 170, "w": 380, "h": 180 }, "origin": "" } ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-size-set-for-another-overlay-changes-nothing",
+   "config": { "id": "dlg", "content": "body", "contents": ["body"] },
+   "entity": { "id": "dlg" },
+   "steps": [
+    { "from": "closed", "event": "RASM_OVERLAY_OPEN", "payload": { "id": "dlg" }, "expect": { "state": "open" } },
+    {
+     "from": "open",
+     "event": "RASM_OVERLAY_SIZE",
+     "payload": { "id": "other", "width": 400 },
+     "expect": { "state": "open", "entity": { "liveWidth": null }, "neverEmits": ["RASM_PLACE"] }
     }
    ]
   }

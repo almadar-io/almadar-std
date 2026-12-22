@@ -1,6 +1,6 @@
 app std-rasm-scroll [
   version: "0.1.0",
-  description: "std-rasm-scroll — a Rasm scrolling region that virtualizes. It holds a declared list of items sized along one axis, or, with extentOf, one long thing whose reported height is the content length and which paints its own part from RASM_SCROLLED; on RASM_PLACE for its own id it measures the content and places only the items inside the viewport (with edge whole, only items that fit entirely) and emits RASM_VISIBLE for the shown and the hidden ones. A press on the region and a drag moves the content, a drag on the thumb moves it in proportion, RASM_STEP for its id moves it by the step, Page Up, Page Down, Home and End on its id jump, and RASM_SCROLL_BY moves it by a delta. It paints the region, a track and a thumb when the content overflows, and emits RASM_SCROLLED. With direction rtl the scrollbar sits on the left and a horizontal region starts at the right edge. Looks are scroll/<intent>/body, track, thumb and thumb-dragging."
+  description: "std-rasm-scroll — a Rasm scrolling region that virtualizes. It holds a declared list of items sized along one axis, or, with extentOf, one long thing whose reported height (width on the horizontal axis) is the content length and which paints its own part from RASM_SCROLLED; on RASM_PLACE for its own id it measures the content and places only the items inside the viewport (with edge whole, only items that fit entirely) and emits RASM_VISIBLE for the shown and the hidden ones. A press on the region and a drag moves the content, a drag on the thumb moves it in proportion, RASM_STEP for its id moves it by the step, Page Up, Page Down, Home and End on its id jump, and RASM_SCROLL_BY moves it by a delta. It paints the region, a track and a thumb when the content overflows, and emits RASM_SCROLLED. With direction rtl the scrollbar sits on the left and a horizontal region starts at the right edge. Looks are scroll/<intent>/body, track, thumb and thumb-dragging."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -32,6 +32,8 @@ orbital RasmScrollOrbital {
     dragStart : number @description "The pointer coordinate along the axis when the drag began." = 0
     dragBase : number @description "The offset when the drag began." = 0
     dragScale : number @description "Offset px per pointer px for the drag in progress, signed." = 0
+    dragId : string @description "The drawable id the drag in progress was pressed on." = ""
+    wheelMs : number @description "With snap set, when the last wheel delta arrived." = 0
     focused : boolean = false
     layouts : number @description "Counts layouts, so each layout in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
@@ -76,6 +78,9 @@ orbital RasmScrollOrbital {
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_LAYOUT { n: @entity.layouts })
         (emit RASM_SCROLLED { id: @config.id, offset: (math/clamp ?offset 0 @entity.maxOffset), max: @entity.maxOffset })
+        (when (and (> @config.snap 0) (!= @config.dotsId ""))
+          (let ((count (+ (math/ceil (/ @entity.maxOffset (math/max 1 @config.snap))) 1)) (off (math/clamp ?offset 0 @entity.maxOffset)) (pad (if (= @config.snapTo "center") (/ (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (- @config.snap @config.gap)) 2) 0)))
+            (emit PROGRESS_DOTS_SET { id: @config.dotsId, index: (if (and (> @entity.maxOffset 0) (>= @off @entity.maxOffset)) (- @count 1) (math/clamp (math/round (/ (+ @off @pad) (math/max 1 @config.snap))) 0 (- @count 1))) })))
       SCROLL_LAYOUT -> ready when @entity.hasRect
         (let ((out (let ((r @entity.rect) (vert (= @config.axis "vertical")) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl")) (off @entity.offset) (bar @config.barSize)) (let ((vp (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (laid (let ((acc (array/reduce @config.items { at: 0, out: [] } (fn a it { at: (+ (+ @a.at @it.size) @config.gap), out: (array/append @a.out { id: @it.id, pos: @a.at, size: @it.size }) })))) @acc.out))) (let ((inside (array/filter @laid (fn it (if (= @config.edge "whole") (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))) (outside (array/filter @laid (fn it (not (if (= @config.edge "whole") (and (>= @it.pos @off) (<= (+ @it.pos @it.size) (+ @off @vp))) (and (> (+ @it.pos @it.size) @off) (< @it.pos (+ @off @vp))))))))) { placed: (array/map @inside (fn it (if @vert { origin: @entity.origin, id: @it.id, rect: { x: (if @rtl (+ @r.x @bar) @r.x), y: (- (+ @r.y @it.pos) @off), w: (- @r.w @bar), h: @it.size } } { origin: @entity.origin, id: @it.id, rect: { x: (if @rtl (- (- (+ @r.x @r.w) (- @it.pos @off)) @it.size) (- (+ @r.x @it.pos) @off)), y: @r.y, w: @it.size, h: (- @r.h @bar) } }))), shown: (array/map @inside (fn it @it.id)), hidden: (array/map @outside (fn it @it.id)) })))))
           (do
@@ -83,15 +88,29 @@ orbital RasmScrollOrbital {
             (emit RASM_VISIBLE { owner: @config.id, shown: @out.shown, hidden: @out.hidden })
             (set @entity.paints (+ @entity.paints 1))
             (emit SCROLL_PAINT { n: @entity.paints })))
-      RASM_WHEEL -> ready when (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (and (!= @config.extentOf "") (= ?target @config.extentOf)) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":")))) 
-        (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) })
+      RASM_WHEEL -> ready when (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (and (!= @config.extentOf "") (= ?target @config.extentOf)) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":"))))
+        (when (<= @config.snap 0) (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) }))
+        (when (> @config.snap 0)
+          (do
+            (when (and (> (math/abs (if (= @config.axis "vertical") ?dy ?dx)) 4) (> (- (time/epoch-ms @now) @entity.wheelMs) 150))
+              (let ((pad (if (= @config.snapTo "center") (/ (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (- @config.snap @config.gap)) 2) 0)) (count (+ (math/ceil (/ @entity.maxOffset (math/max 1 @config.snap))) 1)) (way (if (> (if (= @config.axis "vertical") ?dy ?dx) 0) 1 -1)))
+                (let ((page (if (and (> @entity.maxOffset 0) (>= @entity.offset @entity.maxOffset)) (- @count 1) (math/round (/ (+ @entity.offset @pad) (math/max 1 @config.snap))))))
+                  (emit SCROLL_TO { offset: (- (* (+ @page @way) @config.snap) @pad) }))))
+            (set @entity.wheelMs (time/epoch-ms @now))))
       RASM_WHEEL -> ready when (and (not (or (= ?target @config.id) (= ?target (str/concat @config.id ":thumb")) (and (!= @config.extentOf "") (= ?target @config.extentOf)) (and (!= @config.rectOf "") (str/startsWith ?target (str/concat @config.rectOf ":"))))) (and (>= ?x @entity.rect.x) (< ?x (+ @entity.rect.x @entity.rect.w))) (and (>= ?y @entity.rect.y) (< ?y (+ @entity.rect.y @entity.rect.h))))
-        (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) })
-      RASM_EXTENT -> ready when (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= ?h @entity.measured))
-        (set @entity.measured ?h)
+        (when (<= @config.snap 0) (emit SCROLL_TO { offset: (+ @entity.offset (if (= @config.axis "vertical") ?dy ?dx)) }))
+        (when (> @config.snap 0)
+          (do
+            (when (and (> (math/abs (if (= @config.axis "vertical") ?dy ?dx)) 4) (> (- (time/epoch-ms @now) @entity.wheelMs) 150))
+              (let ((pad (if (= @config.snapTo "center") (/ (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (- @config.snap @config.gap)) 2) 0)) (count (+ (math/ceil (/ @entity.maxOffset (math/max 1 @config.snap))) 1)) (way (if (> (if (= @config.axis "vertical") ?dy ?dx) 0) 1 -1)))
+                (let ((page (if (and (> @entity.maxOffset 0) (>= @entity.offset @entity.maxOffset)) (- @count 1) (math/round (/ (+ @entity.offset @pad) (math/max 1 @config.snap))))))
+                  (emit SCROLL_TO { offset: (- (* (+ @page @way) @config.snap) @pad) }))))
+            (set @entity.wheelMs (time/epoch-ms @now))))
+      RASM_EXTENT -> ready when (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= (if (= @config.axis "vertical") ?h ?w) @entity.measured))
+        (set @entity.measured (if (= @config.axis "vertical") ?h ?w))
         (set @entity.layouts (+ @entity.layouts 1))
         (emit SCROLL_METRICS { n: @entity.layouts })
-      RASM_EXTENT -> ready when (not (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= ?h @entity.measured)))
+      RASM_EXTENT -> ready when (not (and (!= @config.extentOf "") (= ?id @config.extentOf) (!= (if (= @config.axis "vertical") ?h ?w) @entity.measured)))
       RASM_SCROLL_SET -> ready when (= ?id @config.id)
         (emit SCROLL_TO { offset: ?offset })
       RASM_SCROLL_SET -> ready when (!= ?id @config.id)
@@ -111,8 +130,17 @@ orbital RasmScrollOrbital {
         (set @entity.focused (= ?id @config.id))
         (set @entity.paints (+ @entity.paints 1))
         (emit SCROLL_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") @config.panParts (> @entity.maxOffset 0) (!= ?id @config.id) (!= ?id (str/concat @config.id ":thumb")) (or (and (!= @config.rectOf "") (str/startsWith ?id (str/concat @config.rectOf ":"))) (array/some @config.items (fn it (or (= ?id @it.id) (str/startsWith ?id (str/concat @it.id ":")))))))
+        (set @entity.dragging true)
+        (set @entity.dragId ?id)
+        (set @entity.dragStart (if (= @config.axis "vertical") ?y ?x))
+        (set @entity.dragBase @entity.offset)
+        (set @entity.dragScale (if (and (= @config.axis "horizontal") (= (if @entity.announced @entity.dir @config.direction) "rtl")) 1 -1))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCROLL_PAINT { n: @entity.paints })
       RASM_POINTER -> ready when (and (= ?kind "down") (= ?id @config.id))
         (set @entity.dragging true)
+        (set @entity.dragId ?id)
         (set @entity.dragStart (if (= @config.axis "vertical") ?y ?x))
         (set @entity.dragBase @entity.offset)
         (set @entity.dragScale (if (and (= @config.axis "horizontal") (= (if @entity.announced @entity.dir @config.direction) "rtl")) 1 -1))
@@ -120,17 +148,21 @@ orbital RasmScrollOrbital {
         (emit SCROLL_PAINT { n: @entity.paints })
       RASM_POINTER -> ready when (and (= ?kind "down") (= ?id (str/concat @config.id ":thumb")))
         (set @entity.dragging true)
+        (set @entity.dragId ?id)
         (set @entity.dragStart (if (= @config.axis "vertical") ?y ?x))
         (set @entity.dragBase @entity.offset)
         (set @entity.dragScale (* (if (and (= @config.axis "horizontal") (= (if @entity.announced @entity.dir @config.direction) "rtl")) -1 1) (/ @entity.maxOffset (math/max 1 (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) @entity.thumbLen)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit SCROLL_PAINT { n: @entity.paints })
-      RASM_POINTER -> ready when (and (and (= ?kind "move") @entity.dragging) (or (= ?id @config.id) (= ?id (str/concat @config.id ":thumb"))))
+      RASM_POINTER -> ready when (and (and (= ?kind "move") @entity.dragging) (or (= ?id @config.id) (= ?id (str/concat @config.id ":thumb")) (= ?id @entity.dragId)))
         (emit SCROLL_TO { offset: (+ @entity.dragBase (* @entity.dragScale (- (if (= @config.axis "vertical") ?y ?x) @entity.dragStart))) })
-      RASM_POINTER -> ready when (and (and (= ?kind "up") @entity.dragging) (or (= ?id @config.id) (= ?id (str/concat @config.id ":thumb"))))
+      RASM_POINTER -> ready when (and (and (= ?kind "up") @entity.dragging) (or (= ?id @config.id) (= ?id (str/concat @config.id ":thumb")) (= ?id @entity.dragId)))
         (set @entity.dragging false)
         (set @entity.paints (+ @entity.paints 1))
         (emit SCROLL_PAINT { n: @entity.paints })
+        (when (and (> @config.snap 0) (or (<= @entity.maxOffset 0) (< @entity.offset @entity.maxOffset)))
+          (let ((pad (if (= @config.snapTo "center") (/ (- (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w) (- @config.snap @config.gap)) 2) 0)))
+            (emit SCROLL_TO { offset: (- (* (math/round (/ (+ @entity.offset @pad) (math/max 1 @config.snap))) @config.snap) @pad) })))
       SCROLL_PAINT -> ready when (and @entity.hasRect @entity.hasLooks)
         (let ((r @entity.rect) (vert (= @config.axis "vertical")) (rtl (= (if @entity.announced @entity.dir @config.direction) "rtl")) (bar @config.barSize) (body (default (object/get @entity.looks (str/concat "scroll/" @config.intent "/body") null) {})) (track (default (object/get @entity.looks (str/concat "scroll/" @config.intent "/track") null) {})) (thumb (default (object/get @entity.looks (str/concat "scroll/" @config.intent (if @entity.dragging "/thumb-dragging" "/thumb")) null) {})) (overflow (and (> @entity.maxOffset 0) (> @config.barSize 0))))
           (let ((vp (if (= @config.axis "vertical") @entity.rect.h @entity.rect.w)) (tx (if @vert (if @rtl @r.x (- (+ @r.x @r.w) @bar)) @r.x)) (ty (if @vert @r.y (- (+ @r.y @r.h) @bar))))
@@ -192,6 +224,12 @@ orbital RasmScrollOrbital {
       }
         @description "The region scrolled to this offset of at most max."
         @tier "domain"
+      PROGRESS_DOTS_SET -> external {
+        id : string!
+        index : number!
+      }
+        @description "With snap and dotsId set: the current page, for the std-rasm-progress-dots with that id."
+        @tier "domain"
     }
 
     listens {
@@ -212,7 +250,7 @@ orbital RasmScrollOrbital {
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number! }
         @description "Scroll by the wheel's delta along the axis when the point is over this region."
       RASM_EXTENT { id : string!  w : number!  h : number! }
-        @description "With extentOf set: the height that item needs, taken as the content length."
+        @description "With extentOf set: the size that item needs, its h on the vertical axis and its w on the horizontal one, taken as the content length."
       RASM_SCROLL_SET { id : string!  offset : number! }
         @description "For this region's id: scroll to this offset, kept within the content."
       RASM_SCROLL_BY { id : string!  delta : number! }
@@ -242,7 +280,7 @@ orbital RasmScrollOrbital {
         @tier "presentation"
       extentOf : string = ""
         @label "Content from"
-        @description "The id of one painted thing whose reported height (RASM_EXTENT) is the content length, for a region that scrolls a single long thing, such as a windowed std-rasm-source, instead of declared items; it follows RASM_SCROLLED to show its part. Empty measures the declared items."
+        @description "The id of one painted thing whose reported height (width on the horizontal axis; RASM_EXTENT) is the content length, for a region that scrolls a single long thing, such as a windowed std-rasm-source, instead of declared items; it follows RASM_SCROLLED to show its part. Empty measures the declared items."
         @tier "domain"
       gap : number = 0
         @label "Gap"
@@ -263,6 +301,22 @@ orbital RasmScrollOrbital {
       step : number = 40
         @label "Step"
         @description "Px a keyboard step scrolls."
+        @tier "presentation"
+      snap : number = 0
+        @label "Snap"
+        @description "The page pitch in px (item size plus gap). Above 0, a released drag settles on the nearest multiple and one wheel gesture moves one page; the end of the content stays reachable. 0 scrolls freely."
+        @tier "presentation"
+      snapTo : "start" | "center" = "start"
+        @label "Snap to"
+        @description "start settles a page at the viewport's start; center centres a page of size snap minus gap."
+        @tier "presentation"
+      dotsId : string = ""
+        @label "Page dots"
+        @description "With snap set, the id of the std-rasm-progress-dots sent PROGRESS_DOTS_SET with the current page on each move."
+        @tier "presentation"
+      panParts : boolean = false
+        @label "Pan from parts"
+        @description "A press on a part of the rectOf thing, or on a declared item, also starts the pan when the content overflows, for a region whose content covers it."
         @tier "presentation"
       direction : "ltr" | "rtl" = "ltr"
         @label "Direction"

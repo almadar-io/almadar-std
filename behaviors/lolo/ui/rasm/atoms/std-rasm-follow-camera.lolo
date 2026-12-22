@@ -1,8 +1,8 @@
 app std-rasm-follow-camera [
   version: "0.1.0",
-  description: "std-rasm-follow-camera — keeps a focus point in the middle of a std-rasm-board with `camera` on, clamped so the view never leaves the world. CAMERA_FOCUS { x, y, width, height } names the point and the world size in board units (y up); CAMERA_FRAMED (the board's `framed` event) tells how many units the placed board shows. It answers RASM_BOARD_VIEW; a world smaller than the view is centred."
+  description: "std-rasm-follow-camera — keeps a focus point in the middle of a std-rasm-board with `camera` on, clamped so the view never leaves the world. CAMERA_FOCUS { x, y, width, height } names the point and the world size in board units (y up); CAMERA_FRAMED (the board's `framed` event) tells how many units the placed board shows. It answers RASM_BOARD_VIEW; a world smaller than the view is centred. CAMERA_KICK { strength, zoom } adds a short shake and zoom punch that decays back to the resting view; it needs a world, and is silent once RASM_MOTION asked for reduced motion."
 ]
-;; @capabilities "follow camera, scrolling board, big world, clamp view, keep hero in view"
+;; @capabilities "follow camera, scrolling board, big world, clamp view, keep hero in view, camera shake, zoom punch, camera kick, reduced motion"
 
 orbital RasmFollowCameraOrbital {
   entity RasmFollowCameraRun [runtime] {
@@ -13,12 +13,25 @@ orbital RasmFollowCameraOrbital {
     worldH : number = 0
     viewW : number = 0
     viewH : number = 0
+    cx : number = 0
+    cy : number = 0
+    reduced : boolean @description "Whether the page asked for reduced motion; while true no kick plays." = false
+    kicking : boolean = false
+    kickAt : instant? @description "When the next frame of the running kick is due; null at rest, so nothing wakes."
+    kickElapsed : number = 0
+    kickShake : number = 0
+    kickZoom : number = 0
+    baseZoom : number = 1
   }
 
   trait RasmFollowCamera -> RasmFollowCameraRun [client] {
     initial: ready
 
     state ready {
+      INIT -> ready when @entity.kicking
+        (set @entity.kicking false)
+        (set @entity.kickAt null)
+        (emit CAMERA_APPLY { })
       INIT -> ready
       CAMERA_FOCUS -> ready
         (set @entity.x ?x)
@@ -30,18 +43,63 @@ orbital RasmFollowCameraOrbital {
         (set @entity.viewW ?w)
         (set @entity.viewH ?h)
         (emit CAMERA_APPLY { })
-      CAMERA_FRAMED -> ready when (!= ?id @config.id)
+      CAMERA_FRAMED -> ready
       CAMERA_APPLY -> ready when (> @entity.worldW 0)
         (let ((vw (if (> @entity.viewW 0) @entity.viewW @config.width)) (vh (if (> @entity.viewH 0) @entity.viewH @config.height)))
-          (let ((cx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) @entity.x)))) (cy (if (<= @entity.worldH @vh) (/ @entity.worldH 2) (math/max (/ @vh 2) (math/min (- @entity.worldH (/ @vh 2)) @entity.y)))))
-            (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) @cx), y: (- (/ @config.height 2) @cy) })))
-      CAMERA_APPLY -> ready when (<= @entity.worldW 0)
+          (do
+            (set @entity.cx (if (<= @entity.worldW @vw) (/ @entity.worldW 2) (math/max (/ @vw 2) (math/min (- @entity.worldW (/ @vw 2)) @entity.x))))
+            (set @entity.cy (if (<= @entity.worldH @vh) (/ @entity.worldH 2) (math/max (- (/ @vh 2) @config.marginY) (math/min (+ (- @entity.worldH (/ @vh 2)) @config.marginY) @entity.y))))
+            (set @entity.baseZoom (if (> @config.fitMargin 0) (math/min 1 (default (/ @vh (+ @entity.worldH (* 2 @config.fitMargin))) 1)) 1))
+            (emit CAMERA_SHOW { })))
+      CAMERA_APPLY -> ready
+      CAMERA_SHOW -> ready when @entity.kicking
+        (let ((left (- 1 (/ @entity.kickElapsed @config.kickMs))) (frame (math/floor (/ @entity.kickElapsed 16))))
+          (let ((z (* @entity.baseZoom (+ 1 (* @entity.kickZoom @left)))) (dx (* (if (= (math/mod @frame 2) 0) 1 -1) (* @entity.kickShake @left))) (dy (* (if (< (math/mod @frame 4) 2) 1 -1) (* @entity.kickShake @left))))
+            (emit RASM_BOARD_VIEW { id: @config.id, x: (+ (- (/ @config.width 2) (* @z @entity.cx)) @dx), y: (+ (- (/ @config.height 2) (* @z @entity.cy)) @dy), zoom: @z })))
+      CAMERA_SHOW -> ready when (> @config.fitMargin 0)
+        (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) (* @entity.baseZoom @entity.cx)), y: (- (/ @config.height 2) (* @entity.baseZoom @entity.cy)), zoom: @entity.baseZoom })
+      CAMERA_SHOW -> ready
+        (emit RASM_BOARD_VIEW { id: @config.id, x: (- (/ @config.width 2) @entity.cx), y: (- (/ @config.height 2) @entity.cy) })
+      CAMERA_KICK -> ready when (and (not @entity.reduced) (> @entity.worldW 0) (> @config.kickMs 0))
+        (set @entity.kicking true)
+        (set @entity.kickAt (time/add (time/now) 16 "ms"))
+        (set @entity.kickElapsed 0)
+        (set @entity.kickShake (* @config.shake (math/clamp ?strength 0 1)))
+        (set @entity.kickZoom (* @config.punch (math/clamp ?zoom 0 1)))
+        (emit CAMERA_APPLY { })
+      CAMERA_KICK -> ready
+      CAMERA_KICK_FRAME -> ready when (< (+ @entity.kickElapsed 16) @config.kickMs)
+        (set @entity.kickElapsed (+ @entity.kickElapsed 16))
+        (set @entity.kickAt (time/add (time/now) 16 "ms"))
+        (emit CAMERA_APPLY { })
+      CAMERA_KICK_FRAME -> ready
+        (set @entity.kicking false)
+        (set @entity.kickAt null)
+        (emit CAMERA_APPLY { })
+      RASM_MOTION -> ready when (and ?reduced @entity.kicking)
+        (set @entity.reduced true)
+        (set @entity.kicking false)
+        (set @entity.kickAt null)
+        (emit CAMERA_APPLY { })
+      RASM_MOTION -> ready
+        (set @entity.reduced ?reduced)
+    }
+
+    ticks {
+      kickTick at @entity.kickAt in ready
+        (emit CAMERA_KICK_FRAME { })
     }
 
     emits {
       CAMERA_APPLY -> internal { }
         @tier "internal"
-      RASM_BOARD_VIEW -> external { id : string!  x : number!  y : number! }
+      CAMERA_SHOW -> internal { }
+        @description "Answer the board with the clamped centre."
+        @tier "internal"
+      CAMERA_KICK_FRAME -> internal { }
+        @description "One frame of a kick."
+        @tier "internal"
+      RASM_BOARD_VIEW -> external { id : string!  x : number!  y : number!  zoom : number }
         @tier "primary"
     }
 
@@ -50,6 +108,10 @@ orbital RasmFollowCameraOrbital {
         @description "Follow this point of a world of this size."
       CAMERA_FRAMED { id : string!  unit : number!  w : number!  h : number! }
         @description "The board's visible size in units."
+      CAMERA_KICK { strength : number!  zoom : number! }
+        @description "Shake and zoom punch, each 0 to 1 of the `shake` and `punch` knobs: a hard hit sends strength, a big moment sends zoom."
+      RASM_MOTION { reduced : boolean! }
+        @description "The page's reduced-motion signal; true silences the kick."
     }
 
     config {
@@ -63,6 +125,26 @@ orbital RasmFollowCameraOrbital {
       height : number = 12
         @label "Board height"
         @description "The std-rasm-board's own `height` knob."
+        @tier "presentation"
+      marginY : number = 0
+        @label "Edge margin"
+        @description "How far, in board units, the view may run past the world's top and bottom edges, so a figure on the last row is drawn whole."
+        @tier "presentation"
+      fitMargin : number = 0
+        @label "Room around the world"
+        @description "Board units to keep free above and below a world that fills the view: the view zooms out until they fit, and not at all where they already do. 0 keeps the board's own zoom."
+        @tier "presentation"
+      kickMs : number = 240
+        @label "Kick duration"
+        @description "How long a CAMERA_KICK takes to decay, in ms. 0 turns kicks off."
+        @tier "presentation"
+      shake : number = 0.35
+        @label "Shake size"
+        @description "How far, in board units, a kick of strength 1 moves the view along each axis at its start."
+        @tier "presentation"
+      punch : number = 0.08
+        @label "Zoom punch"
+        @description "How much a kick of zoom 1 adds to the view zoom at its start."
         @tier "presentation"
     }
   }

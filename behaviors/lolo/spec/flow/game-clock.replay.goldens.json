@@ -1,0 +1,202 @@
+{
+ "atom": "flow/atoms/std-game-clock.lolo",
+ "trait": "GameClock",
+ "note": "The clock steps every 100 ms and announces GameClockTicked once per beatMs; the default beat announces every step.",
+ "cases": [
+  {
+   "id": "CONTROL-the-default-beat-announces-every-step",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 0,
+    "running": true
+   },
+   "steps": [
+    {
+     "from": "running",
+     "tick": "clockTick",
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "elapsedMs": 100
+      },
+      "exactEmits": [
+       {
+        "event": "GameClockTicked",
+        "payload": {
+         "elapsedMs": 100
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {}
+  },
+  {
+   "id": "a-one-second-beat-stays-quiet-between-beats",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 300,
+    "running": true
+   },
+   "steps": [
+    {
+     "from": "running",
+     "tick": "clockTick",
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "elapsedMs": 400
+      },
+      "neverEmits": [
+       "GameClockTicked"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "beatMs": 1000
+   }
+  },
+  {
+   "id": "a-one-second-beat-announces-the-whole-second",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 900,
+    "running": true
+   },
+   "steps": [
+    {
+     "from": "running",
+     "tick": "clockTick",
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "elapsedMs": 1000
+      },
+      "exactEmits": [
+       {
+        "event": "GameClockTicked",
+        "payload": {
+         "elapsedMs": 1000
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "beatMs": 1000
+   }
+  },
+  {
+   "id": "a-beat-the-step-does-not-divide-announces-at-the-first-step-past-it",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 200,
+    "running": true
+   },
+   "steps": [
+    {
+     "from": "running",
+     "tick": "clockTick",
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "elapsedMs": 300
+      },
+      "exactEmits": [
+       {
+        "event": "GameClockTicked",
+        "payload": {
+         "elapsedMs": 300
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "beatMs": 250
+   }
+  },
+  {
+   "id": "CONTROL-a-paused-clock-stays-quiet",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 900,
+    "running": false
+   },
+   "steps": [
+    {
+     "from": "paused",
+     "tick": "clockTick",
+     "expect": {
+      "fired": false,
+      "state": "paused",
+      "entity": {
+       "elapsedMs": 900
+      },
+      "neverEmits": [
+       "GameClockTicked"
+      ]
+     }
+    }
+   ],
+   "config": {
+    "beatMs": 1000
+   }
+  },
+  {
+   "id": "CONTROL-a-clock-told-to-wait-opens-paused",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 0,
+    "running": true
+   },
+   "steps": [
+    {
+     "from": "running",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "paused",
+      "entity": {
+       "running": false
+      }
+     }
+    }
+   ],
+   "config": {
+    "autoStart": false
+   }
+  },
+  {
+   "id": "CONTROL-resume-starts-a-waiting-clock",
+   "entity": {
+    "id": "c",
+    "elapsedMs": 0,
+    "running": false
+   },
+   "steps": [
+    {
+     "from": "paused",
+     "event": "RESUME",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": {
+       "running": true
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

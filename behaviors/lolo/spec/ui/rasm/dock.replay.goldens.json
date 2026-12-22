@@ -3,6 +3,100 @@
   "trait": "RasmDock",
   "cases": [
     {
+      "id": "a dock with idle breakpoints places nothing before the breakpoint is known",
+      "config": {
+        "child": "bar",
+        "edge": "top",
+        "idleOn": [
+          "desktop"
+        ]
+      },
+      "entity": {
+        "id": "d",
+        "viewW": 1280,
+        "viewH": 800,
+        "bp": ""
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DOCK_PLACE",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "RASM_PLACE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a dock with idle breakpoints places once a live breakpoint is known",
+      "config": {
+        "child": "bar",
+        "edge": "top",
+        "idleOn": [
+          "desktop"
+        ]
+      },
+      "entity": {
+        "id": "d",
+        "viewW": 390,
+        "viewH": 844,
+        "bp": "phone"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DOCK_PLACE",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a dock with no idle breakpoints places before any breakpoint",
+      "config": {
+        "child": "bar",
+        "edge": "top"
+      },
+      "entity": {
+        "id": "d",
+        "viewW": 1280,
+        "viewH": 800,
+        "bp": ""
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DOCK_PLACE",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "resize takes the size and asks for a placement",
       "config": {
         "child": "bar",
@@ -450,6 +544,114 @@
                         "y": 20,
                         "w": 960,
                         "h": 760
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a size declared for the live breakpoint replaces the plain width height and margin",
+      "config": {
+        "child": "mark",
+        "edge": "top",
+        "align": "end",
+        "width": 620,
+        "height": 620,
+        "margin": -170,
+        "sizes": {
+          "phone": {
+            "width": 260,
+            "height": 260,
+            "margin": -90
+          }
+        }
+      },
+      "entity": {
+        "id": "d",
+        "viewW": 390,
+        "viewH": 844,
+        "bp": "phone"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DOCK_PLACE",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    {
+                      "id": "mark",
+                      "rect": {
+                        "x": 220,
+                        "y": -90,
+                        "w": 260,
+                        "h": 260
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a breakpoint with no declared size keeps the plain width height and margin",
+      "config": {
+        "child": "mark",
+        "edge": "top",
+        "align": "end",
+        "width": 620,
+        "height": 620,
+        "margin": -170,
+        "sizes": {
+          "phone": {
+            "width": 260,
+            "height": 260,
+            "margin": -90
+          }
+        }
+      },
+      "entity": {
+        "id": "d",
+        "viewW": 1280,
+        "viewH": 800,
+        "bp": "desktop"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DOCK_PLACE",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    {
+                      "id": "mark",
+                      "rect": {
+                        "x": 830,
+                        "y": -170,
+                        "w": 620,
+                        "h": 620
                       }
                     }
                   ]

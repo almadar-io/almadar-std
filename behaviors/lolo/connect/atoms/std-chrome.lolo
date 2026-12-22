@@ -78,6 +78,8 @@ orbital ChromeOrbital {
     gy2 : number = 0
     gScale : number @description "The pinch scale of the gesture in flight." = 1
     gDelta : number @description "The wheel deltaY of the gesture in flight." = 0
+    touch : boolean @description "The tab turns mouse input into real touches." = false
+    touchWant : boolean @description "The touch the viewport in flight asks for." = false
     gCtrl : boolean @description "Control is held for the wheel in flight (a zoom wheel)." = false
     gSpread : number @description "Half the distance between the two pinch touch points at the start, in page pixels." = 0
     dlGuid : string @description "Guid of the download in flight." = ""
@@ -547,7 +549,7 @@ orbital ChromeOrbital {
         (emit PAGE_FAILED { key: @payload.key error: "textZoom must be above zero" code: "bad-request" })
       PAGE_VIEWPORT -> busy when (> @payload.textZoom 0)
         (emit PAGE_CALL_OPENED { key: @payload.key })
-        (set @entity.op "viewport") (set @entity.callerKey @payload.key) (set @entity.stage "viewport")
+        (set @entity.op "viewport") (set @entity.callerKey @payload.key) (set @entity.stage "viewport") (set @entity.touchWant (default @payload.touch false))
         (emit CDP_COMMAND { key: "viewport" method: "Emulation.setDeviceMetricsOverride" sessionId: @entity.sessionId paramsJson: (json/stringify { width: (math/round (/ @payload.width @payload.textZoom)) height: (math/round (/ @payload.height @payload.textZoom)) deviceScaleFactor: (* @payload.deviceScaleFactor @payload.textZoom) mobile: @payload.mobile }) })
       PAGE_SCREENSHOT -> busy
         (emit PAGE_CALL_OPENED { key: @payload.key })
@@ -774,7 +776,11 @@ orbital ChromeOrbital {
       CHROME_GESTURE_NEXT -> busy when (and (< @entity.gestI @entity.gestN) (= @entity.gestKind "wheel"))
         (set @entity.stage "gesture-step")
         (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchMouseEvent" sessionId: @entity.sessionId paramsJson: (json/stringify { type: "mouseWheel" x: @entity.gx y: @entity.gy deltaX: 0 deltaY: @entity.gDelta modifiers: (if @entity.gCtrl 2 0) }) })
-      CHROME_GESTURE_NEXT -> busy when (and (< @entity.gestI @entity.gestN) (or (= @entity.gestKind "drag") (= @entity.gestKind "press")))
+      CHROME_GESTURE_NEXT -> busy when (and @entity.touch (< @entity.gestI @entity.gestN) (or (= @entity.gestKind "drag") (= @entity.gestKind "press")))
+        (set @entity.stage "gesture-step")
+        (let ((k (default (/ (- @entity.gestI 1) (if (> @entity.gestMoves 0) @entity.gestMoves 1)) 0)))
+          (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchTouchEvent" sessionId: @entity.sessionId paramsJson: (json/stringify (if (= @entity.gestI 0) { type: "touchStart" touchPoints: [{ x: @entity.gx y: @entity.gy id: 1 }] } (if (> @entity.gestI (+ @entity.gestMoves 1)) { type: "touchEnd" touchPoints: [] } { type: "touchMove" touchPoints: [{ x: (+ @entity.gx (* (- @entity.gx2 @entity.gx) @k)) y: (+ @entity.gy (* (- @entity.gy2 @entity.gy) @k)) id: 1 }] }))) }))
+      CHROME_GESTURE_NEXT -> busy when (and (not @entity.touch) (< @entity.gestI @entity.gestN) (or (= @entity.gestKind "drag") (= @entity.gestKind "press")))
         (set @entity.stage "gesture-step")
         (let ((k (default (/ (- @entity.gestI 1) (if (> @entity.gestMoves 0) @entity.gestMoves 1)) 0)))
           (emit CDP_COMMAND { key: "gesture-step" method: "Input.dispatchMouseEvent" sessionId: @entity.sessionId paramsJson: (json/stringify (if (= @entity.gestI 0) { type: "mouseMoved" x: @entity.gx y: @entity.gy button: "none" buttons: 0 clickCount: 0 } (if (= @entity.gestI 1) { type: "mousePressed" x: @entity.gx y: @entity.gy button: "left" buttons: 1 clickCount: 1 } (if (> @entity.gestI (+ @entity.gestMoves 1)) { type: "mouseReleased" x: @entity.gx2 y: @entity.gy2 button: "left" buttons: 0 clickCount: 1 } { type: "mouseMoved" x: (+ @entity.gx (* (- @entity.gx2 @entity.gx) @k)) y: (+ @entity.gy (* (- @entity.gy2 @entity.gy) @k)) button: "left" buttons: 1 clickCount: 0 })))) }))
@@ -813,6 +819,11 @@ orbital ChromeOrbital {
         (emit PAGE_KEY_SENT { key: @entity.callerKey })
       CHROME_REPLY -> ready when (= @payload.key "focused")
         (let ((r (json/parse @payload.frame EvalReply))) (if (= @r null) (emit PAGE_FAILED { key: @entity.callerKey error: "the evaluate reply is not the declared shape" code: "bad-reply" }) (if (!= @r.result.exceptionDetails null) (emit PAGE_FAILED { key: @entity.callerKey error: (default (default @r.result.exceptionDetails.exception.description @r.result.exceptionDetails.exception.value) @r.result.exceptionDetails.text) code: "script-error" }) (if (= @r.result.result.value null) (emit PAGE_FAILED { key: @entity.callerKey error: "the expression did not evaluate to a string" code: "not-json" }) (let ((v (json/parse @r.result.result.value FocusRead))) (if (= @v null) (emit PAGE_FAILED { key: @entity.callerKey error: "the page answered text of an unexpected shape" code: "bad-reply" }) (emit PAGE_FOCUS_READ { key: @entity.callerKey focused: @v.focused })))))))
+      CHROME_REPLY -> busy when (and (= @payload.key "viewport") (!= @entity.touchWant @entity.touch))
+        (set @entity.touch @entity.touchWant)
+        (emit CDP_COMMAND { key: "viewport-touch" method: "Emulation.setTouchEmulationEnabled" sessionId: @entity.sessionId paramsJson: (json/stringify { enabled: @entity.touch maxTouchPoints: (if @entity.touch 5 1) }) })
+      CHROME_REPLY -> ready when (= @payload.key "viewport-touch")
+        (emit PAGE_VIEWPORT_SET { key: @entity.callerKey })
       CHROME_REPLY -> ready when (= @payload.key "viewport")
         (emit PAGE_VIEWPORT_SET { key: @entity.callerKey })
       CHROME_REPLY -> ready when (= @payload.key "screenshot")
@@ -1338,7 +1349,7 @@ orbital ChromeOrbital {
         @label "Download extensions"
         @description "Lower-case file extensions that mark a link as a download when it has no download attribute."
         @tier "domain"
-      keys : Map string ChromeKey = { Tab: { key: "Tab", code: "Tab", vk: 9 }, Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r", nav: true }, Space: { key: " ", code: "Space", vk: 32, text: " ", nav: true }, Escape: { key: "Escape", code: "Escape", vk: 27 }, Backspace: { key: "Backspace", code: "Backspace", vk: 8 }, ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 }, ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 }, ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 }, Home: { key: "Home", code: "Home", vk: 36 }, End: { key: "End", code: "End", vk: 35 } }
+      keys : Map string ChromeKey = { Tab: { key: "Tab", code: "Tab", vk: 9 }, Enter: { key: "Enter", code: "Enter", vk: 13, text: "\r", nav: true }, Space: { key: " ", code: "Space", vk: 32, text: " ", nav: true }, Escape: { key: "Escape", code: "Escape", vk: 27 }, Backspace: { key: "Backspace", code: "Backspace", vk: 8 }, ArrowDown: { key: "ArrowDown", code: "ArrowDown", vk: 40 }, ArrowUp: { key: "ArrowUp", code: "ArrowUp", vk: 38 }, ArrowLeft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 }, ArrowRight: { key: "ArrowRight", code: "ArrowRight", vk: 39 }, Home: { key: "Home", code: "Home", vk: 36 }, End: { key: "End", code: "End", vk: 35 }, KeyA: { key: "a", code: "KeyA", vk: 65 }, KeyB: { key: "b", code: "KeyB", vk: 66 }, KeyC: { key: "c", code: "KeyC", vk: 67 }, KeyD: { key: "d", code: "KeyD", vk: 68 }, KeyE: { key: "e", code: "KeyE", vk: 69 }, KeyF: { key: "f", code: "KeyF", vk: 70 }, KeyP: { key: "p", code: "KeyP", vk: 80 }, KeyQ: { key: "q", code: "KeyQ", vk: 81 }, KeyR: { key: "r", code: "KeyR", vk: 82 }, KeyS: { key: "s", code: "KeyS", vk: 83 }, KeyW: { key: "w", code: "KeyW", vk: 87 }, KeyX: { key: "x", code: "KeyX", vk: 88 }, KeyZ: { key: "z", code: "KeyZ", vk: 90 } }
         @label "Key table"
         @description "Per key name, the DOM key, code, windowsVirtualKeyCode and the text a press types; PAGE_KEY sends keyDown then keyUp from this row, with modifiers 8 for Shift."
         @tier "domain"
@@ -1405,7 +1416,7 @@ orbital ChromeOrbital {
         @synonyms "click link, press button"
       PAGE_KEY {
         key : string!
-        keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End"!
+        keyName : "Tab" | "Enter" | "Space" | "Escape" | "Backspace" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight" | "Home" | "End" | "KeyA" | "KeyB" | "KeyC" | "KeyD" | "KeyE" | "KeyF" | "KeyP" | "KeyQ" | "KeyR" | "KeyS" | "KeyW" | "KeyX" | "KeyZ"!
         shift : boolean
       }
         @description "Press one key, with Shift when asked; answers PAGE_KEY_SENT."
@@ -1471,8 +1482,9 @@ orbital ChromeOrbital {
         deviceScaleFactor : number!
         mobile : boolean!
         textZoom : number!
+        touch : boolean?
       }
-        @description "Set the viewport. textZoom z is browser page zoom: the CSS viewport becomes width/z by height/z at device scale factor times z, so 2 at 1280x800 is 640x400 CSS pixels at twice the scale and text sized in px grows too; 1 restores the plain metrics. Answers PAGE_VIEWPORT_SET."
+        @description "Set the viewport. textZoom z is browser page zoom: the CSS viewport becomes width/z by height/z at device scale factor times z, so 2 at 1280x800 is 640x400 CSS pixels at twice the scale and text sized in px grows too; 1 restores the plain metrics. With touch true the tab has a touch screen and every press and drag arrives as a real touch, as on a phone; left out or false it is a mouse again. Answers PAGE_VIEWPORT_SET."
         @synonyms "resize, zoom, device metrics"
       PAGE_SCREENSHOT {
         key : string!

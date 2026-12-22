@@ -180,6 +180,139 @@
       ]
     },
     {
+      "id": "a-link-kind-release-emits-the-link-event",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "pressId": "f:row:0",
+        "fields": [
+          { "id": "a", "label": "Site", "value": "example.org", "tone": "", "section": "", "link": false, "kind": "link" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "f:row:0", "x": 10, "y": 20 },
+          "expect": {
+            "state": "ready",
+            "neverEmits": ["RASM_FIELDS_PRESS"],
+            "emits": [{ "event": "RASM_FIELDS_LINK", "payload": { "key": "a", "value": "example.org" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-long-field-takes-its-measured-height",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "heights": [60],
+        "fields": [
+          { "id": "a", "label": "Notes", "value": "Many words", "tone": "", "section": "", "link": false, "kind": "long" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 600, "h": 126 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-measure-of-a-long-value-repaints",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "fields": [
+          { "id": "a", "label": "Notes", "value": "Many words", "tone": "", "section": "", "link": false, "kind": "long" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MEASURED",
+          "payload": { "items": [{ "id": "f:row:0:value", "width": 500, "height": 60, "lines": 3 }] },
+          "expect": { "entity": { "heights": [60] }, "emitCounts": { "FIELDS_PAINT": 1 } }
+        }
+      ]
+    },
+    {
+      "id": "control-a-measure-for-another-list-repaints-nothing",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "fields": [
+          { "id": "a", "label": "Notes", "value": "Many words", "tone": "", "section": "", "link": false, "kind": "long" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MEASURED",
+          "payload": { "items": [{ "id": "g:row:0:value", "width": 500, "height": 60, "lines": 3 }] },
+          "expect": { "neverEmits": ["FIELDS_PAINT"] }
+        }
+      ]
+    },
+    {
+      "id": "pill-progress-and-avatar-kinds-keep-the-row-height",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "fields": [
+          { "id": "a", "label": "State", "value": "Open", "tone": "ok", "section": "", "link": false, "kind": "pill" },
+          { "id": "b", "label": "Done", "value": "", "tone": "", "section": "", "link": false, "kind": "progress", "amount": 0.5 },
+          { "id": "c", "label": "Who", "value": "Ada Byron", "tone": "", "section": "", "link": false, "kind": "avatar" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 600, "h": 168 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-phone-variant-takes-one-column",
+      "config": { "id": "f", "columns": 2, "variantBy": "breakpoint", "variants": { "phone": { "columns": 1 } } },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": { "name": "s", "looks": {}, "breakpoint": "phone" },
+          "expect": { "entity": { "variant": "phone" }, "emitCounts": { "FIELDS_PAINT": 1 } }
+        }
+      ]
+    },
+    {
+      "id": "control-a-breakpoint-without-variant-by-picks-no-variant",
+      "config": { "id": "f", "columns": 2 },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": { "name": "s", "looks": {}, "breakpoint": "phone" },
+          "expect": { "entity": { "variant": "" } }
+        }
+      ]
+    },
+    {
       "id": "control-another-origin-moving-repaints-nothing",
       "config": { "id": "f" },
       "entity": { "id": "x" },

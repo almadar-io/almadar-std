@@ -1,0 +1,314 @@
+{
+ "atom": "auth/atoms/std-dev-persona-picker.lolo",
+ "trait": "PersonaPickerRasm",
+ "note": "The Rasm view of the persona picker.",
+ "cases": [
+  {
+   "id": "a-list-scene-emits-the-rows",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "r",
+      "phase": "loading"
+     },
+     "payload": {
+      "phase": "list",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "personas",
+         "rows": [
+          {
+           "id": "ada",
+           "title": "Ada"
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "personasState",
+         "kind": "hidden"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-scene-sets-the-state",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "r",
+      "phase": "loading"
+     },
+     "payload": {
+      "phase": "empty",
+      "personas": [],
+      "selectedId": "ada",
+      "message": "none"
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "personas",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "personasState",
+         "kind": "empty",
+         "titleKey": "std-dev-persona-picker:emptyTitle",
+         "body": "none",
+         "action": "Try again"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-scene-sets-the-state",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "r",
+      "phase": "signing"
+     },
+     "payload": {
+      "phase": "failed",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": "no"
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "personasState",
+         "kind": "error",
+         "titleKey": "std-dev-persona-picker:failedTitle",
+         "body": "no",
+         "action": "Try again"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-signing-scene-emits-no-rows",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "r",
+      "phase": "list"
+     },
+     "payload": {
+      "phase": "signing",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "personasState",
+         "kind": "loading"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_LIST_ROWS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-signed-in-scene-names-who",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "r",
+      "phase": "signing"
+     },
+     "payload": {
+      "phase": "signedIn",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "id": "personasState",
+         "kind": "notice",
+         "title": "Signed in as Ada",
+         "actionLabelKey": "std-dev-persona-picker:switchPersona"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-pressed-row-picks-the-persona",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_ROW_PICKED",
+     "entity": {
+      "id": "r",
+      "phase": "list"
+     },
+     "payload": {
+      "index": 0,
+      "id": "ada"
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "PERSONA_PICKED",
+        "payload": {
+         "id": "ada"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-state-button-retries-after-a-failure",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_STATE_PRESSED",
+     "entity": {
+      "id": "r",
+      "phase": "failed"
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RETRY_PRESSED"
+       }
+      ],
+      "neverEmits": [
+       "SWITCH_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-state-button-switches-when-signed-in",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPickerRasm",
+     "from": "shown",
+     "event": "PERSONA_STATE_PRESSED",
+     "entity": {
+      "id": "r",
+      "phase": "signedIn"
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "SWITCH_PRESSED"
+       }
+      ],
+      "neverEmits": [
+       "RETRY_PRESSED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

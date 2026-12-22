@@ -4640,6 +4640,62 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-toned-mark-paints-as-a-pill-with-its-label",
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "markAs": "pill", "tones": { "open": "warn" } },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 50 }, "viewH": 50,
+    "rows": [ { "id": "r0", "title": "Row 0", "mark": "open" } ], "winFrom": 0, "winTo": 1
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_FOCUS", "payload": { "id": "l:row:0" },
+     "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "l", "texts": [
+      { "id": "l:row:0:title", "key": null, "text": "Row 0", "params": null, "x": 116, "y": 25, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 468, "wrap": false },
+      { "id": "l:row:0:mark:label", "key": null, "text": "open", "params": null, "x": 60, "y": 25, "z": 4, "align": "center", "baseline": "middle", "color": "foreground", "font": null, "width": 80, "wrap": false }
+     ] } } ] } }
+   ]
+  },
+  {
+   "id": "control-a-mark-without-tones-stays-a-dot-with-no-label",
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0 },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 50 }, "viewH": 50,
+    "rows": [ { "id": "r0", "title": "Row 0", "mark": "open" } ], "winFrom": 0, "winTo": 1
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_FOCUS", "payload": { "id": "l:row:0" },
+     "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "l", "texts": [
+      { "id": "l:row:0:title", "key": null, "text": "Row 0", "params": null, "x": 38, "y": 25, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 546, "wrap": false }
+     ] } } ] } }
+   ]
+  },
+  {
+   "id": "a-loading-list-paints-placeholders-over-six-rows",
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0 },
+   "entity": { "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100 },
+   "steps": [
+    { "from": "ready", "event": "RASM_LIST_LOADING", "payload": { "id": "l", "loading": true },
+     "expect": { "state": "ready", "entity": { "loading": true }, "emits": [ { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "l", "w": 600, "h": 300 } } ] } }
+   ]
+  },
+  {
+   "id": "loading-for-another-list-is-ignored",
+   "config": { "id": "l", "rowH": 50 },
+   "entity": { "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100 },
+   "steps": [
+    { "from": "ready", "event": "RASM_LIST_LOADING", "payload": { "id": "other", "loading": true },
+     "expect": { "state": "ready", "entity": { "loading": false }, "neverEmits": [ "RASM_PAINT", "RASM_EXTENT" ] } }
+   ]
+  },
+  {
+   "id": "a-breakpoint-variant-changes-the-density",
+   "config": { "id": "l", "variantBy": "breakpoint", "variants": { "phone": { "rowH": 72, "trailing": false } } },
+   "entity": { "id": "l" },
+   "steps": [
+    { "from": "ready", "event": "RASM_THEME", "payload": { "name": "t", "looks": {}, "chain": ["phone"] },
+     "expect": { "state": "ready", "entity": { "variant": "phone", "rowHBy": 72, "padBy": -1, "hideTrail": true, "hideMeta": false } } }
+   ]
   }
  ]
 }

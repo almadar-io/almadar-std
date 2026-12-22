@@ -1,6 +1,6 @@
 app std-game-menu [
   version: "0.1.0",
-  description: "std-game-menu — the headless menu authority of a game: title, level choice, difficulty choice, how to play, pause, win and lose. Every screen is declared in `screens` (title and body catalog keys, rows with a command), the level and difficulty rows come from `levels` and `difficulties`. It drives a dialog (RASM_OVERLAY_OPEN / CLOSE, RASM_TEXT_SET for the title and body, RASM_LIST_ROWS for the rows), takes a row press (MENU_ROW), a pause button (MENU_PAUSE), the keyboard (RASM_HOTKEY: up and down move the highlight, go presses it, the pause keys pause and resume) and the game's outcome (GAME_RESULT). A game names itself and its levels with GAME_NAMES. It tells the game GAME_START { level, difficulty } and GAME_LIVE { live }: a game takes input only while live.",
+  description: "std-game-menu — the headless menu authority of a game: title, level choice, difficulty choice, how to play, pause, win and lose. Every screen is declared in `screens` (title and body catalog keys, rows with a command), the level and difficulty rows come from `levels` and `difficulties`. It drives a dialog (RASM_OVERLAY_OPEN / CLOSE, RASM_TEXT_SET for the title and body, RASM_LIST_ROWS for the rows), takes a row press (MENU_ROW), a pause button (MENU_PAUSE), the keyboard (RASM_HOTKEY: up and down move the highlight, go presses it, the pause keys pause and resume) and the game's outcome (GAME_RESULT, or LEVEL_CLEARED naming the level; with autoAdvance that starts the next one by GAME_ADVANCE). It is the one owner of the level and difficulty being played, so restart and next follow them. A game names itself and its levels with GAME_NAMES. It tells the game GAME_START { level, difficulty } and GAME_LIVE { live }: a game takes input only while live.",
   locales: [en, ar, sl]
 ]
 ;; @capabilities "game menu, title screen, level select, difficulty, pause menu, win screen, lose screen, restart"
@@ -24,6 +24,7 @@ orbital GameMenuOrbital {
     rows : [GameMenuRow] = []
     gameTitle : MessageKey = "menu_title"
     levelNames : [MessageKey] = []
+    best : Map string number = {}
   }
 
   trait GameMenu -> GameMenuRun [client] {
@@ -56,24 +57,25 @@ orbital GameMenuOrbital {
               (do
                 (set @entity.rows (array/concat @extra @own))
                 (emit RASM_TEXT_SET { id: @config.titleId, key: (if (= @entity.screen "title") @entity.gameTitle @head.titleKey) })
-                (emit RASM_TEXT_SET { id: @config.bodyId, key: @head.bodyKey, params: (object/fromEntries [["score", (str/concat "" @entity.score)]]) })
+                (emit RASM_TEXT_SET { id: @config.bodyId, key: (if (and @config.keepBest (= @head.bodyKey @config.scoreKey)) @config.scoreBestKey (if (= @entity.screen "howto") @config.howtoKey @head.bodyKey)), params: (if @config.keepBest (object/fromEntries [["score", (str/concat "" @entity.score)], ["best", (str/concat "" (default (object/get @entity.best (str/concat "" @entity.level ":" (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) ""))) 0))]]) (object/fromEntries [["score", (str/concat "" @entity.score)]])) })
+                (if (!= @config.artId "") (emit RASM_IMAGE { id: @config.artId, url: (default (object/get @config.arts @entity.screen) "") }) null)
                 (emit MENU_DRAW { })
                 (emit RASM_OVERLAY_OPEN { id: @config.dialogId })))))
-      MENU_SHOW -> ready when (= @entity.screen "playing")
+      MENU_SHOW -> ready
         (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
       MENU_DRAW -> ready
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/range 0 (array/len @entity.rows)) (fn i (let ((r (default (array/nth @entity.rows @i) { id: "", titleKey: @config.blankKey, command: "" }))) { id: @r.id, title: "", titleKey: @r.titleKey, titleParams: @r.titleParams, mark: (if (= @i @entity.cursor) "primary" ""), selected: (= @i @entity.cursor) }))) })
       MENU_ROW -> ready when (!= @entity.screen "playing")
         (let ((r (array/find @entity.rows (fn x (= @x.id ?id)))))
           (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
-      MENU_ROW -> ready when (= @entity.screen "playing")
+      MENU_ROW -> ready
       MENU_PAUSE -> ready when (= @entity.screen "playing")
         (set @entity.screen "pause")
         (set @entity.back "pause")
         (set @entity.cursor 0)
         (emit GAME_LIVE { live: false })
         (emit MENU_SHOW { })
-      MENU_PAUSE -> ready when (!= @entity.screen "playing")
+      MENU_PAUSE -> ready
       RASM_HOTKEY -> ready when (and (array/includes @config.pauseKeys ?code) (= @entity.screen "playing"))
         (emit MENU_PAUSE { })
       RASM_HOTKEY -> ready when (and (array/includes @config.pauseKeys ?code) (= @entity.screen "pause"))
@@ -87,15 +89,38 @@ orbital GameMenuOrbital {
       RASM_HOTKEY -> ready when (and (!= @entity.screen "playing") (array/includes @config.goKeys ?code) (> (array/len @entity.rows) 0))
         (let ((r (array/nth @entity.rows @entity.cursor)))
           (if (= @r null) null (emit MENU_COMMAND { command: @r.command, target: (default @r.target "") })))
-      RASM_HOTKEY -> ready when (not (or (and (array/includes @config.pauseKeys ?code) (or (= @entity.screen "playing") (= @entity.screen "pause"))) (and (!= @entity.screen "playing") (> (array/len @entity.rows) 0) (or (array/includes @config.upKeys ?code) (array/includes @config.downKeys ?code) (array/includes @config.goKeys ?code)))))
+      RASM_HOTKEY -> ready
       GAME_RESULT -> ready when (= @entity.screen "playing")
+        (if @config.keepBest
+          (let ((k (str/concat "" @entity.level ":" (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) ""))))
+            (set @entity.best (object/set @entity.best @k (math/max ?score (default (object/get @entity.best @k) ?score)))))
+          null)
         (set @entity.screen ?result)
         (set @entity.back ?result)
         (set @entity.score ?score)
         (set @entity.cursor 0)
         (emit GAME_LIVE { live: false })
         (emit MENU_SHOW { })
-      GAME_RESULT -> ready when (!= @entity.screen "playing")
+      GAME_RESULT -> ready
+      LEVEL_CLEARED -> ready when (and (= @entity.screen "playing") (= ?level @entity.level) @config.autoAdvance (< (+ @entity.level 1) @config.levels))
+        (if @config.keepBest
+          (let ((k (str/concat "" @entity.level ":" (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) ""))))
+            (set @entity.best (object/set @entity.best @k (math/max ?score (default (object/get @entity.best @k) ?score)))))
+          null)
+        (set @entity.level (+ @entity.level 1))
+        (emit GAME_ADVANCE { level: @entity.level, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) "") })
+      LEVEL_CLEARED -> ready when (and (= @entity.screen "playing") (= ?level @entity.level))
+        (if @config.keepBest
+          (let ((k (str/concat "" @entity.level ":" (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) ""))))
+            (set @entity.best (object/set @entity.best @k (math/max ?score (default (object/get @entity.best @k) ?score)))))
+          null)
+        (set @entity.screen "won")
+        (set @entity.back "won")
+        (set @entity.score ?score)
+        (set @entity.cursor 0)
+        (emit GAME_LIVE { live: false })
+        (emit MENU_SHOW { })
+      LEVEL_CLEARED -> ready
       MENU_COMMAND -> ready when (= ?command "open")
         (set @entity.back @entity.screen)
         (set @entity.screen ?target)
@@ -126,8 +151,9 @@ orbital GameMenuOrbital {
         (set @entity.screen "title")
         (set @entity.back "title")
         (set @entity.cursor 0)
+        (emit GAME_QUIT { })
         (emit MENU_SHOW { })
-      MENU_COMMAND -> ready when (not (array/includes ["open", "back", "level", "difficulty", "next", "restart", "resume", "quit"] ?command))
+      MENU_COMMAND -> ready
       MENU_PLAY -> ready
         (set @entity.screen "playing")
         (emit GAME_START { level: @entity.level, difficulty: (default (array/nth (array/map @config.difficulties (fn d @d.id)) @entity.difficulty) "") })
@@ -152,9 +178,18 @@ orbital GameMenuOrbital {
       GAME_LIVE -> external { live : boolean! }
         @description "True while the game takes input; false while a menu is open."
         @tier "domain"
+      GAME_QUIT -> external { }
+        @description "The run was left for the title; whatever it showed about it is stale."
+        @tier "domain"
+      GAME_ADVANCE -> external { level : number!  difficulty : string! }
+        @description "With autoAdvance, the level was cleared and this next one starts while play goes on; unlike GAME_START, the run's score carries."
+        @tier "domain"
       RASM_TEXT_SET -> external { id : string!  key : MessageKey!  params : Map string string }
         @tier "primary"
       RASM_LIST_ROWS -> external { id : string!  rows : [GameMenuListRow]! }
+        @tier "primary"
+      RASM_IMAGE -> external { id : string!  url : string! }
+        @description "The shown screen's picture, when artId is set; an empty url clears it."
         @tier "primary"
       RASM_OVERLAY_OPEN -> external { id : string! }
         @tier "primary"
@@ -175,9 +210,31 @@ orbital GameMenuOrbital {
         @description "A hot key from the surface."
       GAME_RESULT { result : "won" | "lost"!  score : number! }
         @description "The level ended."
+      LEVEL_CLEARED { level : number!  score : number! }
+        @description "The level with this index was cleared; one naming a level no longer being played is dropped."
     }
 
     config {
+      autoAdvance : boolean = false
+        @label "Auto next level"
+        @description "On, LEVEL_CLEARED starts the next level (GAME_ADVANCE) until the last, which wins; off, it shows the won screen."
+        @tier "domain"
+      keepBest : boolean = false
+        @label "Keep best score"
+        @description "Keep the best score of each level and difficulty for this visit and give screen bodies {{best}} beside {{score}}."
+        @tier "domain"
+      howtoKey : MessageKey = "menu_howto_body"
+        @label "How to play text"
+        @description "The body of the how-to-play screen: say how this game is played."
+        @tier "presentation"
+      scoreKey : MessageKey = "menu_score"
+        @label "Score text"
+        @description "The screen body that shows the score."
+        @tier "presentation"
+      scoreBestKey : MessageKey = "menu_score_best"
+        @label "Score and best text"
+        @description "Shown in place of the score text while keepBest is on; {{score}} and {{best}} are filled in."
+        @tier "presentation"
       dialogId : string = "dlg"
         @label "Dialog id"
         @tier "presentation"
@@ -189,6 +246,14 @@ orbital GameMenuOrbital {
         @tier "presentation"
       listId : string = "dlgRows"
         @label "List id"
+        @tier "presentation"
+      artId : string = ""
+        @label "Picture id"
+        @description "The std-rasm-image that shows the screen's picture; empty sends none."
+        @tier "presentation"
+      arts : Map string string = {}
+        @label "Pictures"
+        @description "Screen id (title, levels, difficulty, howto, pause, won, lost) to picture url."
         @tier "presentation"
       blankKey : MessageKey = "menu_blank"
         @label "Blank key"

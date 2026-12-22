@@ -1,0 +1,166 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-map-view.lolo",
+  "trait": "RasmMapView",
+  "cases": [
+    {
+      "id": "live data for the map's own id is kept and repainted",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "x", "markers": [{ "id": "a", "lat": 1, "lng": 2 }], "zoom": 5 },
+          "expect": {
+            "state": "ready",
+            "entity": { "liveMarkers": [{ "id": "a", "lat": 1, "lng": 2 }], "viewZoom": 5 },
+            "emits": [{ "event": "MAP_VIEW_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control live data for another id changes nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "other", "zoom": 5 },
+          "expect": { "state": "ready", "entity": { "viewZoom": null }, "neverEmits": ["MAP_VIEW_PAINT"] }
+        }
+      ]
+    },
+    {
+      "id": "control a release over the tiles without navigable emits the map event",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:tiles", "x": 150, "y": 100 },
+          "expect": { "state": "ready", "emits": [{ "event": "MAP_VIEW_CLICK" }] }
+        }
+      ]
+    },
+    {
+      "id": "the zoom-in button zooms one level when navigable",
+      "config": { "id": "x", "navigable": true, "zoom": 5 },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:zoom-in", "x": 0, "y": 0 },
+          "expect": {
+            "state": "ready",
+            "entity": { "viewZoom": 6, "viewLat": 0, "viewLng": 0 },
+            "emits": [{ "event": "MAP_VIEW_PAINT" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a drag pans and its release is not a map press",
+      "config": { "id": "x", "navigable": true, "zoom": 0 },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "down", "id": "x:tiles", "x": 150, "y": 100 },
+          "expect": { "state": "ready", "entity": { "dragging": true } }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "move", "id": "x:tiles", "x": 22, "y": 100 },
+          "expect": {
+            "state": "ready",
+            "entity": { "moved": true, "viewLng": 180 },
+            "emits": [{ "event": "MAP_VIEW_PAINT" }]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:tiles", "x": 22, "y": 100 },
+          "expect": { "state": "ready", "entity": { "dragging": false }, "neverEmits": ["MAP_VIEW_CLICK"] }
+        }
+      ]
+    },
+    {
+      "id": "a wheel turn up over the map zooms in when navigable",
+      "config": { "id": "x", "navigable": true, "zoom": 5 },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_WHEEL",
+          "payload": { "target": "x:tiles", "x": 10, "y": 10, "dx": 0, "dy": -100, "zoom": false },
+          "expect": { "state": "ready", "entity": { "viewZoom": 6 }, "emits": [{ "event": "MAP_VIEW_PAINT" }] }
+        }
+      ]
+    },
+    {
+      "id": "control a wheel turn without navigable changes nothing",
+      "config": { "id": "x" },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_WHEEL",
+          "payload": { "target": "x:tiles", "x": 10, "y": 10, "dx": 0, "dy": -100, "zoom": false },
+          "expect": { "state": "ready", "entity": { "viewZoom": null }, "neverEmits": ["MAP_VIEW_PAINT"] }
+        }
+      ]
+    },
+    {
+      "id": "fit takes the zoom that contains both markers",
+      "config": { "id": "x", "fit": true, "markers": [{ "id": "a", "lat": 0, "lng": -10 }, { "id": "b", "lat": 0, "lng": 10 }] },
+      "entity": { "id": "e", "rect": { "x": 0, "y": 0, "w": 300, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "MAP_VIEW_FIT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "entity": { "fitZoom": 4 }, "emits": [{ "event": "MAP_VIEW_PAINT" }] }
+        }
+      ]
+    },
+    {
+      "id": "a marker with literal text is kept and pressable",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "x", "markers": [{ "id": "a", "lat": 1, "lng": 2, "text": "Sam" }] },
+          "expect": { "state": "ready", "entity": { "liveMarkers": [{ "id": "a", "lat": 1, "lng": 2, "text": "Sam" }] } }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "x:marker:a", "x": 0, "y": 0 },
+          "expect": { "state": "ready", "emits": [{ "event": "MAP_VIEW_MARKER", "payload": { "id": "a" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control a marker with a label key only is kept without text",
+      "config": { "id": "x" },
+      "entity": { "id": "e" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_MAP_SET",
+          "payload": { "id": "x", "markers": [{ "id": "a", "lat": 1, "lng": 2, "label": "map.a" }] },
+          "expect": { "state": "ready", "entity": { "liveMarkers": [{ "id": "a", "lat": 1, "lng": 2, "label": "map.a" }] } }
+        }
+      ]
+    }
+  ]
+}

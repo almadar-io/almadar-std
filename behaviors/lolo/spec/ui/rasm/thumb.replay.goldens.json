@@ -1,0 +1,2645 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-thumb.lolo",
+ "trait": "RasmThumb",
+ "cases": [
+  {
+   "id": "init-and-clock-idle",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INIT",
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "THUMB_TICK",
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "boot-clears-everything",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "charging": true,
+    "heldLeft": true,
+    "side": "left",
+    "dir": 3,
+    "level": 9
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_BOOT",
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "pressing": false,
+       "charging": false,
+       "heldLeft": false,
+       "side": "none",
+       "dir": 36,
+       "level": 5
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "placed-paints-the-region",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 0,
+     "h": 0
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "t",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 400,
+         "h": 300
+        }
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 400,
+        "h": 300
+       }
+      },
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "id": "t",
+         "z": 0,
+         "nodes": [
+          {
+           "type": "draw-shape",
+           "id": "t",
+           "shape": "rect",
+           "anchor": "top-left",
+           "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+           },
+           "width": 400,
+           "height": 300,
+           "hit": true
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "another-placement-is-ignored",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "placed": [
+       {
+        "id": "other",
+        "rect": {
+         "x": 1,
+         "y": 1,
+         "w": 2,
+         "h": 2
+        }
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 400,
+        "h": 300
+       }
+      },
+      "neverEmits": [
+       "RASM_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "another-id-pointer-ignored",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "other",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "pressing": false
+      },
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-second-down-is-ignored",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "t",
+      "x": 300,
+      "y": 200
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "startX": 100
+      },
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-press-left-then-slide-right",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "left"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 120,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "side": "left"
+      },
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 300,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "right"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-release-is-none",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "side": "left",
+    "moved": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ],
+      "neverEmits": [
+       "THUMB_TAP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-short-press-taps",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "side": "left"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 101,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_TAP",
+        "payload": {
+         "x": 101,
+         "y": 100
+        }
+       },
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-release-keeps-a-held-key",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "side": "left",
+    "heldRight": true,
+    "moved": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "right"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-leave-lets-go",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "side": "left"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ],
+      "entity": {
+       "pressing": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-newest-finger-wins",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "side": "left"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_TOUCHES",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "touches": [
+       {
+        "pointerId": 1,
+        "x": 100,
+        "y": 100
+       },
+       {
+        "pointerId": 2,
+        "x": 300,
+        "y": 100
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "right"
+        }
+       }
+      ],
+      "entity": {
+       "multi": true
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 90,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_TOUCHES",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "touches": [
+       {
+        "pointerId": 1,
+        "x": 100,
+        "y": 100
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "left"
+        }
+       }
+      ],
+      "entity": {
+       "multi": false
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_TOUCHES",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "touches": [
+       {
+        "pointerId": 1,
+        "x": 110,
+        "y": 100
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "touches-unpressed-are-ignored",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_TOUCHES",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "touches": [
+       {
+        "pointerId": 2,
+        "x": 300,
+        "y": 100
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "side": "none"
+      },
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-keys-hold-and-release",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "KeyA"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "left"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "KeyA"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "right"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "left"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_HOLD"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "KeyA"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-release-left-while-right-held",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "heldLeft": true,
+    "heldRight": true,
+    "side": "right"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "KeyA"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "right"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "KeyD"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "sides-reset",
+   "config": {
+    "id": "t",
+    "mode": "sides"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "heldLeft": true,
+    "side": "left",
+    "pressing": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "THUMB_RESET",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_HOLD",
+        "payload": {
+         "side": "none"
+        }
+       }
+      ],
+      "entity": {
+       "heldLeft": false,
+       "pressing": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-follows-and-zeroes",
+   "config": {
+    "id": "t",
+    "mode": "stick",
+    "radius": 60
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 160,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 103,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 100,
+      "y": 400
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 1,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 100,
+      "y": 400
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "THUMB_TAP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-half-deflection",
+   "config": {
+    "id": "t",
+    "mode": "stick",
+    "radius": 60
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 130,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0.5,
+         "y": 0,
+         "mag": 0.5
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-tap",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_TAP",
+        "payload": {
+         "x": 100,
+         "y": 100
+        }
+       },
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-leave",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ],
+      "entity": {
+       "pressing": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-keys",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowLeft"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": -1,
+         "y": 0,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowUp"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": -0.7071,
+         "y": -0.7071,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowLeft"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowUp"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowDown"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 1,
+         "mag": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowDown"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-held-key-does-not-repeat",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "heldLeft": true,
+    "heldRight": true,
+    "heldUp": true,
+    "heldDown": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowLeft"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowUp"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowDown"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-release-of-a-key-not-held",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowLeft"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowUp"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "ArrowDown"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_STICK"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stick-reset",
+   "config": {
+    "id": "t",
+    "mode": "stick"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "heldUp": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "THUMB_RESET",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_STICK",
+        "payload": {
+         "x": 0,
+         "y": 0,
+         "mag": 0
+        }
+       }
+      ],
+      "entity": {
+       "heldUp": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-pull-and-let-go",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0,
+         "phase": "start"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 105,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "moved": false
+      },
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 100,
+      "y": 170
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.5,
+         "phase": "move"
+        }
+       }
+      ],
+      "entity": {
+       "dir": 36,
+       "level": 5,
+       "moved": true
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 100,
+      "y": 170
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.5,
+         "phase": "release"
+        }
+       }
+      ],
+      "neverEmits": [
+       "THUMB_TAP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-along-the-drag-without-pull",
+   "config": {
+    "id": "t",
+    "mode": "aim",
+    "pull": false
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 170,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "power": 0.5,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-power-is-capped",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 100,
+      "y": 900
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 1,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-pulled-back-to-the-start-cancels",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "moved": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 103,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0,
+         "phase": "cancel"
+        }
+       }
+      ],
+      "neverEmits": [
+       "THUMB_TAP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-tap",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 101,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_TAP",
+        "payload": {
+         "x": 101,
+         "y": 100
+        }
+       },
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0,
+         "phase": "cancel"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-leave-cancels",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0,
+         "phase": "cancel"
+        }
+       }
+      ],
+      "entity": {
+       "pressing": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-second-finger-is-ignored",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100,
+    "multi": true,
+    "moved": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 300,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "lastX": 100
+      },
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_TOUCHES",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "touches": [
+       {
+        "pointerId": 1,
+        "x": 100,
+        "y": 100
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "multi": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-keys-turn-and-power",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "dir": 0,
+    "level": 5
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowLeft"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0.9914,
+         "y": -0.1305,
+         "power": 0.5,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowRight"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "power": 0.5,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowUp"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "power": 0.6,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "ArrowDown"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 1,
+         "y": 0,
+         "power": 0.5,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-enter-lets-go-at-once",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "dir": 36,
+    "level": 5,
+    "charging": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "Enter"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.5,
+         "phase": "release"
+        }
+       }
+      ],
+      "entity": {
+       "charging": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-space-charges-while-held",
+   "config": {
+    "id": "t",
+    "mode": "aim",
+    "chargeDelay": 1,
+    "chargeEvery": 1
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "dir": 36,
+    "level": 9
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "Space"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.9,
+         "phase": "start"
+        }
+       }
+      ],
+      "entity": {
+       "charging": true,
+       "ticks": 0
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "Space"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "THUMB_TICK",
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "ticks": 1
+      },
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "THUMB_TICK",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 1,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "THUMB_TICK",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.1,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "Space"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0.1,
+         "phase": "release"
+        }
+       }
+      ],
+      "entity": {
+       "charging": false
+      }
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "Space"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "aim-reset-cancels",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "dir": 36,
+    "charging": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "THUMB_RESET",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_AIM",
+        "payload": {
+         "x": 0,
+         "y": -1,
+         "power": 0,
+         "phase": "cancel"
+        }
+       }
+      ],
+      "entity": {
+       "charging": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-unbound-key-does-nothing",
+   "config": {
+    "id": "t",
+    "mode": "aim"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY",
+     "payload": {
+      "code": "KeyP"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_HOTKEY_UP",
+     "payload": {
+      "code": "KeyP"
+     },
+     "expect": {
+      "state": "ready",
+      "neverEmits": [
+       "THUMB_AIM"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "drag-reports-the-travel",
+   "config": {
+    "id": "t",
+    "mode": "drag"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "t",
+      "x": 100,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 100,
+         "y": 100,
+         "phase": "start"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "move",
+      "id": "t",
+      "x": 150,
+      "y": 120
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 150,
+         "y": 120,
+         "phase": "move"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 150,
+      "y": 120
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 150,
+         "y": 120,
+         "phase": "release"
+        }
+       }
+      ],
+      "neverEmits": [
+       "THUMB_TAP"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "drag-tap",
+   "config": {
+    "id": "t",
+    "mode": "drag"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 100,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "t",
+      "x": 101,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_TAP",
+        "payload": {
+         "x": 101,
+         "y": 100
+        }
+       },
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 101,
+         "y": 100,
+         "phase": "release"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "drag-leave-cancels",
+   "config": {
+    "id": "t",
+    "mode": "drag"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 150,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "leave",
+      "id": "t",
+      "x": 150,
+      "y": 100
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 150,
+         "y": 100,
+         "phase": "cancel"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "drag-reset",
+   "config": {
+    "id": "t",
+    "mode": "drag"
+   },
+   "entity": {
+    "id": "t",
+    "rect": {
+     "x": 0,
+     "y": 0,
+     "w": 400,
+     "h": 300
+    },
+    "pressing": true,
+    "startX": 100,
+    "startY": 100,
+    "lastX": 150,
+    "lastY": 100
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "THUMB_RESET",
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "THUMB_DRAG",
+        "payload": {
+         "fromX": 100,
+         "fromY": 100,
+         "x": 150,
+         "y": 100,
+         "phase": "cancel"
+        }
+       }
+      ],
+      "entity": {
+       "pressing": false
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

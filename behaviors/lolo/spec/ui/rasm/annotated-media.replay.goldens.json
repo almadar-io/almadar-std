@@ -103,6 +103,38 @@
      }
     }
    ]
+  },
+  {
+   "id": "a-set-pin-is-pressable-and-reports-its-id",
+   "config": { "id": "am", "selectable": true },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_MEDIA_SET",
+     "payload": { "id": "am", "src": "p.png", "pins": [{ "id": "p1", "x": 0.5, "y": 0.5, "number": "1" }] },
+     "expect": { "state": "ready", "entity": { "liveSrc": "p.png" }, "emits": [{ "event": "ANNOTATED_MEDIA_PAINT" }] }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "am:pin:p1", "x": 1, "y": 1 },
+     "expect": { "state": "ready", "entity": { "active": "p1" }, "emits": [{ "event": "ANNOTATED_MEDIA_PIN", "payload": { "id": "p1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-set-for-another-id-changes-nothing",
+   "config": { "id": "am" },
+   "entity": { "id": "x" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_MEDIA_SET",
+     "payload": { "id": "other", "src": "p.png", "pins": [] },
+     "expect": { "state": "ready", "entity": { "liveSrc": null, "livePins": null }, "neverEmits": ["ANNOTATED_MEDIA_PAINT"] }
+    }
+   ]
   }
  ]
 }

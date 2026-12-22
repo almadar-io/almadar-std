@@ -1,7 +1,7 @@
 {
  "atom": "auth/atoms/std-dev-persona-picker.lolo",
- "trait": "PersonaPicker",
- "note": "In-app dev persona picker: list, refusal route, pick, sign-in ask with the token, failures. The server answer is played as SIGNED_IN { subject } / SIGN_IN_REFUSED { error, kind }.",
+ "trait": "PersonaPickerModel",
+ "note": "In-app dev persona picker: list, refusal route, pick, host sign-in, failures, scenes; the web view draws scenes and forwards presses.",
  "cases": [
   {
    "id": "start-asks-for-the-personas",
@@ -9,7 +9,7 @@
    "steps": [
     {
      "session": "tab",
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "idle",
      "event": "INIT",
      "entity": {
@@ -30,6 +30,20 @@
       "emits": [
        {
         "event": "PERSONAS_REQUESTED"
+       },
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "loading",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
        }
       ]
      }
@@ -41,7 +55,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -97,7 +111,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -153,7 +167,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -196,7 +210,7 @@
    "note": "the 404 of a deployment is a refusal with its reason, never an empty list",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -241,7 +255,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -279,7 +293,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -320,7 +334,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_READ",
      "entity": {
@@ -344,7 +358,23 @@
      },
      "expect": {
       "fired": true,
-      "state": "ready"
+      "state": "ready",
+      "emits": [
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "list",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
+       }
+      ]
      }
     }
    ]
@@ -354,7 +384,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_READ",
      "entity": {
@@ -373,7 +403,18 @@
      },
      "expect": {
       "fired": true,
-      "state": "empty"
+      "state": "empty",
+      "emits": [
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "empty",
+         "personas": [],
+         "selectedId": "ada",
+         "message": "The identity entity has no rows to sign in as."
+        }
+       }
+      ]
      }
     }
    ]
@@ -383,7 +424,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "listing",
      "event": "LIST_REFUSED",
      "entity": {
@@ -402,161 +443,23 @@
      },
      "expect": {
       "fired": true,
-      "state": "empty"
-     }
-    }
-   ]
-  },
-  {
-   "id": "picking-asks-the-persona-sign-in",
-   "note": "",
-   "steps": [
-    {
-     "session": "tab",
-     "trait": "PersonaPicker",
-     "from": "ready",
-     "event": "PERSONA_PICKED",
-     "entity": {
-      "id": "p",
-      "personas": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       }
-      ],
-      "selectedId": "ada",
-      "message": ""
-     },
-     "payload": {
-      "id": "ada"
-     },
-     "expect": {
-      "fired": true,
-      "state": "signing",
+      "state": "empty",
       "emits": [
        {
-        "event": "PERSONA_SIGN_IN_REQUESTED",
+        "event": "PERSONA_PICKER_SCENE",
         "payload": {
-         "id": "ada"
+         "phase": "empty",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": "refused"
         }
        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-token-answer-hands-the-token-to-the-server-sign-in",
-   "note": "the token goes straight into the host ask; it is stored nowhere",
-   "steps": [
-    {
-     "session": "tab",
-     "trait": "PersonaPicker",
-     "from": "signing",
-     "event": "SIGN_IN_ANSWERED",
-     "entity": {
-      "id": "p",
-      "personas": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       }
-      ],
-      "selectedId": "ada",
-      "message": ""
-     },
-     "payload": {
-      "status": 200,
-      "body": "{\"success\":true,\"idToken\":\"aaa.bbb.ccc\",\"refreshToken\":\"rt\",\"expiresIn\":3600,\"issuer\":\"http://auth-dev.localhost:8088\"}",
-      "reply": {
-       "success": true,
-       "idToken": "aaa.bbb.ccc",
-       "refreshToken": "rt",
-       "expiresIn": 3600,
-       "issuer": "http://auth-dev.localhost:8088"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "signing",
-      "emits": [
-       {
-        "event": "TOKEN_SIGN_IN_REQUESTED",
-        "payload": {
-         "token": "aaa.bbb.ccc"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-200-without-a-token-fails-and-asks-nothing",
-   "note": "",
-   "steps": [
-    {
-     "trait": "PersonaPicker",
-     "from": "signing",
-     "event": "SIGN_IN_ANSWERED",
-     "entity": {
-      "id": "p",
-      "personas": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       }
-      ],
-      "selectedId": "ada",
-      "message": ""
-     },
-     "payload": {
-      "status": 200,
-      "body": "{\"success\":true}",
-      "reply": {
-       "success": true
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "failed",
-      "neverEmits": [
-       "TOKEN_SIGN_IN_REQUESTED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-404-sign-in-answer-shows-the-failure",
-   "note": "",
-   "steps": [
-    {
-     "trait": "PersonaPicker",
-     "from": "signing",
-     "event": "SIGN_IN_ANSWERED",
-     "entity": {
-      "id": "p",
-      "personas": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       }
-      ],
-      "selectedId": "ada",
-      "message": ""
-     },
-     "payload": {
-      "status": 404,
-      "body": "{\"success\":false,\"error\":\"no persona with that id\"}",
-      "reply": {
-       "success": false,
-       "error": "no persona with that id"
-      }
-     },
-     "expect": {
-      "fired": true,
-      "state": "failed"
      }
     }
    ]
@@ -566,7 +469,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "signing",
      "event": "SIGNED_IN",
      "entity": {
@@ -581,21 +484,37 @@
       "message": ""
      },
      "payload": {
-      "subject": "ada"
+      "uid": "ada"
      },
      "expect": {
       "fired": true,
-      "state": "signedIn"
+      "state": "signedIn",
+      "emits": [
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "signedIn",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
+       }
+      ]
      }
     }
    ]
   },
   {
-   "id": "a-sign-in-refusal-shows-the-failure",
+   "id": "a-refused-host-sign-in-shows-the-failure",
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "signing",
      "event": "SIGN_IN_REFUSED",
      "entity": {
@@ -610,12 +529,28 @@
       "message": ""
      },
      "payload": {
-      "error": "the persona token is not a Verified",
-      "kind": "unsealed"
+      "error": "no such persona",
+      "kind": "denied"
      },
      "expect": {
       "fired": true,
-      "state": "failed"
+      "state": "failed",
+      "emits": [
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "failed",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": "no such persona"
+        }
+       }
+      ]
      }
     }
    ]
@@ -626,7 +561,7 @@
    "steps": [
     {
      "session": "tab",
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "failed",
      "event": "RETRY",
      "entity": {
@@ -647,6 +582,20 @@
       "emits": [
        {
         "event": "PERSONAS_REQUESTED"
+       },
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "loading",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
        }
       ]
      }
@@ -659,7 +608,7 @@
    "steps": [
     {
      "session": "tab",
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "empty",
      "event": "RETRY",
      "entity": {
@@ -680,6 +629,20 @@
       "emits": [
        {
         "event": "PERSONAS_REQUESTED"
+       },
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "loading",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
        }
       ]
      }
@@ -692,7 +655,7 @@
    "steps": [
     {
      "session": "tab",
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "signedIn",
      "event": "SWITCH_PERSONA",
      "entity": {
@@ -713,6 +676,20 @@
       "emits": [
        {
         "event": "PERSONAS_REQUESTED"
+       },
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "loading",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
        }
       ]
      }
@@ -724,7 +701,7 @@
    "note": "",
    "steps": [
     {
-     "trait": "PersonaPicker",
+     "trait": "PersonaPickerModel",
      "from": "signing",
      "event": "LIST_ANSWERED",
      "entity": {
@@ -759,14 +736,80 @@
    ]
   },
   {
-   "id": "control-the-sign-in-reads-the-typed-reply-not-the-wire-body",
-   "note": "the token goes straight into the host ask; it is stored nowhere",
+   "id": "picking-a-persona-asks-the-host-to-sign-in-as-it",
+   "note": "the tab is signed in by the host",
    "steps": [
     {
      "session": "tab",
+     "trait": "PersonaPickerModel",
+     "from": "ready",
+     "event": "PERSONA_PICKED",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "",
+      "message": ""
+     },
+     "payload": {
+      "id": "ada"
+     },
+     "expect": {
+      "fired": true,
+      "state": "signing",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.selectedId"
+       },
+       {
+        "type": "auth/sign-in",
+        "arg0": {
+         "method": "persona",
+         "persona": "@payload.id"
+        }
+       },
+       {
+        "type": "emit",
+        "arg0": "PERSONA_PICKER_SCENE"
+       }
+      ],
+      "emits": [
+       {
+        "event": "PERSONA_PICKER_SCENE",
+        "payload": {
+         "phase": "signing",
+         "personas": [
+          {
+           "id": "ada",
+           "name": "Ada"
+          }
+         ],
+         "selectedId": "ada",
+         "message": ""
+        }
+       }
+      ],
+      "neverEmits": [
+       "PERSONA_SIGN_IN_REQUESTED",
+       "TOKEN_SIGN_IN_REQUESTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "web-view-draws-a-list-scene",
+   "note": "",
+   "steps": [
+    {
      "trait": "PersonaPicker",
-     "from": "signing",
-     "event": "SIGN_IN_ANSWERED",
+     "from": "waiting",
+     "event": "PERSONA_PICKER_SCENE",
      "entity": {
       "id": "p",
       "personas": [
@@ -779,25 +822,172 @@
       "message": ""
      },
      "payload": {
-      "status": 200,
-      "body": "wire text, not read in process",
-      "reply": {
-       "success": true,
-       "idToken": "aaa.bbb.ccc",
-       "refreshToken": "rt",
-       "expiresIn": 3600,
-       "issuer": "http://auth-dev.localhost:8088"
-      }
+      "phase": "list",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
      },
      "expect": {
       "fired": true,
-      "state": "signing",
+      "state": "shown",
+      "effects": [
+       {
+        "type": "set",
+        "arg0": "@entity.personas"
+       },
+       {
+        "type": "set",
+        "arg0": "@entity.selectedId"
+       },
+       {
+        "type": "set",
+        "arg0": "@entity.message"
+       },
+       {
+        "type": "render-ui"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "web-view-waits-while-signing",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPicker",
+     "from": "shown",
+     "event": "PERSONA_PICKER_SCENE",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {
+      "phase": "signing",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "waiting"
+     }
+    }
+   ]
+  },
+  {
+   "id": "web-view-hands-a-press-to-the-model",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPicker",
+     "from": "shown",
+     "event": "PERSONA_PICKED",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {
+      "id": "ada"
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
       "emits": [
        {
-        "event": "TOKEN_SIGN_IN_REQUESTED",
+        "event": "PERSONA_PICKED_PRESSED",
         "payload": {
-         "token": "aaa.bbb.ccc"
+         "id": "ada"
         }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "web-view-hands-retry-to-the-model",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPicker",
+     "from": "shown",
+     "event": "RETRY",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RETRY_PRESSED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "web-view-hands-switch-to-the-model",
+   "note": "",
+   "steps": [
+    {
+     "trait": "PersonaPicker",
+     "from": "shown",
+     "event": "SWITCH_PERSONA",
+     "entity": {
+      "id": "p",
+      "personas": [
+       {
+        "id": "ada",
+        "name": "Ada"
+       }
+      ],
+      "selectedId": "ada",
+      "message": ""
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "SWITCH_PRESSED"
        }
       ]
      }

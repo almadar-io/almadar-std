@@ -1,9 +1,9 @@
 app std-dev-persona-picker [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
   inbound: ["personas", "persona-sign-in"],
   env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"],
-  description: "std-dev-persona-picker — the in-app way to sign in as a development persona. On start it asks std-dev-personas (composed here, rebound to the app's identity entity) for the personas and lists them by name as buttons; picking one asks for that persona's session from the development issuer and signs the session in with its idToken through the server (TOKEN_SIGN_IN_REQUESTED { token } to the composed std-dev-personas, which verifies it through std-bearer-verify against the issuer's keys and then identity/sign-in), then shows who is signed in. When the personas are refused (ALMADAR_DEV_ISSUER does not name the development issuer, so a deployment lists nobody), unreadable or none, it shows the empty state with the reason; a refused or failed sign-in shows its error with a retry. Every text is config. The picker's PersonaEvents instance of std-dev-personas is also the program's handler of the personas and persona-sign-in hooks, so a program mounts either this atom or std-identity's DevPersonas, never both. The sign-in token is the development issuer's idToken; this dev-only path is the one exception to tokens-never-in-payloads. The page is /dev/personas. An importing program restates the env and net."
+  description: "std-dev-persona-picker — the in-app way to sign in as a development persona, split into a model and two views. PersonaPickerModel asks std-dev-personas (composed here, rebound to the app's identity entity) for the personas; picking one runs the host ask (auth/sign-in { method: persona, persona: id }), which signs the visiting tab in (the host asks the development issuer and keeps the session, so no token passes through the program), and with signedInHref set it then navigates there. When the personas are refused (ALMADAR_DEV_ISSUER does not name the development issuer, so a deployment lists nobody), unreadable or none, it reports the empty phase with the reason; a refused sign-in reports the failed phase. Every change is announced as PERSONA_PICKER_SCENE { phase, personas, selectedId, message }. PersonaPicker is the web view: it draws the scene (names as buttons, signed-in line, empty state, error with a retry) with every text in config and hands presses back to the model. PersonaPickerRasm is the Rasm view: from the same scene it drives a std-rasm-list and a std-rasm-state block by id; the composing Rasm page routes the list's action to PERSONA_ROW_PICKED and the state block's action to PERSONA_STATE_PRESSED. The picker's PersonaEvents instance of std-dev-personas is also the program's handler of the personas and persona-sign-in hooks, so a program mounts either this atom or std-identity's DevPersonas, never both. The page is /dev/personas. An importing program restates the env and net."
 ]
 uses Spec from "almadar-std/dev-persona-picker"
 uses Personas from "std/behaviors/std-dev-personas"
@@ -11,7 +11,8 @@ uses Binding from "std/behaviors/std-identity-binding"
 
 type PersonaOption = { id : string!, name : string }
 type PersonaListReply = { success : boolean, personas : [PersonaOption], error : string }
-type PersonaTokenReply = { success : boolean, idToken : string, error : string }
+type PersonaPhase = "loading" | "list" | "empty" | "signing" | "signedIn" | "failed"
+type PersonaRasmRow = { id : string!, title : string! }
 
 orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity DevPersonaRow [persistent: dev_personas] {
@@ -30,6 +31,18 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
     personas : [PersonaOption] @description "The personas last listed." = []
     selectedId : string @description "The persona being signed in as, or signed in." = ""
     message : string @description "Why the list is empty or the sign-in failed." = ""
+  }
+
+  entity PersonaPickerScreen [runtime] {
+    id : string!
+    personas : [PersonaOption] = []
+    selectedId : string = ""
+    message : string = ""
+  }
+
+  entity PersonaPickerRasmView [runtime] {
+    id : string!
+    phase : PersonaPhase = "loading"
   }
 
   trait PersonaEvents = Personas.traits.DevPersonas -> DevPersonaRow {
@@ -64,18 +77,16 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
         @description "Internal: PersonaBearer refused the persona's bearer."
       PERSONAS_REQUESTED { }
         @description "The picker asks for the persona list."
-      PersonaPicker.PERSONAS_REQUESTED -> PERSONAS_REQUESTED
+      PersonaPickerModel.PERSONAS_REQUESTED -> PERSONAS_REQUESTED
       TOKEN_SIGN_IN_REQUESTED {
         token : string!
         clientId : string?
       }
-        @description "The picker hands the persona's idToken to be signed in."
-      PersonaPicker.TOKEN_SIGN_IN_REQUESTED -> TOKEN_SIGN_IN_REQUESTED
+        @description "A persona's idToken to be signed in."
       PERSONA_SIGN_IN_REQUESTED {
         id : string!
       }
-        @description "The picker asks to sign in as one persona."
-      PersonaPicker.PERSONA_SIGN_IN_REQUESTED -> PERSONA_SIGN_IN_REQUESTED
+        @description "An ask for one persona's session."
       PERSONAS_CALLED {
         rawBody : string
       }
@@ -133,21 +144,22 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
   trait PersonaKeys = Personas.traits.PersonaKeys { }
   trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
-  trait PersonaPicker -> PersonaPickerView [client] {
+  trait PersonaPickerModel -> PersonaPickerView [client] {
+    @description "The persona picker with no drawing: it lists the personas, signs the tab in as the picked one through the host and announces every change as PERSONA_PICKER_SCENE."
     initial: idle
 
     state idle {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state listing {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       LIST_ANSWERED -> listing when (and (= @payload.status 200) (!= @payload.reply null))
         (emit LIST_READ { personas: (default (object/get (default @payload.reply {}) "personas") []) })
       LIST_ANSWERED -> listing when (and (= @payload.status 200) (= @payload.reply null))
@@ -156,97 +168,106 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
         (emit LIST_REFUSED { message: (default (object/get (default @payload.reply {}) "error") @config.refusedText) })
       LIST_READ -> ready when (> (array/len @payload.personas) 0)
         (set @entity.personas @payload.personas)
-        (render-ui main @config.listContent)
+        (emit PERSONA_PICKER_SCENE { phase: "list", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       LIST_READ -> empty when (= (array/len @payload.personas) 0)
+        (set @entity.personas @payload.personas)
         (set @entity.message @config.noneText)
-        (render-ui main @config.emptyContent)
+        (emit PERSONA_PICKER_SCENE { phase: "empty", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       LIST_REFUSED -> empty
         (set @entity.message @payload.message)
-        (render-ui main @config.emptyContent)
+        (emit PERSONA_PICKER_SCENE { phase: "empty", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state ready {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       PERSONA_PICKED -> signing
         (set @entity.selectedId @payload.id)
-        (emit PERSONA_SIGN_IN_REQUESTED { id: @payload.id })
-        (render-ui main @config.signingContent)
+        (auth/sign-in { method: "persona", persona: @payload.id } { emit: { success: SIGNED_IN, failure: SIGN_IN_REFUSED } })
+        (emit PERSONA_PICKER_SCENE { phase: "signing", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state signing {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
-      SIGN_IN_ANSWERED -> signing when (and (= @payload.status 200) (!= (default (object/get (default @payload.reply {}) "idToken") "") ""))
-        (emit TOKEN_SIGN_IN_REQUESTED { token: (default (object/get (default @payload.reply {}) "idToken") "") })
-      SIGN_IN_ANSWERED -> failed when (or (!= @payload.status 200) (= (default (object/get (default @payload.reply {}) "idToken") "") ""))
-        (set @entity.message (default (object/get (default @payload.reply {}) "error") @config.refusedText))
-        (render-ui main @config.failedContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       SIGNED_IN -> signedIn
-        (render-ui main @config.signedInContent)
+        (emit PERSONA_PICKER_SCENE { phase: "signedIn", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
+        (when (!= @config.signedInHref "") (navigate (default @config.signedInHref "/")))
       SIGN_IN_REFUSED -> failed
         (set @entity.message (default @payload.error @config.refusedText))
-        (render-ui main @config.failedContent)
+        (emit PERSONA_PICKER_SCENE { phase: "failed", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state signedIn {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       SWITCH_PERSONA -> listing
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state empty {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       RETRY -> listing
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     state failed {
       INIT -> listing
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
       RETRY -> listing
         (emit PERSONAS_REQUESTED {})
-        (render-ui main @config.loadingContent)
+        (emit PERSONA_PICKER_SCENE { phase: "loading", personas: @entity.personas, selectedId: @entity.selectedId, message: @entity.message })
     }
 
     emits {
       PERSONAS_REQUESTED -> internal { }
         @description "Ask std-dev-personas for the persona list; answered by PERSONAS_ANSWERED."
         @tier "internal"
-      PERSONA_SIGN_IN_REQUESTED -> internal {
-        id : string!
-      }
-        @description "Ask std-dev-personas to sign in as the persona with this id; answered by PERSONA_SIGN_IN_ANSWERED."
-        @tier "internal"
       LIST_READ -> internal {
         personas : [PersonaOption]!
       }
         @description "Internal: the personas the list answer carried."
-        @tier "internal"
-      TOKEN_SIGN_IN_REQUESTED -> internal {
-        token : string!
-      }
-        @description "Ask std-dev-personas to sign the session in with the persona's idToken; answered by PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED."
         @tier "internal"
       LIST_REFUSED -> internal {
         message : string!
       }
         @description "Internal: the list was refused or unreadable; message says why."
         @tier "internal"
+      SIGNED_IN -> external {
+        uid : string
+        email : string
+        displayName : string
+        idToken : string
+      }
+        @description "The host signed this tab in as the persona."
+        @tier "presentation"
+      SIGN_IN_REFUSED -> external {
+        error : string!
+        kind : string
+      }
+        @description "The host could not sign this tab in."
+        @tier "presentation"
+      PERSONA_PICKER_SCENE -> external {
+        phase : "loading" | "list" | "empty" | "signing" | "signedIn" | "failed"!
+        personas : [PersonaOption]!
+        selectedId : string!
+        message : string!
+      }
+        @description "The picker changed: what a view draws now."
+        @tier "presentation"
     }
 
     listens {
@@ -257,32 +278,150 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
       }
         @description "Internal: the personas answer of std-dev-personas."
       PersonaEvents.PERSONAS_ANSWERED -> LIST_ANSWERED
-      SIGN_IN_ANSWERED {
-        status : number!
-        body : string!
-        reply : PersonaTokenReply?
-      }
-        @description "Internal: the persona sign-in answer of std-dev-personas."
-      PersonaEvents.PERSONA_SIGN_IN_ANSWERED -> SIGN_IN_ANSWERED
       PERSONA_PICKED {
         id : string!
       }
         @description "The viewer picked a persona to sign in as."
+      PersonaPicker.PERSONA_PICKED_PRESSED -> PERSONA_PICKED
+      PersonaPickerRasm.PERSONA_PICKED -> PERSONA_PICKED
       SWITCH_PERSONA { }
         @description "The viewer asks to pick another persona."
+      PersonaPicker.SWITCH_PRESSED -> SWITCH_PERSONA
+      PersonaPickerRasm.SWITCH_PRESSED -> SWITCH_PERSONA
       RETRY { }
         @description "The viewer asks for the personas again."
-      SIGNED_IN {
-        subject : string
+      PersonaPicker.RETRY_PRESSED -> RETRY
+      PersonaPickerRasm.RETRY_PRESSED -> RETRY
+    }
+
+    config {
+      signedInHref : string = ""
+        @label "Page after sign-in"
+        @tier "policy"
+      noneText : string = "The identity entity has no rows to sign in as."
+        @label "No personas text"
+        @tier "presentation"
+      refusedText : string = "The personas were refused."
+        @label "Refused text"
+        @tier "presentation"
+      unreadableText : string = "The personas answer could not be read."
+        @label "Unreadable text"
+        @tier "presentation"
+    }
+  }
+
+  trait PersonaPicker -> PersonaPickerScreen [client] {
+    @description "The web view of the persona picker: draws the scene PersonaPickerModel announces and hands presses back."
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+        (render-ui main @config.loadingContent)
+      PERSONA_PICKER_SCENE -> waiting when (= ?phase "loading")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.loadingContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "list")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.listContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "empty")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.emptyContent)
+      PERSONA_PICKER_SCENE -> waiting when (= ?phase "signing")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.signingContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "signedIn")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.signedInContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "failed")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.failedContent)
+    }
+
+    state shown {
+      INIT -> waiting
+        (render-ui main @config.loadingContent)
+      PERSONA_PICKER_SCENE -> waiting when (= ?phase "loading")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.loadingContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "list")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.listContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "empty")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.emptyContent)
+      PERSONA_PICKER_SCENE -> waiting when (= ?phase "signing")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.signingContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "signedIn")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.signedInContent)
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "failed")
+        (set @entity.personas ?personas)
+        (set @entity.selectedId ?selectedId)
+        (set @entity.message ?message)
+        (render-ui main @config.failedContent)
+      PERSONA_PICKED -> shown
+        (emit PERSONA_PICKED_PRESSED { id: ?id })
+      RETRY -> shown
+        (emit RETRY_PRESSED {})
+      SWITCH_PERSONA -> shown
+        (emit SWITCH_PRESSED {})
+    }
+
+    emits {
+      PERSONA_PICKED_PRESSED -> external {
+        id : string!
       }
-        @description "Internal: identity/sign-in bound the persona as the session identity."
-      PersonaEvents.PERSONA_SIGNED_IN -> SIGNED_IN
-      SIGN_IN_REFUSED {
-        error : string
-        kind : string
+        @description "The person picked a persona."
+        @tier "presentation"
+      RETRY_PRESSED -> external { }
+        @description "The person asked for the personas again."
+        @tier "presentation"
+      SWITCH_PRESSED -> external { }
+        @description "The person asked to pick another persona."
+        @tier "presentation"
+    }
+
+    listens {
+      PersonaPickerModel.PERSONA_PICKER_SCENE -> PERSONA_PICKER_SCENE
+      PERSONA_PICKER_SCENE {
+        phase : "loading" | "list" | "empty" | "signing" | "signedIn" | "failed"!
+        personas : [PersonaOption]!
+        selectedId : string!
+        message : string!
       }
-        @description "Internal: the token was not accepted (unsealed), the persona has no identity row (no-identity) or the store failed."
-      PersonaEvents.PERSONA_SIGN_IN_REFUSED -> SIGN_IN_REFUSED
+        @description "The scene to draw."
+        @tier "presentation"
+      PERSONA_PICKED {
+        id : string!
+      }
+        @description "A persona's button was pressed."
+      SWITCH_PERSONA { }
+        @description "The switch button was pressed."
+      RETRY { }
+        @description "The retry button was pressed."
     }
 
     config {
@@ -379,15 +518,6 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
       emptyTitle : string = (i18n/t "emptyTitle")
         @label "Empty title"
         @tier "presentation"
-      noneText : string = "The identity entity has no rows to sign in as."
-        @label "No personas text"
-        @tier "presentation"
-      refusedText : string = "The personas were refused."
-        @label "Refused text"
-        @tier "presentation"
-      unreadableText : string = "The personas answer could not be read."
-        @label "Unreadable text"
-        @tier "presentation"
       failedTitle : string = (i18n/t "failedTitle")
         @label "Failure title"
         @tier "presentation"
@@ -400,6 +530,120 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
     }
   }
 
-  page "/dev/personas" as DevPersonaPickerPage -> PersonaPicker
+  trait PersonaPickerRasm -> PersonaPickerRasmView [client] {
+    @description "The Rasm view of the persona picker: drives, by id, a std-rasm-list of the personas and a std-rasm-state block from the scene PersonaPickerModel announces. The composing Rasm page routes the list's action to PERSONA_ROW_PICKED and the state block's action to PERSONA_STATE_PRESSED. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "loading")
+        (set @entity.phase ?phase)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "list")
+        (set @entity.phase ?phase)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?personas (fn p { id: @p.id, title: (default @p.name @p.id) })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "empty")
+        (set @entity.phase ?phase)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "empty", titleKey: @config.emptyKey, body: ?message, action: @config.retryLabel })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "signing")
+        (set @entity.phase ?phase)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "signedIn")
+        (set @entity.phase ?phase)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", title: (str/concat @config.signedInText (default (object/get (default (array/find ?personas (fn p (= (object/get @p id "") ?selectedId))) {}) "name") ?selectedId)), actionLabelKey: @config.switchKey })
+      PERSONA_PICKER_SCENE -> shown when (= ?phase "failed")
+        (set @entity.phase ?phase)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: ?message, action: @config.retryLabel })
+      PERSONA_ROW_PICKED -> shown
+        (emit PERSONA_PICKED { id: ?id })
+      PERSONA_STATE_PRESSED -> shown when (= @entity.phase "signedIn")
+        (emit SWITCH_PRESSED {})
+      PERSONA_STATE_PRESSED -> shown when (!= @entity.phase "signedIn")
+        (emit RETRY_PRESSED {})
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [PersonaRasmRow]!
+      }
+        @description "The personas as list rows; none once the list is empty, failed or signed in."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "The state block: loading, empty, error, the signed-in notice or hidden."
+        @tier "presentation"
+      PERSONA_PICKED -> external {
+        id : string!
+      }
+        @description "The person picked a persona."
+        @tier "presentation"
+      RETRY_PRESSED -> external { }
+        @description "The person asked for the personas again."
+        @tier "presentation"
+      SWITCH_PRESSED -> external { }
+        @description "The person asked to pick another persona."
+        @tier "presentation"
+    }
+
+    listens {
+      PersonaPickerModel.PERSONA_PICKER_SCENE -> PERSONA_PICKER_SCENE
+      PERSONA_PICKER_SCENE {
+        phase : "loading" | "list" | "empty" | "signing" | "signedIn" | "failed"!
+        personas : [PersonaOption]!
+        selectedId : string!
+        message : string!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      PERSONA_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A row of the list was pressed."
+        @tier "presentation"
+      PERSONA_STATE_PRESSED { }
+        @description "The state block's button was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "personas"
+        @label "List id"
+        @tier "presentation"
+      stateId : string = "personasState"
+        @label "State block id"
+        @tier "presentation"
+      emptyKey : MessageKey = "emptyTitle"
+        @label "Empty title key"
+        @tier "presentation"
+      failedKey : MessageKey = "failedTitle"
+        @label "Failure title key"
+        @tier "presentation"
+      switchKey : MessageKey = "switchPersona"
+        @label "Switch label key"
+        @tier "presentation"
+      retryLabel : string = "Try again"
+        @label "Retry label"
+        @tier "presentation"
+      signedInText : string = "Signed in as "
+        @label "Signed-in text"
+        @tier "presentation"
+    }
+  }
+
+  page "/dev/personas" as DevPersonaPickerPage -> PersonaPickerModel, PersonaPicker, PersonaPickerRasm
   page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame
 }

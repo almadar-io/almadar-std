@@ -5,6 +5,7 @@ app std-rasm-dock [
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmDockSize = { width : number!, height : number!, margin : number! }
 
 orbital RasmDockOrbital {
   entity RasmDockRun [runtime] {
@@ -34,11 +35,12 @@ orbital RasmDockOrbital {
         (set @entity.bp ?name)
         (set @entity.placed (+ @entity.placed 1))
         (emit DOCK_PLACE { n: @entity.placed })
-      DOCK_PLACE -> ready when (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp)))
-        (let ((span (math/max 0 (- @entity.viewW (* 2 @config.margin)))))
-          (let ((w (if (or (= @config.align "stretch") (<= @config.width 0)) @span (math/min @config.width @span))) (rtl (= @entity.dir "rtl")) (h (if (<= @config.height 0) (math/max 0 (- @entity.viewH (* 2 @config.margin))) @config.height)))
-            (emit RASM_PLACE { n: ?n, placed: [{ id: @config.child, rect: { x: (if (= @config.align "center") (/ (- @entity.viewW @w) 2) (if (or (= @config.align "stretch") (if @rtl (= @config.align "end") (= @config.align "start"))) @config.margin (- @entity.viewW (+ @w @config.margin)))), y: (if (= @config.edge "top") @config.margin (- @entity.viewH (+ @h @config.margin))), w: @w, h: @h } }] })))
-      DOCK_PLACE -> ready when (not (and (> @entity.viewW 0) (not (array/includes @config.idleOn @entity.bp))))
+      DOCK_PLACE -> ready when (and (> @entity.viewW 0) (or (= (array/len @config.idleOn) 0) (!= @entity.bp "")) (not (array/includes @config.idleOn @entity.bp)))
+        (let ((sz : RasmDockSize? (object/get @config.sizes @entity.bp null))) (let ((cw (if (= @sz null) @config.width @sz.width)) (ch (if (= @sz null) @config.height @sz.height)) (cm (if (= @sz null) @config.margin @sz.margin)))
+        (let ((span (math/max 0 (- @entity.viewW (* 2 @cm)))))
+          (let ((w (if (or (= @config.align "stretch") (<= @cw 0)) @span (math/min @cw @span))) (rtl (= @entity.dir "rtl")) (h (if (<= @ch 0) (math/max 0 (- @entity.viewH (* 2 @cm))) @ch)))
+            (emit RASM_PLACE { n: ?n, placed: [{ id: @config.child, rect: { x: (if (= @config.align "center") (/ (- @entity.viewW @w) 2) (if (or (= @config.align "stretch") (if @rtl (= @config.align "end") (= @config.align "start"))) @cm (- @entity.viewW (+ @w @cm)))), y: (if (= @config.edge "top") @cm (- @entity.viewH (+ @h @cm))), w: @w, h: @h } }] })))))
+      DOCK_PLACE -> ready when (not (and (> @entity.viewW 0) (or (= (array/len @config.idleOn) 0) (!= @entity.bp "")) (not (array/includes @config.idleOn @entity.bp))))
     }
 
     emits {
@@ -88,6 +90,10 @@ orbital RasmDockOrbital {
       margin : number = 0
         @label "Margin"
         @description "The space in px between the child and the edges of the viewport."
+        @tier "presentation"
+      sizes : Map string RasmDockSize = {}
+        @label "Sizes"
+        @description "Width, height and margin by breakpoint name: when the live breakpoint has an entry, its three values replace the plain knobs."
         @tier "presentation"
       idleOn : [string] = []
         @label "Idle on"

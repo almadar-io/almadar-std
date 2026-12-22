@@ -99,6 +99,24 @@
       "steps": [
         { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "pg", "page": 1, "pages": 4 }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAINT" ] } }
       ]
+    },
+    {
+      "id": "a-pager-told-to-hide-on-one-page-paints-an-empty-layer",
+      "config": { "id": "pg", "single": "hidden" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 40 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "pg", "page": 1, "pages": 1 }, "expect": { "state": "ready" } },
+        { "from": "ready", "event": "PAGER_PAINT", "payload": { "n": 1 }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "n": 1, "id": "pg", "nodes": [], "texts": [] } } ] } }
+      ]
+    },
+    {
+      "id": "control-a-hiding-pager-with-two-pages-still-paints-its-buttons",
+      "config": { "id": "pg", "single": "hidden" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 40 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "pg", "page": 1, "pages": 2 }, "expect": { "state": "ready", "emitCounts": { "RASM_PAINT": 1 } } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "pg:next", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "pg:next" } } }
+      ]
     }
   ]
 }

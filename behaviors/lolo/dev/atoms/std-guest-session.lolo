@@ -69,6 +69,13 @@ type GuestThemeDefinition = { name : string!, displayName : string?, tokens : Th
 type GuestTheme = string | GuestThemeDefinition
 type LazySource = { behavior : string!, splitPages : boolean? }
 type GuestProgram = { name : string, version : string?, description : string?, store : string?, inbound : [string]?, egress : [string]?, osGrants : GuestGrants?, schemaVersion : number?, theme : GuestTheme?, orbitals : [orbital], lazySource : LazySource? }
+type GuestLinkSource = { kind : string!, orbital : string?, trait : string? }
+type GuestLinkListen = { event : string!, triggers : string?, source : GuestLinkSource?, key : SExpr?, guard : SExpr?, payloadMapping : Map string SExpr? }
+type GuestLinkTrait = { name : string, listens : [GuestLinkListen]? }
+type GuestLinkEntity = { name : string?, collection : string? }
+type GuestLinkOrbital = { name : string, entity : GuestLinkEntity?, traits : [GuestLinkTrait]? }
+type GuestLinkProgram = { orbitals : [GuestLinkOrbital]! }
+type GuestPersonasLink = { collection : string!, listens : [GuestLinkListen]! }
 type GuestHeader = { name : string!, version : string?, description : string?, store : string?, inbound : [string]?, egress : [string]?, osGrants : GuestGrants?, schemaVersion : number? }
 type GuestEnvStatus = { name : string!, set : boolean!, tail : string! }
 type GuestEnvValue = { name : string!, value : string? }
@@ -162,6 +169,7 @@ orbital GuestSessionOrbital {
     guestComposedKey : string @description "The guestOpenKey guestComposed was composed for." = ""
     guestComposedRows : [GuestPlannedRows]? @description "The rows planned once for guestComposed, kept with it so the next open of the same program reuses them." = null
     guestPersonaTrait : string @description "The guest's trait that lists personas and signs its session in as one (std-dev-persona-info personaTrait); persona asks name it, since it may sit on a page the guest has not mounted." = ""
+    guestPersonasLink : GuestPersonasLink? @description "What the resolved std-dev-personas is composed with: the identity entity's collection it lists, and the answers of the program's identity binder its PersonaBinding hears (none without a binder)."
     guestDefaultRole : string @description "The role the open guest is signed in as when it opens: the first declared value of its [identity] entity's role field (std-dev-persona-info defaultRole); empty without one." = ""
     guestIdentityEntity : string @description "The open guest's [identity] entity (std-dev-persona-info identityEntity), seeded on its own before the first persona ask of a mock guest, so its default persona exists before any page that needs a signed-in viewer opens; empty without one." = ""
     guestPersona : string @description "The persona the guest's session was last signed in as by a pick: an identity row id; empty until one is picked." = ""
@@ -216,6 +224,7 @@ orbital GuestSessionOrbital {
     guestInputText : string @description "The payload text, JSON, of the input being composed." = ""
     guestAsks : [GuestHostAsk] @description "The guest's client asks the stage relays to this viewer's host, oldest first; the first is the one being answered." = []
     guestClient : GuestProgram? @description "A split guest's client program, which the view runs in a kernel of its own; none for a guest that runs every trait itself."
+    guestClientAwaited : string @description "The guest whose client program is still to come (GUEST_CLIENT_AWAITED): the stage shows its placeholder for that guest until GUEST_CLIENT brings it; empty when none was announced." = ""
     guestPrograms : [GuestKeptProgram] @description "The last two client programs this stage was handed whole, by content hash: a later hand-over may name one by its hash alone, and one no longer held is asked for whole." = []
     guestLegs : [GuestLegAnswer] @description "Answered server legs of a split guest the view has not taken yet." = []
     guestLazy : [GuestLazyAnswer] @description "Answered lazy page asks of a split guest's view (program/lazy) the view has not taken yet." = []
@@ -461,6 +470,7 @@ orbital GuestSessionOrbital {
       GUEST_OPENED -> live when (= @entity.guestKernel "lolo")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (when (!= ?value.client null) (emit GUEST_CLIENT_AWAITED { guest: ?value.guest }))
         (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
@@ -471,6 +481,7 @@ orbital GuestSessionOrbital {
       GUEST_OPENED -> live when (= @entity.guestKernel "native")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (when (!= ?value.client null) (emit GUEST_CLIENT_AWAITED { guest: ?value.guest }))
         (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
@@ -522,7 +533,25 @@ orbital GuestSessionOrbital {
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
-        (behavior/resolve (behavior/apply { behavior: "std/behaviors/std-dev-personas", orbital: "DevPersonasOrbital" } { entity: "DevPersona", persistence: "persistent", collection: @payload.personasCollection, traits: { DevPersonas: { config: { autoSignIn: @payload.personasSignIn } } } }) {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
+        ;; the persona's ask (requestId 0) goes to the program's one binder and is verified by the personas' own development keys; the program's verifier keeps every other ask. That binder steps in the asking session, so the link says self
+        (when (!= (default @payload.binder "") "")
+          (let ((program (as @entity.guestProgram GuestLinkProgram)) (noTraits : [GuestLinkTrait] []) (none : [GuestLinkListen] []))
+            (when (!= @program null)
+              (set @entity.guestProgram (default (as (object/set @program "orbitals" (array/map @program.orbitals (fn o (if (!= (default @o.name "") @payload.binderOrbital) @o
+                (object/set @o "traits" (array/map (default @o.traits @noTraits) (fn t (if (= (default @t.name "") @payload.binder)
+                  (object/set @t "listens" (array/concat (default @t.listens @none) [
+                    { event: "PERSONA_BEARER", triggers: "BEARER_PRESENT", source: { kind: "orbital", orbital: "DevPersonasOrbital", trait: "DevPersonas" }, key: (quote (str/concat "bind-" @payload.requestId)), payloadMapping: { requestId: (quote @payload.requestId), authorization: (quote @payload.authorization), self: true } },
+                    { event: "PERSONA_VERIFIED", triggers: "BEARER_VERIFIED", source: { kind: "orbital", orbital: "DevPersonasOrbital", trait: "DevPersonas" }, key: (quote (str/concat "bind-" @payload.requestId)) },
+                    { event: "PERSONA_REFUSED", triggers: "REFUSED_SEEN", source: { kind: "orbital", orbital: "DevPersonasOrbital", trait: "DevPersonas" }, key: (quote (str/concat "bind-" @payload.requestId)) }
+                  ]))
+                  (object/set @t "listens" (array/map (default @t.listens @none) (fn l (if (and (= @l.event "BEARER_VERIFY") (= (default @l.source.trait "") @payload.binder)) (object/set @l "guard" (quote (!= (default @payload.requestId 0) 0))) @l)))))))))))) GuestProgram) @entity.guestProgram)))))
+        (set @entity.guestPersonasLink { collection: @payload.personasCollection, listens: (if (= (default @payload.binder "") "") [] [
+          { event: "IDENTITY_BOUND", triggers: "BINDER_BOUND", source: { kind: "orbital", orbital: @payload.binderOrbital, trait: @payload.binder } },
+          { event: "IDENTITY_REFUSED", triggers: "BINDER_REFUSED", source: { kind: "orbital", orbital: @payload.binderOrbital, trait: @payload.binder } },
+          { event: "IDENTITY_ANONYMOUS", triggers: "BINDER_ANONYMOUS", source: { kind: "orbital", orbital: @payload.binderOrbital, trait: @payload.binder } },
+          { event: "BEARER_VERIFY", triggers: "BINDER_VERIFY_ASKED", guard: (quote (= (default @payload.requestId 0) 0)), source: { kind: "orbital", orbital: @payload.binderOrbital, trait: @payload.binder } }
+        ]) })
+        (behavior/resolve { behavior: "std/behaviors/std-dev-personas" } {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
       GUEST_PERSONA_INFO_READ -> opening when (and (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))) (= @payload.personasCollection ""))
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
@@ -530,7 +559,12 @@ orbital GuestSessionOrbital {
         (emit GUEST_COMPOSED { value: (default @entity.guestProgram { name: "guest", orbitals: [] }) })
         (set @entity.guestProgram null)
       GUEST_PERSONAS_RESOLVED -> opening
-        (program/compose [@entity.guestProgram, ?value] { appName: (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") } { emit: { success: GUEST_COMPOSED, failure: GUEST_FAILED } })
+        (program/compose [@entity.guestProgram, (let ((personas (as @payload.value GuestLinkProgram)) (link @entity.guestPersonasLink) (noTraits : [GuestLinkTrait] []) (none : [GuestLinkListen] []))
+          (if (or (= @personas null) (= @link null)) @payload.value
+            (default (as (object/set @personas "orbitals" (array/map @personas.orbitals (fn o
+              (object/set (object/set @o "entity" (object/set (default @o.entity {}) "collection" @link.collection)) "traits" (array/map (default @o.traits @noTraits) (fn t
+                (if (= (default @t.name "") "PersonaBinding") (object/set @t "listens" (array/concat (default @t.listens @none) @link.listens)) @t))))))) GuestProgram) @payload.value)))]
+          { appName: (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") } { emit: { success: GUEST_COMPOSED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
       GUEST_COMPOSED -> opening when (and (= @config.runs "server") (= @entity.guestComposedKey @entity.guestOpenKey) (!= @entity.guestComposedRows null))
         (set @entity.guestComposed ?value)
@@ -653,6 +687,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelLeg "")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (when (!= ?value.client null) (emit GUEST_CLIENT_AWAITED { guest: ?value.guest }))
         (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
@@ -664,6 +699,7 @@ orbital GuestSessionOrbital {
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (when (!= ?value.client null) (emit GUEST_CLIENT_AWAITED { guest: ?value.guest }))
         (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
@@ -844,6 +880,8 @@ orbital GuestSessionOrbital {
         (let ((m (array/find (default ?value.outcomes []) (fn o (and (= (default @o.event "") "PERSONA_ACT_AS") @o.fired))))) (when (!= @m null) (set @entity.guestPersonaTrait @m.trait)))
         (set @entity.guestPersona (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))) {}) "payload") GuestTextPayload) {}) "subject") ""))
         (emit GUEST_PERSONAS { guest: @entity.guestHandle, personas: @entity.guestPersonas, current: @entity.guestPersona })
+        ;; a page that needs a sign-in sends no leg, so the view is told here; a program still held says it itself
+        (when (and (= @entity.guestViewer "") (= @entity.guestClientHeld null)) (emit GUEST_VIEWER { guest: @entity.guestHandle, signedIn: true }))
         (when (!= @entity.guestClientHeld null)
           (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
             (do
@@ -1256,6 +1294,10 @@ orbital GuestSessionOrbital {
         env : (Map string string)?
       }
         @description "An operation on the guest that runs in the viewer's browser (runs client), for GuestLocal: open, send, persona-list, persona-act, navigate, follow or close."
+      GUEST_CLIENT_AWAITED -> external {
+        guest : string!
+      }
+        @description "The guest opened split and its client program follows once its persona sign-in settles: until then the stage shows its placeholder, never the server's own paint from before that sign-in."
       GUEST_CLIENT -> external {
         guest : string!
         digest : string!
@@ -1468,7 +1510,7 @@ orbital GuestSessionOrbital {
         value : GuestAnswered!
       }
       GUEST_PERSONAS_RESOLVED {
-        value : behavior!
+        value : GuestProgram!
       }
       GUEST_PLANNED {
         rows : [GuestPlannedRows]!
@@ -1575,6 +1617,8 @@ orbital GuestSessionOrbital {
         defaultRole : string!
         identityEntity : string!
         personaTrait : string!
+        binderOrbital : string
+        binder : string
       }
       GuestStage.GUEST_INTEGRATIONS_PICK -> GUEST_INTEGRATIONS_PICK
       GuestStage.GUEST_KERNEL_PICK -> GUEST_KERNEL_PICK
@@ -2066,6 +2110,8 @@ orbital GuestSessionOrbital {
         (when (> (array/len @entity.guestAsks) 1) (program/host-ask (default (object/get (array/nth @entity.guestAsks 1) "ask") "") { emit: { success: GUEST_ASK_ANSWERED, failure: GUEST_ASK_FAILED } }))
         (set @entity.guestAsks (array/drop @entity.guestAsks 1))
       GUEST_ASK_FAILED -> idle when (= (array/len @entity.guestAsks) 0)
+      GUEST_CLIENT_AWAITED -> idle
+        (set @entity.guestClientAwaited ?guest)
       GUEST_CLIENT -> idle when (!= ?program null)
         (set @entity.guestSignedIn ?signedIn)
         (set @entity.guestHandle ?guest)
@@ -2166,8 +2212,8 @@ orbital GuestSessionOrbital {
             (if (!= @entity.guestClient null)
             { type: guest-view, guest: @entity.guestHandle, source: "", deliver: GUEST_CONTROL, navigate: GUEST_ROUTE, route: @entity.guestRoute, theme: @entity.guestTheme, themeOverride: @entity.guestThemeOverride, program: (as @entity.guestClient GuestClientProgram), leg: GUEST_LEG_SENT, legTaken: GUEST_LEG_TAKEN, legAnswers: @entity.guestLegs, lazy: GUEST_LAZY_SENT, lazyTaken: GUEST_LAZY_TAKEN, lazyAnswers: @entity.guestLazy, hostDispatches: @entity.guestDispatches, dispatchesTaken: GUEST_DISPATCHES_TAKEN, epoch: @entity.guestEpoch, moved: (if @config.reportMoves GUEST_VIEW_MOVED null), signIn: GUEST_VIEW_SIGN_IN, signedIn: @entity.guestSignedIn, children: [] }
             (let ((slotRoots (array/filter @entity.guestPaints (fn p (and (= @p.slot @config.slot) (= @p.embedded false) (array/includes @entity.guestPage @p.trait))))) (paint (array/first (array/filter @entity.guestPaints (fn p (and (= @p.slot @config.slot) (= @p.embedded false) (array/includes @entity.guestPage @p.trait)))))))
-              (if (= @paint null)
-                (if (= @entity.guestHandle "")
+              (if (or (= @paint null) (and (!= @entity.guestHandle "") (= @entity.guestClientAwaited @entity.guestHandle)))
+                (if (or (= @entity.guestHandle "") (= @entity.guestClientAwaited @entity.guestHandle))
                   { type: container, size: full, padding: md, children: [{ type: skeleton, variant: @config.pending, rows: @config.pendingRows }] }
                   (let ((roots (array/filter @entity.guestPaints (fn p (= @p.embedded false)))) (notice { type: container, size: md, padding: lg, children: [{ type: alert, variant: info, title: @config.unpaintedTitle, message: (if (= (array/len @roots) 0) @config.unpaintedNothing (str/concat @config.unpaintedOthers (str/join (array/map @roots (fn p @p.slot)) ", "))) }] }))
                     (if (= (array/len @roots) 0) @notice { type: stack, direction: vertical, gap: none, children: [@notice, { type: guest-view, guest: @entity.guestHandle, source: (object/get (default (array/first @roots) { slot: "", trait: "", embedded: false }) "trait"), deliver: GUEST_CONTROL, navigate: GUEST_ROUTE, route: @entity.guestRoute, paints: @entity.guestPaints, theme: @entity.guestTheme, themeOverride: @entity.guestThemeOverride, children: [] }] })))
@@ -2264,6 +2310,10 @@ orbital GuestSessionOrbital {
 
     listens {
       GuestSession.GUEST_PAINTS -> GUEST_PAINTS
+      GuestSession.GUEST_CLIENT_AWAITED -> GUEST_CLIENT_AWAITED
+      GUEST_CLIENT_AWAITED {
+        guest : string!
+      }
       GuestSession.GUEST_CLIENT -> GUEST_CLIENT
       GUEST_CLIENT {
         guest : string!

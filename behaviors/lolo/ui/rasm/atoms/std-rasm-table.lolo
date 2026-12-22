@@ -1,6 +1,6 @@
 app std-rasm-table [
   version: "0.1.0",
-  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text or as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved). The composer declares the columns (a key, a message key label, a share of the width, a kind, and whether it is a wide column shown only from `wideAt`) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. A cell may carry literal text (`literal`, the programs own data) instead of a message key; a step still overrides it. RASM_TABLE_ROWS {id, rows} replaces the rows with delivered ones, repaints and reports the new height by RASM_EXTENT; RASM_TABLE_LOADING {id} drops the rows and, with `skeleton` on, paints placeholder rows until they arrive. Columns lay out from the reading start (mirrored under rtl); a column's `align` (start, end or center, default start) places its header and text cells, so number and money columns (the program formats the literal with format/number or format/currency) sit at the end. With `pressable` each row is a focusable button plate whose release or keyboard activation emits `rowPress` with { index, id }. Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/pill-<tone>/idle (pill fill, text colour and font) and table/changed/idle.",
+  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text, as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved), as a progress bar (the cell's `value`, 0 to 1) or as an initials disc beside a name (avatar). The composer declares the columns (a key, a message key label, a share of the width, a kind, whether it is a wide column shown only from `wideAt`, an optional `priority`, and whether it is sortable) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. A cell may carry literal text (`literal`, the programs own data) instead of a message key; a step still overrides it. RASM_TABLE_ROWS {id, rows} replaces the rows with delivered ones, repaints and reports the new height by RASM_EXTENT; RASM_TABLE_LOADING {id} drops the rows and, with `skeleton` on, paints placeholder rows until they arrive. Columns lay out from the reading start (mirrored under rtl); a column's `align` (start, end or center; default start, end for number columns) places its header and text cells, so money and date columns (the program formats the literal with format/number, format/currency or a date format) can sit at the end. A sortable column shows a sort mark in its header and pressing the header emits `sortEvent` with { id, column, direction }; the table never reorders rows, the data owner does, and RASM_TABLE_SORT sets the mark shown. With `actions` each row carries buttons at its end on wide tables, emitting `actionEvent` with { id, action }; with `stackedActions` each stacked card also carries them on a trailing line. A column with `wrap` wraps its text cells inside the column, centred on the row (the composer sets rowH or stackLineH to fit the lines). With variantBy breakpoint and `variants`, a breakpoint can drop columns above `maxPriority` or switch to `form` stacked, which paints each row as a card: the first column as its title and the other kept columns as label and value lines. With `pressable` each row is a focusable button plate whose release or keyboard activation emits `rowPress` with { index, id }. Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/row/hovered, table/row/selected, table/row/zebra, table/cell/idle, table/title/idle (stacked titles), table/pill-<tone>/idle (pill fill, text colour and font; no tone is neutral), table/action-<tone>/<idle|hovered>, meter/track/idle and meter/fill/idle (progress cells), avatar/disc/idle, state/skeleton/idle and table/changed/idle.",
   locales: [en, ar, sl]
 ]
 
@@ -14,12 +14,20 @@ type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, uri : string? }
+type RasmTransition = { kind : "cut" | "dissolve" | "dip" | "push" | "wipe" | "zoom" | "morph"!, ms : number!, curve : string?, color : string? }
+type RasmSafe = { action : number!, title : number! }
+type RasmVideoScale = { display : number!, title : number!, body : number!, code : number!, caption : number!, label : number! }
+type RasmLayout = { hero : "centered" | "split" | "offset" | "full-bleed" | "poster" | "editorial" | "collage"!, columns : number!, asymmetry : number!, ornament : "none" | "rule" | "double-rule" | "frame" | "stamp"!, align : "start" | "center"!, imageTreatment : "none" | "duotone" | "halftone" | "riso" | "engraving" | "glow" | "grain" | "scanline"!, sectionGap : number!, gutter : number!, safe : RasmSafe?, videoScale : RasmVideoScale? }
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmMotion = { signature : string!, stiffness : number!, damping : number!, stagger : number!, enterMs : number, keyframes : [RasmEntryKey], curves : Map string [number]?, durations : Map string number?, transitions : Map string RasmTransition? }
 type RasmKey = { k : MessageKey! }
-type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill", wide : boolean, align : "start" | "end" | "center" }
-type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string }
+type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill" | "number" | "progress" | "avatar", wide : boolean, align : "start" | "end" | "center", sortable : boolean, priority : number, wrap : boolean }
+type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string, value : number }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
 type RasmTableRows = [RasmTableRow]
 type RasmTableStep = { on : string!, row : string!, key : string!, value : MessageKey!, tone : string }
+type RasmTableAction = { id : string!, labelKey : MessageKey!, tone : string }
+type RasmTableShape = { form : "table" | "stacked", maxPriority : number }
 
 orbital RasmTableOrbital {
   entity RasmTableRun [runtime] {
@@ -33,9 +41,16 @@ orbital RasmTableOrbital {
     live : boolean @description "RASM_TABLE_ROWS or RASM_TABLE_LOADING has reached this table: the rows shown are the delivered ones, not the config rows." = false
     loading : boolean @description "RASM_TABLE_LOADING arrived and RASM_TABLE_ROWS has not: with `skeleton` on, placeholder rows paint." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
-    hotId : string @description "The row plate id the pointer is over, empty for none." = ""
-    pressId : string @description "The row plate id a pointer press began on, empty for none." = ""
-    focusId : string @description "The row plate id RASM_FOCUS last named, empty for none." = ""
+    hotId : string @description "The row, header or action plate id the pointer is over, empty for none." = ""
+    pressId : string @description "The plate id a pointer press began on, empty for none." = ""
+    focusId : string @description "The plate id RASM_FOCUS last named, empty for none." = ""
+    sortColumn : string @description "The column RASM_TABLE_SORT marked as sorted, empty for none." = ""
+    sortDirection : "asc" | "desc" @description "The direction of the sort mark." = "asc"
+    selected : string @description "The record id RASM_TABLE_SELECT named, washed in the selected look; empty for none." = ""
+    space : Map string number @description "The spacing scale the theme last announced, empty before it did." = {}
+    variant : string @description "The key of `variants` the announced breakpoint chose, empty for the configured shape." = ""
+    motion : RasmMotion? @description "The announced style's motion, null before a style." = null
+    reduced : boolean @description "The viewer's reduced-motion preference carried on RASM_THEME: when set rows do not stagger in." = false
   }
 
   trait RasmTable -> RasmTableRun [client] {
@@ -45,6 +60,11 @@ orbital RasmTableOrbital {
       INIT -> ready
       RASM_THEME -> ready
         (set @entity.looks ?looks)
+        (set @entity.space (default ?space @entity.space))
+        (when (and (= @config.variantBy "breakpoint") (> (array/len (default ?chain [])) 0))
+          (set @entity.variant (default (array/find (default ?chain []) (fn n (object/has @config.variants @n))) "")))
+        (when (!= ?motion null) (set @entity.motion ?motion))
+        (set @entity.reduced (default ?reduced @entity.reduced))
         (set @entity.paints (+ @entity.paints 1))
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_DIRECTION -> ready
@@ -71,35 +91,63 @@ orbital RasmTableOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_TABLE_LOADING -> ready when (!= ?id @config.id)
-      RASM_POINTER -> ready when @config.pressable
+      RASM_TABLE_SORT -> ready when (= ?id @config.id)
+        (set @entity.sortColumn ?column)
+        (set @entity.sortDirection ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABLE_PAINT { n: @entity.paints })
+      RASM_TABLE_SORT -> ready when (!= ?id @config.id)
+      RASM_TABLE_SELECT -> ready when (= ?id @config.id)
+        (set @entity.selected ?row)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABLE_PAINT { n: @entity.paints })
+      RASM_TABLE_SELECT -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
-          (let ((i (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id)))
-            (let ((release (and (>= @i 0) (= ?kind "up") (= @entity.pressId ?id))) (down (and (>= @i 0) (= ?kind "down"))) (enter (and (>= @i 0) (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
-              (do
-                (when @release
-                  (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))
-                (when (or @down @release @enter @leave)
-                  (do
-                    (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
-                    (set @entity.pressId (if @down ?id ""))
-                    (set @entity.paints (+ @entity.paints 1))
-                    (emit TABLE_PAINT { n: @entity.paints })))))))
-      RASM_POINTER -> ready when (not @config.pressable)
-      RASM_FOCUS -> ready when @config.pressable
+          (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
+                (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map @config.actions (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+            (let ((target (or (>= @i 0) (!= @col null) (!= @act null))))
+              (let ((release (and @target (= ?kind "up") (= @entity.pressId ?id))) (down (and @target (= ?kind "down"))) (enter (and @target (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                (do
+                  (when (and @release (>= @i 0))
+                    (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))
+                  (when (and @release (!= @col null))
+                    (emit @config.sortEvent { id: @config.id, column: @col.key, direction: (if (and (= @entity.sortColumn @col.key) (= @entity.sortDirection "asc")) "desc" "asc") }))
+                  (when (and @release (!= @act null))
+                    (emit @config.actionEvent { id: @act.id, action: @act.action }))
+                  (when (or @down @release @enter @leave)
+                    (do
+                      (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                      (set @entity.pressId (if @down ?id ""))
+                      (set @entity.paints (+ @entity.paints 1))
+                      (emit TABLE_PAINT { n: @entity.paints }))))))))
+      RASM_POINTER -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
+      RASM_FOCUS -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
-          (let ((id (if (>= (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) 0) ?id "")))
-            (when (!= @id @entity.focusId)
-              (do
-                (set @entity.focusId @id)
-                (set @entity.paints (+ @entity.paints 1))
-                (emit TABLE_PAINT { n: @entity.paints })))))
-      RASM_FOCUS -> ready when (not @config.pressable)
-      RASM_ACTIVATE -> ready when @config.pressable
+          (let ((target (or (and @config.pressable (>= (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) 0))
+                            (array/some @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id))))
+                            (array/some @rws (fn rw (array/some @config.actions (fn a (= (str/concat @config.id ":act:" @a.id ":" @rw.id) ?id))))))))
+            (let ((id (if @target ?id "")))
+              (when (!= @id @entity.focusId)
+                (do
+                  (set @entity.focusId @id)
+                  (set @entity.paints (+ @entity.paints 1))
+                  (emit TABLE_PAINT { n: @entity.paints }))))))
+      RASM_FOCUS -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
+      RASM_ACTIVATE -> ready when (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0))
         (let ((rws (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) []))))
-          (let ((i (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id)))
-            (when (>= @i 0)
-              (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))))
-      RASM_ACTIVATE -> ready when (not @config.pressable)
+          (let ((i (if @config.pressable (array/indexOf (array/map @rws (fn rw (str/concat @config.id ":row:" @rw.id))) ?id) -1))
+                (col (array/find @config.columns (fn c (and (default @c.sortable false) (= (str/concat @config.id ":sort:" @c.key) ?id)))))
+                (act (array/find (array/flatten (array/map @rws (fn rw (array/map @config.actions (fn a { pid: (str/concat @config.id ":act:" @a.id ":" @rw.id), id: @rw.id, action: @a.id }))))) (fn h (= @h.pid ?id)))))
+            (do
+              (when (>= @i 0)
+                (emit @config.rowPress { index: @i, id: (let ((row (default (array/nth @rws @i) { id: "", cells: [] }))) @row.id) }))
+              (when (!= @col null)
+                (emit @config.sortEvent { id: @config.id, column: @col.key, direction: (if (and (= @entity.sortColumn @col.key) (= @entity.sortDirection "asc")) "desc" "asc") }))
+              (when (!= @act null)
+                (emit @config.actionEvent { id: @act.id, action: @act.action })))))
+      RASM_ACTIVATE -> ready when (not (or @config.pressable (array/some @config.columns (fn c (default @c.sortable false))) (> (array/len @config.actions) 0)))
       RASM_ENTER -> ready when (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))
         (set @entity.applied [])
         (set @entity.changed "")
@@ -112,25 +160,170 @@ orbital RasmTableOrbital {
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (not (array/some @config.steps (fn s (array/includes ?order @s.on)))))
       TABLE_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})) (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {})) (total (math/max 1 (array/reduce (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) 0 (fn acc c (+ @acc @c.share))))) (ph (and @entity.loading @config.skeleton)) (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))) (sk (default (object/get @entity.looks (str/concat @config.lookSet "/skeleton/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {}))) (pulse { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }) (inner (- @r.w (* 2 @config.padX))) (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
-          (let ((cols (array/map (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn i (let ((c (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @i)) (before (array/reduce (array/filter (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn j (< @j @i))) 0 (fn acc j (+ @acc (let ((cj (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @j))) (if (= @cj null) 0 @cj.share))))))) (let ((w (* @inner (/ (default @c.share 0) @total))) (x0 (* @inner (/ @before @total)))) (let ((cx (if (= @entity.dir "rtl") (- (+ @r.x @r.w) (+ @config.padX (+ @x0 @w))) (+ @r.x (+ @config.padX @x0)))) (ctr (= (default @c.align "start") "center")) (toRight (if (= @entity.dir "rtl") (not (= (default @c.align "start") "end")) (= (default @c.align "start") "end")))) { c: @c, w: @w, x: @cx, al: (if @ctr "center" (if @toRight "right" "left")), ax: (if @ctr (+ @cx (/ @w 2)) (if @toRight (+ @cx @w) @cx)) })))))))
-            (do (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @config.headerH (* (array/len @rws) @config.rowH)) })
-            (emit RASM_PAINT {
-              id: @config.id,
-              z: @config.z,
-              texts: (array/concat
-                (array/map @cols (fn k { id: (str/concat @config.id ":head:" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: @k.ax, y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 2), align: @k.al, baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: @k.w }))
-                (array/filter (array/flatten (array/map (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (let ((cy (+ (+ @r.y @config.headerH) (+ (* @ri @config.rowH) (/ @config.rowH 2)))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/map @cols (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (pill (= @k.c.kind "pill")) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (last (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key))))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") ""))))) (lit (if (or @ph (not (= @last null)) (= @cell null)) "" (default @cell.literal "")))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) { id: (str/concat @config.id ":cell:" @ck), key: (if (or @ph (!= @lit "")) null (let ((kk (as { k: (if (= @last null) (if (= @cell null) @config.blank (default @cell.text @config.blank)) @last.value) } RasmKey))) @kk.k)), text: (if (!= @lit "") @lit null), x: (if @pill (+ (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) @k.ax), y: @cy, z: (+ @config.z 4), align: (if @pill "center" @k.al), baseline: "middle", color: (if @pill @pl.textColor @rw.textColor), font: (if @pill @pl.font @rw.font), maxWidth: (if @pill (- @pw 8) @k.w), animation: (if (and @hot (!= @last null)) @fade null) })))))))))) (fn t (or (!= @t.key null) (!= @t.text null))))),
-              nodes: (array/concat
-                [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @rws) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
-                 { type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @config.headerH, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: @hd.strokeWidth, corners: @hd.corners, hit: false }]
-                (array/flatten (array/map (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (let ((ry (+ (+ @r.y @config.headerH) (* @ri @config.rowH))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/concat
-                  (if (and @config.pressable (not @ph)) (let ((pid (str/concat @config.id ":row:" @row.id))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/press/" (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle")))) null) {})) (first (array/nth @cols 0))) [{ type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 1) }, width: @r.w, height: @config.rowH, fill: (default @pl.fill "rgba(0,0,0,0)"), stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, hit: true, semantic: { role: "button", labelledBy: (if (= @first null) @pid (str/concat @config.id ":cell:" @row.id ":" @first.c.key)), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } }])) [])
-                  (if @hot [{ type: draw-shape, id: (str/concat @config.id ":changed"), shape: rect, anchor: "top-left", position: { x: (+ @r.x 1), y: @ry, z: (+ @config.z 1) }, width: (- @r.w 2), height: @config.rowH, fill: @ch.fill, stroke: @ch.stroke, strokeWidth: @ch.strokeWidth, corners: @ch.corners, animation: @fade, hit: false }] [])
-                  (if (> @ri 0) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 2) }, width: @r.w, height: (default @rw.strokeWidth 1), fill: @rw.stroke, hit: false }] [])
-                  (array/flatten (array/map (array/filter @cols (fn k (and (not @ph) (= @k.c.kind "pill")))) (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") "")))))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) [{ type: draw-shape, id: (str/concat @config.id ":pill:" @ck), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x), y: (+ @ry (/ (- @config.rowH @config.pillH) 2)), z: (+ @config.z 3) }, width: @pw, height: @config.pillH, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, animation: (if (and @hot (!= @lastT null)) @fade null), hit: false }]))))))
-                  (if @ph (array/map @cols (fn k { type: draw-shape, id: (str/concat @config.id ":skeleton:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (- (+ @k.x @k.w) (* @k.w 0.6)) @k.x), y: (+ @ry (/ (- @config.rowH 12) 2)), z: (+ @config.z 3) }, width: (* @k.w 0.6), height: 12, fill: @sk.fill, corners: @sk.corners, animation: @pulse, hit: false })) []))))))))
-            }))))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+              (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {}))
+              (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {}))
+              (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {}))
+              (ce (default (object/get @entity.looks (str/concat @config.lookSet "/cell/idle") null) {}))
+              (tl (default (object/get @entity.looks (str/concat @config.lookSet "/title/idle") null) {}))
+              (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {}))
+              (hv (default (object/get @entity.looks (str/concat @config.lookSet "/row/hovered") null) {}))
+              (se (default (object/get @entity.looks (str/concat @config.lookSet "/row/selected") null) {}))
+              (ze (default (object/get @entity.looks (str/concat @config.lookSet "/row/zebra") null) (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})))
+              (av (default (object/get @entity.looks "avatar/disc/idle" null) (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})))
+              (tk (default (object/get @entity.looks "meter/track/idle" null) {}))
+              (pg (default (object/get @entity.looks "meter/fill/idle" null) {}))
+              (sk (default (object/get @entity.looks "state/skeleton/idle" null) (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})))
+              (ph (and @entity.loading @config.skeleton))
+              (pulse { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] })
+              (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] })
+              (sh (object/get @config.variants @entity.variant null))
+              (rtl (= @entity.dir "rtl")))
+          (let ((pad (if (= @config.padXBy "") @config.padX (object/get @entity.space @config.padXBy @config.padX)))
+                (stacked (= (default (if (= @sh null) null @sh.form) @config.form) "stacked"))
+                (maxP (default (if (= @sh null) null @sh.maxPriority) @config.maxPriority))
+                (mo (if (= @config.motionFrom "system") @entity.motion null))
+                (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows (default (as @config.rows RasmTableRows) [])))))
+            (let ((shown (array/filter @config.columns (fn cl (and (or (not (default @cl.wide false)) (>= @r.w @config.wideAt)) (<= (default @cl.priority 0) @maxP)))))
+                  (acts (array/filter @config.actions (fn a (and (not @stacked) (>= @r.w @config.wideAt)))))
+                  (footActs (and @stacked @config.stackedActions (> (array/len @config.actions) 0)))
+                  (stag (if @entity.reduced 0 (if (= @config.motionFrom "system") (if (= @mo null) 0 @mo.stagger) @config.staggerMs)))
+                  (enterMs (default (if (= @mo null) null @mo.enterMs) 420)))
+              (let ((inner (- (- @r.w (* 2 @pad)) (* (array/len @acts) @config.actionW)))
+                    (total (math/max 1 (array/reduce @shown 0 (fn acc c (+ @acc @c.share)))))
+                    (headH (if @stacked 0 @config.headerH))
+                    (cardH (+ (* 2 @pad) (+ (* (array/len @shown) @config.stackLineH) (if @footActs @config.stackLineH 0))))
+                    (eacts (if @footActs @config.actions @acts))
+                    (actW (if @stacked (math/min @config.actionW (/ (- @r.w (* 2 @pad)) (math/max 1 (array/len @config.actions)))) @config.actionW))
+                    (actDy (if @stacked (+ @pad (+ (* (array/len @shown) @config.stackLineH) (/ @config.stackLineH 2))) (/ @config.rowH 2))))
+                (let ((rowSpan (if @stacked @cardH @config.rowH))
+                      (step (if @stacked (+ @cardH @config.stackGap) @config.rowH))
+                      (slots (array/map (array/range (array/len @shown)) (fn i
+                        (let ((c (array/nth @shown @i))
+                              (before (array/reduce (array/filter (array/range (array/len @shown)) (fn j (< @j @i))) 0 (fn acc j (+ @acc (let ((cj (array/nth @shown @j))) (if (= @cj null) 0 @cj.share)))))))
+                          (let ((labelW (* @inner 0.4))
+                                (tw (* @inner (/ (default @c.share 0) @total)))
+                                (x0 (* @inner (/ @before @total)))
+                                (fallbackAlign (if (= @c.kind "number") "end" "start")))
+                            (let ((w (if @stacked (if (= @i 0) @inner (- @inner @labelW)) @tw))
+                                  (x (if @stacked (+ @r.x (if (or (= @i 0) @rtl) @pad (+ @pad @labelW))) (if @rtl (- (+ @r.x @r.w) (+ @pad (+ @x0 @tw))) (+ @r.x (+ @pad @x0)))))
+                                  (align (if @stacked "start" (default @c.align @fallbackAlign))))
+                              (let ((ctr (= @align "center"))
+                                    (toRight (if @rtl (not (= @align "end")) (= @align "end")))
+                                    (isAv (= @c.kind "avatar")))
+                                (let ((al (if @isAv (if @rtl "right" "left") (if @ctr "center" (if @toRight "right" "left")))))
+                                  (let ((hx (if (= @al "center") (+ @x (/ @w 2)) (if (= @al "right") (+ @x @w) @x))))
+                                    { c: @c, i: @i, w: @w, x: @x, al: @al, hx: @hx,
+                                      ax: (if @isAv (if @rtl (- (+ @x @w) 36) (+ @x 36)) @hx),
+                                      mw: (if @isAv (- @w 36) @w),
+                                      dy: (if @stacked (+ @pad (+ (* @i @config.stackLineH) (/ @config.stackLineH 2))) (/ @config.rowH 2)) }))))))))))
+                (do
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (if @stacked (math/max 0 (- (* (array/len @rws) @step) @config.stackGap)) (+ @config.headerH (* (array/len @rws) @config.rowH))) })
+                  (emit RASM_PAINT {
+                    id: @config.id,
+                    z: @config.z,
+                    texts: (array/concat
+                      (if @stacked [] (array/map @slots (fn k
+                        (let ((srt (default @k.c.sortable false)) (atEnd (= @k.al (if @rtl "left" "right"))))
+                          { id: (str/concat @config.id ":head:" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: (if (and @srt @atEnd) (if @rtl (+ @k.hx 16) (- @k.hx 16)) @k.hx), y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 2), align: @k.al, baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: (if @srt (- @k.w 16) @k.w) }))))
+                      (if @stacked [] (array/map (array/filter @slots (fn k (default @k.c.sortable false))) (fn k
+                        { id: (str/concat @config.id ":sortmark:" @k.c.key), text: (if (= @entity.sortColumn @k.c.key) (if (= @entity.sortDirection "asc") "▲" "▼") "↕"), x: (if @rtl @k.x (+ @k.x @k.w)), y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: 16 })))
+                      (array/filter (array/flatten (array/map (array/range (array/len @rws)) (fn ri
+                        (let ((row (array/nth @rws @ri)))
+                          (let ((ry (+ (+ @r.y @headH) (* @ri @step)))
+                                (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))
+                                (delay (* @ri @stag)))
+                            (let ((enter (if (and (> @stag 0) (< @ri @config.staggerRows)) { durationMs: (+ @enterMs @delay), loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: (default (/ @delay (+ @enterMs @delay)) 0), opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] } null)))
+                              (array/map @slots (fn k
+                                (let ((ck (str/concat @row.id ":" @k.c.key))
+                                      (pill (= @k.c.kind "pill"))
+                                      (bar (= @k.c.kind "progress"))
+                                      (title (and @stacked (= @k.i 0)))
+                                      (cell (array/find @row.cells (fn c (= @c.key @k.c.key))))
+                                      (last (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key)))))
+                                      (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") ""))))))
+                                  (let ((lit (if (or @ph (not (= @last null)) (= @cell null)) "" (default @cell.literal "")))
+                                        (tone (if (= @lastT null) (if (= @cell null) "neutral" (default @cell.tone "neutral")) @lastT.tone)))
+                                    (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))
+                                          (pw (math/min @config.pillW (- @k.w 4))))
+                                      (let ((cellText : RasmText { id: (str/concat @config.id ":cell:" @ck),
+                                        key: (if (or @ph @bar (!= @lit "")) null (let ((kk (as { k: (if (= @last null) (if (= @cell null) @config.blank (default @cell.text @config.blank)) @last.value) } RasmKey))) @kk.k)),
+                                        text: (if (and (!= @lit "") (not @bar)) @lit null),
+                                        x: (if @pill (+ (if @rtl (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) @k.ax),
+                                        y: (+ @ry @k.dy), z: (+ @config.z 4),
+                                        align: (if @pill "center" @k.al), baseline: "middle",
+                                        color: (if @pill @pl.textColor (default (if @title @tl.textColor @ce.textColor) @rw.textColor)),
+                                        font: (if @pill @pl.font (default (if @title @tl.font @ce.font) @rw.font)),
+                                        maxWidth: (if @pill (- @pw 8) @k.mw),
+                                        animation: (if (and @hot (!= @last null)) @fade @enter) }))
+                                        (if (and (default @k.c.wrap false) (not @pill)) (object/merge @cellText { wrap: true, width: @k.mw }) @cellText)))))))))))
+                        (fn t (or (!= @t.key null) (!= @t.text null))))
+                      (array/flatten (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
+                        (array/map (array/range (array/len @rws)) (fn ri
+                          (let ((row (array/nth @rws @ri)))
+                            (let ((cell (array/find @row.cells (fn c (= @c.key @k.c.key)))))
+                              (let ((words (array/filter (str/split (str/trim (if (= @cell null) "" (default @cell.literal ""))) " ") (fn s (!= @s "")))))
+                                { id: (str/concat @config.id ":initials:" @row.id ":" @k.c.key), text: (str/upper (str/concat (str/slice (default (array/nth @words 0) "") 0 1) (if (> (array/len @words) 1) (str/slice (default (array/nth @words (- (array/len @words) 1)) "") 0 1) ""))), x: (if @rtl (- (+ @k.x @k.w) 14) (+ @k.x 14)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) @k.dy), z: (+ @config.z 4), align: "center", baseline: "middle", color: @av.textColor, font: @av.font, maxWidth: 28 }))))))))
+                      (if @stacked (array/flatten (array/map (array/filter @slots (fn k (> @k.i 0))) (fn k
+                        (array/map (array/range (array/len @rws)) (fn ri
+                          (let ((row (array/nth @rws @ri)))
+                            { id: (str/concat @config.id ":label:" @row.id ":" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)), y: (+ (+ @r.y (* @ri @step)) @k.dy), z: (+ @config.z 4), align: (if @rtl "right" "left"), baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: (* @inner 0.4) })))))) [])
+                      (if @ph [] (array/flatten (array/map (array/range (array/len @acts)) (fn ai
+                        (let ((a (array/nth @acts @ai)))
+                          (let ((al (default (object/get @entity.looks (str/concat @config.lookSet "/action-" (default @a.tone "neutral") "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" (default @a.tone "neutral") "/idle") null) {})))
+                                (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @acts) 1) @ai) @config.actionW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @acts) @config.actionW)) (* @ai @config.actionW)))))
+                            (array/map (array/range (array/len @rws)) (fn ri
+                              (let ((row (array/nth @rws @ri)))
+                                { id: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), key: (let ((kk (as { k: @a.labelKey } RasmKey))) @kk.k), x: (+ @ax (/ @config.actionW 2)), y: (+ (+ (+ @r.y @headH) (* @ri @step)) (/ @config.rowH 2)), z: (+ @config.z 4), align: "center", baseline: "middle", color: @al.textColor, font: @al.font, maxWidth: (- @config.actionW 16) })))))))))),
+                    nodes: (array/concat
+                      (if @stacked [] [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @rws) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
+                       { type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @config.headerH, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: @hd.strokeWidth, corners: @hd.corners, hit: false }])
+                      (if @stacked [] (array/map (array/filter @slots (fn k (default @k.c.sortable false))) (fn k
+                        (let ((pid (str/concat @config.id ":sort:" @k.c.key)))
+                          (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/press/" (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle")))) null) {})))
+                            { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: @k.x, y: @r.y, z: (+ @config.z 1) }, width: @k.w, height: @config.headerH, fill: (default @pl.fill "rgba(0,0,0,0)"), stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":head:" @k.c.key), disabled: false, order: (+ @config.order @k.i), focused: (= @entity.focusId @pid) } })))))
+                      (array/flatten (array/map (array/range (array/len @rws)) (fn ri
+                        (let ((row (array/nth @rws @ri)))
+                          (let ((ry (+ (+ @r.y @headH) (* @ri @step)))
+                                (hot (and (!= @entity.changed "") (= @row.id @entity.changed))))
+                            (array/concat
+                              (if @stacked [{ type: draw-shape, id: (str/concat @config.id ":card:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: @config.z }, width: @r.w, height: @rowSpan, fill: @fr.fill, stroke: (default @fr.stroke @rw.stroke), strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false }] [])
+                              (if (and @config.zebra (= (math/mod @ri 2) 1)) [{ type: draw-shape, id: (str/concat @config.id ":zebra:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 1) }, width: @r.w, height: @rowSpan, fill: @ze.fill, hit: false }] [])
+                              (if (= @row.id @entity.selected) [{ type: draw-shape, id: (str/concat @config.id ":selected:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 1) }, width: @r.w, height: @rowSpan, fill: (default @se.fill @ch.fill), stroke: @se.stroke, strokeWidth: @se.strokeWidth, corners: @se.corners, hit: false }] [])
+                              (if (and @config.pressable (not @ph))
+                                (let ((pid (str/concat @config.id ":row:" @row.id)))
+                                  (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/press/" (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle")))) null) {}))
+                                        (first (array/nth @slots 0)))
+                                    [{ type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 1) }, width: @r.w, height: @rowSpan, fill: (default @pl.fill (default (if (= @entity.hotId @pid) @hv.fill null) "rgba(0,0,0,0)")), stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, hit: true, semantic: { role: "button", labelledBy: (if (= @first null) @pid (str/concat @config.id ":cell:" @row.id ":" @first.c.key)), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } }]))
+                                [])
+                              (if @hot [{ type: draw-shape, id: (str/concat @config.id ":changed"), shape: rect, anchor: "top-left", position: { x: (+ @r.x 1), y: @ry, z: (+ @config.z 1) }, width: (- @r.w 2), height: @rowSpan, fill: @ch.fill, stroke: @ch.stroke, strokeWidth: @ch.strokeWidth, corners: @ch.corners, animation: @fade, hit: false }] [])
+                              (if (and (> @ri 0) (not @stacked)) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 2) }, width: @r.w, height: (default @rw.strokeWidth 1), fill: @rw.stroke, hit: false }] [])
+                              (array/flatten (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "pill")))) (fn k
+                                (let ((ck (str/concat @row.id ":" @k.c.key))
+                                      (cell (array/find @row.cells (fn c (= @c.key @k.c.key))))
+                                      (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") ""))))))
+                                  (let ((tone (if (= @lastT null) (if (= @cell null) "neutral" (default @cell.tone "neutral")) @lastT.tone)))
+                                    (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))
+                                          (pw (math/min @config.pillW (- @k.w 4))))
+                                      [{ type: draw-shape, id: (str/concat @config.id ":pill:" @ck), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) @pw) @k.x), y: (+ @ry (- @k.dy (/ @config.pillH 2))), z: (+ @config.z 3) }, width: @pw, height: @config.pillH, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, animation: (if (and @hot (!= @lastT null)) @fade null), hit: false }]))))))
+                              (array/flatten (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "progress")))) (fn k
+                                (let ((cell (array/find @row.cells (fn c (= @c.key @k.c.key)))))
+                                  (let ((v (math/clamp (if (= @cell null) 0 (default @cell.value 0)) 0 1)))
+                                    (let ((bw (* @k.w @v)))
+                                      [{ type: draw-shape, id: (str/concat @config.id ":track:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: @k.x, y: (+ @ry (- @k.dy 3)), z: (+ @config.z 3) }, width: @k.w, height: 6, fill: (default @tk.fill @rw.stroke), corners: @tk.corners, hit: false },
+                                       { type: draw-shape, id: (str/concat @config.id ":bar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) @bw) @k.x), y: (+ @ry (- @k.dy 3)), z: (+ @config.z 4) }, width: @bw, height: 6, fill: (default @pg.fill (default @ch.stroke @rw.textColor)), corners: @pg.corners, hit: false }]))))))
+                              (array/map (array/filter @slots (fn k (and (not @ph) (= @k.c.kind "avatar")))) (fn k
+                                { type: draw-shape, id: (str/concat @config.id ":avatar:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) 28) @k.x), y: (+ @ry (- @k.dy 14)), z: (+ @config.z 3) }, width: 28, height: 28, fill: @av.fill, stroke: @av.stroke, strokeWidth: @av.strokeWidth, corners: (default @av.corners { radius: [14, 14, 14, 14], kind: "round" }), hit: false }))
+                              (if @ph [] (array/map (array/range (array/len @acts)) (fn ai
+                                (let ((a (array/nth @acts @ai)))
+                                  (let ((pid (str/concat @config.id ":act:" @a.id ":" @row.id))
+                                        (tone (default @a.tone "neutral"))
+                                        (ax (if @rtl (+ @r.x (+ @pad (* (- (- (array/len @acts) 1) @ai) @config.actionW))) (+ (- (- (+ @r.x @r.w) @pad) (* (array/len @acts) @config.actionW)) (* @ai @config.actionW)))))
+                                    (let ((base (default (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {}))))
+                                      (let ((al (default (if (= @entity.hotId @pid) (object/get @entity.looks (str/concat @config.lookSet "/action-" @tone "/hovered") null) null) @base)))
+                                        { type: draw-shape, id: @pid, shape: rect, anchor: "top-left", position: { x: (+ @ax 4), y: (+ @ry (/ (- @config.rowH @config.pillH) 2)), z: (+ @config.z 3) }, width: (- @config.actionW 8), height: @config.pillH, fill: (default @al.fill "rgba(0,0,0,0)"), stroke: @al.stroke, strokeWidth: @al.strokeWidth, corners: @al.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":actlabel:" @a.id ":" @row.id), disabled: false, order: (+ @config.order @ri), focused: (= @entity.focusId @pid) } })))))))
+                              (if @ph (array/map @slots (fn k { type: draw-shape, id: (str/concat @config.id ":skeleton:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @k.x @k.w) (* @k.w 0.6)) @k.x), y: (+ @ry (- @k.dy 6)), z: (+ @config.z 3) }, width: (* @k.w 0.6), height: 12, fill: @sk.fill, corners: @sk.corners, animation: @pulse, hit: false })) []))))))))
+                  })))))))
       TABLE_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -146,13 +339,26 @@ orbital RasmTableOrbital {
       }
         @description "With `pressable`, a row was released over itself or activated from the keyboard; index is its position in the rows and id its record id."
         @tier "domain"
+      @config.sortEvent -> external {
+        id : string!
+        column : string!
+        direction : "asc" | "desc"!
+      }
+        @description "A sortable column's header was pressed: id is the table, column its key, direction the one asked for (asc, or desc when the mark already shows this column ascending). The data owner orders the rows and answers with RASM_TABLE_SORT."
+        @tier "domain"
+      @config.actionEvent -> external {
+        id : string!
+        action : string!
+      }
+        @description "A row action button was pressed; id is the record id and action the action's id. It does not emit rowPress."
+        @tier "domain"
       RASM_EXTENT -> external {
         n : number!
         id : string!
         w : number!
         h : number!
       }
-        @description "The table height after each paint: the header band plus every row, so a parent stack measures the table by it and grows or shrinks when RASM_TABLE_ROWS changes the row count."
+        @description "The table height after each paint: the header band plus every row (or every stacked card and the gaps between), so a parent stack measures the table by it and grows or shrinks when RASM_TABLE_ROWS changes the row count."
         @tier "primary"
       RASM_PAINT -> external {
         id : string!
@@ -165,8 +371,8 @@ orbital RasmTableOrbital {
     }
 
     listens {
-      RASM_THEME { name : string!  looks : Map string RasmLook! }
-        @description "Store the looks and repaint."
+      RASM_THEME { name : string!  looks : Map string RasmLook!  space : Map string number  chain : [string]  motion : RasmMotion?  reduced : boolean }
+        @description "Store the looks, the theme's spacing scale (padXBy names its steps), the breakpoint fallback chain, the system motion and the viewer's reduced-motion preference, and repaint. With variantBy \"breakpoint\" the variant is the first name of the chain that `variants` holds, none keeping the configured shape; with motionFrom \"system\" the motion's stagger and enterMs shape the row entry; reduced, rows do not stagger in."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction: columns run from its start."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
@@ -177,12 +383,16 @@ orbital RasmTableOrbital {
         @description "The table with this id takes these rows in place of its config rows, each cell carrying literal text (`literal`) or a catalog key (`text`), and repaints and reports its new height."
       RASM_TABLE_LOADING { id : string! }
         @description "The table with this id is loading its rows: it drops them and, with `skeleton` on, paints placeholder rows until RASM_TABLE_ROWS arrives."
+      RASM_TABLE_SORT { id : string!  column : string!  direction : "asc" | "desc"! }
+        @description "The table with this id shows the sort mark on this column in this direction; an empty column clears it. Rows are not reordered."
+      RASM_TABLE_SELECT { id : string!  row : string! }
+        @description "The table with this id washes this record as selected; an empty row clears it."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "With `pressable`, a press and release over a row plate emits `rowPress`; enter and leave give the hovered look."
+        @description "A press and release over a row plate (with `pressable`), a sortable header or a row action emits its event; enter and leave give the hovered look."
       RASM_FOCUS { id : string! }
-        @description "With `pressable`, the row whose plate id this is takes the focused look; any other id clears it."
+        @description "The row, header or action plate with this id takes the focused look; any other id clears it."
       RASM_ACTIVATE { id : string! }
-        @description "With `pressable`, keyboard activation of a row plate emits `rowPress`."
+        @description "Keyboard activation of a row, header or action plate emits its event."
     }
 
     config {
@@ -204,11 +414,11 @@ orbital RasmTableOrbital {
         @tier "presentation"
       columns : [RasmTableColumn] = []
         @label "Columns"
-        @description "The columns from the reading start: the key cells use, the header label, a share of the width and whether cells are text or pills."
+        @description "The columns from the reading start: the key cells use, the header label, a share of the width, the kind (text, number, pill, progress, avatar), and optionally wide, align, sortable and priority (higher is dropped first; default 0)."
         @tier "domain"
       rows : [RasmTableRow] = []
         @label "Rows"
-        @description "The records in order: an id, the message key of each cell by column key, and the tone of each pill cell by column key."
+        @description "The records in order: an id and its cells by column key, with the message key or literal text, the tone of a pill and the 0 to 1 value of a progress cell."
         @tier "domain"
       steps : [RasmTableStep] = []
         @label "Steps"
@@ -224,7 +434,11 @@ orbital RasmTableOrbital {
         @tier "presentation"
       padX : number = 16
         @label "Side padding"
-        @description "Space in px between the frame and the first and last column."
+        @description "Space in px between the frame and the first and last column; also a stacked card's padding."
+        @tier "presentation"
+      padXBy : "" | "tight" | "stack" | "group" | "gutter" | "section" = ""
+        @label "Side padding step"
+        @description "A step of the theme's spacing scale (carried on RASM_THEME) used as the side padding instead of padX; empty, or before the scale is announced, uses padX."
         @tier "presentation"
       pillW : number = 104
         @label "Pill width"
@@ -232,7 +446,7 @@ orbital RasmTableOrbital {
         @tier "presentation"
       pillH : number = 26
         @label "Pill height"
-        @description "A pill's height in px."
+        @description "A pill's and an action button's height in px."
         @tier "presentation"
       blank : MessageKey = "table.blank"
         @label "Blank"
@@ -240,7 +454,7 @@ orbital RasmTableOrbital {
         @tier "presentation"
       skeleton : boolean = false
         @label "Skeleton"
-        @description "After RASM_TABLE_LOADING and until RASM_TABLE_ROWS, paint pulsing placeholder rows in the table/skeleton/idle look (the row look fill when the theme declares none)."
+        @description "After RASM_TABLE_LOADING and until RASM_TABLE_ROWS, paint pulsing placeholder rows in the state/skeleton/idle look (the row look fill when the theme declares none)."
         @tier "presentation"
       skeletonCount : number = 4
         @label "Skeleton rows"
@@ -248,7 +462,47 @@ orbital RasmTableOrbital {
         @tier "presentation"
       wideAt : number = 520
         @label "Wide at"
-        @description "The table width in px from which columns marked wide are shown; narrower, only the other columns lay out."
+        @description "The table width in px from which columns marked wide and the row actions are shown."
+        @tier "presentation"
+      maxPriority : number = 99
+        @label "Max priority"
+        @description "Columns whose priority is above this are dropped; a breakpoint variant may replace it."
+        @tier "presentation"
+      form : "table" | "stacked" = "table"
+        @label "Form"
+        @description "table paints a header and rows; stacked paints each row as a card with the first column as title and the others as label and value lines. A breakpoint variant may replace it."
+        @tier "presentation"
+      variantBy : "" | "breakpoint" = ""
+        @label "Variant by"
+        @description "\"breakpoint\" picks a shape from `variants` by the surface's breakpoint name, falling back to the next smaller declared variant; empty keeps the configured shape."
+        @tier "presentation"
+      variants : Map string RasmTableShape = {}
+        @label "Variants"
+        @description "Shapes by breakpoint name (phone, tablet, desktop, wide): form and maxPriority replace the knobs while that breakpoint is current."
+        @tier "presentation"
+      stackLineH : number = 30
+        @label "Stacked line height"
+        @description "The height in px of each line of a stacked card."
+        @tier "presentation"
+      stackGap : number = 8
+        @label "Stacked gap"
+        @description "Space in px between stacked cards."
+        @tier "presentation"
+      zebra : boolean = false
+        @label "Zebra"
+        @description "Fill every second row in the row/zebra look (the header fill when the theme declares none)."
+        @tier "presentation"
+      motionFrom : "knob" | "system" = "knob"
+        @label "Motion from"
+        @description "knob staggers the first rows by staggerMs; system takes the stagger and enter time of the style's motion (carried on RASM_THEME)."
+        @tier "presentation"
+      staggerMs : number = 0
+        @label "Stagger"
+        @description "With motionFrom knob, the delay between the entry of one row and the next; 0 paints rows without an entry."
+        @tier "presentation"
+      staggerRows : number = 8
+        @label "Staggered rows"
+        @description "How many of the first rows enter one after another."
         @tier "presentation"
       pressable : boolean = false
         @label "Pressable rows"
@@ -257,6 +511,22 @@ orbital RasmTableOrbital {
       rowPress : event = RASM_TABLE_ROW_PRESS
         @label "Row press"
         @description "The event a row release or activation emits, with { index, id }."
+        @tier "domain"
+      sortEvent : event = RASM_TABLE_SORT_PRESS
+        @label "Sort press"
+        @description "The event a sortable header emits, with { id, column, direction }."
+        @tier "domain"
+      actions : [RasmTableAction] = []
+        @label "Row actions"
+        @description "Buttons at each row's end on tables at least wideAt wide: an id, a message key label and a tone."
+        @tier "domain"
+      actionW : number = 88
+        @label "Action width"
+        @description "The width in px each row action takes."
+        @tier "presentation"
+      actionEvent : event = RASM_TABLE_ACTION
+        @label "Action"
+        @description "The event a row action emits, with { id, action }."
         @tier "domain"
       order : number = 0
         @label "Order"

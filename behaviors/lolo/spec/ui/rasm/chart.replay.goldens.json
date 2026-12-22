@@ -72,6 +72,209 @@
           }
         }
       ]
-    }
+    },
+    {
+      "id": "live data set for the chart's own id is kept and repainted",
+      "config": {
+        "id": "x"
+      },
+      "entity": {
+        "id": "e"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_CHART_SET",
+          "payload": {
+            "id": "x",
+            "chartType": "donut",
+            "categories": [
+              "lead",
+              "won"
+            ],
+            "series": [
+              {
+                "id": "s",
+                "values": [
+                  3,
+                  1
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "live": true,
+              "kind": "donut",
+              "cats": [
+                "lead",
+                "won"
+              ],
+              "series": [
+                {
+                  "id": "s",
+                  "values": [
+                    3,
+                    1
+                  ]
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "CHART_PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control live data for another id changes nothing",
+      "config": {
+        "id": "x"
+      },
+      "entity": {
+        "id": "e"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_CHART_SET",
+          "payload": {
+            "id": "other",
+            "chartType": "donut",
+            "categories": [
+              "lead"
+            ],
+            "series": [
+              {
+                "id": "s",
+                "values": [
+                  3
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "live": false
+            },
+            "neverEmits": [
+              "CHART_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a live bar chart paints one bar per live value",
+      "config": {
+        "id": "x",
+        "showLegend": false,
+        "categories": [
+          "cfg"
+        ],
+        "series": [
+          {
+            "id": "c",
+            "values": [
+              9
+            ]
+          }
+        ]
+      },
+      "entity": {
+        "id": "e",
+        "hasRect": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 300,
+          "h": 200
+        },
+        "live": true,
+        "kind": "bar",
+        "cats": [
+          "lead",
+          "won"
+        ],
+        "series": [
+          {
+            "id": "s",
+            "values": [
+              3,
+              1
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "CHART_PAINT",
+          "payload": {
+            "n": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_PAINT",
+                "payload": {
+                  "id": "x",
+                  "texts": [
+                    {
+                      "id": "x:cat:0",
+                      "key": "lead",
+                      "x": 81,
+                      "y": 192,
+                      "z": 3,
+                      "align": "center",
+                      "baseline": "top",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 134
+                    },
+                    {
+                      "id": "x:cat:1",
+                      "key": "won",
+                      "x": 219,
+                      "y": 192,
+                      "z": 3,
+                      "align": "center",
+                      "baseline": "top",
+                      "color": null,
+                      "font": null,
+                      "maxWidth": 134
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {"id":"a live funnel with a legend id emits its legend entries","config":{"id":"x","legendId":"lg"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_SET","payload":{"id":"x","chartType":"funnel","categories":["lead","won"],"series":[{"id":"s","values":[4,1]}]},"expect":{"state":"ready","entity":{"live":true,"kind":"funnel"},"emits":[{"event":"RASM_CHART_LEGEND_SET","payload":{"id":"lg","items":[{"label":"lead","tone":"chart/series-1/idle"},{"label":"won","tone":"chart/series-2/idle"}]}},{"event":"CHART_PAINT"}]}}]},
+    {"id":"control without a legend id no legend entries are emitted","config":{"id":"x"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_SET","payload":{"id":"x","chartType":"gauge","categories":["lead"],"series":[{"id":"s","values":[40]}]},"expect":{"state":"ready","entity":{"kind":"gauge"},"emits":[{"event":"CHART_PAINT"}],"neverEmits":["RASM_CHART_LEGEND_SET"]}}]},
+    {"id":"a gauge paints its value in the centre","config":{"id":"x"},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200},"live":true,"kind":"gauge","cats":[],"series":[{"id":"s","values":[40]}]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:center","key":"40","x":150,"y":100,"z":3,"align":"center","baseline":"middle","color":null,"font":null,"maxWidth":276}]}}]}}]},
+    {"id":"an empty gauge paints no text","config":{"id":"x"},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200},"live":true,"kind":"gauge","cats":[],"series":[]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[]}}]}}]},
+    {"id":"releasing a mark emits the mark event and no drill","config":{"id":"x"},"entity":{"id":"e","live":true,"series":[{"id":"s","values":[3,1]}]},"steps":[{"from":"ready","event":"RASM_POINTER","payload":{"kind":"up","id":"x:mark:0:1","x":1,"y":1},"expect":{"state":"ready","emits":[{"event":"RASM_CHART_MARK","payload":{"id":"x","category":1,"series":"s"}}],"neverEmits":["RASM_CHART_DRILL"]}}]},
+    {"id":"releasing a bar emits the drill and the mark events","config":{"id":"x"},"entity":{"id":"e","live":true,"series":[{"id":"s","values":[3,1]}]},"steps":[{"from":"ready","event":"RASM_POINTER","payload":{"kind":"up","id":"x:bar:0:1","x":1,"y":1},"expect":{"state":"ready","emits":[{"event":"RASM_CHART_DRILL","payload":{"series":"s","index":1}},{"event":"RASM_CHART_MARK","payload":{"id":"x","category":1,"series":"s"}}]}}]},
+    {"id":"control a mark of another chart is ignored","config":{"id":"x"},"entity":{"id":"e","live":true,"series":[{"id":"s","values":[3,1]}]},"steps":[{"from":"ready","event":"RASM_POINTER","payload":{"kind":"up","id":"y:mark:0:1","x":1,"y":1},"expect":{"state":"ready","neverEmits":["RASM_CHART_MARK","RASM_CHART_DRILL"]}}]},
+    {"id":"a subtitle sits on its own line below the title","config":{"id":"x","title":"Sales","subtitle":"By stage"},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200},"live":true,"kind":"gauge","cats":[],"series":[{"id":"s","values":[40]}]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:title","key":"Sales","x":12,"y":12,"z":3,"align":"left","baseline":"top","color":null,"font":null,"maxWidth":276},{"id":"x:subtitle","key":"By stage","x":12,"y":42.25,"z":3,"align":"left","baseline":"top","color":null,"font":null,"maxWidth":276},{"id":"x:center","key":"40","x":150,"y":129.875,"z":3,"align":"center","baseline":"middle","color":null,"font":null,"maxWidth":276}]}}]}}]},
+    {"id":"reference lines, bands and cell marks in the data set are kept","config":{"id":"x"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_SET","payload":{"id":"x","chartType":"heatmap","categories":["mon"],"series":[{"id":"s","values":[1]}],"lines":[{"value":4}],"bands":[{"low":0,"high":2}],"cellMarks":[{"series":"s","index":0,"shape":"dot"}]},"expect":{"state":"ready","entity":{"lines":[{"value":4}],"bands":[{"low":0,"high":2}],"cellMarks":[{"series":"s","index":0,"shape":"dot"}]},"emits":[{"event":"CHART_PAINT"}]}}]},
+    {"id":"control a data set without overlays leaves them to the knobs","config":{"id":"x"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_SET","payload":{"id":"x","chartType":"bar","categories":["mon"],"series":[{"id":"s","values":[1]}]},"expect":{"state":"ready","entity":{"lines":null,"bands":null,"cellMarks":null},"emits":[{"event":"CHART_PAINT"}]}}]},
+    {"id":"a reference line and a band grow the scale and paint their labels","config":{"id":"x","lines":[{"value":4,"labelKey":"target"}],"bands":[{"low":0,"high":2,"labelKey":"zone"}]},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200},"live":true,"kind":"bar","cats":["lead","won"],"series":[{"id":"s","values":[3,1]}]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:band-label:0","key":"zone","x":284,"y":102,"z":3,"align":"right","baseline":"top","color":null,"font":null,"maxWidth":276},{"id":"x:line-label:0","key":"target","x":284,"y":10,"z":3,"align":"right","baseline":"bottom","color":null,"font":null,"maxWidth":276},{"id":"x:cat:0","key":"lead","x":81,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":134},{"id":"x:cat:1","key":"won","x":219,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":134}]}}]}}]},
+    {"id":"a waterfall steps the running total and a listed index paints the total","config":{"id":"x","valueLabels":true},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":424,"h":200},"live":true,"kind":"waterfall","cats":["open","in","out","end"],"series":[{"id":"s","values":[8,8,-4,0],"totals":[3]}]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:cat:0","key":"open","x":62,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:1","key":"in","x":162,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:2","key":"out","x":262,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:3","key":"end","x":362,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:value:0:0","key":"8","x":62,"y":96,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:1","key":"8","x":162,"y":8,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:2","key":"-4","x":262,"y":8,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:3","key":"12","x":362,"y":52,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70}]}}]}}]},
+    {"id":"control a waterfall without totals paints every index as a step","config":{"id":"x","valueLabels":true},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":424,"h":200},"live":true,"kind":"waterfall","cats":["open","in","out","end"],"series":[{"id":"s","values":[8,8,-4,0]}]},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:cat:0","key":"open","x":62,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:1","key":"in","x":162,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:2","key":"out","x":262,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:cat:3","key":"end","x":362,"y":192,"z":3,"align":"center","baseline":"top","color":null,"font":null,"maxWidth":96},{"id":"x:value:0:0","key":"8","x":62,"y":96,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:1","key":"8","x":162,"y":8,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:2","key":"-4","x":262,"y":8,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70},{"id":"x:value:0:3","key":"0","x":362,"y":52,"z":3,"align":"center","baseline":"bottom","color":null,"font":null,"maxWidth":70}]}}]}}]},
+    {"id":"a loading event for the chart's own id is kept and repainted","config":{"id":"x"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_LOADING","payload":{"id":"x","loading":true},"expect":{"state":"ready","entity":{"loading":true},"emits":[{"event":"CHART_PAINT"}]}}]},
+    {"id":"control a loading event for another id changes nothing","config":{"id":"x"},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_LOADING","payload":{"id":"other","loading":true},"expect":{"state":"ready","entity":{"loading":false},"neverEmits":["CHART_PAINT"]}}]},
+    {"id":"a loading chart paints the loading title, not the empty one","config":{"id":"x","loadingTitle":"wait","emptyTitle":"none"},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200},"loading":true},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:loading","key":"wait","x":150,"y":100,"z":3,"align":"center","baseline":"middle","color":null,"font":null,"maxWidth":276}]}}]}}]},
+    {"id":"control an idle chart with no series paints the empty title","config":{"id":"x","loadingTitle":"wait","emptyTitle":"none"},"entity":{"id":"e","hasRect":true,"rect":{"x":0,"y":0,"w":300,"h":200}},"steps":[{"from":"ready","event":"CHART_PAINT","payload":{"n":1},"expect":{"state":"ready","emits":[{"event":"RASM_PAINT","payload":{"id":"x","texts":[{"id":"x:empty","key":"none","x":150,"y":100,"z":3,"align":"center","baseline":"middle","color":null,"font":null,"maxWidth":276}]}}]}}]},
+    {"id":"the label map renames listed raw values and leaves the rest","config":{"id":"x","legendId":"lg","labels":{"lead":"stage.lead"}},"entity":{"id":"e"},"steps":[{"from":"ready","event":"RASM_CHART_SET","payload":{"id":"x","chartType":"funnel","categories":["lead","won"],"series":[{"id":"s","values":[4,1]}]},"expect":{"state":"ready","emits":[{"event":"RASM_CHART_LEGEND_SET","payload":{"id":"lg","items":[{"label":"stage.lead","tone":"chart/series-1/idle"},{"label":"won","tone":"chart/series-2/idle"}]}},{"event":"CHART_PAINT"}]}}]}
   ]
 }
