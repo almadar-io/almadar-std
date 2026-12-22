@@ -1,6 +1,6 @@
 app std-agent-e2e [
   version: "1.0.0",
-  description: "std-agent-e2e — plays a connected coding agent from a script, for an end-to-end run of an app that serves MCP (std-mcp-http with std-agent-mcp). Once started it asks nextTool for work every pollMs. An answer that holds the when text of a plan starts that plan: its calls are sent one after the other, and an answer that does not hold a call's expect text is counted as wrong. {verdict} in a call's arguments becomes okText, or wrongText with the numbers of the wrong calls, so the note the agent leaves on the page tells the browser scenario whether every call was answered as expected. A call whose answer holds busyText is sent again. An answer that fits no plan is logged and asked past. The token travels as a secret the host fills in; the program never holds it."
+  description: "std-agent-e2e — plays a connected coding agent from a script, for an end-to-end run of an app that serves MCP (std-mcp-http with std-agent-mcp). Once started it asks nextTool for work every pollMs. An answer that holds the when text of a plan starts that plan: its calls are sent one after the other, and an answer that does not hold a call's expect text is counted as wrong. {verdict} in a call's arguments becomes okText, or wrongText with the numbers of the wrong calls, so the note the agent leaves on the page tells the browser scenario whether every call was answered as expected. A call whose answer holds busyText is sent again. An answer that fits no plan is logged and asked past. The token travels as a secret the host fills in; the program never holds it. {run} in a call's arguments is the run's start time (as in std-browser-e2e), so a call can write something no earlier run wrote."
 ]
 ;; @capabilities "scripted MCP agent for end-to-end runs: ask for work, send a plan's tool calls, judge each answer, report the verdict in a note"
 
@@ -19,6 +19,7 @@ orbital AgentE2eOrbital {
     at : number @description "The call of that plan being played, from 0." = 0
     wrong : [string] @description "The calls of that plan whose answer was not as expected, counted from 1." = []
     seq : number @description "Calls sent so far; each call's key, so a late answer is told apart." = 0
+    runId : string @description "The run's start time in milliseconds; {run} in a call's arguments is replaced by it, so what a run writes is never what an earlier run left." = ""
   }
 
   trait AgentE2eHttp = Http.traits.HttpClient {
@@ -64,6 +65,7 @@ orbital AgentE2eOrbital {
 
     state running {
       INIT -> running
+        (set @entity.runId (str/concat "" (time/epoch-ms @now)))
         (emit AGENT_ASK {})
       AGENT_ASK -> running
         (set @entity.plan null)
@@ -75,7 +77,7 @@ orbital AgentE2eOrbital {
           (do
             (set @entity.seq (+ @entity.seq 1))
             (emit AGENT_SEND { key: (str/concat "call-" @entity.seq), method: "POST", target: @config.target, headers: [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }], stream: "none",
-              body: (bytes/from-string (str/replace (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @c.tool, arguments: @c.args } }) "{verdict}" (if (= (array/len @entity.wrong) 0) @config.okText (str/concat @config.wrongText " " (str/join @entity.wrong ", "))))) })))
+              body: (bytes/from-string (str/replace (str/join (str/split (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @c.tool, arguments: @c.args } }) "{run}") @entity.runId) "{verdict}" (if (= (array/len @entity.wrong) 0) @config.okText (str/concat @config.wrongText " " (str/join @entity.wrong ", "))))) })))
       AGENT_CALL -> running when (or (= @entity.plan null) (>= @entity.at (array/len @entity.plan.calls)))
         (emit AGENT_ASK {})
 

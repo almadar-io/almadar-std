@@ -1216,6 +1216,180 @@
           }
         }
       ]
+    },
+    {
+      "id": "every {run} in a call is the run's start time",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "round {run}, still {run}"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "WRITE",
+                  "args": {
+                    "path": "a",
+                    "content": "round {run}, still {run}"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2,
+            "runId": "1700"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IldSSVRFIiwiYXJndW1lbnRzIjp7InBhdGgiOiJhIiwiY29udGVudCI6InJvdW5kIDE3MDAsIHN0aWxsIDE3MDAifX19"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a call without {run} is sent as written",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "round run"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "AGENT_CALL",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "id": "a1",
+            "plan": {
+              "name": "one",
+              "when": "Please fix",
+              "calls": [
+                {
+                  "tool": "WRITE",
+                  "args": {
+                    "path": "a",
+                    "content": "round run"
+                  }
+                }
+              ]
+            },
+            "at": 0,
+            "wrong": [],
+            "seq": 2,
+            "runId": "1700"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_SEND",
+                "payload": {
+                  "key": "call-3",
+                  "body": "eyJqc29ucnBjIjoiMi4wIiwiaWQiOjMsIm1ldGhvZCI6InRvb2xzL2NhbGwiLCJwYXJhbXMiOnsibmFtZSI6IldSSVRFIiwiYXJndW1lbnRzIjp7InBhdGgiOiJhIiwiY29udGVudCI6InJvdW5kIHJ1biJ9fX0="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the run starts by keeping its start time",
+      "config": {
+        "plans": [
+          {
+            "name": "one",
+            "when": "Please fix",
+            "calls": [
+              {
+                "tool": "WRITE",
+                "args": {
+                  "path": "a",
+                  "content": "x"
+                }
+              }
+            ]
+          }
+        ],
+        "nextTool": "NEXT"
+      },
+      "steps": [
+        {
+          "trait": "AgentE2e",
+          "event": "INIT",
+          "from": "running",
+          "payload": {},
+          "now": 1700,
+          "entity": {
+            "id": "a1",
+            "plan": null,
+            "at": 0,
+            "wrong": [],
+            "seq": 0,
+            "runId": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "emits": [
+              {
+                "event": "AGENT_ASK"
+              }
+            ],
+            "entity": {
+              "runId": "1700"
+            }
+          }
+        }
+      ]
     }
   ]
 }
