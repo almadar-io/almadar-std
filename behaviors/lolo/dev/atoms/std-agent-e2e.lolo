@@ -1,6 +1,8 @@
 app std-agent-e2e [
   version: "1.0.0",
-  description: "std-agent-e2e — plays a connected coding agent from a script, for an end-to-end run of an app that serves MCP (std-mcp-http with std-agent-mcp). Once started it asks nextTool for work every pollMs. An answer that holds the when text of a plan starts that plan: its calls are sent one after the other, and an answer that does not hold a call's expect text is counted as wrong. {verdict} in a call's arguments becomes okText, or wrongText with the numbers of the wrong calls, so the note the agent leaves on the page tells the browser scenario whether every call was answered as expected. A call whose answer holds busyText is sent again. An answer that fits no plan is logged and asked past. The token travels as a secret the host fills in; the program never holds it. {run} in a call's arguments is the run's start time (as in std-browser-e2e), so a call can write something no earlier run wrote."
+  env: ["ORB_E2E_SECRET"],
+  net: { "api.example.test:80": [tcp] },
+  description: "std-agent-e2e — plays a connected coding agent from a script, for an end-to-end run of an app that serves MCP (std-mcp-http with std-agent-mcp). Once started it asks nextTool for work every pollMs. An answer that holds the when text of a plan starts that plan: its calls are sent one after the other, and an answer that does not hold a call's expect text is counted as wrong. {verdict} in a call's arguments becomes okText, or wrongText with the numbers of the wrong calls, so the note the agent leaves on the page tells the browser scenario whether every call was answered as expected. A call whose answer holds busyText is sent again. An answer that fits no plan is logged and asked past. The token is either a credential of AgentE2eHttp, which the host fills in and the program never holds, or, with signInTarget set, the one this run gets by signing in as signInEmail with the password in ORB_E2E_SECRET (the password std-browser-e2e types); that token stays in this run and is never logged. {run} in a call's arguments is the run's start time (as in std-browser-e2e), so a call can write something no earlier run wrote."
 ]
 ;; @capabilities "scripted MCP agent for end-to-end runs: ask for work, send a plan's tool calls, judge each answer, report the verdict in a note"
 
@@ -10,6 +12,7 @@ uses Delay from "std/behaviors/std-delay"
 type AgentArg = string | number | boolean | [AgentArg?] | Map string AgentArg?
 type AgentCall = { tool : string!, args : Map string AgentArg?!, expect : string }
 type AgentPlan = { name : string!, when : string!, calls : [AgentCall]! }
+type AgentSession = { idToken : string }
 type AgentHeader = { name : string!, value : string! }
 
 orbital AgentE2eOrbital {
@@ -19,10 +22,14 @@ orbital AgentE2eOrbital {
     at : number @description "The call of that plan being played, from 0." = 0
     wrong : [string] @description "The calls of that plan whose answer was not as expected, counted from 1." = []
     seq : number @description "Calls sent so far; each call's key, so a late answer is told apart." = 0
+    token : string @description "The token of this run's own sign-in; empty when AgentE2eHttp carries a credential." = ""
     runId : string @description "The run's start time in milliseconds; {run} in a call's arguments is replaced by it, so what a run writes is never what an earlier run left." = ""
   }
 
   trait AgentE2eHttp = Http.traits.HttpClient {
+    config {
+      signatureHeaders: ["authorization"]
+    }
     listens {
       AgentE2e.AGENT_SEND -> HTTP_SEND
     }
@@ -41,6 +48,16 @@ orbital AgentE2eOrbital {
         @tier "domain"
       nextTool : string = "next_request"
         @label "Tool that answers the next request"
+        @tier "domain"
+      signInTarget : string = ""
+        @label "Path of the password sign-in"
+        @description "Set, the agent first signs in here (std-auth-issuer's password-sign-in: { app, email, password } answered with { idToken }) and sends that token with every call. Empty, AgentE2eHttp's credential is used."
+        @tier "domain"
+      signInApp : string = ""
+        @label "App the sign-in is for"
+        @tier "domain"
+      signInEmail : string = ""
+        @label "Email of the person the agent works for"
         @tier "domain"
       pollMs : number = 2000
         @label "Time between two asks for work"
@@ -66,21 +83,36 @@ orbital AgentE2eOrbital {
     state running {
       INIT -> running
         (set @entity.runId (str/concat "" (time/epoch-ms @now)))
-        (emit AGENT_ASK {})
+        (if (= @config.signInTarget "") (emit AGENT_ASK {}) (emit AGENT_SIGN_IN {}))
+      AGENT_SIGN_IN -> running
+        (os/getenv "ORB_E2E_SECRET" { key: "agent-env" emit: { success: AGENT_SECRET_READ, failure: AGENT_SECRET_FAILED } })
+      AGENT_SECRET_READ -> running when (= ?value.value null)
+        (log "agent: cannot sign in: the environment variable ORB_E2E_SECRET is not set")
+      AGENT_SECRET_READ -> running when (!= ?value.value null)
+        (emit AGENT_SEND { key: "sign-in", method: "POST", target: @config.signInTarget, headers: [{ name: "content-type", value: "application/json" }], stream: "none",
+          body: (bytes/from-string (json/stringify { app: @config.signInApp, email: @config.signInEmail, password: (default ?value.value "") })) })
+      AGENT_SECRET_FAILED -> running
+        (log (str/concat "agent: cannot sign in: ORB_E2E_SECRET could not be read: " (default ?error "")))
       AGENT_ASK -> running
         (set @entity.plan null)
         (set @entity.seq (+ @entity.seq 1))
-        (emit AGENT_SEND { key: (str/concat "ask-" @entity.seq), method: "POST", target: @config.target, headers: [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }], stream: "none",
+        (emit AGENT_SEND { key: (str/concat "ask-" @entity.seq), method: "POST", target: @config.target, headers: (array/concat [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }] (if (= @entity.token "") [] [{ name: "authorization", value: (str/concat "Bearer " @entity.token) }])), stream: "none",
           body: (bytes/from-string (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @config.nextTool, arguments: {} } })) })
       AGENT_CALL -> running when (and (!= @entity.plan null) (< @entity.at (array/len @entity.plan.calls)))
         (let ((c : AgentCall (default (array/nth @entity.plan.calls @entity.at) { tool: "", args: {}, expect: "" })))
           (do
             (set @entity.seq (+ @entity.seq 1))
-            (emit AGENT_SEND { key: (str/concat "call-" @entity.seq), method: "POST", target: @config.target, headers: [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }], stream: "none",
+            (emit AGENT_SEND { key: (str/concat "call-" @entity.seq), method: "POST", target: @config.target, headers: (array/concat [{ name: "content-type", value: "application/json" }, { name: "accept", value: "application/json, text/event-stream" }] (if (= @entity.token "") [] [{ name: "authorization", value: (str/concat "Bearer " @entity.token) }])), stream: "none",
               body: (bytes/from-string (str/replace (str/join (str/split (json/stringify { jsonrpc: "2.0", id: @entity.seq, method: "tools/call", params: { name: @c.tool, arguments: @c.args } }) "{run}") @entity.runId) "{verdict}" (if (= (array/len @entity.wrong) 0) @config.okText (str/concat @config.wrongText " " (str/join @entity.wrong ", "))))) })))
       AGENT_CALL -> running when (or (= @entity.plan null) (>= @entity.at (array/len @entity.plan.calls)))
         (emit AGENT_ASK {})
 
+      AGENT_ANSWERED -> running when (= ?key "sign-in")
+        (let ((token : string (if (= ?status 200) (default (object/get (default (json/parse (default (bytes/to-string ?body) "") "AgentSession") { idToken: "" }) "idToken") "") "")))
+          (do
+            (set @entity.token @token)
+            (when (= @token "") (log (str/concat "agent: the sign-in was refused, status " ?status)))
+            (if (= @token "") (emit AGENT_WAIT { key: "sign-in", ms: @config.pollMs }) (emit AGENT_ASK {}))))
       AGENT_ANSWERED -> running when (= ?key (str/concat "ask-" @entity.seq))
         (let ((text : string (default (bytes/to-string ?body) ""))
               (plans : [AgentPlan] @config.plans))
@@ -103,7 +135,9 @@ orbital AgentE2eOrbital {
             (emit AGENT_CALL {})))
       AGENT_UNANSWERED -> running
         (log (str/concat "agent: not answered: " ?error))
-        (emit AGENT_WAIT { key: (if (= @entity.plan null) "ask" "call"), ms: @config.pollMs })
+        (emit AGENT_WAIT { key: (if (= ?key "sign-in") "sign-in" (if (= @entity.plan null) "ask" "call")), ms: @config.pollMs })
+      AGENT_WAITED -> running when (= ?key "sign-in")
+        (emit AGENT_SIGN_IN {})
       AGENT_WAITED -> running when (= ?key "ask")
         (emit AGENT_ASK {})
       AGENT_WAITED -> running when (= ?key "call")
@@ -111,6 +145,9 @@ orbital AgentE2eOrbital {
     }
 
     emits {
+      AGENT_SIGN_IN { }
+        @description "Internal: sign in with the person's password."
+        @tier "internal"
       AGENT_ASK { }
         @description "Internal: ask for work."
         @tier "internal"
@@ -124,6 +161,9 @@ orbital AgentE2eOrbital {
     }
 
     listens {
+      AGENT_SIGN_IN { }
+      AGENT_SECRET_READ { value : { value : string? }! }
+      AGENT_SECRET_FAILED { error : string }
       AGENT_ASK { }
       AGENT_CALL { }
       AGENT_ANSWERED { key : string! status : number! body : bytes! }
