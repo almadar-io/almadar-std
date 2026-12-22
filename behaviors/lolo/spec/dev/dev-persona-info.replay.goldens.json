@@ -1,0 +1,453 @@
+{
+  "atom": "dev/atoms/std-dev-persona-info.lolo",
+  "trait": "PersonaInfo",
+  "cases": [
+    {
+      "id": "g-std-798-a-program-with-a-server-sign-in-names-its-binder",
+      "steps": [
+        {
+          "event": "PERSONA_INFO",
+          "from": "ready",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Person",
+                    "identity": true,
+                    "persistence": "persistent",
+                    "collection": "people",
+                    "fields": [
+                      {
+                        "name": "role",
+                        "type": "string",
+                        "values": [
+                          "owner",
+                          "member"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "People",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Api",
+                  "entity": {
+                    "name": "ApiProgram",
+                    "persistence": "runtime",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "ApiServerBinding",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          },
+                          {
+                            "event": "BEARER_PRESENT"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFIED",
+                          "triggers": "BEARER_VERIFIED",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBearer"
+                          },
+                          "key": [
+                            "str/concat",
+                            "bind-",
+                            "@payload.requestId"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "name": "ApiServerBearer",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "BEARER_VERIFY"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerRouter"
+                          }
+                        },
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBinding"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_INFO_READ",
+                "payload": {
+                  "personasCollection": "people",
+                  "personaTrait": "DevPersonas",
+                  "binderOrbital": "Api",
+                  "binder": "ApiServerBinding",
+                  "personas": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital DevLogin = Personas.orbitals.DevPersonasOrbital {\n  entity DevPersona [persistent: people]\n  traits { DevPersonas { config { autoSignIn: \"owner\" } } }\n}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-identity-declared-as-a-secondary-entity-is-found",
+      "steps": [
+        {
+          "event": "PERSONA_INFO",
+          "from": "ready",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Family",
+                    "persistence": "persistent",
+                    "collection": "families",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "People",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Person",
+                      "identity": true,
+                      "persistence": "persistent",
+                      "collection": "people",
+                      "fields": [
+                        {
+                          "name": "role",
+                          "type": "string",
+                          "values": [
+                            "owner",
+                            "member"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "name": "Api",
+                  "entity": {
+                    "name": "ApiProgram",
+                    "persistence": "runtime",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "ApiServerBinding",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          },
+                          {
+                            "event": "BEARER_PRESENT"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFIED",
+                          "triggers": "BEARER_VERIFIED",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBearer"
+                          },
+                          "key": [
+                            "str/concat",
+                            "bind-",
+                            "@payload.requestId"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "name": "ApiServerBearer",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "BEARER_VERIFY"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerRouter"
+                          }
+                        },
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBinding"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_INFO_READ",
+                "payload": {
+                  "personasCollection": "people",
+                  "personaTrait": "DevPersonas",
+                  "binderOrbital": "Api",
+                  "binder": "ApiServerBinding",
+                  "identityEntity": "Person",
+                  "defaultRole": "owner"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-program-without-a-binder-names-none",
+      "steps": [
+        {
+          "event": "PERSONA_INFO",
+          "from": "ready",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Person",
+                    "identity": true,
+                    "persistence": "persistent",
+                    "collection": "people",
+                    "fields": [
+                      {
+                        "name": "role",
+                        "type": "string",
+                        "values": [
+                          "owner",
+                          "member"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "People",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_INFO_READ",
+                "payload": {
+                  "personasCollection": "people",
+                  "binderOrbital": "",
+                  "binder": "",
+                  "personas": "uses Personas from \"std/behaviors/std-dev-personas\"\norbital DevLogin = Personas.orbitals.DevPersonasOrbital {\n  entity DevPersona [persistent: people]\n  traits { DevPersonas { config { autoSignIn: \"owner\" } } }\n}\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-program-that-signs-its-own-personas-in-asks-for-none",
+      "steps": [
+        {
+          "event": "PERSONA_INFO",
+          "from": "ready",
+          "payload": {
+            "program": {
+              "orbitals": [
+                {
+                  "name": "PersonOrbital",
+                  "entity": {
+                    "name": "Person",
+                    "identity": true,
+                    "persistence": "persistent",
+                    "collection": "people",
+                    "fields": [
+                      {
+                        "name": "role",
+                        "type": "string",
+                        "values": [
+                          "owner",
+                          "member"
+                        ]
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "OwnPersonas",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "PERSONA_ACT_AS"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Api",
+                  "entity": {
+                    "name": "ApiProgram",
+                    "persistence": "runtime",
+                    "fields": []
+                  },
+                  "traits": [
+                    {
+                      "name": "ApiServerBinding",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "INIT"
+                          },
+                          {
+                            "event": "BEARER_PRESENT"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFIED",
+                          "triggers": "BEARER_VERIFIED",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBearer"
+                          },
+                          "key": [
+                            "str/concat",
+                            "bind-",
+                            "@payload.requestId"
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "name": "ApiServerBearer",
+                      "stateMachine": {
+                        "transitions": [
+                          {
+                            "event": "BEARER_VERIFY"
+                          }
+                        ]
+                      },
+                      "listens": [
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerRouter"
+                          }
+                        },
+                        {
+                          "event": "BEARER_VERIFY",
+                          "triggers": "BEARER_VERIFY",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "ApiServerBinding"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_INFO_READ",
+                "payload": {
+                  "personasCollection": "",
+                  "personaTrait": "OwnPersonas"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
